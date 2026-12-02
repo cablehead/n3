@@ -42,9 +42,12 @@ def page [b: record]: nothing -> string {
 }
 def signals [req: record]: string -> record { let r = $in; if ($r | is-empty) { {} } else { $r | from datastar-signals $req | default {} } }
 def ok [] { null | metadata set { merge {'http.response': {status: 204}} } }
+# the pictures and files sent with a box: <sig>_images, their URLs, space apart
+def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_images" | default "" | split row " " | where {|u| $u | str starts-with "/uploads/" } }
 
 {|req|
-  let raw = $in | default "" | into string
+  let body = $in
+  let raw = try { $body | default "" | if ($in | describe) == binary { decode utf-8 } else { into string } } catch { "" }
   let id = $req.path | parse -r '^/[a-z]+/(?<id>\d+)$' | get 0?.id
   match [$req.method ($req.path | str replace -r '/\d+$' '/:id')] {
     ["GET" "/"] | ["GET" "/prototypes/niri/"] => { page (board) }
@@ -61,12 +64,13 @@ def ok [] { null | metadata set { merge {'http.response': {status: 204}} } }
     ["POST" "/request"] => {
       let s = $raw | signals $req
       let text = $s.input? | default "" | str trim
-      if $text != "" { .append n3.request --meta {text: $text page: ($req.query.page? | default "") at: (now)} | ignore }
+      if $text != "" { .append n3.request --meta {text: $text page: ($req.query.page? | default "") images: (images $s input) at: (now)} | ignore }
       {input: "" input_images: "" input_busy: false input_from: ""} | to datastar-patch-signals | to sse
     }
     ["POST" "/followup/:id"] => {
-      let text = $raw | signals $req | get -o $"fu($id)" | default "" | str trim
-      if $text != "" { .append n3.request --meta {text: $text re: ($id | into int) at: (now)} | ignore }
+      let s = $raw | signals $req
+      let text = $s | get -o $"fu($id)" | default "" | str trim
+      if $text != "" { .append n3.request --meta {text: $text re: ($id | into int) images: (images $s $"fu($id)") at: (now)} | ignore }
       ok
     }
     ["POST" "/answer/:id"] => {
@@ -76,13 +80,26 @@ def ok [] { null | metadata set { merge {'http.response': {status: 204}} } }
       let typed = $s | get -o $"ans($id)" | default "" | str trim
       if $c != null and $c.answer == "" {
         let pick = if $i == null { $typed } else if $typed == "" { $c.choices | get $i } else { $"($c.choices | get $i)\n($typed)" }
-        .append n3.answer --meta {card: ($id | into int) answer: $pick} | ignore
+        .append n3.answer --meta {card: ($id | into int) answer: $pick images: (images $s $"ans($id)")} | ignore
       }
       ok
     }
     ["POST" "/clear/:id"] => { .append n3.clear --meta {task: ($id | into int) undo: ($req.query.undo? == "1")} | ignore; ok }
     ["POST" "/sleep/:id"] => { .append n3.sleep --meta {task: ($id | into int) until: ($req.query.until? | default "")} | ignore; ok }
     ["POST" "/wake/:id"] => { .append n3.wake --meta {task: ($id | into int)} | ignore; ok }
+    # a picture or file sent with a box, kept in the store: its frame's
+    # content, named in its meta, and fetched back by the frame's id
+    ["POST" "/upload"] => {
+      let name = $req.query.name? | default "file" | str replace -a -r '[^A-Za-z0-9._-]' '_'
+      let f = $body | .append n3.upload --meta {name: $name type: ($req.headers | get -o content-type | default "application/octet-stream")}
+      {url: $"/uploads/($f.id)/($name)"} | to json
+    }
+    ["GET" $u] if ($u | str starts-with "/uploads/") => {
+      let fid = $u | split row "/" | get 2
+      let f = .cat -T n3.upload | where id == $fid | get 0?
+      if $f == null { return ("no such upload" | metadata set { merge {'http.response': {status: 404}} }) }
+      .cas $f.hash | metadata set { merge {'http.response': {headers: {content-type: $f.meta.type cache-control: "max-age=31536000, immutable"}}} }
+    }
     # the engine's side, as n2's: what waits, its answers, its cards' changes
     ["GET" "/pending"] => { live {|b| {event: pending data: ($b | fold pending | to json -r)} } | to sse }
     ["POST" "/respond/:id"] => {

@@ -37,12 +37,28 @@ def ago-text [ms: int]: nothing -> string {
   if $s < 60 { $"($s)s ago" } else if $s < 3600 { $"($m)m (do $two $sec)s ago" } else if $s < 86400 { $"($h)h (do $two $m)m (do $two $sec)s ago" } else { $"($d)d ($h)h ago" }
 }
 
+# A card's Markdown as n2 draws it: a ```mermaid fence becomes an SVG,
+# drawn on the server by n2's n2-mermaid (N3_MERMAID, else n2's copy).
+def md-html []: string -> string {
+  let chunks = $in | split row "```mermaid"
+  let diagrams = $chunks | skip 1 | each {|c| $c | split row "```" | first | str trim }
+  let rests = $chunks | skip 1 | each {|c| $c | split row "```" | skip 1 | str join "```" }
+  let md = $rests | enumerate | reduce --fold ($chunks | first) {|r, acc| $"($acc)\n\nN3DIAGRAM($r.index)\n\n($r.item)" }
+  let mermaid = $env.N3_MERMAID? | default ($env.HOME | path join git n2 n2-825907f-547ee31 bin n2-mermaid)
+  $diagrams | enumerate | reduce --fold ($md | .md | get __html) {|d, html|
+    let run = do { $d.item | ^$mermaid $"d-($d.item | hash md5 | str substring 0..<10)" } | complete
+    let out = if $run.exit_code == 0 and ($run.stdout | str starts-with "<svg") { $"<figure class=\"diagram\">($run.stdout)</figure>" } else { $"<pre>($d.item | esc-html)</pre>" }
+    $html | str replace $"<p>N3DIAGRAM($d.index)</p>" $out
+  }
+}
+
 # A card as cards.html draws it.
 def card-view [c: record, edit?: record]: nothing -> record {
   let ms = ms-of $c.at
-  let body = if $c.kind == response { {html: ($c.text | .md | get __html)} } else { {text_html: ($c.text | esc-html)} }
+  let body = if $c.kind == response { {html: ($c.text | md-html)} } else { {text_html: ($c.text | esc-html)} }
   $c | merge $body | merge {
     ms: $ms ago: (ago-text $ms) forks: [] steps_done: ($c.steps | where done | length)
+    uploads: ($c.images? | default [] | append ($c.answer_images? | default []) | each {|u| let name = $u | path basename; {url: $u name: $name size: "" kind: (if ($name | str downcase) =~ '\.(png|jpe?g|gif|webp)$' { "image" } else { "file" })} })
     raw: ($c.text | esc-html | str replace -a "\n" "&#10;")
     quote: ($c.text | str replace -a -r '(?s)```.*?```' ' ' | str replace -a -r '[*`#>"]' '' | str replace -a -r '\s+' ' ' | str trim | if ($in | str length) > 80 { ($in | str substring 0..<80) + "..." } else { $in })
     picked: ($c.answer | split row "\n" | first) note: ($c.answer | split row "\n" | skip 1 | str join "\n" | str trim)
