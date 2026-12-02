@@ -23,3 +23,12 @@ frame on an `n3.*` topic. `fold.nu` folds the frames into the board, and
 
 The engine reads `GET /pending` and answers with `POST /respond/<task>` and
 `POST /cards/<id>`, as on n2.
+
+Mermaid diagrams in a card are drawn to SVG on the server by `n3-mermaid`, a
+small command on [merman](https://crates.io/crates/merman) in
+`tools/n3-mermaid`, which n3 runs from `bin/`. Build it once on each machine
+(Rust 1.95 or later):
+
+```
+cd tools/n3-mermaid && cargo build --release && mkdir -p ../../bin && cp target/release/n3-mermaid ../../bin/
+```

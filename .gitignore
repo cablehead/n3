@@ -1,1 +1,3 @@
 store/
+bin/
+tools/*/target/

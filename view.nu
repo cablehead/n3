@@ -3,6 +3,7 @@
 # so templates/ is n2's, unchanged.
 use http-nu/html [ICONIFY SCRIPT-ICONIFY]
 use fold.nu
+const HERE = path self .
 
 export def esc-html []: string -> string { str replace -a '&' '&amp;' | str replace -a '<' '&lt;' | str replace -a '>' '&gt;' | str replace -a '"' '&quot;' }
 
@@ -38,13 +39,14 @@ def ago-text [ms: int]: nothing -> string {
 }
 
 # A card's Markdown as n2 draws it: a ```mermaid fence becomes an SVG,
-# drawn on the server by n2's n2-mermaid (N3_MERMAID, else n2's copy).
+# drawn on the server by n3-mermaid (tools/n3-mermaid, built to bin/), or
+# the program N3_MERMAID names.
 def md-html []: string -> string {
   let chunks = $in | split row "```mermaid"
   let diagrams = $chunks | skip 1 | each {|c| $c | split row "```" | first | str trim }
   let rests = $chunks | skip 1 | each {|c| $c | split row "```" | skip 1 | str join "```" }
   let md = $rests | enumerate | reduce --fold ($chunks | first) {|r, acc| $"($acc)\n\nN3DIAGRAM($r.index)\n\n($r.item)" }
-  let mermaid = $env.N3_MERMAID? | default ($env.HOME | path join git n2 n2-825907f-547ee31 bin n2-mermaid)
+  let mermaid = $env.N3_MERMAID? | default ($HERE | path join bin n3-mermaid)
   $diagrams | enumerate | reduce --fold ($md | .md | get __html) {|d, html|
     let run = do { $d.item | ^$mermaid $"d-($d.item | hash md5 | str substring 0..<10)" } | complete
     let out = if $run.exit_code == 0 and ($run.stdout | str starts-with "<svg") { $"<figure class=\"diagram\">($run.stdout)</figure>" } else { $"<pre>($d.item | esc-html)</pre>" }
