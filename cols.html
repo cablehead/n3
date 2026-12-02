@@ -1,20 +1,22 @@
 {#- the open tasks as columns, the one that changed last on the left -#}
-<div id="cols">
+<main id="cols">
 {%- for t in tasks %}
-<section class="col" id="t-{{ t.id }}">
+<section id="t-{{ t.id }}">
 {%- for c in t.cards %}
-<article class="card {{ c.by }}" id="c-{{ c.id }}">{{ c.html | safe }}
+<article id="c-{{ c.id }}" data-by="{{ c.by }}">
+<header><span>{{ "response" if c.by == "engine" else "request" }} <a href="#c-{{ c.id }}">#{{ c.id[-6:] }}</a></span></header>
+{{ c.html | safe }}
 {%- if c.choices %}
-<p class="choices">{% for ch in c.choices %}<button type="button"{% if c.answer == ch %} class="picked"{% endif %} data-on:click="$pick = '{{ ch | replace("'", "\\'") }}'; @post('/answer/{{ c.id }}')"{% if c.answer %} disabled{% endif %}>{{ ch }}</button>{% endfor %}</p>
+<menu>{% for ch in c.choices %}<li><button type="button"{% if c.answer == ch %} aria-pressed="true"{% endif %} data-on:click="$pick = '{{ ch | replace("'", "\\'") }}'; @post('/answer/{{ c.id }}')"{% if c.answer %} disabled{% endif %}>{{ ch }}</button></li>{% endfor %}</menu>
 {%- endif %}
 </article>
 {%- endfor %}
-<form class="followup" data-signals:fu{{ t.id }}="''" data-on:submit__prevent="@post('/followup/{{ t.id }}')">
+<form data-signals:fu{{ t.id }}="''" data-on:submit__prevent="@post('/followup/{{ t.id }}')">
 <input type="text" placeholder="Follow up" aria-label="Follow up" data-bind:fu{{ t.id }}>
 <button type="button" data-on:click="@post('/clear/{{ t.id }}')">Clear</button>
 </form>
 </section>
 {%- else %}
-<p class="none">No open tasks.</p>
+<p>No open tasks.</p>
 {%- endfor %}
-</div>
+</main>

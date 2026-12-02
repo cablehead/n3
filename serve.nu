@@ -40,7 +40,7 @@ def body []: string -> record { let r = $in; if ($r | is-empty) { {} } else { $r
       live {|b| {event: pending data: ($b | fold pending | to json -r)} } | to sse
     }
     ["GET" "/board.json"] => { board | fold open | to json }
-    ["GET" "/style.css"] => { .static ($DIR | path join www) $req.path }
+    ["GET" $css] if ($css in ["/style.css" "/stellar.css" "/notes.css" "/brand.css"]) => { .static ($DIR | path join www) $req.path }
     _ => {
       let p = $req.path | parse -r '^/(?<what>respond|followup|answer|clear)/(?<id>\w+)$' | get 0?
       if $req.method != "POST" or $p == null { return ("not found" | metadata set { merge {'http.response': {status: 404}} }) }
