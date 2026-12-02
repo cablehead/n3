@@ -1,0 +1,496 @@
+/* Cards, threads and task summaries: the requests page, a card's own page,
+   and the design page's stories, which render the same macros. */
+.thread { margin-bottom: var(--size-2); }
+/* A card has no border or indent of its own: the place it sits gives it its
+   frame (a thread on a card's own page, the requests page's columns). */
+.card { padding: var(--size--1) var(--size-1); background: var(--neutral-2); }
+/* Only the text keeps its line breaks; the template's own are layout. */
+.card .text { white-space: pre-wrap; }
+/* What a card is shows in its background, never in a coloured edge, and only
+   in the palette's colours (the design page's colour story): your request
+   neutral-2, a response neutral-1, a response still working info (blue:
+   processing), an ask waiting on you warn (amber: it needs you). */
+.card.response { background: var(--neutral-1); }
+/* Card header: kind, id and state on the left, how long ago on the right. */
+/* The header is the card's status row: a band across the top, edge to edge
+   inside the card's border, with how long ago at its right. */
+.card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: var(--font-size--1); color: var(--neutral-1-dim);
+  margin: calc(-1 * var(--size--1)) calc(-1 * var(--size-1)) var(--size--1); padding: 4px var(--size-1); background: var(--neutral-3); }
+/* In a thread (the requests page, a card's own page): each card framed, and
+   the responses and follow-ups set in under their request. */
+:is(.thread, .cp-thread) .card { border: var(--border-width-1) solid var(--neutral-4); border-radius: 6px; }
+:is(.thread, .cp-thread) .card-head { border-bottom: var(--border-width-1) solid var(--neutral-4); border-radius: 5px 5px 0 0; }
+:is(.thread, .cp-thread) .card.response, :is(.thread, .cp-thread) .card.request.followup { margin: 6px 0 0 var(--size-3); }
+/* A card in a document (```card): one answer on its own, framed as in a
+   thread but not set in, since no request sits above it. */
+.thread.doc-card { margin: var(--size-1) 0 var(--size-2); }
+.thread.doc-card .card.response { margin: 0; }
+/* Cards to pick between (```compare): columns while each fits at its
+   reading width, one under the other when they don't; a pick over each. */
+.doc .compare { margin-block: var(--size-1) var(--size-2); }
+.doc .side-by-side { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: var(--size-1); align-items: start; margin-block: var(--size-1); }
+.doc .side-by-side .thread.doc-card { margin: 0; }
+/* A stack of clips (```stack): the clips down the left, one line each, no
+   boxes; the picked one marked, and open beside them. */
+.doc .stack { display: grid; grid-template-columns: minmax(10rem, 16rem) minmax(0, 1fr); gap: var(--size-1); align-items: start; margin-block: var(--size-1); outline: none; }
+.doc .stack > ol { list-style: none; margin: 0; padding: 0; }
+.doc .stack > ol > li { padding: 4px 8px; border-radius: 4px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--neutral-1-dim); }
+.doc .stack > ol > li.picked { background: var(--neutral-3); color: var(--neutral-1-on); }
+.doc .stack > div > .clip > .thread.doc-card { margin: 0; }
+.doc .stack > div > .clip { opacity: 0.6; border-radius: var(--size--1); cursor: pointer; }
+/* a clip not picked takes a click as a pick, and nothing inside it does: no hover, no links (n2 #9760) */
+.doc .stack > div > .clip:not(.picked) > * { pointer-events: none; }
+.doc .stack > div > .clip.picked { opacity: 1; box-shadow: var(--shadow-2); cursor: auto; }
+@media (max-width: 40rem) { .doc .stack { grid-template-columns: minmax(0, 1fr); } }
+.card-head a { color: inherit; }
+.card-head .who { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 6px; }
+.card-head .badge { margin-right: 0; }
+/* A card's actions and how long ago take the room they need, at any width
+   (a narrow column too, n2 #12760); what the card is wraps beside them.
+   Narrow, the header itself wraps, the actions going under what it is. */
+.card-head .head-right { flex: none; overflow-wrap: normal; }
+@media (max-width: 63.99rem) {
+  .card-head { flex-wrap: wrap; }
+}
+.ago { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.waiting, .empty { color: var(--neutral-1-dim); font-size: var(--font-size--1); margin: 6px 0 0 var(--size-3); }
+.empty { margin-left: 0; }
+
+/* After Appleton's agent workspace: greyscale, with red the only accent,
+   kept for "waiting on you". */
+.badge.flight { background: var(--neutral-1); color: var(--neutral-1-on); }
+.badge.needs { background: var(--warn-7); color: var(--warn-7-on); }
+@media (prefers-reduced-motion: no-preference) {
+  .badge.flight::before { content: ""; display: inline-block; width: 0.5em; height: 0.5em; border-radius: 50%; background: currentColor; margin-right: 4px; vertical-align: 1px; animation: pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: 0.25; } }
+}
+
+/* In flight: a mission. Status word and "N of M", a segment per step, then
+   the steps: done struck through, the current one in bold. */
+.card.in-flight { background: var(--info-2); }
+.card.in-flight .card-head { background: var(--info-3); }
+.mission-line { display: flex; justify-content: space-between; font-size: var(--font-size--1); margin-top: var(--size--1); white-space: normal; }
+.status-word { font-weight: 600; }
+.count { color: var(--neutral-1-dim); }
+.segments { display: flex; gap: 3px; margin: 4px 0 6px; }
+.seg { flex: 1; height: 6px; border-radius: 3px; background: var(--neutral-3); }
+.seg.done { background: var(--neutral-8); }
+.seg.current { background: var(--neutral-3); box-shadow: inset 0 0 0 1.5px var(--neutral-8); }
+.steps { margin: 0; padding-left: 1.4em; font-size: var(--font-size--1); white-space: normal; }
+.steps li.done { color: var(--neutral-1-dim); text-decoration: line-through; }
+.steps li.current { font-weight: 600; }
+
+/* An ask: choices as buttons, and always a reply box for anything else.
+   Red edge until answered. */
+.card.ask:not(:has(.choices.closed)) { background: var(--warn-2); }
+.card.ask:not(:has(.choices.closed)) .card-head { background: var(--warn-3); }
+/* Closed: the same choices as a read-only list, your answer marked. */
+.choices.closed { list-style: none; padding: 0; margin: var(--size--1) 0 0; }
+.choices.closed li, .typed { font-size: var(--font-size--1); padding: 6px 10px; border-radius: 6px; border: var(--border-width-1) solid var(--neutral-4); }
+.choices.closed li.other { color: var(--neutral-1-dim); }
+.choices.closed li.chosen, .typed { border-color: var(--neutral-9); background: var(--neutral-1); font-weight: 600; }
+.typed { margin-top: 6px; white-space: pre-wrap; max-width: 99ch; }
+.mark { display: inline-block; font-size: var(--font-size--2); font-weight: 600; background: var(--neutral-9); color: var(--neutral-1); border-radius: 8px; padding: 0 6px; margin-right: 8px; vertical-align: 1px; }
+.badge.closed { background: var(--neutral-1); color: var(--neutral-1-dim); }
+.card .send-box { margin-top: 6px; }
+
+
+/* A follow-up sits in its thread like a reply, marked as yours. */
+.badge.followup { background: var(--neutral-1); color: var(--neutral-1-on); }
+.followup-box { margin: 6px 0 0 var(--size-3); font-size: var(--font-size--1); }
+/* An ask's row of actions (sleep, clear): placed as a finished task's
+   follow-up row is, so both rows sit alike under a task (n2 #7755). */
+.sv-thread-acts > .foot-acts { margin: 6px 0 0; }
+/* Below a finished thread: follow up and clear side by side. */
+.followup-box summary { cursor: pointer; color: var(--neutral-1-dim); width: fit-content; }
+/* Acts side by side under a task (follow up, clear, sleep and its times,
+   wake), in its summary or in a line of their own. */
+.followup-box summary .act + .act, .sv-thread-acts > p:not(.task-class) > .act + .act { margin-left: var(--size-0); }
+.followup-box .send-box { margin-top: 6px; }
+
+/* clear and bring back: plain links that post. */
+.head-right { display: inline-flex; gap: 10px; align-items: baseline; }
+.thread { scroll-margin-top: var(--size-2); }
+.thread:target > .card.request { outline: 2px solid var(--neutral-8); }
+.card:target { outline: 2px solid var(--neutral-8); }
+
+/* A response's text is Markdown (serve.nu, response-html): its own
+   paragraphs and lists, so no pre-wrap, and no margin above the first or
+   below the last. */
+.card .text.md { white-space: normal; }
+.card .text.md > :first-child { margin-top: 0; }
+.card .text.md > :last-child { margin-bottom: 0; }
+.card .text.md p, .card .text.md ul, .card .text.md ol { margin: 0 0 0.6em; }
+.card .text.back .back-label { color: var(--neutral-1-dim); font-size: var(--font-size--1); }
+/* A state mark (serve.nu, state-marks): a value in one of the five state
+   colours, as the design page's colour story pairs them: the state's
+   background with its text, light and dark. Colour means state: a value
+   that is fine (ok), needs attention (warn), is failing (error), is still
+   being worked out (info), or is at rest (neutral). */
+.state-mark { padding: 1px 6px; border-radius: 4px; font-weight: 600; white-space: nowrap; background: var(--sm-bg); color: var(--sm-ink); }
+.state-ok { --sm-bg: var(--ok-2); --sm-ink: var(--ok-8); }
+.state-warn { --sm-bg: var(--warn-2); --sm-ink: var(--warn-8); }
+.state-error { --sm-bg: var(--error-2); --sm-ink: var(--error-8); }
+.state-info { --sm-bg: var(--info-2); --sm-ink: var(--info-8); }
+.state-neutral { --sm-bg: var(--neutral-2); --sm-ink: var(--neutral-8); }
+/* A diagram, drawn on the server (serve.nu, svg-diagrams): as wide as its
+   container allows, scrolled sideways rather than squeezed; inverted for
+   dark (hue turned back, so any colour keeps its hue). One that could not
+   be drawn says why, in its own place. The corner button fills the browser
+   window with it, scaled to fit; it or Escape puts it back. */
+figure.diagram { position: relative; margin: var(--size-0, 0.6em) 0; overflow-x: auto; }
+figure.diagram svg { max-width: 100%; height: auto; }
+html.dark figure.diagram svg { filter: invert(0.88) hue-rotate(180deg); }
+figure.diagram .fs { position: absolute; top: 4px; right: 4px; padding: 4px; line-height: 0; border: 0; border-radius: 4px; background: var(--neutral-2); color: var(--neutral-1-dim); cursor: pointer; opacity: 0; }
+figure.diagram:hover .fs, figure.diagram .fs:focus-visible { opacity: 1; }
+@media (hover: none) { figure.diagram .fs { opacity: 1; } }
+figure.diagram.zoomed { position: fixed; inset: 0; z-index: 1000; margin: 0; width: auto; height: auto; max-width: none; max-height: none; border: 0; color: inherit; display: flex; align-items: center; justify-content: center; padding: 24px; background: var(--neutral-1); overflow: auto; }
+figure.diagram.zoomed svg { width: 100%; height: 100%; max-width: none !important; }
+figure.diagram.zoomed .fs { position: fixed; top: 12px; right: 12px; opacity: 1; }
+/* A pie chart's colours are Stellar's: slice and legend k take
+   --chart-qualitative-k (light and dark sets of their own), so a pie is
+   left out of the dark-mode invert, and its text takes the page's. */
+html.dark figure.diagram svg:has(.pieCircle) { filter: none; }
+figure.diagram .pieTitleText, figure.diagram .legend text { fill: var(--neutral-1-on) !important; }
+figure.diagram .pieOuterCircle { stroke: var(--neutral-1-on) !important; }
+figure.diagram .pieCircle { opacity: 1 !important; }
+figure.diagram text.slice { fill: var(--chart-qualitative-1-on) !important; }
+figure.diagram .pieCircle:nth-of-type(1), figure.diagram .legend:nth-child(1 of .legend) rect { fill: var(--chart-qualitative-1) !important; stroke: var(--chart-qualitative-1) !important; }
+figure.diagram .pieCircle:nth-of-type(2), figure.diagram .legend:nth-child(2 of .legend) rect { fill: var(--chart-qualitative-2) !important; stroke: var(--chart-qualitative-2) !important; }
+figure.diagram .pieCircle:nth-of-type(3), figure.diagram .legend:nth-child(3 of .legend) rect { fill: var(--chart-qualitative-3) !important; stroke: var(--chart-qualitative-3) !important; }
+figure.diagram .pieCircle:nth-of-type(4), figure.diagram .legend:nth-child(4 of .legend) rect { fill: var(--chart-qualitative-4) !important; stroke: var(--chart-qualitative-4) !important; }
+figure.diagram .pieCircle:nth-of-type(5), figure.diagram .legend:nth-child(5 of .legend) rect { fill: var(--chart-qualitative-5) !important; stroke: var(--chart-qualitative-5) !important; }
+figure.diagram .pieCircle:nth-of-type(6), figure.diagram .legend:nth-child(6 of .legend) rect { fill: var(--chart-qualitative-6) !important; stroke: var(--chart-qualitative-6) !important; }
+figure.diagram .pieCircle:nth-of-type(7), figure.diagram .legend:nth-child(7 of .legend) rect { fill: var(--chart-qualitative-7) !important; stroke: var(--chart-qualitative-7) !important; }
+figure.diagram .pieCircle:nth-of-type(8), figure.diagram .legend:nth-child(8 of .legend) rect { fill: var(--chart-qualitative-8) !important; stroke: var(--chart-qualitative-8) !important; }
+figure.diagram .pieCircle:nth-of-type(9), figure.diagram .legend:nth-child(9 of .legend) rect { fill: var(--chart-qualitative-9) !important; stroke: var(--chart-qualitative-9) !important; }
+figure.diagram .pieCircle:nth-of-type(10), figure.diagram .legend:nth-child(10 of .legend) rect { fill: var(--chart-qualitative-10) !important; stroke: var(--chart-qualitative-10) !important; }
+figure.diagram .pieCircle:nth-of-type(11), figure.diagram .legend:nth-child(11 of .legend) rect { fill: var(--chart-qualitative-11) !important; stroke: var(--chart-qualitative-11) !important; }
+figure.diagram .pieCircle:nth-of-type(12), figure.diagram .legend:nth-child(12 of .legend) rect { fill: var(--chart-qualitative-12) !important; stroke: var(--chart-qualitative-12) !important; }
+/* A bar chart (Mermaid's xychart-beta) takes the same palette: its series
+   k (bar-plot-<k-1>, counted with any line series) is --chart-qualitative-k,
+   on no background of its own, its title, axes and labels in the page's
+   text colour. So it too is left out of the dark-mode invert. */
+html.dark figure.diagram svg[aria-roledescription="xychart"] { filter: none; }
+figure.diagram svg[aria-roledescription="xychart"] .background { fill: none !important; }
+figure.diagram svg[aria-roledescription="xychart"] :is(.chart-title, .left-axis, .bottom-axis, .top-axis) text { fill: var(--neutral-1-on) !important; }
+figure.diagram svg[aria-roledescription="xychart"] :is(.left-axis, .bottom-axis, .top-axis) path { stroke: var(--neutral-1-on) !important; }
+figure.diagram [class^="bar-plot-"] rect { fill: var(--xy) !important; stroke: var(--xy) !important; }
+figure.diagram [class^="line-plot-"] path { stroke: var(--xy) !important; }
+figure.diagram :is(.bar-plot-0, .line-plot-0) { --xy: var(--chart-qualitative-1); }
+figure.diagram :is(.bar-plot-1, .line-plot-1) { --xy: var(--chart-qualitative-2); }
+figure.diagram :is(.bar-plot-2, .line-plot-2) { --xy: var(--chart-qualitative-3); }
+figure.diagram :is(.bar-plot-3, .line-plot-3) { --xy: var(--chart-qualitative-4); }
+figure.diagram :is(.bar-plot-4, .line-plot-4) { --xy: var(--chart-qualitative-5); }
+figure.diagram :is(.bar-plot-5, .line-plot-5) { --xy: var(--chart-qualitative-6); }
+figure.diagram :is(.bar-plot-6, .line-plot-6) { --xy: var(--chart-qualitative-7); }
+figure.diagram :is(.bar-plot-7, .line-plot-7) { --xy: var(--chart-qualitative-8); }
+figure.diagram :is(.bar-plot-8, .line-plot-8) { --xy: var(--chart-qualitative-9); }
+figure.diagram :is(.bar-plot-9, .line-plot-9) { --xy: var(--chart-qualitative-10); }
+figure.diagram :is(.bar-plot-10, .line-plot-10) { --xy: var(--chart-qualitative-11); }
+figure.diagram :is(.bar-plot-11, .line-plot-11) { --xy: var(--chart-qualitative-12); }
+.diagram-error { border-left: 3px solid var(--error-7, var(--warn-7)); padding: 2px 0 2px 10px; font-size: var(--font-size--1); }
+.diagram-error pre { margin: 4px 0 0; }
+
+/* Images sent with a card: thumbnails in a row, each opening the image. */
+.card-images { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.card-images img { display: block; height: 72px; width: auto; max-width: 160px; object-fit: cover; border-radius: 4px; border: var(--border-width-1) solid var(--neutral-4); background: var(--neutral-2); }
+.card a > img, .md a > img { cursor: zoom-in; }
+.img-zoom { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 56px 24px 24px; background: color-mix(in oklab, var(--neutral-1) 72%, transparent); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); cursor: zoom-out; }
+.img-zoom img { display: block; width: min(100%, calc((100dvh - 80px) * var(--ar, 1))); height: auto; max-height: 100%; object-fit: contain; border: var(--border-width-1) solid var(--neutral-4); border-radius: 6px; box-shadow: 0 8px 32px color-mix(in oklab, var(--neutral-12) 25%, transparent); }
+.img-zoom-close { position: absolute; top: 12px; right: 16px; padding: 6px 14px; border: var(--border-width-1) solid var(--neutral-4); border-radius: 6px; background: var(--neutral-2); color: var(--neutral-12); font: inherit; cursor: pointer; }
+/* A picture in a card's text, a screenshot say, fits the card and stays
+   short enough to read the card around it. */
+.doc img, .doc video { max-width: 100%; height: auto; }
+.transcript { display: grid; gap: var(--size-1); margin-block: var(--size-1); }
+.transcript video { width: 100%; height: auto; }
+.transcript .players { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: var(--size-1); }
+.transcript .player { display: flex; align-items: center; gap: var(--size--1); }
+.transcript .player audio { flex: 1; min-width: 0; }
+.transcript input { width: 100%; font: inherit; padding: var(--size--1); border: var(--border-width-1) solid var(--neutral-4); border-radius: 4px; background: var(--neutral-1); color: inherit; }
+.transcript ol { list-style: none; margin: var(--size--1) 0 0; padding: 0; max-height: 50vh; overflow-y: auto; }
+.transcript li { padding: var(--size--1); border-radius: 4px; }
+.transcript li.chapter { font-weight: 600; padding-top: var(--size-1); }
+.transcript li[data-t] { cursor: pointer; }
+.transcript li[aria-current] { background: var(--neutral-3); }
+.transcript mark { background: var(--neutral-5); color: inherit; border-radius: 2px; }
+.transcript li > button { font: inherit; font-family: var(--font-mono); font-size: var(--font-size--1); color: var(--neutral-8); background: none; border: 0; padding: 0; cursor: pointer; }
+/* Narrow, a document's code blocks, tables and pictures (a chart is an
+   image on its own line) run to both edges of the screen, as notes.css
+   runs blocks directly in <main>: pulled out by the body's gutter,
+   square, a table's outer cells keeping the text's edge. A picture that
+   links to itself opens alone, for the browser to zoom. */
+@media (max-width: 47.99rem) {
+  main > .doc > :is(figure, pre, table), main > .doc > details > figure { margin-inline: calc(-1 * var(--gutter)); max-width: calc(100% + 2 * var(--gutter)); }
+  main > .doc > p > img:only-child, main > .doc > p > a:only-child > img { display: block; margin-inline: calc(-1 * var(--gutter)); max-width: calc(100% + 2 * var(--gutter)); border-inline: 0; border-radius: 0; }
+  main > .doc > pre, main > .doc > figure > pre, main > .doc > details > figure > pre { border-inline: 0; border-radius: 0; }
+  main > .doc > table :is(th, td):first-child { padding-left: var(--gutter); }
+  main > .doc > table :is(th, td):last-child { padding-right: var(--gutter); }
+}
+.text.md img, .text.md video { vertical-align: bottom; max-width: 100%; max-height: 480px; width: auto; height: auto; object-fit: contain; border-radius: 4px; border: var(--border-width-1) solid var(--neutral-4); }
+/* Pictures next to each other share a row, as many as fit: the ones in
+   one paragraph, and paragraphs that hold only pictures, one after another. */
+.text.md p:has(> img) { display: inline-flex; flex-wrap: wrap; gap: 0.5rem; align-items: flex-start; vertical-align: top; margin: 0 0.5rem 0.5rem 0; }
+.card-images .file-plate { align-self: flex-start; display: inline-flex; align-items: baseline; gap: 8px; max-width: 100%; padding: 6px 10px; border-radius: 4px; border: var(--border-width-1) solid var(--neutral-4); background: var(--neutral-2); color: var(--neutral-12); text-decoration: none; }
+.card-images .file-plate .file-name { font-family: var(--font-mono); overflow-wrap: anywhere; }
+.card-images .file-plate .file-size { color: var(--neutral-10); white-space: nowrap; }
+.card-images .file-plate .file-act { color: var(--primary-9); text-decoration: underline; white-space: nowrap; }
+
+/* Forks: a badge both ways (forked from, forked), and the note above the
+   request box while you are writing one. */
+.badge.fork { background: var(--neutral-1); color: var(--neutral-1-dim); font-weight: 400; }
+.badge.fork a { color: inherit; }
+.fork-note { margin: 0 0 6px; font-size: var(--font-size--1); color: var(--neutral-1-dim); }
+.fork-note .act { margin-left: 6px; }
+
+/* A transclusion: a card's text shown where it is referred to (a task
+   summary's outcome), clipped, fading out, with a link to where it lives. */
+.transclusion { border-radius: 6px; padding: 6px 10px; background: var(--neutral-2); }
+.transclusion-head { font-size: var(--font-size--2); color: var(--neutral-1-dim); margin-bottom: 4px; }
+.transclusion-head a { color: inherit; }
+/* A page transcluded into a document is a section of it: its title is a
+   heading like the page's own, and an optional note sits under it. */
+h2.transclusion-head { font-size: var(--font-size-3); color: var(--neutral-1-on); margin: var(--size-1) 0 var(--size-1); }
+h2.transclusion-head a { text-decoration: none; }
+h2.transclusion-head a:hover { text-decoration: underline; }
+/* The note is a status bar across the top of the card: one line, its parts
+   set apart by the " · " the writer puts between them. */
+.transclusion-note { background: var(--neutral-3); border-radius: 6px; padding: 6px 10px; margin: 0 0 10px; font-size: var(--font-size--1); line-height: 1.6; }
+.transclusion-note p { margin: 0; max-width: none; }
+.transclusion .text.md { max-height: 16em; overflow: hidden; -webkit-mask-image: linear-gradient(to bottom, #000 75%, transparent); mask-image: linear-gradient(to bottom, #000 75%, transparent); }
+.transclusion figure.diagram { margin: 4px 0; }
+
+/* A status bar (serve.nu, status-html): where the thing a page is about
+   stands, at its top. No box: space and weight set it apart. The status
+   itself is big; under it a row of facts, each a small label over its
+   value; then a row of links. A state mark here is its colour alone. */
+.doc-status { margin: var(--size-1) 0 var(--size-3); }
+.doc-status .st-now { font-size: var(--font-size-2); font-weight: 600; line-height: 1.25; margin: 0; max-width: none; text-wrap: balance; }
+.doc-status .st-row { list-style: none; padding: 0; margin: var(--size-1) 0 0; display: flex; flex-wrap: wrap; gap: var(--size--1) var(--size-3); }
+.doc-status .st-row li { margin: 0; padding: 0; }
+.doc-status .st-row li::before { content: none; }
+.doc-status .st-label { display: block; font-size: var(--font-size--2); text-transform: uppercase; letter-spacing: 0.06em; color: var(--neutral-1-dim); }
+.doc-status .st-value { font-weight: 600; font-variant-numeric: tabular-nums; }
+.doc-status .state-mark { background: none; padding: 0; border-radius: 0; font-weight: inherit; white-space: normal; }
+.transclusion .doc-status { margin: 0 0 var(--size-2); }
+
+/* A task summary (cards.html, task_summary): one task at a glance. No border
+   of its own (where it sits frames it); its status badge in the status's
+   colour: amber needs you, blue in flight, green finished, grey otherwise. */
+.task-summary { padding: var(--size--1) var(--size-1); background: var(--neutral-1); }
+.task-summary .ts-title { font-weight: 600; margin: 0 0 6px; white-space: pre-wrap; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.task-summary .ts-label { display: block; font-size: var(--font-size--2); text-transform: uppercase; letter-spacing: 0.04em; color: var(--neutral-1-dim); margin-bottom: 2px; }
+.task-summary .ts-clamp { max-height: 10em; overflow: hidden; -webkit-mask-image: linear-gradient(to bottom, #000 70%, transparent); mask-image: linear-gradient(to bottom, #000 70%, transparent); }
+.task-summary .ts-choices { margin: 4px 0 0; padding-left: 1.4em; font-size: var(--font-size--1); }
+.task-summary .ts-note { color: var(--neutral-1-dim); font-size: var(--font-size--1); margin: 0; }
+.task-summary .ts-foot { margin: 6px 0 0; font-size: var(--font-size--2); color: var(--neutral-1-dim); }
+.task-summary .ts-foot a { color: inherit; }
+.badge.ts-needs-you { background: var(--warn-7); color: var(--warn-7-on); }
+.badge.ts-waiting, .badge.ts-snoozed, .badge.ts-cleared { background: var(--neutral-3); color: var(--neutral-1-dim); }
+
+/* The documents a task links to, on its summary (n2 #2801). */
+.ts-docs { font-size: var(--font-size--1); margin: 6px 0 0; color: var(--neutral-1-dim); }
+
+/* A card being edited (n2 #1569): its text gives way to its Markdown, in an
+   editor where the text sat, with what the keys do under it. */
+.card:has(> form[data-ignore-morph]:not([hidden])) > .text { display: none; }
+.card > form[data-ignore-morph]:not([hidden]) { display: flex; flex-direction: column; gap: var(--size--1); white-space: normal; padding: var(--size-1); border-radius: var(--size--1); background: var(--neutral-2); box-shadow: var(--shadow-2); }
+/* Like Stacks2's in-place edit: no box of its own, the card's own text size,
+   room between the lines. The raised card around it says it is open. */
+.card > form[data-ignore-morph] > textarea { box-sizing: border-box; width: 100%; min-height: 12lh; field-sizing: content; resize: vertical; font-family: var(--font-mono); font-size: var(--font-size-0); line-height: var(--font-line-height-3); padding: 0; border: 0; outline: none; background: transparent; color: var(--neutral-1-on); }
+.card > form[data-ignore-morph] > p { margin: 0; font-size: var(--font-size--2); color: var(--neutral-1-dim); }
+.card > form[data-ignore-morph] > p > button { margin-left: var(--size--1); }
+/* What happened to a send that went nowhere: nothing changed (rest), or
+   the server refused it (error). */
+.card > form[data-ignore-morph] > output { font-size: var(--font-size--1); color: var(--neutral-1-on); }
+.card > form[data-ignore-morph] > output:empty { display: none; }
+.card > form[data-ignore-morph] > output[data-error] { color: var(--error-9); }
+/* The diff view (diffview.html, design: diff view): a change, file by
+   file, each file a piece of its own with its whole diff. Colour is state
+   only: an added line is ok's, a removed one error's, as in a diff code
+   block; a file ticked viewed (kept in the store, n2 #2422) goes quiet, as
+   a punch card's item does, and folds to its header line. Its path folds
+   or opens any file, ticked or not, until its next tick (.dv-fold,
+   .dv-open; n2 #2542). Its ask box still opens under the line. A long
+   file's lines scroll inside their own block, at most 45% of the window
+   tall (n2 #2540, #2628): the doc column has no height of its own, so the
+   window is the container; the header line and notes stay above it. */
+/* The summary line (n2 #2779): files viewed, lines in all, lines still to
+   review. It sticks to the top of the window (under the page's pinned top
+   row) while its diff view is on screen, and scrolls away with it after;
+   one line of a fixed height (--dv-pin), so a jump to a file can stop
+   below it. */
+.dv { --dv-pin: 2rem; }
+.dv-count { position: sticky; top: 0; z-index: 4; height: var(--dv-pin); line-height: var(--dv-pin); margin: 0 0 6px; padding: 0 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: var(--font-size--1); color: var(--neutral-1-dim); background: var(--neutral-1); border-bottom: var(--border-width-1) solid var(--neutral-4); }
+.dv-count b { font-weight: 600; color: var(--neutral-1-on); }
+body:has(#sf-row) .dv-count { top: 46px; }
+/* As wide as the files it pins over, whatever caps a paragraph's width. */
+main .dv-count { max-width: none; }
+.dv-hint { font-size: var(--font-size--1); color: var(--neutral-1-dim); margin: 0 0 6px; }
+.dv-file { background: var(--neutral-1); border: var(--border-width-1) solid var(--neutral-4); border-radius: 6px; margin: 0 0 var(--size-1); overflow: hidden; }
+.dv-talk { padding: 6px 12px; }
+.dv-head { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; font-family: var(--font-mono); font-size: var(--font-size--1); }
+.dv-path { font-weight: 600; overflow-wrap: anywhere; flex: 1 1 16rem; cursor: pointer; }
+.dv-state, .dv-tick { color: var(--neutral-1-dim); white-space: nowrap; }
+.dv-tick input { cursor: pointer; }
+.dv-about:has(.dv-tick input:checked) .dv-path { color: var(--neutral-1-dim); font-weight: 400; }
+.dv-counts, .dv-head .act { white-space: nowrap; }
+.dv-adds { color: var(--ok-8); } .dv-dels { color: var(--error-9); }
+.dv-notes { font-size: var(--font-size--1); margin: 4px 0 0; }
+.dv-notes p { margin: .25rem 0; } .dv-notes > :first-child { margin-top: 0; } .dv-notes > :last-child { margin-bottom: 0; }
+.dv-ask .send-box { margin: 6px 0 2px; }
+.dv-file:has(.dv-tick input:checked):not(.dv-open) :is(.dv-notes, .dv-rows), .dv-file.dv-fold :is(.dv-notes, .dv-rows) { display: none; }
+.dv-rows { overflow: auto; max-height: 45vh; border-top: var(--border-width-1) solid var(--neutral-4); }
+/* The diff view's file list (n2 #2755): drawn after the view, it sits in
+   the page's sections list, indented under the heading the view is in
+   (base.html moves it there); in the page itself it is not shown, except in
+   design's story. A file ticked viewed is struck out and goes quiet, as its
+   path does. */
+main .dv-toc { display: none; }
+main .story-render .dv-toc { display: block; }
+.dv-toc { list-style: none; margin: 2px 0 4px; padding: 0 0 0 12px; font-size: var(--font-size--1); }
+.dv-toc li { margin: 1px 0; }
+.dv-toc a { overflow-wrap: anywhere; }
+.dv-toc .dv-toc-viewed a { text-decoration: line-through; color: var(--neutral-1-dim); }
+/* A jump to a file (its list, or a #dvf- link) puts its header line just
+   under the page's pinned top row and the view's summary line, not
+   beneath them. */
+.dv-file { scroll-margin-top: calc(var(--dv-pin) + var(--size-0)); }
+body:has(#sf-row) .dv-file { scroll-margin-top: calc(46px + var(--dv-pin) + var(--size-0)); }
+.dv-lines { width: max-content; min-width: 100%; }
+.dv-r { display: flex; line-height: 20px; font-family: var(--font-mono); font-size: var(--font-size--1); white-space: pre; }
+.dv-no { flex: none; width: 3.5em; padding-right: 6px; text-align: right; color: var(--neutral-1-dim); user-select: none; }
+.dv-sign { flex: none; width: 1.4em; text-align: center; user-select: none; }
+.dv-code { padding-right: 16px; }
+.dv-add { background: var(--ok-2); } .dv-add .dv-sign { color: var(--ok-8); }
+.dv-del { background: var(--error-2); } .dv-del .dv-sign { color: var(--error-9); }
+.dv-hunk, .dv-meta { background: var(--neutral-3); color: var(--neutral-1-dim); }
+/* A fold (design: fold, n2 #2996): its whole text, in a block that
+   scrolls inside itself past 45% of the window, as a diff view file's
+   lines do; Edit under it. The editor takes the same place; sent, the
+   fold is busy. */
+.doc-fold { margin: .9rem 0; }
+.doc-fold [hidden] { display: none; }
+.doc-fold .fold-view { max-height: 45vh; overflow: auto; border: var(--border-width-1) solid var(--neutral-4); border-radius: 6px; padding: .2rem .9rem; background: var(--neutral-1); }
+.fold-bar { display: flex; gap: 12px; align-items: baseline; font-size: var(--font-size--1); color: var(--neutral-1-dim); margin: .3rem 0 .6rem; }
+.doc-fold .fold-bar .act { font-size: var(--font-size--1); }
+.doc-fold textarea.fold-edit { display: block; box-sizing: border-box; width: 100%; height: 45vh; font: var(--font-size--1)/1.45 ui-monospace, monospace; padding: .6rem; border: var(--border-width-1) solid var(--neutral-6); border-radius: 6px; background: var(--neutral-1); color: var(--neutral-1-on); resize: vertical; }
+/* Versions of a document (design: versions, n2 #2963): the switch above
+   them names each version, the one shown in bold as the page you are on is
+   in the nav; the others are links. Being shown is not a state, so it has
+   no colour. It sticks to the top of the window (under the page's pinned
+   top row) while the versions are on screen, as the diff view's summary
+   line does, one line of a fixed height (--vs-pin), so a jump to a heading
+   stops below it. */
+.doc-versions { --vs-pin: 2rem; }
+.version-switch { position: sticky; top: 0; z-index: 4; height: var(--vs-pin); line-height: var(--vs-pin); margin: 0 0 var(--size-0); padding: 0 2px; color: var(--neutral-1-dim); background: var(--neutral-1); border-bottom: var(--border-width-1) solid var(--neutral-4); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body:has(#sf-row) .version-switch { top: 46px; }
+main .version-switch { max-width: none; }
+.version-switch a.on { color: var(--neutral-1-on); font-weight: 600; text-decoration: none; cursor: default; }
+.doc-version :is(h2, h3) { scroll-margin-top: calc(var(--vs-pin) + var(--size-0)); }
+body:has(#sf-row) .doc-version :is(h2, h3) { scroll-margin-top: calc(46px + var(--vs-pin) + var(--size-0)); }
+/* A task's class and the focus row (n2 #2361). Focus is your attention over
+   classes, not a state, so it has no state colour: a focused class is a
+   grey pill (neutral-3, as pills are), an unfocused one only its outline,
+   its name quiet. */
+.focus-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; padding: 5px 10px; margin-top: var(--size-1); }
+.focus-h, .task-class .tc-h, .task-class .tc-to { font-size: var(--font-size--2); color: var(--neutral-1-dim); text-transform: uppercase; letter-spacing: 0.04em; }
+.focus-h { margin-right: 2px; }
+.focus-toggle { font: inherit; font-size: var(--font-size--1); padding: 1px 10px; border-radius: 10px; cursor: pointer; border: var(--border-width-1) solid var(--neutral-4); background: none; color: var(--neutral-1-dim); }
+.focus-toggle[aria-pressed="true"] { background: var(--neutral-3); border-color: var(--neutral-3); color: var(--neutral-1-on); font-weight: 600; }
+.focus-toggle:hover { border-color: var(--neutral-8); }
+.task-class { margin: 6px 0 0; font-size: var(--font-size--1); }
+.task-class .tc-now { font-weight: 600; margin-right: 4px; }
+.task-class .tc-none { color: var(--neutral-1-dim); margin-right: 4px; }
+.task-class .act { margin-left: 4px; }
+/* The requests page's task rows and the board's headings (stacks.html;
+   n2 #2604), here so design's stories draw them as the page does. Scoped
+   to the stacks (.sv) and a story's rows (.sv-rows) with :where, so their
+   weight is a bare .clip's and the page's own rules (selected, the
+   statuses) still win over them. */
+:where(.sv, .sv-rows) .clip { display: block; width: 100%; text-align: left; font: inherit; font-size: var(--font-size--1); color: var(--neutral-1-on); background: none; border: 0; padding: 5px 10px; cursor: pointer; border-radius: 6px; }
+:where(.sv, .sv-rows) .clip:hover { background: var(--neutral-3); }
+:where(.sv, .sv-rows) .clip .c-title { display: block; font-weight: 600; overflow-wrap: anywhere; }
+:where(.sv, .sv-rows) .clip .c-note { display: block; color: var(--neutral-1-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+:where(.sv, .sv-rows) .clip .c-meta { color: var(--neutral-1-dim); font-size: var(--font-size--2); }
+/* A lane's divider: a slight line, named, with its count. */
+:where(.sv, .sv-rows) .clip-divider { font-size: var(--font-size--2); color: var(--neutral-1-dim); text-transform: uppercase; letter-spacing: 0.04em; padding: 10px 10px 3px; }
+.sf-group-n { color: var(--neutral-1-dim); }
+/* A task's row (after nutrino's): its state word and title on one line,
+   then a quiet line of where it stands, cut to the width. The state word is
+   the task summary's badge, in its state's colour. */
+.task-row .c-line { display: block; }
+.task-row .c-line .badge { margin-right: 6px; }
+:where(.sv, .sv-rows) .task-row .c-title { display: inline; }
+.task-row .c-where { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--neutral-1-dim); font-size: var(--font-size--2); margin-top: 1px; }
+:where(.sv, .sv-rows) .task-row .c-where .c-note { display: inline; }
+.task-row.selected .c-where { color: inherit; }
+/* An unfocused class's tasks (n2 #2361): quiet, in their own group below
+   the rest, the state word grey too; still a task you can pick and go
+   into. */
+.clip.quiet .c-title { font-weight: 400; color: var(--neutral-1-dim); }
+.clip.quiet.selected .c-title { color: var(--neutral-1-on); }
+.clip.quiet .c-line .badge { background: var(--neutral-3); color: var(--neutral-1-dim); }
+/* A class heading: the class's name over its lanes, a step above their
+   dividers. A class is not a state, so it has no colour: weight and space
+   set it apart. */
+.class-heading { font-size: var(--font-size-0); font-weight: 700; color: var(--neutral-1-on); padding: 18px 10px 0; }
+.class-heading .sf-group-n { font-weight: 400; }
+.ts-divider.class-heading { font-size: var(--font-size-0); font-weight: 700; text-transform: none; letter-spacing: normal; color: var(--neutral-1-on); padding: 18px 14px 0; }
+
+/* A details part in a document (design: details): shut under its summary. */
+.doc-details { margin: var(--size-0) 0; }
+.doc-details > summary { cursor: pointer; width: fit-content; }
+/* A row with a handle, on the copy of the requests page (n2 #7303): its
+   own card: its state, name and time on top, its picture framed under them,
+   shrunk to fit whole, so a screenshot of n2 reads as a picture (n2 #7591). */
+.task-row:has(.c-handle) { max-width: 32rem; display: grid; grid-template-columns: 1fr; grid-template-rows: auto auto auto; padding: var(--size-0); margin-bottom: var(--size-2); border: var(--border-width-1) solid var(--neutral-4); border-radius: 12px; background: var(--neutral-2); overflow: hidden; }
+.task-row .c-handle { grid-area: 3 / 1 / 4 / 2; width: 100%; aspect-ratio: 16 / 9; border: var(--border-width-1) solid var(--neutral-4); border-radius: 8px; overflow: hidden; background: var(--neutral-3); display: grid; place-items: center; }
+.task-row .c-handle img { width: 100%; height: 100%; object-fit: contain; }
+.task-row .c-tile { font-weight: 600; font-size: var(--size-3); color: var(--neutral-1-dim); }
+.task-row:has(.c-handle) :is(.c-line, .c-where) { grid-column: 1; margin: 0; padding: 0; background: none; }
+.task-row:has(.c-handle) .c-line { grid-row: 1; font-weight: 600; }
+.task-row:has(.c-handle) .c-where { grid-row: 2; margin-bottom: var(--size--1); }
+.task-row .c-handle:not(:has(img)) { aspect-ratio: auto; padding: var(--size-0); }
+.task-row .c-shared { display: inline-flex; align-items: center; gap: 0.3ch; margin-right: 6px; color: var(--neutral-1-dim); font-size: var(--font-size--1); font-weight: 400; }
+
+/* Tiles (design: kind title): neutral tiles in a grid, each title in its
+   kind's brand colour. The brand colours: one per kind, deep on a light
+   page, light on a dark one (n2 #9932). */
+:root { --brand-blue: #2f5fd0; --brand-amber: #a86a00; --brand-violet: #6d3fd0; --brand-green: #1f7a4a; --brand-red: #c03a3a; --brand-teal: #0f7a8a; }
+:root.dark { --brand-blue: #8fb0f5; --brand-amber: #e9b35f; --brand-violet: #b49af0; --brand-green: #7fcf9f; --brand-red: #ef8a8a; --brand-teal: #7cc8d8; }
+.doc .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: var(--size-1); margin-block: var(--size-1); }
+.doc .tiles > section { padding: var(--size-1); border: var(--border-width-1) solid var(--neutral-4); border-radius: var(--border-radius-2); background: var(--neutral-2); }
+.doc .tiles > section > h4 { margin: 0 0 var(--size--2); color: var(--kind); }
+.doc .tiles > section > :last-child { margin-bottom: 0; }
+/* Spectrum (design: spectrum): a scale read top to bottom. The scale is a
+   line down the left with a dot per point; a zone's band takes its state's
+   tint; a line across is a rule with its label; notes sit at the right. */
+.doc .spectrum { margin-block: var(--size-1); --axis: var(--size-1); position: relative; padding-top: 14px; }
+/* the scale's arrowhead: the axis points up, toward claiming more (n2 #10159) */
+.doc .spectrum::before { content: ""; position: absolute; top: 0; left: calc(var(--axis) + 1px - 7px); border: 7px solid transparent; border-top: 0; border-bottom: 14px solid var(--neutral-8); }
+.doc .spectrum > ol { list-style: none; margin: 0; padding: var(--size-1) var(--size-1) var(--size-1) calc(var(--axis) + var(--size-2)); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--size--1) var(--size-2); background-image: linear-gradient(var(--neutral-8), var(--neutral-8)); background-size: 2px 100%; background-repeat: no-repeat; background-position: var(--axis) 0; }
+.doc .spectrum > ol.ok { background-color: var(--ok-2); }
+.doc .spectrum > ol.warn { background-color: var(--warn-2); }
+.doc .spectrum > ol.error { background-color: var(--error-2); }
+.doc .spectrum li { margin: 0; max-width: none; }   /* not prose: the reading-width cap would cut its lines short */
+.doc .spectrum li.note > div + div { margin-top: var(--size--1); }
+.doc .spectrum li > b, .doc .spectrum li.note b { display: block; }
+/* a title and the words under it read as one sentence: the title a little
+   heavier, the rest in the same ink and size (n2 #10170) */
+.doc .spectrum li > b, .doc .spectrum li.note b { font-weight: var(--font-weight-semi-bold); }
+.doc .spectrum li > small, .doc .spectrum li.note small { display: block; font-size: inherit; line-height: 1.4; }
+.doc .spectrum li.point { grid-column: 1; position: relative; }
+.doc .spectrum li.point::before { content: ""; position: absolute; left: calc(-1 * var(--size-2) - 4px); top: 0.45em; width: 10px; height: 10px; border-radius: 50%; background: var(--neutral-12); }
+.doc .spectrum li.note { grid-column: 2; }
+.doc .spectrum li.line { grid-column: 1 / -1; border-top: 2px solid var(--neutral-12); padding-top: var(--size--2); display: flex; flex-wrap: wrap; gap: 0 var(--size-1); align-items: baseline; }
+/* a line opens the zone under it: the rule is the band's top edge, so the
+   colour changes exactly at it, and its label heads the band it starts
+   (n2 #10100, #10110) */
+.doc .spectrum > ol:has(> li.line:first-child) { padding-top: 0; }
+.doc .spectrum li.line { margin-right: calc(-1 * var(--size-1)); }
+.doc .spectrum li.line.dashed { border-top-style: dashed; }
+.doc .spectrum li.line.ok { border-top-color: var(--ok-8); }
+.doc .spectrum li.line.ok > b { color: var(--ok-8); }
+@media (max-width: 40rem) { .doc .spectrum > ol { grid-template-columns: 1fr; } .doc .spectrum li.note { grid-column: 1; } }
+

@@ -1,0 +1,97 @@
+# What n2's columns templates need, built from the folded board: the same
+# fields n2's server gives them (serve.nu: threads, base, send-box, act),
+# so templates/ is n2's, unchanged.
+use http-nu/html [ICONIFY SCRIPT-ICONIFY]
+use fold.nu
+
+export def esc-html []: string -> string { str replace -a '&' '&amp;' | str replace -a '<' '&lt;' | str replace -a '>' '&gt;' | str replace -a '"' '&quot;' }
+
+export def send-box [sig: string, url: string, placeholder: string, --token, --label: string = "Send"]: nothing -> string {
+  let busy = $"($sig)_busy"
+  let post = "@post('" + $url + "')"
+  let submit = if $token { "$" + $sig + ".trim() && ($" + $sig + "_token = Math.random().toString(36).slice(2), $" + $busy + " = true, " + $post + ")" } else { "$" + $sig + ".trim() && ($" + $busy + " = true, " + $post + ")" }
+  let token_def = if $token { $" data-signals:($sig)_token__ifmissing=\"''\"" } else { "" }
+  let images = $"($sig)_images"
+  let chips = $"<div class=\"send-chips\" data-ignore-morph data-effect=\"$($images) === '' && el.dispatchEvent\(new CustomEvent\('n2-chips-clear', {bubbles: true}\)\)\"></div><input type=\"hidden\" data-bind:($images)>"
+  $"<form class=\"send-box\" data-signals:($sig)__ifmissing=\"''\" data-signals:($images)__ifmissing=\"''\"($token_def) data-on:submit=\"($submit)\">($chips)<input data-bind:($sig) data-attr:disabled=\"$($busy)\" autocapitalize=\"off\" autocorrect=\"off\" autocomplete=\"off\" placeholder=\"($placeholder)\" aria-label=\"($placeholder)\"><button type=\"submit\" data-attr:disabled=\"$($busy)\">($label)</button></form>"
+}
+export def busy-area [...sigs: string]: nothing -> string {
+  let defs = $sigs | each {|s| $"data-signals:($s)_busy=\"false\"" } | str join " "
+  let any = $sigs | each {|s| $"$($s)_busy" } | str join " || "
+  $"($defs) data-class:busy=\"($any)\""
+}
+def reset-signals [values: record]: nothing -> string {
+  let pairs = $values | transpose k v | each {|r| $"($r.k): ($r.v | to json -r | str replace -a '"' "'")" } | str join ", "
+  $"data-signals=\"{($pairs)}\""
+}
+def leaving-area [sig: string]: nothing -> string { $"data-signals:($sig)_gone=\"false\" data-class:leaving=\"$($sig)_gone\"" }
+def act [label: string, --on: string, --show: string, --prevent]: nothing -> string {
+  let show_attr = if $show == null { "" } else { $" data-show=\"($show)\"" }
+  if $on != null { $"<button type=\"button\" class=\"act\"($show_attr) data-on:click(if $prevent { '__prevent' } else { '' })=\"($on)\">($label)</button>" } else { $"<span class=\"act\">($label)</span>" }
+}
+def ms-of [at: string]: nothing -> int { try { $at | into datetime | into int | $in // 1000000 } catch { 0 } }
+def ago-text [ms: int]: nothing -> string {
+  let s = [0 ((((date now | into int) // 1000000) - $ms) // 1000)] | math max
+  let two = {|n| $n | into string | fill -a r -w 2 -c '0' }
+  let d = $s // 86400; let h = ($s // 3600) mod 24; let m = ($s // 60) mod 60; let sec = $s mod 60
+  if $s < 60 { $"($s)s ago" } else if $s < 3600 { $"($m)m (do $two $sec)s ago" } else if $s < 86400 { $"($h)h (do $two $m)m (do $two $sec)s ago" } else { $"($d)d ($h)h ago" }
+}
+
+# A card as cards.html draws it.
+def card-view [c: record, edit?: record]: nothing -> record {
+  let ms = ms-of $c.at
+  let body = if $c.kind == response { {html: ($c.text | .md | get __html)} } else { {text_html: ($c.text | esc-html)} }
+  $c | merge $body | merge {
+    ms: $ms ago: (ago-text $ms) forks: [] steps_done: ($c.steps | where done | length)
+    raw: ($c.text | esc-html | str replace -a "\n" "&#10;")
+    quote: ($c.text | str replace -a -r '(?s)```.*?```' ' ' | str replace -a -r '[*`#>"]' '' | str replace -a -r '\s+' ' ' | str trim | if ($in | str length) > 80 { ($in | str substring 0..<80) + "..." } else { $in })
+    picked: ($c.answer | split row "\n" | first) note: ($c.answer | split row "\n" | skip 1 | str join "\n" | str trim)
+  }
+  # an ask waiting on you carries its box; an answered one resets its signals
+  | if ($c.choices | is-not-empty) and $c.answer == "" { merge {area: (busy-area $"ans($c.id)") reply_box: (send-box $"ans($c.id)" $"/answer/($c.id)" "Add a note, or say something else")} } else if ($c.choices | is-not-empty) { merge {area: (reset-signals {$"ans($c.id)": "" $"ans($c.id)_images": "" $"ans($c.id)_busy": false $"pick($c.id)": -1})} } else { $in }
+  | if $edit != null { insert edit $edit } else { $in }
+}
+
+# The open tasks as n2's threads gives them to the columns page.
+export def threads []: record -> list {
+  $in | fold tasks | where not $it.request.cleared | each {|t|
+    let id = $t.request.id
+    let finished = $t.lane in [finished snoozed] and not ($t.asleep and $t.ask_lane == needs)
+    let asking = $t.ask_lane == needs
+    let edit = if $finished or $asking { {url: $"/followup/($id)" sig: $"fu($id)"} } else { null }
+    let latest = $t.responses | last | default $t.request
+    let ms = ms-of $latest.at
+    let clear = $"$clear($id)_gone = true; $clear($id)_busy = true; @post\('/clear/($id)'\)"
+    let at = {|k, label| act $label --show $"$sleep($id)_open && !$sleep($id)_busy" --on $"$sleep($id)_busy = true; @post\('/sleep/($id)?' + window.n2Sleep.query\('($k)'\)\)" --prevent }
+    {
+      request: (card-view $t.request $edit) responses: ($t.responses | each {|c| card-view $c $edit })
+      lane: $t.lane asleep: $t.asleep asleep_ask: ($t.asleep and $t.ask_lane == needs) class: "" class_line: "" stack: ($t.request.page | parse -r '^/stacks/(?<n>\d+)/' | get 0?.n | if $in == null { "" } else { $"s($in)" })
+      since_ms: $ms since_ago: (ago-text $ms)
+      area: (if $finished or $asking { [(busy-area $"fu($id)" $"clear($id)" $"sleep($id)" $"wake($id)") (leaving-area $"clear($id)") (reset-signals {$"wake($id)_busy": false $"sleep($id)_open": false})] | str join " " } else { reset-signals {$"fu($id)": "" $"fu($id)_images": "" $"fu($id)_busy": false $"clear($id)_busy": false $"clear($id)_gone": false} })
+      followup_box: (if $finished { send-box $"fu($id)" $"/followup/($id)" "Follow up on this" } else { "" })
+      acts: (if $finished or $asking { {
+        foot_follow: (if $finished { act "follow up" } else { "" })
+        foot_clear: (act "clear" --show $"!$clear($id)_busy" --on $clear --prevent)
+        foot_sleep: (if $t.asleep { act "wake" --show $"!$wake($id)_busy" --on $"$wake($id)_busy = true; @post\('/wake/($id)'\)" --prevent } else { [(act "sleep" --on $"$sleep($id)_open = !$sleep($id)_open" --prevent) (do $at morning "until morning") (do $at monday "until Monday") (do $at hours "for 2 hours")] | str join "" })
+      } } else { {} })
+    }
+  }
+}
+
+export def counts [ts: list]: nothing -> record {
+  {needs: ($ts | where lane == needs | length) finished: ($ts | where lane == finished | length) moving: ($ts | where lane == moving | length) snoozed: ($ts | where lane == snoozed | length)}
+}
+
+export def icons []: nothing -> record {
+  {
+    script: (SCRIPT-ICONIFY | get __html)
+    bell_off: (ICONIFY "lucide:bell-off" {width: "15" height: "15" class: "when-off"} | get __html)
+    bell: (ICONIFY "lucide:bell" {width: "15" height: "15" class: "when-on"} | get __html)
+    sun: (ICONIFY "lucide:sun" {width: "15" height: "15" class: "when-dark"} | get __html)
+    send: (ICONIFY "lucide:send" {width: "15" height: "15"} | get __html)
+    moon: (ICONIFY "lucide:moon" {width: "15" height: "15" class: "when-light"} | get __html)
+    pencil: (ICONIFY "lucide:pencil-line" {width: "15" height: "15"} | get __html)
+    pulse: (ICONIFY "lucide:activity" {width: "15" height: "15"} | get __html)
+    record: (ICONIFY "lucide:circle-dot" {width: "15" height: "15"} | get __html)
+  }
+}

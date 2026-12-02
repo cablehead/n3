@@ -1,0 +1,503 @@
+{% extends "base.html" %}
+{#- /prototypes/niri/ (n2 #11081): the requests as columns, niri style.
+    Where your attention is stays put: the column you are in keeps its
+    place on screen, and when you send in it, it becomes the newest and
+    moves to the left, and the view moves with it. -#}
+{% block head %}
+<link rel="stylesheet" href="/static/board.css?v={{ rev }}">
+<style>
+  /* layout only: the columns side by side, each scrolling on its own */
+  /* no sidebar (the contents are in the top row's fold: data-fold), and the
+     page is the window: the top row, then the columns taking the rest, so
+     nothing scrolls but the columns (n2 #11830, #11847) */
+  body { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); height: 100dvh; padding: 0; box-sizing: border-box; }
+  body > nav { display: none; }
+  /* Every part here runs edge to edge, so the body has no margin and each
+     part pads itself by the gutter: the top row needs no pulling out
+     (n2 #12162), and its line, marking where a page scrolls under it, has
+     nothing to mark (n2 #11919). */
+  html.fold .sf-row { margin: 0; border-bottom: 0; background: var(--neutral-3); }
+  /* (a trial, n2 #12390: the top row raised like the footer, the columns
+     framed between the two bars, as in Stacks2) */
+  #content { height: 100%; min-height: 0; display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); }
+  #niri { height: 100%; min-height: 0; }
+  /* New: no button in the top row. N, or New task in the menu, opens
+     the box over the middle of the window (n2 #12508). Closed, it stays in
+     the page, out of sight, so it can take the cursor. */
+  html.fold .sf-row .request-area:not(:focus-within):not(.sf-open) { position: absolute; width: 1px; height: 1px; overflow: hidden; opacity: 0; pointer-events: none; }
+  html.fold .sf-row .request-area:is(:focus-within, .sf-open) { position: fixed; inset: auto; top: 30dvh; left: 50%; transform: translateX(-50%); width: min(100ch, calc(100vw - 2 * var(--gutter))); margin: 0; z-index: 10; }
+  /* the footer (a trial, n2 #12020): where you are, what the picked task
+     offers, and the keys; quiet, and the floor the columns stop on */
+  /* all to the right: the bottom-left corner is where the browser shows a
+     link's address (grammar, Layers; n2 #12355) */
+  #niri-foot { display: flex; justify-content: flex-end; align-items: center; gap: var(--size-1); padding: var(--size--2) var(--size-1); font-size: var(--font-size--1); color: var(--neutral-1-dim); background: var(--neutral-3); }
+  #niri-foot { position: relative; }
+  /* Actions and your place sit centred under the picked column and follow
+     it as the row moves; the menu rises over that column, as wide as it
+     (n2 #12586, #12591) */
+  /* as tall as the top bar, so the two bars match (n2 #12653) */
+  #niri-foot { min-height: 46px; }
+  /* a thin line where the footer starts (n2 #12663), but not under the
+     picked column, which stays joined to the bar (n2 #12672) */
+  #niri-foot { box-shadow: inset 0 1px 0 var(--neutral-4); }
+  #niri-foot::before { content: ''; position: absolute; top: 0; left: var(--gap-l, 0); width: var(--gap-w, 0); height: 1px; background: var(--neutral-3); }
+  /* as Stacks2's footer: the label plain, centred on its key caps, a thin
+     line between the items (n2 #12638) */
+  #niri-foot .nf-menu { display: inline-flex; align-items: center; gap: 4px; text-decoration: none; color: var(--neutral-1-on); padding: 0; }
+  /* the keys overlay (n2 #12995): over the middle of the window, as New's
+     box opens there; one row per key */
+  #niri-keys { position: fixed; z-index: 50; left: 50%; top: 20dvh; transform: translateX(-50%); width: min(22rem, calc(100vw - 32px)); padding: var(--size-0) var(--size-1); border-radius: 8px; background: var(--neutral-2); box-shadow: var(--shadow-3); }
+  #niri-keys[hidden] { display: none; }
+  #niri-keys p { margin: 0 0 var(--size--1); color: var(--neutral-1-dim); font-size: var(--font-size--1); }
+  #niri-keys table { display: table; width: 100%; margin: 0; border: 0; }
+  #niri-keys td { padding: 4px 0; border: 0; }
+  #niri-keys td:last-child { text-align: right; }
+  /* a key on the lit row keeps its cap: the row's fill is the keys' own */
+  #niri-menu .choice.picked kbd { background: var(--neutral-5); }
+  #niri-foot .nf-menu kbd { display: inline-grid; place-items: center; min-width: 1.6em; height: 1.6em; line-height: 1; }
+  #niri-foot .nf-place { padding-left: var(--size-1); border-left: 1px solid var(--neutral-4); }
+  #niri-foot .nf-here { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); display: flex; align-items: center; gap: var(--size-1); white-space: nowrap; }
+  /* the menu (n2 #11996, a trial): rises out of the footer's right end as
+     the picked column rises out of it, the request box's .choices inside */
+  #niri-menu { position: absolute; z-index: 2; right: var(--size-1); bottom: 100%; width: min(28rem, calc(100% - 2 * var(--size-1))); max-height: 70dvh; overflow-y: auto; padding: var(--size--1); border-radius: 8px 8px 0 0; background: var(--neutral-3); box-shadow: var(--shadow-3); clip-path: inset(-2rem -2rem 0 -2rem); color: var(--neutral-1-on); font-size: var(--font-size-0); }
+  /* a phone has no keyboard: Actions alone */
+  /* Narrow, the row keeps what you glance at: the board's name, the
+     connection's dot (its round trip on hover), the counts and the menu;
+     the disk, the pulse and record go into the menu (data-fold-knobs,
+     n2 #12905), so it fits one line at a laptop's narrow window. */
+  @media (max-width: 63.99rem) {
+    html.fold .sf-row .conn .ms { display: none; }
+    html.fold .sf-row #sv-glance { order: 0; flex-basis: auto; }
+    html.fold .sf-row > #settings { margin-left: auto; }
+  }
+  /* With a mouse or trackpad (so most likely a keyboard), Actions shows its
+     keys at any width; on a touch screen it is a button, New's look in the
+     top row (n2 #12841). */
+  @media (pointer: coarse) {
+    #niri-foot .nf-menu { height: 2.2rem; padding: 0 var(--size-0); border-radius: 6px; background: var(--neutral-8); color: var(--neutral-1); font-size: var(--font-size-0); }
+    #niri-foot .nf-menu kbd { display: none; }
+  }
+  /* as the Stacks menu: the box is the top line, no frame of its own, one
+     thin line under it, the rows close to the edges (n2 #12516) */
+  /* one left edge for the picture, the typing line and the rows' words;
+     room above a picture for its x (n2 #12646) */
+  #niri-menu { padding: 0; --mi: 12px; }
+  #niri-menu .send-chips:not(:empty) { padding: 12px var(--mi) 0; }
+  #niri-menu .send-box { margin: 0; }
+  #niri-menu .send-box input { border: 0; border-radius: 0; background: none; box-shadow: none; outline: none; padding: var(--size--1) var(--mi); }
+  #niri-menu .choices { flex-direction: column; margin: 0; padding: 4px 0; border-top: 1px solid var(--neutral-4); }
+  #niri-menu .choice { padding: 4px var(--mi); }
+  /* one row lit at a time, the whole line, as in Stacks2: the pointer moves
+     it as the keys do (n2 #12477) */
+  #niri-menu .choice { width: 100%; border-radius: 0; }
+  #niri-menu .choice:hover { background: none; }
+  #niri-menu .choice.picked { background: var(--neutral-4); }
+  #niri-menu > p { margin: 0; padding: 4px var(--mi) 0; border-top: 1px solid var(--neutral-4); font-size: var(--font-size--1); color: var(--neutral-1-dim); }
+  /* an ask on a card: its question and choices to read; it's answered from
+     the menu, which works the card's own note box and choices */
+  .niri-col .card > form.send-box, .niri-col .card > .choice-hint { display: none !important; }
+  .niri-col .card > .choices { display: block; }
+  /* a task's follow up, sleep and clear are in the menu (n2 #12494) */
+  .niri-col .sv-thread-acts { display: none; }
+  .niri-col .card > .choices > .choice { display: list-item; list-style: disc inside; border: 0; background: none; box-shadow: none; padding: 0; pointer-events: none; }
+  /* a phone has no Ctrl key, and no room for the hints */
+  /* the column you're in sits in the middle of the window, its neighbours
+     showing on both sides (n2 #11684, #12599); the first one sits off the
+     window's edge by the same space as between columns (n2 #12209) */
+  /* no scroll bar: the footer's "4 of 12" says where you are (n2 #12270) */
+  #niri-cols { scrollbar-width: none; position: relative; --col: min(36rem, 92vw); display: grid; grid-auto-flow: column; grid-auto-columns: var(--col); gap: var(--size-1); overflow-x: auto; scroll-padding-inline: var(--size-1); height: 100%; padding: 0 var(--size-1); }
+  .niri-col { z-index: 1; overflow-y: auto; min-height: 0; margin: 0 0 var(--size--1); padding: var(--size--1) var(--size--1) var(--size-2); border-radius: 0 0 8px 8px; background: var(--neutral-2); }
+  /* where you are: the column comes up out of the footer, the same surface
+     with no seam, as Stacks's Cmd+K menu rises from its bar (n2 #12074);
+     its shadow stops at the footer. Amber would read as an ask waiting on you. */
+  /* a column is narrow: its replies and follow-ups run its full width, not
+     indented under the request as on the wide requests page (n2 #12209) */
+  .niri-col .card:is(.response, .request.followup) { margin-left: 0; }
+  .niri-col.off { display: none; }
+  .niri-col.gone { position: absolute; z-index: 0; top: 0; bottom: var(--size--1); width: var(--col); pointer-events: none; }
+  .niri-col.here { margin-bottom: 0; border-radius: 0; background: var(--primary-4); box-shadow: var(--shadow-3); clip-path: inset(0 -2rem); }
+  /* the picked column's picked card, as a stack page picks a clip: the
+     others dimmed, it raised (n2 #13723) */
+  .niri-col.here .card:not(.picked) { opacity: 0.6; }
+  /* a stack's name stays at the top of its column, so the whole stack can be
+     picked without scrolling up to it (n2 #14048) */
+  .niri-col > .stack-head { position: sticky; top: calc(-1 * var(--size--1)); z-index: 1; margin-top: calc(-1 * var(--size--1)); padding-top: var(--size--1); background: inherit; }
+  .niri-col.here :is(.card, .stack-head).picked { box-shadow: var(--shadow-2); }
+</style>
+{% endblock %}
+{% block body_attrs %} data-fold data-fold-knobs="disk engine-now-btn rec-btn"{% endblock %}
+{% block main %}
+<div id="niri" data-init="@get('/prototypes/niri/sse', {retry: 'always', openWhenHidden: true})">{{ live | safe }}</div>
+<div id="niri-keys" hidden role="dialog" aria-label="keyboard shortcuts"></div>
+<footer id="niri-foot"><div id="niri-menu" hidden><form class="send-box" onsubmit="return false"><div class="send-chips"></div><input type="hidden"><input placeholder="Type a follow-up, a note, or search" autocomplete="off" aria-label="the menu: a note, or a search"></form><p hidden></p><div class="choices" role="listbox"></div></div><span class="nf-here"><button type="button" class="act nf-menu">Actions <kbd>⌘</kbd><kbd>K</kbd></button><span class="nf-place"></span></span></footer>
+{% endblock %}
+{% block scripts %}
+<script>
+  // Where your attention is: one thread, kept by its number, not by its
+  // place, so a redraw that moves it moves the view with it.
+  (() => {
+    const box = document.getElementById('niri');
+    let here = sessionStorage.getItem('niri-here') || '';
+    // The primary focus (n2 #13135): F makes the picked column it, and the
+    // row is then that column and its associates, most recently changed
+    // nearest: for a stack, the tasks started from it; for a task started
+    // from a stack, the stack and its other tasks. Esc leaves it.
+    let primary = (() => { try { return sessionStorage.getItem('niri-primary') || ''; } catch { return ''; } })();
+    // a column's stack: itself if it is one, else the stack it was started from
+    const colOf = (id) => id && box.querySelector(`.niri-col[data-thread="${id}"]:not(.gone)`);
+    const stackOf = (c) => !c ? '' : c.dataset.lane === 'stack' ? c.dataset.thread : (c.dataset.stack || '');
+    const related = (c) => {
+      const p = colOf(primary); if (!p || c === p) return true;
+      const sk = stackOf(p);
+      return !!sk && stackOf(c) === sk;
+    };
+    // the row's own order, the focus where it falls among its neighbours
+    const cols = () => [...box.querySelectorAll('.niri-col:not(.gone)')].filter(related);
+    const seen = {};
+    let place = -1;
+    // Where each column sits on screen, kept as the row scrolls: after a
+    // redraw, a column that moved glides from where you saw it to where it
+    // is now, so a task you send in visibly travels to the front, and one
+    // that stayed put doesn't move (n2 #12024).
+    let seenAt = {};
+    // a column's place in the layout, on screen, leaving out any glide still
+    // running on it (offsetLeft ignores transforms; the row is its offsetParent)
+    const at = (c) => { const row = c.parentElement; return row.getBoundingClientRect().left + row.clientLeft + c.offsetLeft - row.scrollLeft; };
+    // a column's cards, and the one whose top is at the column's top edge, or
+    // the first below it (n2 #13723)
+    const topOf = (c) => {
+      const edge = c.getBoundingClientRect().top + parseFloat(getComputedStyle(c).paddingTop);
+      // a stack's head comes first: picked, a request is about the whole
+      // stack rather than one clip (n2 #13971)
+      const cards = [...c.querySelectorAll(':scope > .stack-head, :scope > .card, :scope > .doc-card > .card')], top = (x) => x.getBoundingClientRect().top - edge;
+      let at = cards.findIndex((x) => top(x) >= -2); if (at === -1) at = cards.length;
+      return {cards, at, top};
+    };
+    // the picked card: the column's last, newest card until a click, J or K
+    // picks another; scrolling doesn't (n2 #13893, #13929, #14033)
+    let cardPick = '';
+    const pickedCard = () => {
+      const c = colOf(here); if (!c) return null;
+      const k = cardPick && c.querySelector(`#${cardPick}`); if (k) return k;
+      const {cards} = topOf(c), last = cards[cards.length - 1] || null;
+      cardPick = last?.id || ''; return last;
+    };
+    const markCard = () => { const k = pickedCard(); for (const x of box.querySelectorAll(':is(.card, .stack-head).picked')) if (x !== k) x.classList.remove('picked'); k?.classList.add('picked'); };
+    const remember = () => { seenAt = {}; for (const c of cols()) seenAt[c.dataset.thread] = at(c); under0(); markCard(); };
+    // the footer's Actions and place, and the menu, follow the picked column
+    const under0 = () => {
+      const f = document.getElementById('niri-foot'), c = box.querySelector('.niri-col.here'); if (!f || !c) return;
+      const fr = f.getBoundingClientRect(), r = c.getBoundingClientRect(), h = f.querySelector('.nf-here'), m = document.getElementById('niri-menu');
+      const half = h.offsetWidth / 2, pad = 8;
+      h.style.left = `${Math.min(Math.max(r.left + r.width / 2 - fr.left, half + pad), fr.width - half - pad)}px`;
+      f.style.setProperty('--gap-l', `${r.left - fr.left}px`); f.style.setProperty('--gap-w', `${r.width}px`);
+      // the menu is at most 28rem wide, centred under the column (n2 #12752)
+      const w = Math.min(r.width, fr.width - 2 * pad, 28 * parseFloat(getComputedStyle(document.documentElement).fontSize));
+      m.style.width = `${w}px`; m.style.right = 'auto'; m.style.left = `${Math.min(Math.max(r.left + (r.width - w) / 2 - fr.left, pad), fr.width - w - pad)}px`;
+    };
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const glide = () => {
+      if (still.matches) return;
+      for (const c of cols()) {
+        const was = seenAt[c.dataset.thread];
+        const dx = was === undefined ? 0 : was - at(c);
+        if (Math.abs(dx) > 1) c.animate([{transform: `translateX(${dx}px)`}, {transform: 'none'}], {duration: 320, easing: 'ease-out'});
+      }
+    };
+    // A column that's gone (cleared, slept) stays where you saw it for the
+    // glide, under the columns sliding into its place, and fades (n2 #12117).
+    const under = (records) => {
+      const row = box.querySelector('#niri-cols');
+      if (still.matches || !row) return;
+      for (const r of records) for (const c of r.removedNodes) {
+        const was = c.classList?.contains('niri-col') && !c.isConnected && seenAt[c.dataset.thread];
+        if (was === undefined || was === false) continue;
+        c.classList.add('gone'); c.classList.remove('here');
+        c.style.left = `${was - row.getBoundingClientRect().left - row.clientLeft + row.scrollLeft}px`;
+        row.append(c);
+        c.animate([{opacity: 1}, {opacity: 0}], {duration: 320, easing: 'ease-in'}).finished.then(() => c.remove());
+      }
+    };
+    box.addEventListener('scroll', remember, true);
+    // a resize moves the columns without a scroll (n2 #12096); a picked
+    // column the narrower window cuts off goes back to its middle (n2 #12737)
+    addEventListener('resize', () => {
+      const c = box.querySelector('.niri-col.here'), row = c?.parentElement.getBoundingClientRect(), r = c?.getBoundingClientRect();
+      if (c && (r.left < row.left || r.right > row.right)) c.scrollIntoView({inline: 'center', block: 'nearest', behavior: 'auto'});
+      remember();
+    });
+    // slide: when you move (a click, a key) the row slides to your column; a
+    // redraw that moves it (a new task to the left of it) puts it straight
+    // back, before the page is drawn, so it never seems to move (n2 #11785)
+    const mark = (scroll, slide, near) => {
+      // the focus and its neighbours shown, the rest put away
+      for (const c of box.querySelectorAll('.niri-col:not(.gone)')) { c.classList.toggle('off', !related(c)); }
+      const all = cols();
+      // the column you were in has gone (cleared): the one now in its place
+      // takes over, so you stay where you were (n2 #11782)
+      if (!all.some((c) => c.dataset.thread === here)) { here = all[Math.min(Math.max(place, 0), all.length - 1)]?.dataset.thread || ''; sessionStorage.setItem('niri-here', here); place = -1; }
+      all.forEach((c) => c.classList.toggle('here', c.dataset.thread === here));
+      // a column opens at its newest card, and follows new ones
+      all.forEach((c) => { const n = +c.dataset.n, list = c; if (seen[c.dataset.thread] !== n) { seen[c.dataset.thread] = n; list.scrollTop = list.scrollHeight; } });
+      // the view follows the thread only when it changed place, so a
+      // redraw never pulls you away from a column you are reading
+      const i = all.findIndex((c) => c.dataset.thread === here);
+      // the row scrolls sideways to it, stopping where #niri-cols' scroll
+      // padding says: a third of a column in
+      // a click on a column (near) scrolls only to bring it fully into view,
+      // and not at all when it is (n2 #12454); keys and redraws put it in
+      // the middle of the window (n2 #12599)
+      if (scroll && i >= 0 && i !== place) {
+        const r = all[i].getBoundingClientRect(), row = all[i].parentElement.getBoundingClientRect();
+        if (!near || r.left < row.left || r.right > row.right) all[i].scrollIntoView({inline: near ? 'nearest' : 'center', block: 'nearest', behavior: slide ? 'smooth' : 'auto'});
+      }
+      // The picked column glided though it kept its place: it shouldn't, so
+      // tell the board's jump log, with what changed (n2 #12096).
+      const off = i >= 0 && i === place && seenAt[here] !== undefined ? seenAt[here] - at(all[i]) : 0;
+      if (!slide && Math.abs(off) > 40) fetch('/diag', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({page: location.pathname, at: new Date().toISOString(), card: all[i].id, moved: Math.round(off), cause: 'the picked column glided in place', scroll_left: Math.round(all[i].parentElement.scrollLeft), viewport: [innerWidth, innerHeight], ua: navigator.userAgent})}).catch(() => {});
+      // a redraw: each column glides from where it was seen
+      if (!slide) glide();
+      place = i;
+      remember();
+      foot(all, i);
+      under0(); markCard();
+    };
+    // The footer: the picked column's place in the row; the picked task's
+    // actions are in the menu.
+    const footEl = document.getElementById('niri-foot');
+    const foot = (all, i) => {
+      if (!footEl) return;
+      const c = all[i];
+      const placeEl = footEl.querySelector('.nf-place'); placeEl.replaceChildren();
+      // with its status, in the counts' words: a snoozed column looks like
+      // any other otherwise (n2 #12250)
+      const said = {needs: 'needs you', finished: 'finished', moving: 'moving', snoozed: 'snoozed'};
+      if (primary) { const pc = box.querySelector(`.niri-col[data-thread="${primary}"]`); placeEl.append(`Focus: ${pc?.querySelector('.stack-head b')?.textContent || '#' + primary}, `); }
+      if (c) { const a = document.createElement('a'); a.href = `/requests/#t-${c.dataset.thread}`; a.textContent = `#${c.dataset.thread}`; placeEl.append(`${i + 1} of ${all.length} `, a, said[c.dataset.lane] ? `, ${said[c.dataset.lane]}` : ''); }
+    };
+    // The menu (Cmd+K, or Actions in the footer; n2 #11996). Everything in it
+    // works a control the page already has, so there is one of each: the
+    // picked task's ask (its note box and choices, on its card), its own
+    // follow up, sleep and clear, and New. What you type is a note: alone,
+    // the first row sends it; on a choice, it goes with the choice. With no
+    // ask, it searches the rows.
+    const menuEl = document.getElementById('niri-menu');
+    const mIn = menuEl.querySelector('input:not([type=hidden])'), mList = menuEl.querySelector('.choices');
+    // Pictures pasted or dropped on the menu's box go with what you send
+    // (n2 #12613): its hidden input takes the signal of the box it sends
+    // through (the ask's, or the follow-up's), so the page's paste handling
+    // holds them for that box and shows them here.
+    const mHid = menuEl.querySelector('input[type=hidden]');
+    const link = (form) => {
+      const sig = form?.querySelector('input[type=hidden]')?.getAttributeNames().find((n) => n.startsWith('data-bind:'));
+      for (const n of mHid.getAttributeNames()) if (n.startsWith('data-bind:') && n !== sig) mHid.removeAttribute(n);
+      if (sig && !mHid.hasAttribute(sig)) mHid.setAttribute(sig, '');
+      // its chips are that box's: none carried over from another (n2 #12848)
+      window.n2ChipsDraw?.(menuEl.querySelector('form'));
+    };
+    let rows = [], sel = 0, sleeping = false, opening = false;
+    const put = (i, t) => { i.value = t; i.dispatchEvent(new Event('input', {bubbles: true})); };
+    const build = () => {
+      const c = cols().find((x) => x.dataset.thread === here), t = mIn.value.trim();
+      const form = c ? [...c.querySelectorAll('.card > form.send-box')].pop() : null;
+      const card = form?.closest('.card'), box = form?.querySelector('input:not([type=hidden])');
+      rows = [];
+      // What you type: rows it names come first (a choice, an action), then
+      // the rows that send your words (n2 #12562)
+      const hit = (label) => t && label.toLowerCase().includes(t.toLowerCase());
+      // a note on a choice's row is shown as typed, cut short when long (n2 #12700)
+      const cut = (x) => (x.length > 40 ? x.slice(0, 39).trimEnd() + '\u2026' : x);
+      const named = [];
+      if (card && box) {
+        const chs = [...card.querySelectorAll(':scope > .choices > .choice')];
+        for (const ch of chs) if (hit(ch.dataset.v)) named.push({label: ch.dataset.v, run: () => { put(box, ''); ch.click(); }});
+        if (t) rows.push({label: `Send \u201c${cut(t)}\u201d`, run: () => { put(box, t); form.requestSubmit(); }});
+        for (const ch of chs) rows.push({label: ch.dataset.v + (t ? ` + \u201c${cut(t)}\u201d` : ''), run: () => { put(box, t); ch.click(); }});
+      }
+      // the task's own controls, hidden on the column (n2 #12494): its
+      // follow-up box takes what you type; each sleep time is a row, and
+      // clear or wake
+      const acts0 = c?.querySelector('.sv-thread-acts');
+      const fu = acts0?.querySelector('.followup-box form.send-box'), fuIn = fu?.querySelector('input:not([type=hidden])');
+      link(card && box ? form : fu);
+      if (!(card && box) && fu && t) rows.push({label: `Follow up \u201c${cut(t)}\u201d`, run: () => { put(fuIn, t); fu.requestSubmit(); }});
+      // a stack has no follow-up box: what you type there is a new task about
+      // it, sent at once and belonging to it (n2 #13315); the send waits a
+      // moment, for Datastar to take the box's new page (newTask)
+      // the request carries the picked clip (n2 #13723), so the row names it
+      const about = (k) => !k ? 'this stack' : k.classList.contains('stack-head') ? `the stack ${k.querySelector('b')?.textContent}` : k.querySelector('h1, h2, h3')?.textContent.trim() || `clip #${k.id.slice(2)}`;
+      if (c?.dataset.lane === 'stack' && t) rows.push({label: `Ask about ${about(pickedCard())} \u201c${cut(t)}\u201d`, run: () => { newTask(); const f = document.querySelector('.request-area form.send-box'), i = f?.querySelector('input:not([type=hidden])'); if (i) { put(i, t); setTimeout(() => f.requestSubmit(), 50); } }});
+      const btns = acts0 ? [...acts0.querySelectorAll('button.act')].filter((b) => !/_open = !/.test(b.getAttribute('data-on:click__prevent') || '')) : [];
+      const times = btns.filter((b) => /_open/.test(b.getAttribute('data-show') || '')).map((b) => ({label: 'Sleep ' + b.textContent.trim(), run: () => b.click()}));
+      // Sleep… opens its times as a menu of their own (n2 #12530); Esc goes back
+      if (sleeping) { rows = times; sel = 0; const head = menuEl.querySelector(':scope > p'); head.hidden = false; head.textContent = `Sleep #${c.dataset.thread}`; draw(); return; }
+      // Open stack… lists the closed stacks, newest first, and what you type
+      // narrows them by name (n2 #14296)
+      const shut = [...document.querySelectorAll('#niri-closed > li')].map((li) => ({label: li.textContent, run: () => openStack(li.dataset.id)}));
+      if (opening) { rows = t ? shut.filter((r) => hit(r.label)) : shut; sel = 0; const head = menuEl.querySelector(':scope > p'); head.hidden = false; head.textContent = 'Open stack'; draw(); return; }
+      let acts = btns.filter((b) => !/_open/.test(b.getAttribute('data-show') || '')).map((b) => ({label: b.textContent.trim().replace(/^./, (x) => x.toUpperCase()), run: () => b.click()}));
+      if (times.length) acts.unshift({label: 'Sleep\u2026', keep: true, run: () => { sleeping = true; mIn.value = ''; build(); }});
+      if (c?.dataset.lane === 'stack') acts.push({label: 'Close stack', run: () => closeStack(c.dataset.thread.slice(1))});
+      if (shut.length) acts.push({label: 'Open stack\u2026', keep: true, found: true, run: () => { opening = true; mIn.value = ''; build(); }});
+      acts.push({label: 'New task', run: () => newTask()});
+      acts.push({label: 'Keyboard shortcuts', key: '?', run: () => keysShow()});
+      // each row's key, as the list ? shows has it
+      for (const r of acts) r.key = KEYS.find((k) => k.label === r.label)?.key || r.key;
+      // a search reaches the sleep times too; what it names goes first
+      if (t) { named.push(...[...acts, ...times].filter((r) => (!r.keep || r.found) && hit(r.label))); rows = [...named, ...rows]; }
+      else rows.push(...acts);
+      sel = 0;
+      const q = card ? [...card.querySelectorAll('.text strong')].pop()?.textContent.trim() : '';
+      const head = menuEl.querySelector(':scope > p'); head.hidden = !q; head.textContent = q ? `#${c.dataset.thread} asks: ${q}` : '';
+      draw();
+    };
+    let lastXY = '';
+    const draw = () => mList.replaceChildren(...rows.map((r, n) => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = n === sel ? 'choice picked' : 'choice'; b.setAttribute('role', 'option');
+      // a row's key shows at its right, as Figma's menu does: the key to
+      // use with the menu closed (n2 #12875); the picked row adds Enter
+      b.append(r.label);
+      const ks = [r.key, n === sel ? '\u21b5' : null].filter(Boolean);
+      if (ks.length) { const k = document.createElement('span'); for (const x of ks) { const kb = document.createElement('kbd'); kb.textContent = x; k.append(kb); } b.append(k); }
+      // the pointer picks a row only when it moves: a redraw under a still
+      // pointer would otherwise take the pick back from the keys (n2 #12800)
+      b.addEventListener('click', () => run(n)); b.addEventListener('mousemove', (e) => { const xy = `${e.screenX},${e.screenY}`; if (xy === lastXY) return; lastXY = xy; if (sel !== n) { sel = n; draw(); } }); return b;
+    }));
+    const close = () => { menuEl.hidden = true; };
+    // what you typed stays in the box when the menu closes (a click on the
+    // page, the record button), and goes once a row has used it (n2 #12800)
+    const run = (n) => { const r = rows[n]; if (!r?.keep) close(); r?.run(); if (!r?.keep) mIn.value = ''; };
+    const open = (mode) => { menuEl.hidden = false; sleeping = mode === 'sleep'; opening = false; build(); mIn.focus({preventScroll: true}); };
+    // Close stack takes the stack and its tasks off the page, and the column
+    // next to it is picked; Open stack brings it back, picked, once the page
+    // has drawn it (n2 #14296)
+    const setStack = (id, closed) => fetch(`/stacks/${id}`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({closed})});
+    const closeStack = (id) => { const n = col(1)?.dataset.thread !== here ? col(1) : col(-1); if (n && n.dataset.thread !== here) go(n.dataset.thread); setStack(id, true); };
+    const openStack = (id) => {
+      const show = () => { if (!document.getElementById(`nc-s${id}`)) return false; go(`s${id}`); return true; };
+      const o = new MutationObserver(() => { if (show()) o.disconnect(); });
+      o.observe(box, {childList: true, subtree: true}); setStack(id, false);
+    };
+    window.n2CmdK = () => (menuEl.hidden ? open() : close());
+    footEl.querySelector('.nf-menu').addEventListener('click', () => window.n2CmdK());
+    // a press anywhere in the menu but its box (a row, a picture's x) keeps
+    // the cursor in the box, so the menu stays open (n2 #12631)
+    menuEl.addEventListener('mousedown', (e) => { if (e.target !== mIn) e.preventDefault(); });
+    mIn.addEventListener('input', build);
+    mIn.addEventListener('keydown', (e) => {
+      // down and up: the arrows, or Ctrl+N and Ctrl+P, macOS's own keys for
+      // the next and previous line in a text box (n2 #12477)
+      const down = e.key === 'ArrowDown' || (e.ctrlKey && e.key === 'n'), up = e.key === 'ArrowUp' || (e.ctrlKey && e.key === 'p');
+      if (down || up) { e.preventDefault(); sel = (sel + (down ? 1 : -1) + rows.length) % rows.length; draw(); }
+      else if (e.key === 'Enter') { e.preventDefault(); run(sel); }
+      else if (e.key === 'Escape') { e.preventDefault(); if (sleeping || opening) { sleeping = opening = false; mIn.value = ''; build(); } else close(); }
+    });
+    mIn.addEventListener('blur', () => setTimeout(() => { if (!menuEl.contains(document.activeElement)) close(); }));
+    const go = (id, near) => { here = id; cardPick = ''; sessionStorage.setItem('niri-here', id); place = -1; mark(true, true, near); };
+    // a click in a column picks it, and brings it into place, once the click
+    // is done: picked on the press, the row slid away under the pointer and
+    // the click (on follow up, say) landed somewhere else (n2 #11818). Focus
+    // from the keyboard picks it too; focus from a press waits for the click.
+    const pick = (e) => { const c = e.target.closest('.niri-col'); if (c && c.dataset.thread !== here) go(c.dataset.thread, true); };
+    let pressing = false;
+    box.addEventListener('pointerdown', () => { pressing = true; });
+    box.addEventListener('click', (e) => {
+      pressing = false; pick(e);
+      // a click on a card picks it, unless it works a control or ends a selection
+      const k = e.target.closest('.card, .stack-head');
+      if (k && colOf(here)?.contains(k) && !e.target.closest('a, button, input, textarea, select, [contenteditable]') && !getSelection().toString()) { cardPick = k.id; markCard(); }
+    });
+    box.addEventListener('focusin', (e) => { if (!pressing) pick(e); });
+    // Plain keys, as Linear and Figma use them, whenever you aren't typing
+    // in a box (n2 #12875): H and L the column before and after, J and K the
+    // next card and the one before in it, with Shift the first or last; N a new task,
+    // C clear, S sleep, W wake; ? the list of them all. The menu's box takes
+    // the letters, so the menu moves only between its rows (n2 #13533).
+    // a step through the columns, or with Infinity to the first or last
+    const col = (d) => { const all = cols(), i = all.findIndex((c) => c.dataset.thread === here); return all[Math.max(0, Math.min(all.length - 1, i + d))]; };
+    const step = (d) => {
+      const c = colOf(here); if (!c) return;
+      const {cards, top} = topOf(c), to = cards[Math.max(0, Math.min(cards.length - 1, cards.indexOf(pickedCard()) + d))];
+      if (!to) return;
+      cardPick = to.id; markCard();
+      c.scrollBy({top: top(to), behavior: 'smooth'});
+    };
+    // New with a stack picked (n2 #13155): the request's page is the stack's,
+    // /stacks/<id>/, so the task belongs to it; with a task picked, this page
+    const focusOn = (id) => { primary = primary === id ? '' : id; try { sessionStorage.setItem('niri-primary', primary); } catch {} place = -1; mark(true, true); };
+    const newTask = () => {
+      const f = document.querySelector('.request-area form.send-box'), a = f?.getAttribute('data-on:submit');
+      // the stack a new task belongs to: the picked stack, else the stack of
+      // the picked task, else the focus's stack (n2 #13415), so a task made
+      // inside a focus stays in it
+      const sk = stackOf(colOf(here)) || stackOf(colOf(primary));
+      // and where you were: the focus, the picked column and its picked
+      // card, as /stacks/13201/?focus=s13201&column=13234#c-13404 (n2 #13723)
+      const q = new URLSearchParams(Object.entries({focus: primary, column: here}).filter(([, v]) => v)), k = pickedCard();
+      const pg = (sk ? `/stacks/${sk.slice(1)}/` : '/prototypes/niri/') + (q.size ? `?${q}` : '') + (k?.classList.contains('card') ? `#${k.id}` : '');
+      if (a) f.setAttribute('data-on:submit', a.replace(/\/request\?page=[^']*/, `/request?page=${encodeURIComponent(pg)}`));
+      window.n2New?.();
+    };
+    const act = (word) => [...(cols().find((x) => x.dataset.thread === here)?.querySelectorAll('.sv-thread-acts button.act') || [])].find((b) => b.textContent.trim().toLowerCase() === word);
+    const KEYS = [
+      {label: 'Column before', key: 'H', run: () => { const n = col(-1); if (n) go(n.dataset.thread); }},
+      {label: 'Column after', key: 'L', run: () => { const n = col(1); if (n) go(n.dataset.thread); }},
+      {label: 'Next card', key: 'J', run: () => step(1)},
+      {label: 'Card before', key: 'K', run: () => step(-1)},
+      // with Shift, to the end: the first or last column, card (n2 #14197)
+      {label: 'First column', key: '\u21e7H', run: () => { const n = col(-Infinity); if (n) go(n.dataset.thread); }},
+      {label: 'Last column', key: '\u21e7L', run: () => { const n = col(Infinity); if (n) go(n.dataset.thread); }},
+      {label: 'Last card', key: '\u21e7J', run: () => step(Infinity)},
+      {label: 'First card', key: '\u21e7K', run: () => step(-Infinity)},
+      {label: 'New task', key: 'N', run: () => newTask()},
+      {label: 'Clear', key: 'C', run: () => act('clear')?.click()},
+      {label: 'Sleep\u2026', key: 'S', run: () => open('sleep')},
+      {label: 'Wake', key: 'W', run: () => act('wake')?.click()},
+      {label: 'Focus on this column', key: 'F', run: () => focusOn(here)},
+      {label: 'Leave the focus', key: 'Esc', run: () => focusOn('')},
+      {label: 'Actions', key: '\u2318K', run: () => open()},
+    ];
+    // ? shows them in an overlay of their own, apart from the menu (n2 #12995):
+    // a table of each key and what it does; Esc, ? or a click outside closes it
+    const keysEl = document.getElementById('niri-keys');
+    const keysShow = () => {
+      const tb = document.createElement('table');
+      tb.append(...KEYS.map((r) => { const tr = document.createElement('tr'), a = document.createElement('td'), b = document.createElement('td'), kb = document.createElement('kbd'); kb.textContent = r.key; b.append(kb); a.textContent = r.label; tr.append(a, b); return tr; }));
+      keysEl.replaceChildren(Object.assign(document.createElement('p'), {textContent: 'Keys, when you aren\u2019t typing in a box'}), tb);
+      keysEl.hidden = false;
+    };
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !keysEl.hidden) { e.preventDefault(); e.stopImmediatePropagation(); keysEl.hidden = true; } }, true);
+    document.addEventListener('click', (e) => { if (!keysEl.hidden && !keysEl.contains(e.target)) keysEl.hidden = true; });
+    document.addEventListener('keydown', (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || e.target.closest?.('input, textarea, select, [contenteditable]')) return;
+      const k = e.key === '?' ? '?' : (e.shiftKey && /^[A-Z]$/.test(e.key) ? '\u21e7' : '') + e.key.toUpperCase();
+      if (k === '?') { e.preventDefault(); keysEl.hidden ? keysShow() : (keysEl.hidden = true); return; }
+      if (k === 'S') { if (act('sleep')) { e.preventDefault(); open('sleep'); } return; }
+      if (e.key === 'Escape') { if (primary && keysEl.hidden && menuEl.hidden) { e.preventDefault(); focusOn(''); } return; }
+      const r = KEYS.find((x) => x.key === k && !x.keep); if (!r) return;
+      e.preventDefault(); r.run();
+    });
+    // a link to a task (/requests/#t-N, as cards write them) goes to its
+    // column here when it has one, rather than leaving the page (n2 #12485)
+    document.addEventListener('click', (e) => {
+      const a = e.target.closest?.('a[href]'); if (!a || e.metaKey || e.ctrlKey || e.shiftKey) return;
+      const m = a.pathname === '/requests/' && a.hash.match(/^#t-(\d+)$/);
+      if (!m || !cols().some((c) => c.dataset.thread === m[1])) return;
+      e.preventDefault(); e.stopPropagation(); go(m[1]);
+    }, true);
+    // the counts at the top (needs you, finished, moving) link here as
+    // #s-<status>: go to the first column with that status (n2 #11808)
+    const toStatus = (hash) => { const m = hash.match(/^#s-(\w+)$/); const c = m && cols().find((c) => c.dataset.lane === m[1]); if (c) go(c.dataset.thread); };
+    // a link to a task, #t-N (an old /#t-N link lands here when this is
+    // home), picks its column (n2 #12485)
+    const toTask = (hash) => { const m = hash.match(/^#t-(\d+)$/); if (m && cols().some((c) => c.dataset.thread === m[1])) go(m[1]); };
+    // on this page a click on a count goes there at once, the same count twice included
+    document.addEventListener('click', (e) => { const g = e.target.closest('#sv-glance .glance'); if (!g || g.pathname !== location.pathname) return; e.preventDefault(); toStatus(g.hash); });
+    // each redraw from the stream: keep the view on the thread you are in
+    new MutationObserver((records) => { under(records); mark(true); }).observe(box, {childList: true, subtree: true});
+    mark(true);
+    toStatus(location.hash);
+    toTask(location.hash);
+  })();
+</script>
+{% endblock %}

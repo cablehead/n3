@@ -1,0 +1,88 @@
+{#- The board's list, in the order Tasks and the preview both show it
+    (n2 #2604, layout B): a class heading per focused class, holding that
+    class's lanes, Needs you, then Finished, then Moving (work in flight
+    under what is done, n2 #2860, #2928), then Snoozed, quiet (what waits on
+    the world, n2 #5111); then the tasks with no class, under a "no
+    class" heading of their own, the same; then each unfocused class's quiet
+    group, as before (n2 #2361). A host with no classes has no headings:
+    Needs you, Finished, Moving, Snoozed. Flat, as before: a heading and a lane
+    divider are rows between the tasks, never around them, so the keys and
+    the live stream see the same list of tasks. Used by stacks_live.html, and
+    by design's class heading and task row stories. -#}
+{%- from "cards.html" import task_summary, state_badge %}
+{#- A task's row in Tasks (n2 #2604, after nutrino's): one line, its state
+    word and its title; then a quiet line of where it stands, its number,
+    class and how long ago, then the first line of the engine's latest card
+    (t.note, serve.nu threads). One in Snoozed is quiet: it waits on the
+    world, not on either of you. An unfocused one is quiet, and says its
+    class, so the page can leave it out of what pings you. The title shows
+    in full on hover, except on a card with a handle (the prototype's,
+    n2 #7303), where the name says it and a tooltip was noise (n2 #7596). -#}
+{%- macro task_row(t) %}
+<button type="button" class="clip task-row{% if t.unfocused or t.lane == "snoozed" %} quiet{% endif %}" data-thread="{{ t.request.id }}" data-lane="{{ t.lane }}"{% if t.unfocused %} data-unfocused="{{ t.class }}"{% endif %} data-label="{{ t.request.label or ("#" ~ t.request.id) }}"{% if not (t.handle and t.handle.name) %} title="{{ t.title }}"{% endif %}>{% if t.handle and t.handle.name %}<span class="c-handle">{% if t.handle.img %}<img src="{{ t.handle.img }}" alt="" loading="lazy">{% else %}<span class="c-tile">{{ t.handle.tile or "#" }}</span>{% endif %}</span><span class="c-line">{{ state_badge(t) }}{% if t.handle.shared %}<span class="c-shared" title="shared from your phone"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M8 1.5v8M5 4.5l3-3 3 3M4.5 7H3.5v7h9V7h-1" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>shared</span>{% endif %}<span class="c-title">{{ t.handle.name }}</span></span><span class="c-where"><span class="c-meta">{{ "#" ~ t.request.id }} · {{ t.since_ago }}</span></span></button>{% else %}<span class="c-line">{{ state_badge(t) }}<span class="c-title">{{ t.title }}</span></span><span class="c-where"><span class="c-meta">{{ t.request.when or ((t.request.label or ("#" ~ t.request.id)) ~ (" · " ~ t.class if t.class else "") ~ " · " ~ t.since_ago) }}</span> · <span class="c-note">{{ t.note }}</span></span></button>{% endif %}
+{%- endmacro %}
+{#- A class heading: the class's name and how many of its tasks are under
+    it, over its lanes. Not a task: the keys pass over it, as over a lane's
+    divider. name "" is the tasks with no class. -#}
+{%- macro class_heading(name, n, part) %}
+{%- if part == "rows" %}<div class="class-heading" data-class-name="{{ name }}">{{ name or "no class" }} <span class="sf-group-n">· {{ n }}</span></div>
+{%- else %}<div class="ts-divider class-heading" data-class-name="{{ name }}">{{ name or "no class" }}</div>{% endif %}
+{%- endmacro %}
+{#- One lane's tasks, newest first, under its divider; nothing at all when
+    it has none. -#}
+{%- macro lane_group(items, l, part) %}
+{%- if items %}
+{%- if part == "rows" %}<div class="clip-divider" data-lane="{{ l.key }}">{{ l.name }} <span class="sf-group-n">· {{ items | length }}</span></div>{% for t in items %}{{ task_row(t) }}{% endfor %}
+{%- else %}<div class="ts-divider" data-lane="{{ l.key }}">{{ l.name }}</div>{% for t in items %}{{ task_summary(t) }}{% endfor %}{% endif %}
+{%- endif %}
+{%- endmacro %}
+{#- The board set, for part "rows" (Tasks) or "summaries" (the preview).
+    focus: the host's classes, {name, focused} each; lanes: {key, name}
+    each, with the keys needs, finished, moving, snoozed. -#}
+{%- macro board(threads, focus, lanes, part) %}
+{%- set named = (focus or []) | map(attribute="name") | list %}
+{%- set on = (focus or []) | selectattr("focused") | map(attribute="name") | list %}
+{%- set off = (focus or []) | rejectattr("focused") | map(attribute="name") | list %}
+{%- set open = threads | rejectattr("lane", "equalto", "cleared") | rejectattr("unfocused") | list %}
+{%- set still = open %}
+{%- set rest = (lanes | selectattr("key", "equalto", "needs") | list) + (lanes | selectattr("key", "equalto", "finished") | list) + (lanes | selectattr("key", "equalto", "moving") | list) + (lanes | selectattr("key", "equalto", "snoozed") | list) %}
+{%- if named %}
+{%- for c in on + [""] %}
+{%- set mine = (still | selectattr("class", "equalto", c) | list) if c else (still | rejectattr("class", "in", on) | list) %}
+{%- if mine %}{{ class_heading(c, mine | length, part) }}
+{%- for l in rest %}{{ lane_group(mine | selectattr("lane", "equalto", l.key) | sort(attribute="since_ms", reverse=true) | list, l, part) }}{% endfor %}
+{%- endif %}
+{%- endfor %}
+{%- else %}
+{%- for l in rest %}{{ lane_group(still | selectattr("lane", "equalto", l.key) | sort(attribute="since_ms", reverse=true) | list, l, part) }}{% endfor %}
+{%- endif %}
+{%- for c in off %}{% set items = threads | selectattr("unfocused") | selectattr("class", "equalto", c) | rejectattr("lane", "equalto", "cleared") | sort(attribute="since_ms", reverse=true) | list %}
+{%- if items %}
+{%- if part == "rows" %}<div class="clip-divider unfocused-group" data-group="unfocused" data-class-name="{{ c }}">Unfocused: {{ c }} <span class="sf-group-n">· {{ items | length }}</span></div>{% for t in items %}{{ task_row(t) }}{% endfor %}
+{%- else %}<div class="ts-divider unfocused-group" data-group="unfocused">Unfocused: {{ c }}</div>{% for t in items %}{{ task_summary(t) }}{% endfor %}{% endif %}
+{%- endif %}{% endfor %}
+{%- endmacro %}
+{#- The thread's actions, shown under a thread's cards: under the requests page's preview
+    whenever it is the current thread, at either depth, and under each
+    column of /prototypes/niri/: follow up and clear for a finished one or one in Snoozed,
+    sleep and clear for an ask waiting on you (n2 #3990), in the same row a finished task has, without follow up, since the ask has its own box (n2 #7755); sleep before clear, or wake on one asleep (n2 #7445), bring back for a cleared one. The same pieces as a card's own page uses. Each has
+    its own id, so a thread that was cleared and brought back gets a fresh
+    one, not the one that slid away. -#}
+{#- The task's class, and where it can move to, under its actions on every
+    open task (n2 #2361). -#}
+{%- macro thread_acts(t) %}
+{%- if t.lane in ["finished", "snoozed"] and not t.asleep_ask %}
+<div class="sv-thread-acts" id="sv-acts-{{ t.request.id }}" data-thread="{{ t.request.id }}" {{ t.area | safe }}>
+<details class="followup-box" id="fu-{{ t.request.id }}" data-preserve-attr="open"><summary>{{ t.acts.foot_follow | safe }}{{ t.acts.foot_sleep | default("") | safe }}{{ t.acts.foot_clear | safe }}</summary>
+{{ t.followup_box | safe }}
+</details>
+{{- t.class_line | default("") | safe }}
+</div>
+{%- elif (t.lane == "needs" or t.asleep_ask) and t.acts.foot_clear %}
+<div class="sv-thread-acts" id="sv-acts-{{ t.request.id }}" data-thread="{{ t.request.id }}" {{ t.area | safe }}><p class="foot-acts">{{ t.acts.foot_sleep | default("") | safe }}{{ t.acts.foot_clear | safe }}</p>{{ t.class_line | default("") | safe }}</div>
+{%- elif t.lane != "cleared" and t.class_line %}
+<div class="sv-thread-acts" id="sv-acts-{{ t.request.id }}" data-thread="{{ t.request.id }}">{{ t.class_line | safe }}</div>
+{%- elif t.lane == "cleared" %}
+<div class="sv-thread-acts" id="sv-back-{{ t.request.id }}" data-thread="{{ t.request.id }}" {{ t.back_area | safe }}><p>Cleared. {{ t.acts.back | safe }}</p></div>
+{%- endif %}
+{%- endmacro %}

@@ -1,23 +1,25 @@
 # n3
 
-n2's columns page, on plain [http-nu](https://github.com/cablehead/http-nu)
-with its state in the [xs](https://github.com/cablehead/xs) store http-nu
-opens. No Stardust.
+n2's columns page on plain [http-nu](https://github.com/cablehead/http-nu),
+its state in the [xs](https://github.com/cablehead/xs) store http-nu opens.
+No Stardust.
 
 ```
 http-nu --datastar --store ./store 127.0.0.1:3093 serve.nu
 ```
 
-Every write is a frame on an `n3.*` topic, and the page is those frames
-folded into the board on the server (`fold.nu`), drawn to HTML and morphed
-in by Datastar.
+The page is n2's own templates, in `templates/`, unchanged. Every write is a
+frame on an `n3.*` topic. `fold.nu` folds the frames into the board, and
+`view.nu` turns the board into what n2's server gives those templates.
 
 | topic | meta |
 |---|---|
-| `n3.task` | `{text}` |
-| `n3.card` | `{task, by, text, choices?}` |
+| `n3.request` | `{text, re?, page?, at}` |
+| `n3.respond` | `{task, text, status?, steps?, choices?, at}` |
+| `n3.card` | `{id, text?, status?, steps?}` |
 | `n3.answer` | `{card, answer}` |
-| `n3.clear` | `{task}` |
+| `n3.clear` | `{task, undo?}` |
+| `n3.sleep`, `n3.wake` | `{task, until?}` |
 
-The engine reads `GET /pending`, a stream of what waits for it, and answers
-with `POST /respond/<task>` `{text, choices?}`.
+The engine reads `GET /pending` and answers with `POST /respond/<task>` and
+`POST /cards/<id>`, as on n2.

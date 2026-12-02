@@ -1,0 +1,141 @@
+{#- The pieces every page draws cards with (the requests page, a card's own
+    page, the design page's stories): a card, its steps, its ask, its
+    uploads, and a task's summary. Imported, never rendered whole.
+    A card is a row from serve.nu's rows: {id, kind, text, at, status,
+    steps, steps_done, choices, answer}, and edit {url, sig} on a card that
+    can be edited and sent back as a follow-up. A card a document draws
+    (doc_card.html) has no time (at empty) and, if it is not in the store
+    (unstored), no fork. A response is one of:
+      in flight  status in-flight: a progress bar and a checklist of steps
+      an ask     choices: buttons and a reply box until the first answer,
+                 then read-only with that answer marked
+      final      everything else -#}
+{#- A mission, after Appleton's: a segment per step (done dark, the current
+    one outlined, the rest light), "N of M", and the steps themselves. -#}
+{%- macro steps(c) %}
+{%- if c.steps %}
+<div class="mission-line"><span class="status-word">{{ "Working" if c.status == "in-flight" else "Done" }}</span><span class="count">{{ c.steps_done }} of {{ c.steps | length }}</span></div>
+<div class="segments" role="progressbar" aria-valuemin="0" aria-valuemax="{{ c.steps | length }}" aria-valuenow="{{ c.steps_done }}">
+{%- for s in c.steps %}<span class="seg {{ 'done' if s.done else ('current' if loop.index0 == c.steps_done else 'todo') }}"></span>{% endfor %}
+</div>
+<ol class="steps">
+{%- for s in c.steps %}<li class="{{ 'done' if s.done else ('current' if loop.index0 == c.steps_done else 'todo') }}">{{ s.label }}</li>{% endfor %}
+</ol>
+{%- endif %}
+{%- endmacro %}
+{#- An ask is open until its first answer, then closed: read-only, the
+    question and every choice still shown, your answer marked (or quoted, if
+    you typed it), and no buttons or reply box. To change your mind, send a
+    new request. -#}
+{%- macro ask(c) %}
+{%- if not c.answer %}
+{#- Instant intent: a click sets pick<id> (that choice shows as picked) and
+    ans<id>_busy, which greys and pulses the card and disables every input
+    on it, until /sse brings the answered ask, which resets them. -#}
+{#- An ask on a local page (c.sig, c.answer_url) is not in the store: a
+    choice fills its box's signal and sends it as a request. -#}
+{%- set sig = c.sig or ("ans" ~ c.id) %}
+{#- The box comes first: a note typed there goes with the choice tapped
+    (n2 #5987). -#}
+{{ c.reply_box | safe }}
+<div class="choice-hint" data-show="${{ sig }}.trim() !== ''" style="display: none">Tap a choice to send it with this note.</div>
+<div class="choices" role="group" aria-label="choices" data-signals:pick{{ c.id }}__ifmissing="-1">
+{%- for ch in c.choices %}
+<div class="choice" role="button" tabindex="0" data-v="{{ ch }}" data-attr:aria-disabled="${{ sig }}_busy" data-class:picked="$pick{{ c.id }} == {{ loop.index0 }}" data-on:keydown="(evt.key == 'Enter' || evt.key == ' ') && (evt.preventDefault(), el.click())" data-on:click="if (!${{ sig }}_busy && getSelection().isCollapsed) { $pick{{ c.id }} = {{ loop.index0 }}; {% if c.answer_url %}${{ sig }} = ${{ sig }}.trim() ? el.dataset.v + '\n' + ${{ sig }}.trim() : el.dataset.v; {% endif %}${{ sig }}_busy = true; @post('{{ c.answer_url or ('/answer/' ~ c.id ~ '?c=' ~ loop.index0) }}') }">{{ ch }}</div>
+{%- endfor %}
+</div>
+{%- else %}
+<ol class="choices closed" aria-label="choices, closed">
+{%- set picked = c.picked %}
+{%- set note = c.note %}
+{%- for ch in c.choices %}
+<li class="{{ 'chosen' if picked == ch else 'other' }}">{% if picked == ch %}<span class="mark">your choice</span>{% endif %}{{ ch }}</li>
+{%- endfor %}
+</ol>
+{%- if picked in c.choices %}{% if note %}<div class="typed"><span class="mark">your note</span>{{ note }}</div>{% endif %}
+{%- else %}<div class="typed"><span class="mark">you wrote</span>{{ c.answer }}</div>{% endif %}
+{%- if c.uploads %}{{ uploads(c.uploads) }}{% endif %}
+{%- endif %}
+{%- endmacro %}
+{#- What came with a card (pasted or dropped into its box): pictures as a
+    row of thumbnails, each opening the full image; any other file as a name
+    plate (its name and size) that downloads it. -#}
+{%- macro uploads(us) %}<div class="card-images">{% for u in us %}{% if u.kind == "image" %}<a href="{{ u.url }}" target="_blank" rel="noopener"><img src="{{ u.url }}" alt="an image you sent" loading="lazy"></a>{% else %}<a class="file-plate" href="{{ u.url }}" download="{{ u.name }}" title="download {{ u.name }}"><span class="file-name">{{ u.name }}</span><span class="file-size">{{ u.size }}</span><span class="file-act">download</span></a>{% endif %}{% endfor %}</div>{%- endmacro %}
+{#- A task summary: one boundary object standing for a whole thread (a task:
+    its request and every card after it), built only from library pieces. Its
+    header row says which task, its status and how long ago; the request is
+    its title; one block shows where the task stands (the open question and
+    its choices when it needs you, the steps when in flight, what it waits
+    for when in Snoozed, the outcome
+    transcluded from the final answer when finished); the foot says how many
+    cards and its forks. The design page's "task summary" shows each status. -#}
+{#- A task's state word, as a badge in its state's colour: needs you, in
+    flight, finished, cleared, or waiting (moving, with nothing in flight).
+    The task summary's header and a task's row in Tasks both say it
+    (stacks_board.html). -#}
+{%- macro state_badge(t) %}
+{%- set flying = t.responses | selectattr("status", "equalto", "in-flight") | list | last %}
+{%- set word = "needs you" if t.lane == "needs" else ("in flight" if flying else ("finished" if t.lane == "finished" else ("cleared" if t.lane == "cleared" else ("snoozed" if t.lane == "snoozed" else "waiting")))) %}
+<span class="badge ts-{{ word | replace(' ', '-') }}">{{ word }}</span>
+{%- endmacro %}
+{%- macro task_summary(t) %}
+{%- set last = t.responses | last %}
+{%- set flying = t.responses | selectattr("status", "equalto", "in-flight") | list | last %}
+{%- set fin = t.responses | selectattr("status", "equalto", "done") | rejectattr("choices") | list | last %}
+{%- set open_ask = last and last.choices and not last.answer %}
+<article class="task-summary" id="ts-{{ t.request.id }}" data-thread="{{ t.request.id }}">
+<div class="card-head"><span class="who">{{ t.noun or "task" }} <a href="{{ t.request.href or ("/cards/" ~ t.request.id ~ "/") }}">{{ t.request.label or ("#" ~ t.request.id) }}</a> {{ state_badge(t) }}</span><span class="head-right"><time class="ago" datetime="{{ t.since }}" title="{{ t.since }}" data-ms="{{ t.since_ms }}">{{ t.since_ago }}</time></span></div>
+{#- t.qa: the prototype requests page (n2 #7109) leads with your latest
+    question, and the first sentence of the answer to it (serve.nu proto-qa). -#}
+{%- if t.qa %}
+{%- if t.qa.id != t.request.id %}<p class="ts-note">started as "{{ t.qa.started }}"</p>{% endif %}
+<p class="ts-note"><span class="ts-label">{{ t.qa.who }}</span> {{ t.qa.asked }}</p>
+{%- else %}<p class="ts-title">{{ t.request.text }}</p>{% endif %}
+{%- if open_ask %}
+<div class="ts-block"><span class="ts-label">the question</span><div class="text md ts-clamp">{{ last.html | safe }}</div><ol class="ts-choices">{% for ch in last.choices %}<li>{{ ch }}</li>{% endfor %}</ol></div>
+{%- elif flying %}
+<div class="ts-block"><span class="ts-label">{{ flying.text }}</span>{{ steps(flying) }}</div>
+{%- elif t.lane == "snoozed" %}
+<div class="ts-block"><span class="ts-label">waiting for</span><div class="text md ts-clamp">{{ last.html | safe }}</div></div>
+{%- elif fin and t.qa and t.qa.lead %}
+<p class="ts-title">{{ t.qa.lead }}</p>
+<p class="ts-note">The rest of the answer{% if t.qa.rest > 1 %}, {{ t.qa.rest }} cards{% endif %}: open the task.</p>
+{%- elif fin and t.full %}
+{#- A task of one or two items (t.full: a document's section) shows them
+    whole, rather than a clipped transclusion of the last. -#}
+{%- for r in t.responses %}<div class="text md">{{ r.html | safe }}</div>{% endfor %}
+{%- elif fin %}
+<div class="transclusion"><div class="transclusion-head">outcome, from <a href="{{ fin.href or ("/cards/" ~ fin.id ~ "/") }}">response {{ fin.label or ("#" ~ fin.id) }}</a></div><div class="text md">{{ fin.html | safe }}</div></div>
+{%- elif t.lane == "cleared" %}
+<p class="ts-note">Cleared: put away, nothing deleted. Its cards are on its own page.</p>
+{%- else %}
+<p class="ts-note">{{ t.note }}</p>
+{%- endif %}
+{%- if t.docs %}<p class="ts-docs">documents: {% for d in t.docs %}<a href="{{ d.href }}">{{ d.label }}</a>{% if not loop.last %} · {% endif %}{% endfor %}</p>{% endif %}
+<p class="ts-foot">{% set n = (t.responses | length) + 1 %}{{ n }} card{% if n != 1 %}s{% endif %}{% if t.request.from %} · forked from <a href="/cards/{{ t.request.from }}/">#{{ t.request.from }}</a>{% endif %}{% for f in t.request.forks %} · forked: <a href="/cards/{{ f }}/">#{{ f }}</a>{% endfor %}</p>
+</article>
+{%- endmacro %}
+{%- macro card(c) %}
+{%- set flight = c.status == "in-flight" %}
+<div id="c-{{ c.id }}" class="card {{ c.kind }}{% if flight %} in-flight{% endif %}{% if c.choices %} ask{% endif %}{% if c.kind == "request" and c.re %} followup{% endif %}"{% if c.area %} {{ c.area | safe }}{% endif %}>
+{#- The same header on every card: what it is on the left, how long ago on
+    the right. The time counts up in the browser (index.html's script). -#}
+<div class="card-head">
+<span class="who">{{ c.noun or ("ask" if c.choices else c.kind) }} <a href="{{ c.href or ("/cards/" ~ c.id ~ "/") }}" title="{{ "where this card lives" if c.href else "this card's own page" }}">{{ c.label or ("#" ~ c.id) }}</a>
+{%- if c.kind == "request" and c.re %} <span class="badge followup">follow-up</span>{% endif %}
+{%- if c.from %} <span class="badge fork">{{ "edited from" if c.kind == "request" and c.re else "forked from" }} <a href="/cards/{{ c.from }}/">#{{ c.from }}</a></span>{% endif %}
+{%- if c.page and c.page not in ["/", "/requests/"] %} <span class="badge fork">sent from <a href="{{ c.page }}">{{ c.page }}</a></span>{% endif %}
+{%- for f in c.forks %} <span class="badge fork">forked: <a href="/cards/{{ f }}/">#{{ f }}</a></span>{% endfor %}
+{%- if flight %} <span class="badge flight">in flight</span>{% elif c.choices and not c.answer %} <span class="badge needs">waiting on you</span>{% elif c.choices %} <span class="badge closed">answer submitted</span>{% endif %}</span>
+<span class="head-right">{% if c.edit %}<button type="button" class="act" data-edit-url="{{ c.edit.url }}" data-edit-sig="{{ c.edit.sig }}"{% if c.edit.mode == "save" %} data-edit-mode="save" title="edit: this clip's text in place, saved over it (Cmd+Enter)"{% else %} title="edit: this card's text in place, to add your notes and send back as a follow-up (Cmd+Enter)"{% endif %}>edit</button>{% endif %}{% if c.back_html %}<button type="button" class="act flip-act" title="flip: turn the card over to the engine's note on it, and back">flip</button>{% endif %}<button type="button" class="act copy-act" data-copy="{{ c.id }}" data-raw="{{ c.raw | safe }}" title="copy this card's raw text (Markdown and all)">copy</button>{% if not c.unstored %}<button type="button" class="act fork-act" data-quote="{{ c.quote }}" data-on:click="$input = '&quot;' + el.dataset.quote + '&quot; '; $input_from = '{{ c.id }}'; document.querySelector('.request-area input:not([type=hidden])')?.focus(); window.scrollTo({top: 0, behavior: 'smooth'})" title="fork: a new thread, starting with a quote of this card">fork</button>{% endif %}{% if c.at %}<time class="ago" datetime="{{ c.at }}" title="{{ c.at }}" data-ms="{{ c.ms }}">{{ c.ago }}</time>{% endif %}</span>
+</div>
+{%- if c.back_html %}<div class="text md back" hidden><p class="back-label">The back: the engine's note on this card</p>{{ c.back_html | safe }}</div>{% endif %}
+{%- if c.html %}<div class="text md">{{ c.html | safe }}</div>{% elif c.text_html %}<div class="text">{{ c.text_html | safe }}</div>{% else %}<div class="text">{{ c.text }}</div>{% endif %}
+{#- Where the card's editor opens (n2 #1569): empty and hidden until "edit"
+    or Cmd+Enter fills it (base.html); a live update leaves it as it is. -#}
+{%- if c.edit %}<form hidden data-ignore-morph aria-label="edit card {{ c.label or ("#" ~ c.id) }} as a follow-up"></form>{% endif %}
+{%- if c.uploads and not c.choices %}{{ uploads(c.uploads) }}{% endif %}
+{%- if c.steps %}{{ steps(c) }}{% endif %}
+{%- if c.choices %}{{ ask(c) }}{% endif %}
+</div>
+{%- endmacro -%}

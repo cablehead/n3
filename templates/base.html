@@ -1,0 +1,1693 @@
+{#- Every n2 page extends this. A page sets:
+      title        the <title>
+      description  optional, for the meta tag
+      current      this page's path, as listed in the contents (e.g. /schema/)
+      rev          the static/ cache-buster
+    and fills blocks: head (extra <head> content), body_attrs, contents (a
+    <ul> of this page's sections, nested under it in the nav), main, scripts. -#}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<script>
+  // The requests page moved from / to /requests/ (n2 #4245); / is the
+  // overview. A link to a task or a status there still opens it.
+  if (location.pathname === '/' && /^#(t|s)-/.test(location.hash)) location.replace('/requests/' + location.hash);
+</script>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>{{ title }}</title>
+{{ icons.script | safe }}
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" id="favicon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23263238'/><text x='16' y='21.5' font-size='15' font-family='sans-serif' font-weight='700' text-anchor='middle' fill='%23e8f0ee'>n2</text></svg>">
+{%- if description %}
+<meta name="description" content="{{ description }}">
+{%- endif %}
+<script>
+  // Light or dark: the system's mode, live, unless you toggled it (the
+  // sun/moon in the status row). A toggle is kept with the system mode it
+  // overrode, and holds until the system next switches, whether the page
+  // is open then or not; toggling back to the system's mode just follows
+  // the system again. Runs before anything paints.
+  (() => {
+    const mq = matchMedia('(prefers-color-scheme: dark)');
+    const KEY = 'n2-mode';
+    const system = () => (mq.matches ? 'dark' : 'light');
+    const read = () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } };
+    const write = (v) => { try { if (v) localStorage.setItem(KEY, JSON.stringify(v)); else localStorage.removeItem(KEY); } catch {} };
+    const apply = () => {
+      let o = read();
+      if (o && o.system !== system()) { write(null); o = null; }
+      const mode = o ? o.mode : system();
+      document.documentElement.classList.toggle('dark', mode === 'dark');
+      document.documentElement.dataset.mode = mode;
+      document.documentElement.dataset.modeBy = o ? 'you' : 'system';
+      dispatchEvent(new CustomEvent('n2-mode', {detail: mode}));
+    };
+    apply();
+    addEventListener('storage', (e) => { if (e.key === KEY) apply(); });
+    // A switch crossfades (a view transition, where the browser has them):
+    // the old look fades into the new one rather than snapping.
+    const fade = (change) => {
+      if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) { change(); return; }
+      document.documentElement.classList.add('mode-fade');
+      document.startViewTransition(change).finished.finally(() => document.documentElement.classList.remove('mode-fade'));
+    };
+    mq.addEventListener('change', () => fade(() => { write(null); apply(); }));
+    window.n2Mode = {
+      apply,
+      toggle() {
+        const next = document.documentElement.classList.contains('dark') ? 'light' : 'dark';
+        fade(() => { write(next === system() ? null : {mode: next, system: system()}); apply(); });
+      },
+    };
+  })();
+</script>
+<script type="module" src="{{ datastar }}"></script>
+<link rel="stylesheet" href="/static/stellar.css?v={{ rev }}">
+<link rel="stylesheet" href="/static/notes.css?v={{ rev }}">
+{#- The brand (static/brand.js): the neutral family moved to another hue,
+    worked out the way stellar's own values are. Kept by the host, in its
+    store (serve.nu host-brand), so every browser gets it, in the page
+    itself: no flash of stellar's colours. Every page's stream sends it
+    again when it changes, so open tabs follow. -#}
+<style id="brand-css">{{ brand_css | safe }}</style>
+<link rel="stylesheet" href="/code.css?v={{ rev }}">
+<style>
+{% include "shared_css.html" %}
+  /* The request box, at the top of every page: the shared send-box, a
+     little larger. */
+  .request-area { margin: 0 0 var(--size-3); }
+  /* Less space above the page than notes.css gives (n2 #2231): --size-2
+     at the top, not --size-6, and the sticky nav stops at the same line. */
+  @media (min-width: 48rem) { body { padding-top: var(--size-2); } }
+  @media (min-width: 64rem) { nav { top: var(--size-2); max-height: calc(100vh - 2 * var(--size-2)); } }
+  .request-area .send-box input, .request-area .send-box button { font-size: var(--font-size-0); padding: var(--size--1) var(--size-1); }
+  .request-area .send-box button { padding-inline: var(--size-2); }
+  @media (min-width: 64rem) {
+    /* The contents column fits its contents (up to 17rem: the status row,
+       with every icon showing, must fit; n2 #2167), and the gap
+       between it and the page is size-0: the whole gap, rather than the
+       empty rest of a fixed-width column. */
+    body { grid-template-columns: fit-content(17rem) minmax(0, 1fr); column-gap: var(--size-0); }
+  }
+  /* The page's sections beside the page nav (nav lab: sections beside, the
+     default), in a column of their own from the top, rather than nested
+     under the page's entry. Narrow, and with sections nested, they stay in
+     the fold under the entry. */
+  #page-toc { display: none; }
+  @media (min-width: 64rem) {
+    html.toc-beside body { grid-template-columns: fit-content(36rem) minmax(0, 1fr); }
+    html.toc-beside nav { display: flex; align-items: flex-start; gap: var(--size-0); }
+    html.toc-beside nav > details { flex: none; max-width: 17rem; }
+    html.toc-beside #page-toc { display: block; flex: none; max-width: 17rem; }
+    #page-toc a { color: var(--neutral-1-dim); }
+  }
+  /* The top of the nav: n2, then its status. The status (connection, then
+     notifications) sits beside n2 when the nav is a sidebar, and beside
+     "contents" when it is folded on a narrow screen, so it is always in view.
+     Each state is shape, word and colour together, never colour alone. */
+  .nav-top { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin: 0; }
+  .nav-top .brand { font-weight: 700; color: var(--neutral-1-on); }
+  .nav-top .brand-sep { color: var(--neutral-1-dim); margin: 0 -4px; }
+  .nav-status { display: inline-flex; align-items: center; gap: 2px; vertical-align: middle; }
+  nav summary .nav-status { margin-left: 8px; }
+  /* Connection: a dot, a word, and the round trip. Grey while connecting,
+     green while live (Stellar has no green: darker on light, lighter on
+     dark), the page's red when not connected. */
+  .conn { display: inline-flex; align-items: center; gap: 5px; font-size: var(--font-size--2); font-variant-numeric: tabular-nums; padding: 1px 8px 1px 7px; border-radius: 10px; background: var(--neutral-3); color: var(--neutral-1-dim); white-space: nowrap; }
+  /* The nav's groups (n2 #2197): a small heading over a group's pages. */
+  #pages .nav-group { display: block; margin-top: 6px; font-size: var(--font-size--2); text-transform: uppercase; letter-spacing: 0.04em; color: var(--neutral-1-dim); }
+  #pages li.in-group > a { padding-left: 10px; }
+  #pages .nav-sub { display: block; margin: 4px 0 0 10px; font-size: var(--font-size--2); color: var(--neutral-1-dim); }
+  #pages li.in-sub > a { padding-left: 20px; }
+  .conn .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--neutral-6); flex: none; }
+  .conn .ms { min-width: 3.2ch; text-align: right; }
+  .conn:not([data-state]) .dot { background: var(--info-7); }
+  .conn[data-state="live"] .dot { background: var(--ok-7); }
+  .conn[data-state="live"] .word { color: var(--ok-8); font-weight: 600; }
+  .conn[data-state="slow"] .dot { background: var(--warn-7); }
+  .conn[data-state="slow"] .word { color: var(--warn-8); font-weight: 600; }
+  .conn[data-state="down"] { background: var(--error-7); color: var(--error-7-on); font-weight: 600; }
+  .conn[data-state="down"] .dot { background: currentColor; }
+  /* The disk's free space (#disk) wears the same pill: a green dot while
+     there is room, the word staying quiet; amber and red as above. */
+  .conn[data-state="ok"] .dot { background: var(--ok-7); }
+  /* Notifications: a bell you press, in the same colours as the
+     connection: green while on (working, like live), quiet grey with a
+     slash while off, red with a slash when the browser blocks it. While on,
+     a paper plane beside it sends a test notification. */
+  /* recording your screen (n2 #12623): pressed, and pulsing while it records */
+  .icon-btn[aria-pressed=true]#rec-btn { background: var(--neutral-3); color: var(--neutral-1-on); animation: busy-pulse 1.1s ease-in-out infinite; }
+  .icon-btn { display: inline-flex; align-items: center; justify-content: center; gap: 2px; min-width: 24px; height: 22px; padding: 0 3px; border: 0; border-radius: 6px; background: transparent; color: var(--neutral-1-dim); cursor: pointer; font: inherit; font-size: var(--font-size--2); font-variant-numeric: tabular-nums; }
+  .icon-btn:hover, .icon-btn:focus-visible { background: var(--neutral-3); color: var(--neutral-1-on); }
+  /* The drafts pencil keeps its room while there's nothing unsent, and its
+     count a slot, so it coming and going never widens the nav. */
+  #drafts[hidden] { display: inline-flex; visibility: hidden; }
+  /* At a glance, under the status row: a count per status that matters,
+     big, in its state colour when it has anything (amber: your attention;
+     blue: the engine at work; green: done). */
+  .sv-glance { display: flex; flex-wrap: wrap; gap: 2px 4px; margin: 2px 0 0 -6px; }
+  .sv-glance .glance { display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; padding: 0 6px; border: 0; border-radius: 6px; background: none; font: inherit; color: var(--neutral-1-dim); cursor: pointer; text-decoration: none; text-align: left; }
+  .sv-glance .glance:hover { background: var(--neutral-3); }
+  .sv-glance .g-n { font-weight: 700; font-variant-numeric: tabular-nums; }
+  .sv-glance .g-l { font-size: var(--font-size--2); }
+  .sv-glance .needs.has { background: var(--warn-2); color: var(--warn-8); }
+  .sv-glance .moving.has .g-n { color: var(--info-8, var(--neutral-1-on)); }
+  .sv-glance .finished.has .g-n { color: var(--ok-8); }
+
+  /* The same for the paper plane, which shows while notifications are on. */
+  #notify-test[hidden] { display: inline-flex; visibility: hidden; }
+  #drafts .count { min-width: 1ch; }
+  .icon-btn[data-state="on"] { color: var(--ok-8); }
+  .icon-btn[data-state="blocked"] { color: var(--error-8); }
+  .icon-btn[hidden] { display: none; }
+  /* Rename this n2: the pencil after the name, and its box below it. */
+  .nav-top .rename-open { margin-left: -2px; opacity: 0.55; }
+  .nav-top .rename-open:hover, .nav-top .rename-open:focus-visible { opacity: 1; }
+  .rename-pop { position: fixed; top: 64px; left: 16px; z-index: 50; width: min(22rem, calc(100vw - 32px)); padding: 8px; border-radius: 8px; background: var(--neutral-2); box-shadow: 0 4px 18px rgb(0 0 0 / 0.18); border: var(--border-width-1) solid var(--neutral-4); }
+  .rename-pop .send-box { margin: 0; }
+  .rename-error { margin: 6px 2px 0; color: var(--error-9); font-size: var(--font-size--1); }
+  /* The brand control: a swatch of the background, and its sliders. */
+  .brand-swatch { display: block; width: 13px; height: 13px; border-radius: 4px; background: var(--neutral-1); box-shadow: inset 0 0 0 1px var(--neutral-6); }
+  #brand-pop { position: fixed; top: 44px; left: 16px; z-index: 50; width: min(22rem, calc(100vw - 32px)); padding: 10px 12px; border-radius: 8px; background: var(--neutral-2); color: var(--neutral-2-on); box-shadow: 0 4px 18px rgb(0 0 0 / 0.18); border: var(--border-width-1) solid var(--neutral-4); font-size: var(--font-size--1); }
+  #brand-pop[hidden] { display: none; }
+  #brand-pop label { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr) 3.5rem; align-items: center; gap: 8px; margin: 4px 0; }
+  #brand-pop input[type=range] { width: 100%; }
+  #brand-pop output { font-variant-numeric: tabular-nums; text-align: right; }
+  #brand-pop .brand-ramp { display: grid; grid-template-columns: repeat(12, 1fr); gap: 2px; margin: 8px 0 4px; }
+  #brand-pop .brand-ramp span { height: 18px; border-radius: 3px; display: flex; align-items: center; justify-content: center; font-size: 9px; }
+  #brand-pop .brand-note { color: var(--neutral-2-dim); margin: 4px 0; }
+  #brand-pop .brand-acts { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 6px; }
+  .icon-btn iconify-icon { display: block; width: 15px; height: 15px; }
+  /* Both icons of a pair are on the page; the state shows one. */
+  html.dark #mode .when-light, html:not(.dark) #mode .when-dark,
+  #notify:not([data-state="on"]) .when-on, #notify[data-state="on"] .when-off { display: none; }
+  /* The light/dark crossfade (n2Mode in the head): the whole page, a
+     quarter second. */
+  html.mode-fade::view-transition-old(root), html.mode-fade::view-transition-new(root) { animation-duration: 250ms; animation-timing-function: ease-in-out; }
+  /* On a wide screen the nav waits, unseen, until it is lined up with the
+     page (align, in the nav's script), then appears in place, rather than
+     being seen to move. */
+  @media (min-width: 64rem) { html:not(.nav-aligned) nav { visibility: hidden; } }
+  /* The status row keeps one width while it loads and changes state
+     (icons arriving, "connecting" becoming "live 4ms"), so a nav it sizes
+     never pushes the page sideways. */
+  #mode, #notify { width: 24px; flex: none; }
+  /* The sidebar nav scrolls when it is taller than the window: keep room for
+     its scrollbar from the start, so one appearing never pushes the page. */
+  @media (min-width: 64rem) { nav { scrollbar-gutter: stable; } }
+  /* One width whatever it says ("live 4ms" to "not connected" or "slow
+     12000ms"), so nothing beside it moves as it changes. */
+  .conn { box-sizing: border-box; width: calc(9.8em + 16px); }
+  /* Nav lab's visible links: a scroll-spied entry, a hovered entry's
+     target, and the entries for what you point at in the page. */
+  /* The spy's entries: what is on screen, bright and bold beside its bar. */
+  a.n2-inview, #page-toc a.n2-inview { color: var(--neutral-1-on); font-weight: 600; }
+  .n2-inview-bar { list-style: none; position: absolute; left: -10px; width: 3px; border-radius: 2px; background: var(--neutral-6); pointer-events: none; display: none; }
+  nav a.nav-from { background: var(--neutral-3); color: var(--neutral-1-on); }
+  .nav-target { outline: 2px solid var(--neutral-8); outline-offset: 2px; }
+  /* --- the sketch's top row (n2 #2432, step 2; on every page since n2 #2763): n2, the connection, the
+     glance and the request box on one line across the page. The script at
+     the end moves the real elements here, so every stream and script that
+     drives them keeps working. --- */
+  /* Pinned: the one part of a page that never scrolls away (n2 #2763). */
+  .sf-row { grid-column: 1 / -1; display: flex; align-items: center; gap: 14px; height: 46px; box-sizing: border-box; position: sticky; top: 0; z-index: 5; margin: 0 0 var(--size-0); background: var(--neutral-1); }
+  @media (min-width: 64rem) { body:has(#sf-row) nav { top: 56px !important; max-height: calc(100vh - 64px) !important; } }
+  .sf-row #nav-top { margin: 0 !important; min-height: 0 !important; flex: none; flex-wrap: nowrap; }
+  .sf-row #sv-glance { margin: 0; flex: none; flex-wrap: nowrap; }
+  .sf-row .request-area { margin: 0 0 0 auto; align-self: flex-start; margin-top: 9px; position: relative; flex: 0 1 14rem; transition: flex-basis 180ms ease-in-out; }
+  .sf-row .request-area:focus-within, .sf-row .request-area.sf-open { flex: 0 1 100ch; margin-top: 0; }
+  /* Wide too, open, it lies over the row from its right edge, as it does
+     narrow: growing into the row's free space left it squeezed beside the
+     counts when the row was full (n2 #7588). */
+  @media (min-width: 64rem) { .sf-row .request-area:focus-within, .sf-row .request-area.sf-open { position: absolute; top: 4px; right: 0; width: min(100ch, 100%); z-index: 1; } }
+  /* Open, it is a layer over the page: its own background, a soft edge. */
+  .sf-row .request-area:focus-within, .sf-row .request-area.sf-open { background: var(--neutral-1); border-radius: 8px; box-shadow: 0 4px 16px rgb(0 0 0 / 0.18); padding: 0 0 6px; }
+  @media (prefers-reduced-motion: reduce) { .sf-row .request-area { transition: none; } }
+  /* The input and Send on one line; pasted images (chips) on the next. */
+  .sf-row .request-area .send-box { flex-wrap: wrap; }
+  .sf-row .request-area .send-box .send-chips { order: 2; flex-basis: 100%; }
+  /* Folded (n2 #2608): a small pill, "New" and its keys as keycaps. */
+  .sf-row .request-area:not(:focus-within):not(.sf-open) { flex: 0 0 auto; width: 7.5rem; margin-top: 4px; }
+  /* As cablehead/stacks' "New" (filter.tsx, .hoverable): plain text and its
+     keycaps at rest, a background only on hover; a 1px divider before it
+     (VertDiv). n2 #2632. */
+  .sf-row .request-area:not(:focus-within):not(.sf-open) .send-box input:not([type=hidden]) { height: 2.3em; font-size: var(--font-size--1); padding: 0 5.2em 0 4px; border: 0; border-radius: 4px; background: none; cursor: pointer; }
+  .sf-row .request-area:not(:focus-within):not(.sf-open):hover .send-box input:not([type=hidden]) { background: var(--neutral-3); }
+  .sf-row .request-area:not(:focus-within):not(.sf-open)::before { content: ""; position: absolute; left: -10px; top: 0.4em; width: 1px; height: 1.5em; background: var(--neutral-4); }
+  .sf-row .request-area:not(:focus-within):not(.sf-open) .send-box input:not([type=hidden])::placeholder { color: var(--neutral-1-on); opacity: 1; }
+  .sf-row .request-area:not(:focus-within):not(.sf-open) .send-box button { display: none; }
+  .sf-hint { position: absolute; right: 4px; top: 0; height: 2.3em; display: flex; align-items: center; gap: 0.25ch; pointer-events: none; font: inherit; }
+  /* The request box's choices, drawn as a palette (n2 #5263, after Stacks2's):
+     a rule under the box, rows without borders, the row Enter runs .picked,
+     and a fill under the pointer. design: send-box, "with its choices". */
+  :is(.request-area, #niri-menu) .choices { gap: 2px; margin-top: 6px; padding: 6px 6px 0; border-top: var(--border-width-1) solid var(--neutral-4); }
+  :is(.request-area, #niri-menu) .choice { display: flex; justify-content: space-between; align-items: center; gap: var(--size-2); border: 0; background: none; padding: 6px 8px; }
+  :is(.request-area, #niri-menu) .choice:hover { background: var(--neutral-3); }
+  :is(.request-area, #niri-menu) .choice > span { display: flex; gap: 0.25ch; }
+  .sf-row .request-area:focus-within .sf-hint, .sf-row .request-area.sf-open .sf-hint { display: none; }
+  /* Narrow, where the contents fold up (below 64rem): the top row wraps
+     instead of running past the window's right edge, and the request box,
+     opened, lies over the whole row rather than pushing it apart. On a
+     phone the counts take a line of their own under n2 and New. */
+  @media (max-width: 63.99rem) {
+    .sf-row { flex-wrap: wrap; height: auto; padding-block: var(--size--2); row-gap: var(--size--2); }
+    /* the counts on a line of their own under the bar: a phone's width only */
+    .sf-row #sv-glance { order: 3; flex-basis: 100%; }
+    .sf-row .request-area:focus-within, .sf-row .request-area.sf-open { position: absolute; inset: env(safe-area-inset-top, 0px) var(--gutter) auto; margin: 0; z-index: 1; }
+  }
+  @media (max-width: 39.99rem) {
+    .sf-row #sv-glance { order: 1; flex-basis: 100%; }
+  }
+  /* Narrow (n2 #1872): the top row is one bar across the whole width,
+     held at the top, reaching up behind a phone's clock (viewport-fit
+     cover lets the page run under it): the contents fold (in a nav of its own, so it keeps
+     the nav's look) at its start, a menu of the settings at its end, n2
+     and its connection (with the round trip) beside the contents, New
+     before the menu, the counts on a line under them. Each opens full
+     width under the bar. The page asks for the folded bar on a wide
+     screen too with data-fold on its body (the columns page, n2 #11847):
+     html.fold is set on either. */
+  html.fold {
+    .sf-row { gap: var(--size--1); margin: calc(-1 * var(--size-3)) calc(-1 * var(--gutter)) var(--size-0); padding-inline: var(--gutter); padding-top: calc(var(--size--2) + env(safe-area-inset-top, 0px)); border-bottom: var(--border-width-1) solid var(--neutral-4); }
+    /* not the wide sidebar's sticky, scrolling box: its fold hangs from the bar */
+    .sf-row > nav { order: -1; flex: none; position: static; max-height: none; overflow: visible; }
+    .sf-row > #settings { order: 2; flex: none; }
+    .sf-row .request-area { order: 1; }
+    .sf-row :is(nav > details, #settings) > summary { list-style: none; display: grid; place-items: center; width: 2.2rem; height: 2.2rem; padding: 0; border: 0; border-radius: var(--border-radius-2); background: var(--neutral-3); color: var(--neutral-1-on); cursor: pointer; }
+    .sf-row :is(nav > details, #settings) > summary::-webkit-details-marker { display: none; }
+    .sf-row nav > details > summary { font-size: 0; }
+    .sf-row nav > details > summary::before { content: "\2630"; font-size: var(--font-size-1); }
+    .sf-row :is(nav > details, #settings)[open] > summary { background: var(--neutral-5); }
+    /* Each opens down to the bottom inset, so its end clears an app's own buttons there (Pai Sho's, n2 #5418): 100% is the bar it hangs from. */
+    .sf-row :is(nav > details > #pages, #settings > menu) { position: absolute; top: 100%; left: 0; right: 0; z-index: 6; max-height: calc(100dvh - 100% - env(safe-area-inset-bottom, 0px)); overflow-y: auto; margin: 0; padding: var(--size-0) var(--gutter); background: var(--neutral-1); border-bottom: var(--border-width-1) solid var(--neutral-4); box-shadow: var(--shadow-2); font-size: var(--font-size-0); }
+    #settings menu { list-style: none; }
+    #settings menu .icon-btn { width: 100%; height: auto; justify-content: flex-start; gap: var(--size-0); padding: var(--size--1) 0; font-size: var(--font-size-0); }
+    #settings menu .icon-btn::after { content: attr(aria-label); }
+    #settings menu li:has(> [hidden]) { display: none; }
+    /* No room kept for the drafts pencil here: the bar has none to spare. */
+    .sf-row #drafts[hidden] { display: none; }
+    /* Everything on the bar on one centre line, the counts close under it. */
+    .sf-row { row-gap: 4px; }
+    .sf-row > :is(nav, #settings) { flex: none; width: 2.2rem; height: 2.2rem; margin: 0; }
+    /* The connection: the dot and the round trip; its word only when it
+       isn't live. No width kept for the longest word: there's no room. */
+    .sf-row .conn { width: auto; }
+    .sf-row .conn[data-state="live"] .word { display: none; }
+    /* New, folded, is the button it is: the Send button's look. */
+    .sf-row .request-area:not(:focus-within):not(.sf-open) { align-self: center; margin: 0 0 0 auto; width: auto; }
+    .sf-row .request-area:not(:focus-within):not(.sf-open)::before { display: none; }
+    .sf-row .request-area:not(:focus-within):not(.sf-open) .send-box input:not([type=hidden]) { width: 4.5em; height: 2.2rem; padding: 0; text-align: center; border-radius: 6px; background: var(--neutral-8); font-size: var(--font-size-0); }
+    .sf-row .request-area:not(:focus-within):not(.sf-open) .send-box input:not([type=hidden])::placeholder { color: var(--neutral-1); }
+    /* The button has no room for the Cmd+K keycaps: they covered "New" in
+       a narrow window with a mouse (n2 #7576). */
+    .sf-hint { display: none; }
+  }
+  @media (min-width: 48rem) and (max-width: 63.99rem) {
+    .sf-row { margin-top: calc(-1 * var(--size-2)); }
+  }
+  /* The Cmd+K hint is for a keyboard: gone on a touch screen with no
+     mouse, whatever its width (n2 #1889). */
+  @media (hover: none) and (pointer: coarse) {
+    .sf-hint { display: none; }
+  }
+</style>
+{% block head %}{% endblock %}
+</head>
+<body data-signals:n2beat__ifmissing="''"{% if not own_stream %} data-stream{% endif %}{% block body_attrs %}{% endblock %}>
+<nav aria-label="contents"{% if not own_stream %} data-init="window.n2StreamAt = performance.now(), @get('/nav?page={{ current | urlencode }}&rev={{ nav_rev }}', {retry: 'always', openWhenHidden: true, filterSignals: {include: /^$/}})"{% endif %}><details><summary>contents</summary>
+{#- The same on every page, as in the todomvc notes pages: every page in one
+    fixed order, the current one marked aria-current with its own sections
+    (its contents block) nested under it. -#}
+{#- pages comes from serve.nu (PAGES), and the list is live: a page with
+    no stream of its own holds /nav, which sends it again (see nav-pages);
+    the current entry (li.here) is never patched, so its sections stay put. -#}
+{#- The page's live stream (its own, or the nav's /nav) opens once, as the
+    page starts; Datastar reconnects it after a restart (n2 #11060). -#}
+{#- The heartbeat's echo, back from the page's own stream (base.html's
+    connection signal times it). -#}
+<span hidden data-effect="$n2beat && window.n2Beat && window.n2Beat($n2beat)"></span>
+<p id="nav-top" class="nav-top">{% if brand_link %}{{ brand_link | safe }}{% if rename_box %}<button type="button" id="rename-open" class="icon-btn rename-open" aria-label="rename this n2" title="rename this n2" aria-controls="rename-pop" data-on:click="$rename_open = !$rename_open; $rename = document.getElementById('brand-name').textContent; $rename_error = ''">{{ icons.pencil | safe }}</button>{% endif %}{% else %}<a href="/" class="brand">{{ brand }}</a>{% endif %}{% block brand_tail %}{% endblock %}<span id="nav-status" class="nav-status" data-no-anchor><span id="conn" class="conn" role="status" aria-live="polite" title="connection to the server: a ping every 3 seconds, timed"><span class="dot"></span><span class="word">connecting</span><span class="ms"></span></span>{% if disk %}{{ disk | safe }}{% endif %}<button type="button" id="drafts" class="icon-btn" hidden aria-label="go to unsent text">{{ icons.pencil | safe }}<span class="count"></span></button><button type="button" id="brand" class="icon-btn" aria-expanded="false" aria-controls="brand-pop" aria-label="brand colour" title="brand: the background colour"><span class="brand-swatch"></span></button><button type="button" id="mode" class="icon-btn" aria-label="switch light or dark" title="switch light or dark">{{ icons.moon | safe }}{{ icons.sun | safe }}</button><button type="button" id="engine-now-btn" class="icon-btn" aria-expanded="false" aria-controls="engine-now" aria-label="the engine, now" title="the engine, now: its tool calls as they happen (Cmd+.)">{{ icons.pulse | safe }}</button><button type="button" id="rec-btn" class="icon-btn" aria-pressed="false" aria-label="show the engine your screen" title="show the engine your screen: press to record it, press again to stop; the recording goes into New, to send with a note">{{ icons.record | safe }}</button><button type="button" id="notify" class="icon-btn" data-state="off" aria-pressed="false" aria-label="notify me" title="notify me: off">{{ icons.bell_off | safe }}{{ icons.bell | safe }}</button><button type="button" id="notify-test" class="icon-btn" hidden aria-label="send a test notification" title="send a test notification in 3 seconds (switch away to see it as you would)">{{ icons.send | safe }}<span class="count"></span></button></span></p>
+{%- if glance %}{{ glance | safe }}{% endif %}
+<ul id="pages">
+{%- for p in pages %}
+  {%- if p.href == current %}
+  <li id="{{ p.id }}" class="here{% if p.group %} in-group{% endif %}{% if p.sub %} in-sub{% endif %}">{% if p.head %}<span class="nav-group">{{ p.group }}</span>{% endif %}{% if p.subhead %}<span class="nav-sub">{{ p.sub }}</span>{% endif %}<a href="{{ p.href }}" aria-current="page">{{ p.name }}</a>{% block contents %}{% endblock %}</li>
+  {%- else %}
+  <li id="{{ p.id }}"{% if p.group %} class="in-group{% if p.sub %} in-sub{% endif %}"{% endif %}>{% if p.head %}<span class="nav-group">{{ p.group }}</span>{% endif %}{% if p.subhead %}<span class="nav-sub">{{ p.sub }}</span>{% endif %}<a href="{{ p.href }}">{{ p.name }}</a></li>
+  {%- endif %}
+{%- endfor %}
+</ul>
+</details><div id="page-toc" aria-label="this page"></div></nav>
+<script>
+  // The contents is a sidebar when the page is wide, always open, and a
+  // collapsed <details> at the top when narrow, closing again once a link is
+  // picked. As in the todomvc notes pages.
+  const contents = document.querySelector('nav details');
+  // A page whose body has data-fold keeps the narrow bar at any width: the
+  // contents in a fold in the top row, no sidebar (n2 #11847).
+  const wide = document.body.hasAttribute('data-fold') ? {matches: false, addEventListener() {}} : window.matchMedia('(min-width: 64rem)');
+  const foldBar = () => document.documentElement.classList.toggle('fold', !wide.matches);
+  foldBar(); wide.addEventListener('change', foldBar);
+  // The status (connection and notifications) sits beside n2 when the nav
+  // is open as a sidebar, and beside "contents" when it is folded, so it is
+  // always in view. Its buttons don't fold the nav when it is in the summary.
+  const status = document.getElementById('nav-status');
+  const fit = () => { contents.open = wide.matches; };
+  status.addEventListener('click', (e) => { if (e.target.closest('button')) e.preventDefault(); });
+  // On a wide screen the nav lines up with the page: its top row level with
+  // the page's title, and its list of pages starting level with the page's
+  // first content after the title (the element marked data-nav-anchor). Measured within each column, so
+  // scrolling doesn't skew it.
+  // How the nav ties to the page, as chosen in the nav piece's lab on /design/nav/ (kept in
+  // this browser): align none | title | content; spy and hover on or off.
+  const navPref = (k, d) => { try { return localStorage.getItem('n2-nav-' + k) ?? d; } catch { return d; } };
+  const align = () => {
+    const top = document.getElementById('nav-top'), pages = document.getElementById('pages');
+    const mode = navPref('align', 'title');
+    top.style.marginTop = top.style.minHeight = pages.style.marginTop = '';
+    // Before main is parsed there is nothing to line up with: stay unseen.
+    if (!document.getElementById('content')?.nextElementSibling && document.readyState === 'loading') return;
+    document.documentElement.classList.add('nav-aligned');
+    // The line to level with: the request box at the top of the page, or
+    // the page's title where there is none.
+    const h1 = document.querySelector('main > .request-area') || document.querySelector('main h1');
+    if (!wide.matches || !h1 || mode === 'none') return;
+    const nav = document.querySelector('nav').getBoundingClientRect(), main = document.getElementById('content').getBoundingClientRect();
+    const t = h1.getBoundingClientRect();
+    top.style.marginTop = `${Math.max(0, t.top - main.top - (top.getBoundingClientRect().top - nav.top))}px`;
+    top.style.minHeight = `${t.height}px`;
+    if (mode === 'title') return;
+    const anchor = document.querySelector('main [data-nav-anchor]') || h1.nextElementSibling;
+    if (!anchor) return;
+    const gap = (anchor.getBoundingClientRect().top - main.top) - (pages.getBoundingClientRect().top - nav.top);
+    if (gap > 0) pages.style.marginTop = `${gap}px`;
+  };
+  addEventListener('DOMContentLoaded', align);
+  wide.addEventListener('change', align);
+  addEventListener('resize', align);
+  wide.addEventListener('change', fit);
+  fit();
+  contents.addEventListener('click', (e) => { if (!wide.matches && e.target.closest('a')) contents.open = false; });
+  // The connection signal, beside n2 in the nav, after the box office in
+  // datastar-instant-intent: a ping every 3s, timed. "live" with the round
+  // trip while the server answers; "not connected" after two pings in a row
+  // fail, or at once when Datastar reports the live stream failing (it then
+  // retries quietly). Back to live on the next ping that answers.
+  (() => {
+    const el = document.getElementById('conn');
+    const word = el.querySelector('.word'), ms = el.querySelector('.ms');
+    let misses = 0, lastBoot = null;
+    // A page whose stream carries the heartbeat (data-stream on the body)
+    // times the round trip through that stream: POST a nonce, wait for it
+    // to come back out on the stream. No echo for 9s: the stream is stuck,
+    // so say so. The page never opens a second stream: Datastar's retry
+    // reconnects this one by itself, and a second request (a new URL each
+    // time) was never cancelled, so a page piled them up, each old one
+    // drawing its stale view when it reconnected (n2 #11060).
+    const streams = document.body.hasAttribute('data-stream');
+    const beats = new Map(); let lastEcho = performance.now(), beatMs = null;
+    // An echo marks the page live at once (edge-triggered), as does the beat
+    // a stream sends the moment it opens ("open:<boot>", n2 #3529). That
+    // stream is new, so its boot is simply the current one.
+    window.n2Beat = (n) => {
+      const now = performance.now();
+      // The stream's first beat: its latency is the time since the page asked
+      // for the stream (n2StreamAt, set where the stream is requested), so the
+      // page shows a number at once, not after a heartbeat's round trip (n2 #3588).
+      if (String(n).startsWith('open:')) { lastEcho = now; misses = 0; lastBoot = window.n2Boot = String(n).slice(5); if (window.n2StreamAt) { beatMs = Math.round(now - window.n2StreamAt); window.n2BeatState = {ms: beatMs, at: now, open: true}; } show(beatMs > 600 ? 'slow' : 'live', beatMs > 600 ? 'slow' : 'live', beatMs); window.n2OnOpen?.(); return; }
+      const t0 = beats.get(n); if (t0 == null) return; beats.delete(n);
+      beatMs = Math.round(now - t0); lastEcho = now; misses = 0; window.n2BeatState = {ms: beatMs, at: lastEcho};
+      if (beatMs > 600) show('slow', 'slow', beatMs); else show('live', 'live', beatMs);
+    };
+    const beat = () => { const n = Math.random().toString(36).slice(2, 10); beats.set(n, performance.now()); if (beats.size > 20) beats.delete(beats.keys().next().value);
+      fetch('/heartbeat', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({n})})
+        .then((r) => { if (!r.ok) throw new Error(r.status); misses = 0; seen(r.headers.get('x-n2-boot')); })
+        .catch(() => { misses += 1; if (misses >= 2) show('down', 'not connected'); }); };
+    // A page whose stream carries the heartbeat needs nothing else: the
+    // beat's echo is its liveness and its round trip. Only a page with a
+    // stream of its own that does not (the scroll test) still pings.
+    const beatTick = () => {
+      beat();
+      if (misses >= 2) return;
+      if (performance.now() - lastEcho > 9000) { show('slow', 'stream stuck'); lastEcho = performance.now(); }
+    };
+    // The server's boot id, from /ping and the heartbeat's reply: a restart
+    // ends the stream, and Datastar's retry opens it again on its own.
+    const seen = (boot) => { if (!boot) return; lastBoot = boot; window.n2Boot = boot; };
+    // Slow: a round trip over 300ms still works, but you'd feel it.
+    const show = (state, text, t) => { el.dataset.state = state; word.textContent = text; ms.textContent = t == null ? '' : `${t}ms`; };
+    const ping = async () => {
+      const t0 = performance.now();
+      try {
+        const r = await fetch('/ping', {cache: 'no-store', signal: AbortSignal.timeout(2500)});
+        if (!r.ok) throw new Error(r.status);
+        seen(r.headers.get('x-n2-boot'));
+        misses = 0;
+        const t = Math.round(performance.now() - t0);
+        if (t > 300) show('slow', 'slow', t); else show('live', 'live', t);
+      } catch {
+        misses += 1;
+        if (misses >= 2) show('down', 'not connected');
+      }
+    };
+    document.addEventListener('datastar-fetch', (e) => {
+      const type = e.detail && e.detail.type;
+      // When the stream (or a reply) last changed the page: the watchdog
+      // below says how long before an area got stuck.
+      if (typeof type === 'string' && type.startsWith('datastar-patch')) window.n2LastPatch = performance.now();
+      // The stream's own story, for the watchdog's report: how often it was
+      // (re)started, and the last thing that happened to it.
+      const st = window.n2Stream = window.n2Stream || {starts: 0, errors: 0, last: '', at: 0};
+      if (type === 'started') st.starts += 1;
+      if (typeof type === 'string' && type.startsWith('datastar-patch')) st.patches = (st.patches || 0) + 1;
+      if (type === 'error' || type === 'retrying' || type === 'retries-failed') st.errors += 1;
+      st.last = type; st.at = performance.now();
+      if (type === 'error' || type === 'retrying' || type === 'retries-failed') { misses = 2; show('down', 'not connected'); }
+    });
+    const tick = streams ? beatTick : ping;
+    tick();
+    setInterval(tick, 3000);
+  })();
+  // The instant-intent watchdog, on every page. An area pulses (busy) from
+  // the moment you send until the answer comes back on the stream. One that
+  // has pulsed for 10s is stuck: it is reported once (POST /stuck), and the
+  // server makes it a task, so the engine hears about it.
+  // Page errors, kept for the watchdog's report.
+  window.n2Errs = [];
+  addEventListener('error', (e) => { window.n2Errs.push(String(e.message || e.error || 'error').slice(0, 160)); window.n2Errs = window.n2Errs.slice(-4); });
+  addEventListener('unhandledrejection', (e) => { window.n2Errs.push(('rejection: ' + String(e.reason?.message || e.reason)).slice(0, 160)); window.n2Errs = window.n2Errs.slice(-4); });
+  (() => {
+    const since = new WeakMap(), told = new WeakSet();
+    setInterval(() => {
+      const now = performance.now();
+      // Not the design page's stories: one shows the busy state on purpose,
+      // and stays busy (n2 #2727).
+      // Nor an area that waits on the engine, not on the stream (a fold
+      // sent to be rewritten, n2 #2996): the engine takes minutes.
+      document.querySelectorAll('.busy:not(.leaving)').forEach((el) => {
+        if (el.closest('.story-render') || el.hasAttribute('data-waits-engine')) return;
+        if (!since.has(el)) { since.set(el, {at: now, patch: window.n2LastPatch, patches: window.n2Stream?.patches || 0}); return; }
+        const s = since.get(el);
+        if (now - s.at < 10000 || told.has(el)) return;
+        told.add(el);
+        const input = el.querySelector('input:not([type=hidden]), textarea');
+        const sent = (input && input.value) || el.querySelector('.choice.picked')?.textContent || el.textContent.trim().replace(/\s+/g, ' ');
+        const area = el.id || (el.getAttribute('data-class:busy') || '').replace(/\$|_busy/g, '').trim() || el.className;
+        fetch('/stuck', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({
+          page: location.pathname + location.hash, area, sent: (sent || '').slice(0, 300), busy_ms: Math.round(now - s.at),
+          stream_ms: s.patch == null ? null : Math.round(s.at - s.patch), boot: window.n2Boot || '', ua: navigator.userAgent,
+          stream: {starts: window.n2Stream?.starts ?? 0, errors: window.n2Stream?.errors ?? 0, last: window.n2Stream?.last || '', last_ms_ago: window.n2Stream ? Math.round(now - window.n2Stream.at) : null,
+            reopened_ms_ago: window.n2Reopened ? Math.round(now - window.n2Reopened) : null, conn: document.getElementById('conn')?.innerText || '', visible: document.visibilityState, page_ms: Math.round(now),
+            patches_since_busy: (window.n2Stream?.patches || 0) - (s.patches || 0)},
+          // What the page shows now about the stuck area's task, if it has
+          // one: if the page already moved it on, the update came but did
+          // not take this area away.
+          view: (() => { const m = (el.id || '').match(/(\d+)$/); const n = m && m[1]; return {
+            same_id: el.id ? document.querySelectorAll('#' + CSS.escape(el.id)).length : null, connected: el.isConnected,
+            task_lane: n ? (document.querySelector(`#sv-tasks .clip[data-thread="${n}"]`)?.dataset.lane || null) : null, errors: window.n2Errs.slice(),
+            answered: !!el.querySelector('.badge.closed'), signals_attr: (el.getAttribute('data-signals') || '').slice(0, 160),
+            busy_attr: (el.getAttribute('data-class:busy') || '').slice(0, 80) }; })(),
+        })}).catch(() => {});
+      });
+      // An area that stopped pulsing starts afresh next time.
+      document.querySelectorAll('[data-class\\:busy]:not(.busy)').forEach((el) => { since.delete(el); told.delete(el); });
+    }, 1000);
+  })();
+  // Notifications, on every page: the bell turns them on or off (asking the
+  // browser the first time) and the choice is kept in this browser. While
+  // on, the paper plane sends a test in 3 seconds, so you can switch away
+  // and see it arrive as a real one would. The requests page decides when
+  // to notify (window.n2Notify.send).
+  // The mode toggle: the moon switches to dark, the sun to light. Its title
+  // says whether the mode follows the system or you, and until when.
+  (() => {
+    const btn = document.getElementById('mode');
+    const sync = () => {
+      const dark = document.documentElement.classList.contains('dark');
+      const by = document.documentElement.dataset.modeBy === 'you' ? 'set by you until your system next switches' : 'following your system';
+      btn.title = `${dark ? 'dark' : 'light'}, ${by}: click for ${dark ? 'light' : 'dark'}`;
+      btn.setAttribute('aria-label', btn.title);
+    };
+    btn.addEventListener('click', () => window.n2Mode.toggle());
+    addEventListener('n2-mode', sync);
+    sync();
+  })();
+  // Images and files into any send box: paste them, or drop them on the box.
+  // Each shows at once as a chip above the input: a picture as a thumbnail,
+  // any other file as its name and size, pulsing while it uploads to /upload
+  // (a file also counts up its percent: instant intent). A chip's x takes it out. The chips live here,
+  // by the box's signal, not in the page: a morph from /sse may rebuild the
+  // box, and they are drawn back into it. Sending sets <sig>_images (the
+  // box's hidden input) to their URLs just before Datastar posts, after any
+  // upload still going has finished. Once the box is reset (<sig>_images
+  // back to '', by the page or /sse: n2-chips-clear), the sent chips go.
+  (() => {
+    const held = {}; // sig -> [{file, src, url, state, sent}]
+    const sigOf = (form) => form.querySelector('input[type=hidden]')?.getAttributeNames().find((n) => n.startsWith('data-bind:'))?.slice(10);
+    // the box on screen first: a hidden box can share its signal with one
+    // that stands in for it (the columns page's menu, n2 #12613)
+    const formOf = (sig) => { const fs = [...document.querySelectorAll('.send-box')].filter((f) => sigOf(f) === sig); return fs.find((f) => f.offsetParent) || fs[0]; };
+    const draw = (form) => {
+      const sig = sigOf(form), chips = form.querySelector('.send-chips'); if (!sig || !chips) return;
+      const list = held[sig] || [];
+      // The images signal says the box holds something (it keeps the box
+      // open: request_area.html), so it follows the chips not yet sent;
+      // Send sets it to their URLs.
+      const hidden = form.querySelector('input[type=hidden]'), want = list.filter((h) => !h.sent).map((h) => h.url || 'uploading').join(' ');
+      if (hidden && hidden.value !== want && !list.some((h) => h.sent)) { hidden.value = want; hidden.dispatchEvent(new Event('input', {bubbles: true})); }
+      chips.replaceChildren(...list.map((h) => {
+        const chip = document.createElement('span'); chip.className = `chip ${h.state}`;
+        if (h.state === 'failed') chip.title = `upload failed: this ${h.src ? 'image' : 'file'} will not be sent${h.why ? ` (${h.why})` : ''}`;
+        let face;
+        if (h.src) { face = document.createElement('img'); face.alt = 'image to send'; face.src = h.src; }
+        else {
+          face = document.createElement('span'); face.className = 'plate';
+          const pct = h.state === 'uploading' ? ` ${h.pct || 0}%` : '';
+          face.textContent = `${h.file.name}  ${size(h.file.size)}${pct}`;
+        }
+        const x = document.createElement('button'); x.type = 'button'; x.textContent = 'x'; x.setAttribute('aria-label', `remove this ${h.src ? 'image' : 'file'}`);
+        x.addEventListener('click', () => { h.xhr?.abort(); held[sig] = list.filter((o) => o !== h); draw(form); });
+        chip.append(face, x); return chip;
+      }));
+    };
+    const IMAGE_CAP = 10e6, FILE_CAP = 200e6;
+    const size = (n) => (n < 1000 ? `${n} B` : n < 1e6 ? `${(n / 1000).toFixed(1)} kB` : `${(n / 1e6).toFixed(1)} MB`);
+    const files = (dt) => [...(dt?.files || [])];
+    // A picture shows as itself; any other file (or a picture over 10 MB)
+    // as a name plate. XHR, not fetch, for the upload's progress.
+    const add = (form, file) => {
+      const sig = sigOf(form); if (!sig) return;
+      const pic = /^image\/(png|jpeg|gif|webp)$/.test(file.type) && file.size <= IMAGE_CAP;
+      const h = {file, src: pic ? URL.createObjectURL(file) : null, url: null, state: 'uploading', sent: false, pct: 0};
+      (held[sig] = held[sig] || []).push(h); draw(form);
+      const redraw = () => { const f = formOf(sig); if (f) draw(f); };
+      if (file.size > FILE_CAP) { h.state = 'failed'; h.why = 'over 200 MB'; h.upload = Promise.resolve(); redraw(); return; }
+      h.upload = new Promise((done) => {
+        const x = h.xhr = new XMLHttpRequest();
+        x.open('POST', `/upload?name=${encodeURIComponent(file.name || 'file')}`);
+        x.setRequestHeader('Content-Type', file.type || 'application/octet-stream');
+        x.upload.onprogress = (e) => { if (e.lengthComputable && !pic) { const p = Math.floor((100 * e.loaded) / e.total); if (p !== h.pct) { h.pct = p; redraw(); } } };
+        x.onload = () => { try { if (x.status !== 200) throw x.status; h.url = JSON.parse(x.responseText).url; h.state = ''; } catch (err) { h.state = 'failed'; h.why = x.responseText || `${err}`; } redraw(); done(); };
+        x.onerror = x.onabort = () => { h.state = 'failed'; redraw(); done(); };
+        x.send(file);
+      });
+    };
+    const target = (e) => { const f = e.target.closest?.('.send-box'); return f && f.querySelector('.send-chips') ? f : null; };
+    // a file from the page itself (a screen recording, n2 #12623) into the
+    // request box, opened, to send with a note
+    window.n2Attach = (file) => { window.n2New?.(); const f = document.querySelector('.request-area form.send-box'); if (f) add(f, file); };
+    document.addEventListener('paste', (e) => {
+      const form = target(e); if (!form) return;
+      const fs = files(e.clipboardData); if (!fs.length) return;
+      e.preventDefault(); fs.forEach((f) => add(form, f));
+    });
+    document.addEventListener('dragover', (e) => { const form = target(e); if (form) { e.preventDefault(); form.classList.add('dragging'); } });
+    document.addEventListener('dragleave', (e) => e.target.closest?.('.send-box')?.classList.remove('dragging'));
+    document.addEventListener('drop', (e) => {
+      const form = target(e); if (!form) return;
+      form.classList.remove('dragging');
+      const fs = files(e.dataTransfer); if (!fs.length) return;
+      e.preventDefault(); fs.forEach((f) => add(form, f));
+    });
+    // Sending: wait for uploads still going, then put the URLs in the
+    // <sig>_images signal (pictures and files alike) and let Datastar post. Capture phase, so this runs first.
+    document.addEventListener('submit', (e) => {
+      const form = e.target, sig = sigOf(form), list = held[sig] || [];
+      if (!list.length) return;
+      const going = list.filter((h) => h.state === 'uploading');
+      if (going.length) {
+        e.preventDefault(); e.stopImmediatePropagation();
+        Promise.allSettled(going.map((h) => h.upload)).then(() => form.requestSubmit());
+        return;
+      }
+      const hidden = form.querySelector('input[type=hidden]');
+      hidden.value = list.filter((h) => h.url).map((h) => h.url).join(' ');
+      hidden.dispatchEvent(new Event('input', {bubbles: true}));
+      list.forEach((h) => { h.sent = true; });
+    }, true);
+    // The box was reset: drop the chips that were sent.
+    document.addEventListener('n2-chips-clear', (e) => {
+      const form = e.target.closest?.('.send-box'); const sig = form && sigOf(form);
+      if (!sig || !held[sig]?.some((h) => h.sent)) return;
+      // every box on that signal: one may stand in for another (the columns
+      // page's menu), and it showed the sent chips on (n2 #12848)
+      held[sig] = held[sig].filter((h) => !h.sent);
+      for (const f of document.querySelectorAll('.send-box')) if (sigOf(f) === sig) draw(f);
+    });
+    // a box that now stands in for another signal draws that one's chips
+    window.n2ChipsDraw = (form) => { const chips = form.querySelector('.send-chips'); if (!sigOf(form)) { chips?.replaceChildren(); return; } draw(form); };
+    // A morph rebuilt a box: draw its chips back.
+    new MutationObserver(() => {
+      for (const sig of Object.keys(held)) {
+        const form = formOf(sig); if (!form || !held[sig].length) continue;
+        const chips = form.querySelector('.send-chips');
+        if (chips && chips.children.length !== held[sig].length) draw(form);
+      }
+    }).observe(document.body, {childList: true, subtree: true});
+  })();
+  // Unsent text: the pencil in the status row shows while any send box holds
+  // text (or images) you haven't sent, with how many when more than one.
+  // Each click goes to the next one: opens its fold if it's in one, scrolls
+  // to it, focuses it and outlines it. A box that is sending doesn't count.
+  (() => {
+    const btn = document.getElementById('drafts'); let next = 0;
+    const unsent = () => [...document.querySelectorAll('.send-box')].filter((f) => {
+      const t = f.querySelector('input:not([type=hidden])');
+      return t && !t.disabled && (t.value.trim() !== '' || f.querySelector('.send-chips .chip'));
+    });
+    const sync = () => {
+      const n = unsent().length;
+      btn.hidden = n === 0;
+      btn.querySelector('.count').textContent = n > 1 ? n : '';
+      btn.title = n === 1 ? 'a box has text you have not sent: go to it' : `${n} boxes have text you have not sent: go to the next`;
+      btn.setAttribute('aria-label', btn.title);
+    };
+    btn.addEventListener('click', () => {
+      const list = unsent(); if (!list.length) return;
+      const form = list[next++ % list.length];
+      for (let d = form.closest('details'); d; d = d.parentElement.closest('details')) d.open = true;
+      form.scrollIntoView({block: 'center', behavior: 'smooth'});
+      form.querySelector('input:not([type=hidden])').focus({preventScroll: true});
+      form.classList.add('found'); setTimeout(() => form.classList.remove('found'), 1500);
+    });
+    document.addEventListener('input', sync, true);
+    // Datastar clears a box without an input event, so look again each second.
+    setInterval(sync, 1000);
+    sync();
+  })();
+  // flip on a card (n2 #5893): show its back (the engine's note on it) in
+  // place of its text, and flip again to show the front.
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('.flip-act'); if (!b) return;
+    const card = b.closest('.card'); const back = card?.querySelector(':scope > .text.back'); if (!back) return;
+    const front = [...card.querySelectorAll(':scope > .text')].find((t) => t !== back);
+    const showBack = back.hidden;
+    back.hidden = !showBack; if (front) front.hidden = showBack;
+    b.textContent = showBack ? 'front' : 'flip';
+  });
+  // copy on a card: its raw text (data-raw) to the clipboard; the button
+  // says "copied" for a moment, or "copy failed" if the clipboard refuses.
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('.copy-act'); if (!b) return;
+    const done = (word) => { b.textContent = word; setTimeout(() => { b.textContent = 'copy'; }, 1200); };
+    navigator.clipboard?.writeText(b.dataset.raw).then(() => done('copied'), () => done('copy failed')) ?? done('copy failed');
+  });
+  // Edit a card in place (n2 #1569): "edit" in its header, or Cmd+Enter
+  // (Ctrl+Enter off a Mac) on the card you are on, puts its text, the
+  // Markdown as written, in an editor where it sat, the cursor at the end
+  // of the line you clicked (else at the end). There, Cmd+Enter sends what
+  // you wrote as the task's follow-up, naming the card (<sig>_from), so the
+  // engine can tell your notes from the original; Esc puts the card back.
+  // Unchanged, nothing is sent. The editor sits in the card's own empty
+  // form (cards.html), which a live update leaves as it is.
+  (() => {
+    const key = /Mac|iPhone|iPad/.test(navigator.platform) ? 'Cmd' : 'Ctrl';
+    // The card you are on: the one holding the focus, else the one under the
+    // pointer if it moved since the last key, else the page's pick (the
+    // requests page's, n2PickedCard).
+    let pointer = null, pointerAt = 0, keyAt = 0;
+    const track = (e) => { pointer = e.target.closest?.('.card') || null; pointerAt = performance.now(); };
+    document.addEventListener('mouseover', track, {passive: true});
+    document.addEventListener('mousedown', track, {passive: true});
+    document.documentElement.addEventListener('mouseleave', () => { pointer = null; });
+    const editable = (c) => c?.isConnected && c.querySelector(':scope > form[data-ignore-morph]') ? c : null;
+    const current = () => editable(document.activeElement?.closest?.('.card')) || (pointerAt > keyAt && editable(pointer)) || window.n2PickedCard?.() || null;
+    // Where the cursor goes: the end of the source line holding the words
+    // just before where you clicked in the card, found with the Markdown's
+    // marks and runs of space set aside.
+    const caret = (card, raw) => {
+      const s = getSelection(), text = card.querySelector(':scope > .text');
+      if (!s?.rangeCount || !text?.contains(s.anchorNode)) return raw.length;
+      const block = (s.anchorNode.nodeType === 1 ? s.anchorNode : s.anchorNode.parentElement).closest('p, li, td, th, pre, h1, h2, h3, h4, h5, h6, blockquote, .text');
+      const r = document.createRange(); r.selectNodeContents(block); r.setEnd(s.anchorNode, s.anchorOffset);
+      const flat = (t) => t.replace(/[*_`]/g, '').replace(/\s+/g, ' ');
+      let plain = '', at = [];
+      for (let i = 0; i < raw.length; i++) {
+        const ch = raw[i];
+        if ('*_`'.includes(ch)) continue;
+        if (/\s/.test(ch)) { if (plain.endsWith(' ')) continue; plain += ' '; } else plain += ch;
+        at.push(i);
+      }
+      const lineEnd = (i) => { const end = raw.indexOf('\n', i); return end < 0 ? raw.length : end; };
+      const head = plain.indexOf(flat(block.textContent).trim().slice(0, 16)), start = Math.max(0, head);
+      const before = flat(r.toString()).trimStart();
+      for (const n of [32, 16, 8]) {
+        const bit = before.slice(-n).trimStart(); if (bit.length < 8) continue;
+        const k = plain.indexOf(bit, start); if (k >= 0) return lineEnd(at[k + bit.length - 1] + 1);
+      }
+      // Clicked near the start of its block: the block's own start, found.
+      if (head >= 0) return lineEnd(at[Math.min(at.length - 1, head + before.length)]);
+      return raw.length;
+    };
+    const open = (card) => {
+      const form = card.querySelector(':scope > form[data-ignore-morph]'), b = card.querySelector('[data-edit-url]');
+      if (!form || !b) return false;
+      if (!form.hidden) { form.querySelector('textarea')?.focus(); return true; }
+      const raw = card.querySelector('.copy-act')?.dataset.raw ?? '';
+      const at = caret(card, raw);
+      Object.assign(form.dataset, {url: b.dataset.editUrl, sig: b.dataset.editSig, mode: b.dataset.editMode ?? '', card: card.id.replace(/^c-/, ''), raw});
+      // A clip is saved over in place (n2 #9699); a card goes back as a follow-up.
+      const save = form.dataset.mode === 'save';
+      const ta = document.createElement('textarea');
+      ta.value = raw; ta.rows = Math.min(30, raw.split('\n').length + 2);
+      ta.setAttribute('aria-label', save ? 'this clip\'s text: ' + key + '+Enter saves it' : 'this card\'s text: add your notes, then ' + key + '+Enter sends it as a follow-up');
+      const p = document.createElement('p');
+      p.innerHTML = save ? `<kbd>${key}+Enter</kbd> saves the clip; <kbd>Esc</kbd> puts it back.<button type="submit" class="act">save</button><button type="button" class="act">cancel</button>` : `<kbd>${key}+Enter</kbd> sends it as a follow-up, edited from this card; <kbd>Esc</kbd> puts the card back.<button type="submit" class="act">send</button><button type="button" class="act">cancel</button>`;
+      p.querySelector('button[type=button]').addEventListener('click', () => close(form));
+      form.replaceChildren(ta, p, document.createElement('output'));
+      form.onsubmit = (e) => { e.preventDefault(); send(form); };
+      form.hidden = false;
+      // Tall enough for its text, wrapped lines too, up to 30 rows.
+      while (ta.scrollHeight > ta.clientHeight && ta.rows < 30) ta.rows += 1;
+      ta.focus({preventScroll: true}); ta.setSelectionRange(at, at);
+      // The line you clicked, in view.
+      const line = raw.slice(0, at).split('\n').length;
+      ta.scrollTop = Math.max(0, (line - 3) * ta.scrollHeight / Math.max(1, raw.split('\n').length));
+      form.scrollIntoView({block: 'nearest'});
+      return true;
+    };
+    const close = (form) => {
+      form.hidden = true; form.classList.remove('busy'); form.replaceChildren();
+      (document.getElementById('sv') || form.closest('.card')?.querySelector('[data-edit-url]'))?.focus({preventScroll: true});
+    };
+    const send = (form) => {
+      const ta = form.querySelector('textarea'), out = form.querySelector('output');
+      if (!ta || form.classList.contains('busy')) return;
+      out.removeAttribute('data-error');
+      if (ta.value.trim() === form.dataset.raw.trim()) { out.textContent = form.dataset.mode === 'save' ? 'Nothing changed yet.' : 'Nothing changed yet: add your notes, then send.'; return; }
+      out.textContent = '';
+      // Instant intent: the editor greys and pulses until the server has it.
+      form.classList.add('busy'); ta.readOnly = true;
+      const sig = form.dataset.sig;
+      fetch(form.dataset.url, {method: 'POST', headers: {'Content-Type': 'application/json', 'Datastar-Request': 'true'}, body: JSON.stringify({[sig]: ta.value, [sig + '_from']: form.dataset.card})})
+        .then(async (r) => {
+          if (!r.ok) throw new Error((await r.text()) || String(r.status));
+          // A saved clip: its new text drawn in place, and what copy copies.
+          if (form.dataset.mode === 'save') { const card = form.closest('.card'); card.querySelector(':scope > .text').innerHTML = await r.text(); const c = card.querySelector('.copy-act'); if (c) c.dataset.raw = ta.value; }
+          close(form);
+        })
+        .catch((err) => { form.classList.remove('busy'); ta.readOnly = false; out.dataset.error = ''; out.textContent = 'Not sent: ' + err.message; });
+    };
+    document.addEventListener('click', (e) => { const b = e.target.closest('[data-edit-url]'); if (b) { e.preventDefault(); open(b.closest('.card')); } });
+    // Capture: before the page's own keys (Ctrl+Enter goes into a task).
+    document.addEventListener('keydown', (e) => {
+      const go = e.key === 'Enter' && (e.metaKey || e.ctrlKey);
+      if (!go && !['Meta', 'Control', 'Shift', 'Alt'].includes(e.key)) keyAt = performance.now();
+      const form = e.target.closest?.('.card > form[data-ignore-morph]');
+      if (form) {
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(form); }
+        else if (go) { e.preventDefault(); e.stopPropagation(); send(form); }
+        return;
+      }
+      if (!go || e.target.closest?.('input, textarea, select, [contenteditable]')) return;
+      const card = current();
+      if (card && open(card)) { e.preventDefault(); e.stopPropagation(); }
+    }, true);
+  })();
+  window.n2Notify = (() => {
+    const btn = document.getElementById('notify'), test = document.getElementById('notify-test');
+    const KEY = 'n2-notify';
+    const wanted = () => { try { return localStorage.getItem(KEY) === '1'; } catch { return false; } };
+    const want = (v) => { try { localStorage.setItem(KEY, v ? '1' : '0'); } catch {} };
+    const supported = 'Notification' in window;
+    const on = () => supported && Notification.permission === 'granted' && wanted();
+    const sync = () => {
+      const blocked = supported && Notification.permission === 'denied';
+      const state = !supported || blocked ? 'blocked' : on() ? 'on' : 'off';
+      btn.dataset.state = state; btn.setAttribute('aria-pressed', String(state === 'on'));
+      btn.title = !supported ? 'notifications: not in this browser' : blocked ? 'notifications: blocked for this site in your browser settings' : state === 'on' ? 'notify me: on (click to turn off)' : 'notify me: off (click to turn on)';
+      test.hidden = state !== 'on';
+    };
+    // The title starts with this n2's own name, as the page shows it now
+    // (a rename shows at once), so notifications from several copies tell
+    // themselves apart (n2 #5137).
+    const send = (what, body, href, tag) => {
+      if (!on()) return null;
+      const name = document.getElementById('brand-name')?.textContent.trim() || 'n2';
+      const n = new Notification(`${name}: ${what}`, {body, tag, icon: document.getElementById('favicon')?.href});
+      n.onclick = () => { window.focus(); if (href) location.href = href; n.close(); };
+      return n;
+    };
+    btn.addEventListener('click', async () => {
+      if (!supported || Notification.permission === 'denied') { sync(); return; }
+      if (on()) { want(false); sync(); return; }
+      const p = Notification.permission === 'default' ? await Notification.requestPermission() : Notification.permission;
+      want(p === 'granted'); sync();
+    });
+    let counting = false;
+    test.addEventListener('click', () => {
+      if (counting) return;
+      counting = true;
+      const count = test.querySelector('.count');
+      let left = 3; count.textContent = left;
+      const tick = setInterval(() => {
+        left -= 1;
+        if (left > 0) { count.textContent = left; return; }
+        clearInterval(tick); count.textContent = ''; counting = false;
+        send('test notification', 'Notifications from n2 work. Click to come back.', location.href, 'n2-test');
+      }, 1000);
+    });
+    sync();
+    return {on, send, sync};
+  })();
+</script>
+<main id="content">
+{%- if request_box %}{% include "request_area.html" %}{% endif %}
+{% block main %}{% endblock %}
+</main>
+<script>
+  // The top row, on every page (n2 #2763): n2, the connection and the glance
+  // moved out of the nav, and the request box out of the page, into one row
+  // across the top. Cmd+K (Ctrl+K off a Mac) opens the box with its choices
+  // (below); Escape gives the keys back to the page.
+  (() => {
+    const row = document.createElement('div'); row.id = 'sf-row'; row.className = 'sf-row';
+    document.querySelector('nav').before(row);
+    const area = document.querySelector('#content > .request-area');
+    row.append(document.getElementById('nav-top'), document.getElementById('sv-glance'));
+    if (area) { row.append(area); const k = document.createElement('span'); k.className = 'sf-hint'; k.innerHTML = '<kbd>&#8984;</kbd><kbd>K</kbd>'; area.append(k); }
+    // Narrow (n2 #1872): the contents fold moves to the start of the row,
+    // and the settings into a menu at its end; wide, both go back.
+    {
+      const nav = document.querySelector('nav'), top = document.getElementById('nav-top'), status = document.getElementById('nav-status');
+      const settings = document.createElement('details'); settings.id = 'settings';
+      settings.innerHTML = '<summary aria-label="settings" title="settings">&#8943;</summary><menu></menu>';
+      const menu = settings.querySelector('menu');
+      // a page can send more of the row into the menu when narrow, by id
+      // (data-fold-knobs on its body: the columns page, n2 #12905)
+      const extra = (document.body.dataset.foldKnobs || '').split(' ').filter(Boolean).map((id) => document.getElementById(id)).filter(Boolean);
+      const knobs = ['rename-open', 'brand', 'mode', 'notify', 'notify-test'].map((id) => document.getElementById(id)).filter(Boolean).concat(extra);
+      // The fold goes in a nav of its own, so it keeps the nav's look and
+      // what the page does with links in a nav.
+      const pagesNav = document.createElement('nav'); pagesNav.setAttribute('aria-label', 'pages');
+      // The contents fold with the bar (a page with data-fold keeps it at any
+      // width); the settings go into the menu only when the window is narrow,
+      // so a wide window shows them all (n2 #12697).
+      const roomy = window.matchMedia('(min-width: 64rem)');
+      const bar = () => {
+        if (!wide.matches) { pagesNav.append(contents); row.prepend(pagesNav); }
+        else if (pagesNav.isConnected) { nav.prepend(contents); pagesNav.remove(); }
+        if (!roomy.matches) {
+          if (!settings.isConnected) { row.append(settings); for (const k of knobs) { const li = document.createElement('li'); li.append(k); menu.append(li); } }
+        } else if (settings.isConnected) {
+          settings.remove();
+          for (const k of knobs) { const brand = document.getElementById('brand'); if (k.id === 'rename-open') top.insertBefore(k, status); else if (extra.includes(k)) status.insertBefore(k, brand?.parentNode === status ? brand : null); else status.append(k); }
+          menu.replaceChildren();
+        }
+      };
+      bar(); wide.addEventListener('change', bar); roomy.addEventListener('change', bar);
+      // A tap outside an open fold or menu closes it.
+      document.addEventListener('click', (e) => { if (wide.matches) return; for (const d of row.querySelectorAll(':scope > nav > details[open], :scope > #settings[open]')) if (!d.contains(e.target)) d.open = false; });
+    }
+    // Opening a task's follow up puts the cursor in its box, brought into
+    // view smoothly, on any page that shows one (n2 #11928).
+    document.addEventListener('toggle', (e) => {
+      if (!e.target.matches?.('.followup-box') || !e.target.open) return;
+      const box = e.target.querySelector('input:not([type=hidden])');
+      if (box) { box.focus({preventScroll: true}); box.scrollIntoView({block: 'nearest', behavior: 'smooth'}); }
+    }, true);
+    const input = () => area?.querySelector('.send-box input:not([type=hidden])');
+    // A diagram, or a card image, fills the window in the browser's top layer (a popover):
+    // inside a column that slides (a transform), position: fixed would fill
+    // only that column, and moving it elsewhere breaks its arrows and boxes,
+    // which point at ids the same diagram repeats in the card's other copies.
+    window.n2Zoom = (fig) => {
+      if (fig.classList.contains('zoomed')) {
+        fig.classList.remove('zoomed');
+        if (fig.matches(':popover-open')) fig.hidePopover();
+        fig.removeAttribute('popover'); return;
+      }
+      fig.setAttribute('popover', 'manual'); fig.showPopover(); fig.classList.add('zoomed');
+    };
+    // A card image (design: card image, n2 #7066) fills the window too,
+    // instead of opening on its own: a picture that links to itself, in a
+    // card or in any card's text (the requests page shows a task's cards in
+    // its summary too: n2 #6781). Not the picture itself but a copy, in a
+    // layer of its own on the page: moved into the top layer, the picture
+    // came out as a speck in the corner on iPadOS 17 (n2 #6852).
+    const zoomImage = (img) => {
+      const layer = document.createElement('div');
+      layer.className = 'img-zoom';
+      layer.setAttribute('role', 'dialog');
+      layer.setAttribute('aria-label', img.alt || 'picture');
+      const copy = document.createElement('img'); copy.src = img.currentSrc || img.src; copy.alt = img.alt;
+      // Its shape, so CSS can grow it to the largest size that fits, small
+      // pictures included (n2 #6930).
+      const shape = (w, h) => { if (w && h) layer.style.setProperty('--ar', w / h); };
+      shape(img.naturalWidth, img.naturalHeight);
+      copy.addEventListener('load', () => shape(copy.naturalWidth, copy.naturalHeight));
+      // The page stays in sight, dimmed, and a Close button says how to get
+      // back to it; a tap anywhere does the same (n2 #6915).
+      const close = document.createElement('button'); close.type = 'button'; close.className = 'img-zoom-close'; close.textContent = 'Close';
+      layer.append(copy, close);
+      layer.addEventListener('click', () => layer.remove());
+      document.body.append(layer);
+    };
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      document.querySelectorAll('figure.diagram.zoomed').forEach((f) => n2Zoom(f));
+      document.querySelectorAll('.img-zoom').forEach((l) => l.remove());
+    });
+    document.addEventListener('click', (e) => {
+      const img = e.target.closest?.('.card a > img, .md a > img');
+      if (!img || img.closest('a').href !== img.src || e.metaKey || e.ctrlKey || e.shiftKey) return;
+      e.preventDefault(); zoomImage(img);
+    });
+    // The request box's choices (design: send-box, n2 #5103, #5201), the
+    // ask's .choices under the box, each with its key. Cmd+K (Ctrl+K) opens
+    // the box with them; typing shows them too. Enter asks about this page
+    // (what the box always did); Cmd+Enter starts a new page about the text
+    // (sent as "New page: ...", which is not tagged with this page).
+    // Clicking a choice does the same.
+    const mod = /Mac|iPhone|iPad/.test(navigator.platform) ? '\u2318' : 'Ctrl';
+    const menu = document.createElement('div'); menu.className = 'choices'; menu.setAttribute('role', 'listbox'); menu.hidden = true; area?.append(menu);
+    let opened = false;
+    const send = (text) => { const i = input(); if (!i?.value.trim()) return i?.focus(); if (text !== undefined) { i.value = text; i.dispatchEvent(new Event('input', {bubbles: true})); } i.form.requestSubmit(); };
+    const newPage = () => send('New page: ' + input().value.trim());
+    const here = document.querySelector('nav #pages li.here > a')?.textContent.trim() || document.title;
+    // Each choice's keys are drawn like the Cmd+K hint beside the box: one
+    // key per <kbd>, as glyphs (\u21b5 is Return).
+    menu.replaceChildren(...[['Ask about this page (' + here + ')', ['\u21b5'], () => send()], ['Start a new page', [mod, '\u21b5'], newPage]].map(([label, keys, run], i) => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = i ? 'choice' : 'choice picked';  // the first is Enter's b.setAttribute('role', 'option');
+      const k = document.createElement('span'); k.append(...keys.map((t) => { const kb = document.createElement('kbd'); kb.textContent = t; return kb; }));
+      b.append(label, k); b.addEventListener('click', run); return b;
+    }));
+    const draw = () => { menu.hidden = !area.matches(':focus-within') || !(opened || input()?.value.trim()); };
+    menu.addEventListener('mousedown', (e) => e.preventDefault());
+    // Cmd+K on a Mac (Ctrl+K elsewhere) opens New: on a Mac, Ctrl+K in a
+    // text box deletes to the end of the line, and stays that (n2 #12173)
+    window.n2New = () => { opened = true; input()?.focus(); draw(); };
+    document.addEventListener('keydown', (e) => { if ((mod === 'Ctrl' ? e.ctrlKey : e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); (window.n2CmdK || window.n2New)(); } });
+    area?.addEventListener('input', draw);
+    area?.addEventListener('focusout', () => setTimeout(() => { if (!area.matches(':focus-within')) { opened = false; draw(); } }));
+    area?.addEventListener('submit', () => { opened = false; menu.hidden = true; });
+    area?.addEventListener('keydown', (e) => {
+      if (!e.target.matches?.('.send-box input:not([type=hidden])')) return;
+      if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); newPage(); }
+    });
+    area?.addEventListener('keydown', (e) => { if (e.key === 'Escape') { input()?.blur(); (document.getElementById('sv') || document.getElementById('content'))?.focus?.(); } });
+    // Pressing Send must not take the focus out of the box: in Safari a
+    // button takes no focus, so the box would lose it on mousedown, fold up,
+    // hide Send, and the click would land on nothing (n2 #2478).
+    area?.addEventListener('mousedown', (e) => { if (e.target.closest('.send-box button')) e.preventDefault(); });
+    // The box stays open while it holds anything unsent: data-class:sf-open
+    // on the area, from its signals (request_area.html).
+    // Folded, the box just says "New" (n2 #2608).
+    const word = () => { const i = input(); if (i) i.placeholder = (area.matches(':focus-within') || area.classList.contains('sf-open')) ? 'New request' : 'New'; };
+    area?.addEventListener('focusin', word); area?.addEventListener('focusout', () => setTimeout(word)); area?.addEventListener('input', word); word();
+  })();
+</script>
+<script>
+  // Line the nav up with the page now, before the first paint (align is
+  // defined with the nav, above), so nothing moves as the page appears.
+  align();
+  // The in-view spy, for any contents list: the entries whose sections are
+  // mostly on screen get the n2-inview mark and one solid bar beside them.
+  // list: the contents; links: its entries; target(a): the heading a entry
+  // stands for; scroller: what scrolls (the window unless given); end(): the
+  // bottom of the last section. A section runs from its heading to the next.
+  // A list redrawn live (the requests page's statuses) passes list and links
+  // as functions, looked up afresh each time, and shown(a) when "in view"
+  // means something other than a section on screen; it calls the returned
+  // track after each redraw.
+  window.n2Inview = ({list, links, target, scroller = null, end, shown = null}) => {
+    const getList = typeof list === 'function' ? list : () => list;
+    const getLinks = typeof links === 'function' ? links : () => links;
+    if (typeof list !== 'function' && (!list || !links.length)) return () => {};
+    // The bar is placed against the list: make it a containing block, but
+    // leave a list that is already positioned (sticky contents) as it is.
+    // In a <ul> or <ol> the bar is an item the reader skips, so the list
+    // holds only list items. A redrawn list gets a fresh bar.
+    let bar = null;
+    const makeBar = (l) => {
+      if (getComputedStyle(l).position === 'static') l.style.position = 'relative';
+      const x = document.createElement(/^(UL|OL)$/.test(l.tagName) ? 'li' : 'div'); x.className = 'n2-inview-bar'; x.setAttribute('aria-hidden', 'true');
+      l.append(x); return x;
+    };
+    const track = () => {
+      const l = getList(), ls = getLinks() || [];
+      if (!l) return;
+      if (!bar || bar.parentElement !== l) { bar?.remove(); bar = makeBar(l); }
+      const b = bar;
+      let on;
+      if (shown) on = ls.filter(shown);
+      else {
+        const sr = scroller ? scroller.getBoundingClientRect() : {top: 0, bottom: innerHeight};
+        const view = {top: Math.max(sr.top, 0), bottom: Math.min(sr.bottom, innerHeight)};
+        // A heading not drawn (its section hidden) is never in view.
+        const tops = ls.map((a) => { const t = target(a); return t && t.offsetParent ? t.getBoundingClientRect().top : Infinity; }), last = end();
+        on = ls.filter((a, i) => {
+          const top = tops[i], bottom = i + 1 < tops.length ? Math.max(top, tops[i + 1]) : last, h = Math.max(1, bottom - top);
+          const seen = Math.max(0, Math.min(bottom, view.bottom) - Math.max(top, view.top));
+          return seen > h / 2 || seen > (view.bottom - view.top) / 2;
+        });
+      }
+      ls.forEach((a) => a.classList.toggle('n2-inview', on.includes(a)));
+      if (!on.length || !l.offsetParent) { b.style.display = 'none'; return; }
+      const lr = l.getBoundingClientRect(), f = on[0].getBoundingClientRect(), z = on.at(-1).getBoundingClientRect();
+      Object.assign(b.style, {display: 'block', top: (f.top - lr.top + l.scrollTop) + 'px', height: (z.bottom - f.top) + 'px'});
+    };
+    // The window scrolls too when the scroller is itself on a scrolling page.
+    [scroller, window].forEach((x) => x?.addEventListener('scroll', () => requestAnimationFrame(track), {passive: true}));
+    addEventListener('resize', () => requestAnimationFrame(track));
+    track(); setTimeout(track, 600);
+    return track;
+  };
+  // The contents track the page (n2 #2763), as the requests page's list
+  // tracks its preview: the entries whose sections are mostly on screen get
+  // one solid bar beside them. A section runs from its heading to the next
+  // heading the contents link to. Tracking, never selecting.
+  (() => {
+    // A page whose sections come from a document (the engine page, from
+    // ENGINE.md) has no contents of its own: build them from its headings,
+    // so its sections are a stack beside it too (n2 #2769). Only headings
+    // on show: design's hidden column titles ("groups", "pieces") were
+    // listed as its sections (n2 #2691). Nor a fold's: those are its
+    // text's own, inside its block (n2 #2996). A transcluded page is one
+    // section, named by its title, not its own headings.
+    const here = document.querySelector('nav #pages li.here');
+    if (here && !here.querySelector(':scope > ul')) {
+      const hs = [...document.querySelectorAll('#content h2, #content .transclusion')].filter((h) => !h.closest('.dz-piece, .story-render, .card, .doc-fold') && !(h.matches('h2') && h.closest('.transclusion')) && h.getClientRects().length);
+      const named = (h) => (h.matches('.transclusion') ? h.querySelector('.transclusion-head a')?.textContent : h.textContent)?.trim() || '';
+      if (hs.length > 1) {
+        const ul = document.createElement('ul');
+        // A diff view's file list (diffview.html, n2 #2755), drawn after the
+        // view by the server, goes under the entry of the heading the view
+        // is in: the real element, so the stream's redraw of an entry (its
+        // tick) still finds it by id.
+        const tocs = [...document.querySelectorAll('#content .dv-toc')].filter((t) => !t.closest('.story-render'));
+        hs.forEach((h, i) => {
+          if (!h.id) h.id = 'sec-' + named(h).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+          const li = document.createElement('li'), a = document.createElement('a'); a.href = '#' + h.id; a.textContent = named(h); li.append(a);
+          const next = hs[i + 1];
+          tocs.filter((t) => (h.compareDocumentPosition(t) & Node.DOCUMENT_POSITION_FOLLOWING) && (!next || (next.compareDocumentPosition(t) & Node.DOCUMENT_POSITION_PRECEDING))).forEach((t) => li.append(t));
+          ul.append(li);
+        });
+        here.append(ul);
+      }
+    }
+    const list = document.querySelector('nav #pages li.here > ul'); if (!list) return;
+    // Sections beside the page nav (nav lab, default) on a wide screen; under
+    // the page's entry otherwise. The same list moves, so tracking follows.
+    // A list marked data-nav-nested (the requests page's statuses, lined up
+    // with its columns) always stays under its entry.
+    const toc = document.getElementById('page-toc');
+    const placeToc = () => {
+      const beside = wide.matches && navPref('toc', 'beside') === 'beside' && !list.hasAttribute('data-nav-nested');
+      document.documentElement.classList.toggle('toc-beside', beside);
+      (beside ? toc : here).append(list);
+    };
+    placeToc();
+    wide.addEventListener('change', () => { placeToc(); align(); });
+    const links = [...list.querySelectorAll('a[href^="#"]')].filter((a) => a.getAttribute('href').length > 1 && document.getElementById(a.getAttribute('href').slice(1)));
+    n2Inview({list, links, target: (a) => document.getElementById(a.getAttribute('href').slice(1)), end: () => document.getElementById('content').getBoundingClientRect().bottom});
+  })();
+  // Links between the nav and the page, made visible (nav lab choice):
+  // hover both ways: pointing at a nav entry outlines its target; pointing at
+  // something a nav entry links to marks that entry. The requests list is
+  // re-rendered by /sse, so the links are looked up afresh each time. (What
+  // is on screen is the shared spy's job, above.)
+  (() => {
+    const hover = navPref('hover', '0') === '1';
+    if (!hover) return;
+    const links = () => [...document.querySelectorAll('nav a[href^="#"]')].filter((a) => a.getAttribute('href').length > 1);
+    const target = (a) => document.getElementById(a.getAttribute('href').slice(1));
+    if (hover) {
+      document.addEventListener('mouseover', (e) => {
+        document.querySelectorAll('.nav-target').forEach((x) => x.classList.remove('nav-target'));
+        document.querySelectorAll('nav a.nav-from').forEach((x) => x.classList.remove('nav-from'));
+        const a = e.target.closest('nav a[href^="#"]');
+        if (a) { target(a)?.classList.add('nav-target'); return; }
+        const inMain = e.target.closest('main');
+        if (!inMain) return;
+        const ids = new Set(); for (let el = e.target; el && el !== inMain; el = el.parentElement) if (el.id) ids.add(el.id);
+        links().forEach((l) => { if (ids.has(l.getAttribute('href').slice(1))) l.classList.add('nav-from'); });
+      });
+    }
+  })();
+  // Every time[data-ms] as how long ago, counting up each second: seconds
+  // while under a minute, then minutes and seconds, then hours, minutes and
+  // seconds, then days and hours. Looks the times up afresh on each tick,
+  // so cards that /sse patches in count too.
+  (() => {
+    const two = (n) => String(n).padStart(2, '0');
+    const ago = (ms) => {
+      const s = Math.max(0, Math.floor((Date.now() - ms) / 1000));
+      const d = Math.floor(s / 86400), h = Math.floor(s / 3600) % 24, m = Math.floor(s / 60) % 60, sec = s % 60;
+      if (s < 60) return `${s}s ago`;
+      if (s < 3600) return `${m}m ${two(sec)}s ago`;
+      if (s < 86400) return `${h}h ${two(m)}m ${two(sec)}s ago`;
+      return `${d}d ${h}h ago`;
+    };
+    // The short form (data-short): no seconds, no "ago", for a column headed
+    // "last seen" (n2 #8157).
+    const since = (ms) => {
+      const s = Math.max(0, Math.floor((Date.now() - ms) / 1000));
+      const d = Math.floor(s / 86400), h = Math.floor(s / 3600) % 24, m = Math.floor(s / 60) % 60;
+      if (s < 60) return 'now';
+      if (s < 3600) return `${m}m`;
+      if (s < 86400) return `${h}h ${m}m`;
+      return `${d}d ${h}h`;
+    };
+    // Every moment a page shows is in the reader's own time zone (n2 #8014):
+    // the server marks it, data-at in ms, and this writes it. A time[data-at]
+    // gets the text; any element with data-at-title gets its title, with
+    // {at} for the moment; a time[data-ms] keeps "ago" and gets the moment
+    // on hover.
+    const when = new Intl.DateTimeFormat(undefined, {day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short'});
+    const day = new Intl.DateTimeFormat(undefined, {day: 'numeric', month: 'short', year: 'numeric'});
+    window.n2When = (ms) => when.format(new Date(ms));
+    const put = (el, key, v) => { if (el[key] !== v) el[key] = v; };
+    // Writes only text that changed: the observer below watches for changes,
+    // and rewriting the same text would set it off again, forever.
+    const tick = () => {
+      document.querySelectorAll('time[data-ms]').forEach((t) => { const ms = Number(t.dataset.ms); put(t, 'textContent', 'short' in t.dataset ? since(ms) : ago(ms)); put(t, 'title', when.format(new Date(ms))); });
+      document.querySelectorAll('time[data-at]').forEach((t) => { const at = new Date(Number(t.dataset.at)); put(t, 'textContent', 'date' in t.dataset ? day.format(at) : when.format(at)); });
+      document.querySelectorAll('[data-at-title][data-at]').forEach((el) => { if (el.dataset.at) put(el, 'title', el.dataset.atTitle.replace('{at}', when.format(new Date(Number(el.dataset.at))))); });
+    };
+    tick();
+    setInterval(tick, 1000);
+    // A patch from /sse brings back the plain timestamps: relabel at once
+    // rather than on the next tick. The engine-now panel's stream too.
+    const relabel = new MutationObserver(tick);
+    const watch = () => ['content', 'engine-now'].forEach((id) => { const el = document.getElementById(id); if (el) relabel.observe(el, {childList: true, subtree: true}); });
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', watch); else watch();
+    // A tile's "follow up" link: open that thread's follow-up box and put the
+    // cursor in it.
+    document.addEventListener('click', (e) => {
+      const a = e.target.closest('a[href^="#fu-"]');
+      if (!a) return;
+      const box = document.getElementById(a.getAttribute('href').slice(1));
+      if (!box) return;
+      box.open = true;
+      setTimeout(() => box.querySelector('input')?.focus(), 0);
+    });
+  })();
+  // Keep your place when a live update changes things above you: what is at
+  // the top of your window stays there. Browsers with scroll anchoring try
+  // this themselves, but Safari's did not hold on a document whose diff view
+  // the engine answered in (n2 #2738), so n2 checks after every change, in
+  // every browser: note the element at the top of the window and where it
+  // sits on screen; after the page changes, if it moved, scroll it back.
+  // Where the browser held it, nothing moved and n2 does nothing. Not at
+  // the very top of the page, where new content should just show, and not
+  // for a change you made yourself (a fold, a box you opened): your place is
+  // then where it now is. window.n2KeepPlace.on can switch it off (the
+  // scroll test page does).
+  (() => {
+    window.n2KeepPlace = {native: CSS.supports('overflow-anchor', 'auto'), on: true};
+    const main = document.getElementById('content');
+    let saved = null, pending = 0, queued = false, lastInput = -1e9;
+    // An element in a block that scrolls on its own (a long file's lines)
+    // stands for that block, so scrolling inside it never counts as the
+    // page moving.
+    const own = (el) => { let at = el; for (let a = el.parentElement; a && a !== main; a = a.parentElement) if (a.scrollHeight > a.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(a).overflowY)) at = a; return at; };
+    // What is at the top of the window: the element under a point near the
+    // top of the page's column, going down past what is not the page's (the
+    // nav) or is a whole section rather than a line of it; else the first
+    // element with an id on screen. Hidden elements (a finished thread, a
+    // folded file) are never the anchor.
+    const pick = () => {
+      if (scrollY <= 0) return null;
+      const r = main.getBoundingClientRect(), x = r.left + Math.min(r.width / 3, 240);
+      for (let y = 2; y < innerHeight / 2; y += 20) {
+        const hit = document.elementFromPoint(x, y);
+        if (!hit || hit === main || !main.contains(hit) || hit.closest('[data-no-anchor]')) continue;
+        const el = own(hit), b = el.getBoundingClientRect();
+        if (b.height === 0 || b.height > innerHeight / 2) continue;
+        return {el, top: b.top};
+      }
+      for (const el of main.querySelectorAll('[id]')) {
+        if (el.closest('[data-no-anchor]')) continue;
+        const b = el.getBoundingClientRect();
+        if (b.height > 0 && b.top >= 0 && b.top < innerHeight) return {el, top: b.top};
+      }
+      return null;
+    };
+    // Changes that can't move anything: the times ticking ("5m 08s ago").
+    // Shared (window.n2OnlyTimes): every observer that redraws on a change
+    // skips these, or the clock would redraw the page every second (n2 #2974).
+    const onlyTimes = (ms) => ms.every((m) => {
+      const t = m.target.nodeType === 3 ? m.target.parentElement : m.target;
+      return t && t.closest && t.closest('time.ago, time[data-ms], time[data-at]');
+    });
+    window.n2OnlyTimes = onlyTimes;
+    const save = () => { saved = pick(); };
+    // What it holds now, for a test to read.
+    window.n2KeepPlace.anchor = () => saved && {el: saved.el, top: saved.top};
+    const soon = () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; if (!pending) save(); }); };
+    // Your own scrolling moves your place; so does what you do (after it
+    // has drawn). A scroll while a change is being checked is the browser's
+    // own anchoring, which the check covers.
+    addEventListener('scroll', () => { if (!pending) soon(); }, {passive: true});
+    addEventListener('resize', soon);
+    for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => { lastInput = performance.now(); }, {passive: true, capture: true});
+    for (const ev of ['pointerup', 'keyup']) addEventListener(ev, () => requestAnimationFrame(soon), {passive: true, capture: true});
+    save();
+    const back = () => {
+      if (!window.n2KeepPlace.on || !saved || !saved.el.isConnected) return;
+      const b = saved.el.getBoundingClientRect();
+      if (b.height === 0) return;
+      const moved = b.top - saved.top;
+      if (Math.abs(moved) >= 1) { window.n2OwnScroll = performance.now(); scrollBy({top: moved, behavior: 'instant'}); }
+    };
+    // Checked at once, and again over the next two frames, in case the
+    // browser's own anchoring moves it after: each check puts the same
+    // element back at the same place, so they never add up.
+    new MutationObserver((ms) => {
+      if (onlyTimes(ms)) return;
+      if (performance.now() - lastInput < 600) { requestAnimationFrame(soon); return; }
+      back(); pending += 1;
+      requestAnimationFrame(() => { back(); requestAnimationFrame(() => { back(); pending -= 1; if (!pending) save(); }); });
+    }).observe(main, {childList: true, subtree: true, characterData: true});
+  })();
+</script>
+<script>
+  // Jump reports: if the card you are reading is yanked away (it moves more
+  // than 40px on screen) without you having scrolled, clicked or typed in
+  // the last 800ms, and not by a scroll n2 made itself, the page puts it
+  // back where it was, and tells the server what it saw (POST /diag): what
+  // moved, how far, the recent scrolls, changes anywhere in the page just
+  // before, focus, the address, when the live stream last reopened, and
+  // whether the browser or n2 keeps your place. At most one report every 10
+  // seconds; it puts things back every time.
+  (() => {
+    let lastInput = -1e9, lastReport = -1e9, lastScroll = -1e9, watched = null, recent = [], scrolls = [];
+    // A flick on a phone goes on scrolling for a second or more after the
+    // finger lifts. Scrolling that carries on, frame after frame, from your
+    // own is yours too, not a yank: it was put back mid-glide (#1830).
+    addEventListener('scroll', () => {
+      const t = performance.now();
+      if (t - lastScroll < 150 && t - lastInput < 5000) lastInput = t;
+      lastScroll = t;
+      scrolls.push([Math.round(t), Math.round(scrollY)]); scrolls = scrolls.slice(-12);
+    }, {passive: true});
+    for (const ev of ['wheel', 'touchmove', 'keydown', 'pointerdown', 'click']) addEventListener(ev, () => { lastInput = performance.now(); }, {passive: true, capture: true});
+    // The browser's own scrolls aren't yanks: going to a #address (on load or
+    // after), and settling in the first two seconds after the page loads.
+    // A smooth scroll to a #address on a long page can take seconds, in
+    // bursts when frames are slow (a diff view's file list, n2 #2755): its
+    // scrolling stays the browser's for as long as it carries on, up to 5s.
+    let hashAt = -1e9;
+    addEventListener('hashchange', () => { hashAt = performance.now(); window.n2OwnScroll = hashAt + 1200; });
+    addEventListener('scroll', () => { const t = performance.now(); if (t - hashAt < 5000) window.n2OwnScroll = Math.max(window.n2OwnScroll || 0, t + 800); }, {passive: true});
+    window.n2OwnScroll = Math.max(window.n2OwnScroll || 0, 1200);
+    // Safari restores your scroll position a while after the page loads:
+    // that's the browser's, not a yank. Two seconds' grace after load.
+    addEventListener('load', () => { window.n2OwnScroll = performance.now() + 1200; });
+    const main = document.getElementById('content');
+    const pick = () => {
+      for (const el of main.querySelectorAll('[id]')) {
+        if (el.closest('[data-no-anchor]')) continue;
+        const r = el.getBoundingClientRect();
+        if (r.height > 0 && r.top >= 0 && r.top < innerHeight * 0.6) return {el, top: r.top, scrollY};
+      }
+      return null;
+    };
+    new MutationObserver((ms) => {
+      const t = performance.now();
+      for (const m of ms) { const n = m.target.nodeType === 3 ? m.target.parentElement : m.target; if (n?.closest?.('time.ago')) continue; recent.push({t: Math.round(t), type: m.type, target: (n?.id || n?.className || n?.nodeName || '?').toString().slice(0, 40), added: m.addedNodes.length, removed: m.removedNodes.length}); }
+      recent = recent.filter((r) => t - r.t < 3000).slice(-20);
+    }).observe(document.body, {childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden']});
+    const check = () => {
+      const now = performance.now();
+      if (watched && watched.el.isConnected) {
+        const top = watched.el.getBoundingClientRect().top;
+        const moved = top - watched.top;
+        const quiet = now - lastInput > 800 && now - (window.n2OwnScroll || -1e9) > 800;
+        if (Math.abs(moved) > 40 && quiet) {
+          // Put it back: the card returns to where you were reading it.
+          window.n2OwnScroll = performance.now(); scrollBy({top: moved, behavior: 'instant'});
+          if (now - lastReport < 10000) { watched = pick(); return; }
+          lastReport = now;
+          const report = {
+            page: location.pathname + location.hash, at: new Date().toISOString(), card: watched.el.id,
+            moved: Math.round(moved), scroll_before: Math.round(watched.scrollY), scroll_after: Math.round(scrollY),
+            cause: Math.abs(scrollY - watched.scrollY) > 2 ? 'the page scrolled' : 'the content moved',
+            input_ms_ago: Math.round(now - lastInput), keep_place: {native: window.n2KeepPlace?.native, on: window.n2KeepPlace?.on},
+            put_back: true, hash: location.hash, focus: document.activeElement ? (document.activeElement.id || document.activeElement.tagName) : null,
+            stream_reopened_ms_ago: window.n2Reopened ? Math.round(now - window.n2Reopened) : null, scrolls: scrolls.slice(),
+            viewport: [innerWidth, innerHeight], ua: navigator.userAgent, changes_before: recent.slice(-12),
+          };
+          fetch('/diag', {method: 'POST', body: JSON.stringify(report), headers: {'Content-Type': 'application/json'}}).catch(() => {});
+        }
+      }
+      watched = pick();
+    };
+    setInterval(check, 250);
+  })();
+  // Sleep's three times (n2 #7445; here, as any page with a task's sleep
+  // has it, n2 #12494), worked out from this browser's clock:
+  // the next 9:00, the next Monday at 9:00, or two hours from now. The
+  // server stores the instant and these words for it, in your time.
+  window.n2Sleep = {
+    at(kind) {
+      const now = new Date(), t = new Date(now);
+      if (kind === 'hours') return new Date(now.getTime() + 2 * 3600 * 1000);
+      t.setHours(9, 0, 0, 0);
+      if (kind === 'monday') { do { t.setDate(t.getDate() + 1); } while (t.getDay() !== 1); return t; }
+      if (t <= now) t.setDate(t.getDate() + 1);
+      return t;
+    },
+    query(kind) {
+      const t = this.at(kind);
+      const day = t.toLocaleDateString(undefined, {weekday: 'short'});
+      const time = t.toLocaleTimeString(undefined, {hour: 'numeric', minute: '2-digit'});
+      return 'until=' + t.getTime() + '&note=' + encodeURIComponent(`until ${day} ${time}`);
+    },
+  };
+  // Show the engine your screen (n2 #12623): the record button asks the
+  // browser to share a screen, window or tab, and records it; pressing it
+  // again, or the browser's own stop, ends it. The recording goes into the
+  // request box as a file, to send with a note on what to look at.
+  (() => {
+    const btn = document.getElementById('rec-btn'); if (!btn) return;
+    if (!navigator.mediaDevices?.getDisplayMedia || !window.MediaRecorder) { btn.remove(); return; }
+    let rec = null;
+    btn.addEventListener('click', async () => {
+      if (rec) { if (rec.state === 'recording') rec.stop(); return; }
+      let stream; try { stream = await navigator.mediaDevices.getDisplayMedia({video: {frameRate: 15}, audio: false}); } catch { return; }
+      const type = ['video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find((t) => MediaRecorder.isTypeSupported(t)) || '';
+      const r = rec = new MediaRecorder(stream, type ? {mimeType: type} : {}), chunks = [];
+      r.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+      r.onstop = () => {
+        stream.getTracks().forEach((t) => t.stop()); rec = null; btn.setAttribute('aria-pressed', 'false');
+        const blob = new Blob(chunks, {type: r.mimeType || 'video/webm'});
+        const name = `screen-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.${blob.type.includes('mp4') ? 'mp4' : 'webm'}`;
+        if (blob.size) window.n2Attach?.(new File([blob], name, {type: blob.type}));
+      };
+      stream.getVideoTracks()[0]?.addEventListener('ended', () => { if (r.state === 'recording') r.stop(); });
+      r.start(1000); btn.setAttribute('aria-pressed', 'true');
+    });
+  })();
+  // A live update that moves a thread drops the focus from a box you are
+  // typing in, in Safari (it has no moveBefore), with no blur: what you
+  // typed stays, the cursor doesn't. Put the cursor back where it was. A
+  // blur you make yourself clears this (n2 #12181).
+  (() => {
+    let kept = null, at = [0, 0];
+    const note = () => { if (kept && document.activeElement === kept) at = [kept.selectionStart, kept.selectionEnd]; };
+    document.addEventListener('focusin', (e) => { kept = e.target.matches?.('input:not([type=hidden]), textarea') ? e.target : null; note(); });
+    document.addEventListener('focusout', () => { kept = null; });
+    document.addEventListener('selectionchange', note);
+    document.addEventListener('input', note);
+    new MutationObserver(() => {
+      if (!kept?.isConnected || document.activeElement !== document.body) return;
+      kept.focus({preventScroll: true}); kept.setSelectionRange?.(...at);
+    }).observe(document.body, {childList: true, subtree: true});
+  })();
+  // Slide up: whatever gets the leaving class fades and lifts while its
+  // height, margins and padding close, in 140ms, so what is below glides up
+  // into its place. It stays closed until the live update removes it.
+  (() => {
+    const MS = 140;
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const slideUp = (el) => {
+      if (el.dataset.leaving) return;
+      el.dataset.leaving = '1';
+      const cs = getComputedStyle(el);
+      const ms = reduced ? 0 : MS;
+      // The gap closes on a smooth standard curve; the fade and lift ease out
+      // and finish in the first 60%, so the card is gone before the gap is.
+      el.animate([
+        {height: el.offsetHeight + 'px', marginTop: cs.marginTop, marginBottom: cs.marginBottom, paddingTop: cs.paddingTop, paddingBottom: cs.paddingBottom},
+        {height: '0px', marginTop: '0px', marginBottom: '0px', paddingTop: '0px', paddingBottom: '0px'},
+      ], {duration: ms, easing: 'cubic-bezier(0.4, 0, 0.2, 1)', fill: 'forwards'});
+      el.animate([{opacity: 1, transform: 'none'}, {opacity: 0, transform: 'translateY(-0.5rem)'}],
+        {duration: ms * 0.6, easing: 'cubic-bezier(0, 0, 0.2, 1)', fill: 'forwards'});
+    };
+    // The whole body, so what the nav shows slides with the page.
+    new MutationObserver((ms) => ms.forEach((m) => {
+      if (m.type === 'attributes' && m.target.classList.contains('leaving')) slideUp(m.target);
+    })).observe(document.body, {attributes: true, attributeFilter: ['class'], subtree: true});
+  })();
+</script>
+{%- if rename_box %}
+{#- Rename this n2 (n2 #3720): the pencil beside the brand opens this box;
+    Enter or Save sends it (POST /name), Escape closes it. The new name comes
+    back on every open page's stream (serve.nu beat-echoes). -#}
+<div id="rename-pop" class="rename-pop" role="dialog" aria-label="rename this n2" style="display: none"
+  data-signals:rename_open__ifmissing="false" data-signals:rename_error__ifmissing="''" {{ rename_area | safe }}
+  data-show="$rename_open" data-effect="$rename_open && setTimeout(() => el.querySelector('input:not([type=hidden])')?.select())"
+  data-on:keydown="evt.key === 'Escape' && ($rename_open = false)">
+{{ rename_box | safe }}
+<p class="rename-error" data-show="$rename_error" data-text="$rename_error" style="display: none"></p>
+</div>
+{%- endif %}
+{#- engine now (design: engine now, n2 #5907): the engine's tool calls as
+    they happen. The pulse button or Cmd+. shows it and hides it, Escape
+    hides it; open, it follows /engine/now/stream, and closed it follows
+    nothing. -#}
+<div id="engine-now" hidden role="dialog" aria-label="the engine, now"><div id="eo-body"></div><p class="eo-foot">Cmd+., Escape or a click outside hides it.</p></div>
+<script>
+  (() => {
+    const pop = document.getElementById('engine-now'), btn = document.getElementById('engine-now-btn');
+    if (!pop || !btn) return;
+    let es = null, ticker = null;
+    // A running call or a thinking spell counts up each second, from its data-since (ms).
+    const tick = () => pop.querySelectorAll('[data-since]').forEach((el) => {
+      const s = Math.max(0, Math.floor((Date.now() - Number(el.dataset.since)) / 1000));
+      const v = s < 60 ? `${s} s` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`;
+      if (el.textContent !== v) el.textContent = v;
+    });
+    const put = (html) => { const b = document.getElementById('eo-body'); if (b) b.outerHTML = html; tick(); };
+    const show = async () => {
+      pop.hidden = false; btn.setAttribute('aria-expanded', 'true');
+      ticker ??= setInterval(tick, 1000);
+      try { const r = await fetch('/engine/now'); if (!pop.hidden) put(await r.text()); } catch {}
+      if (pop.hidden || es) return;
+      es = new EventSource('/engine/now/stream');
+      es.addEventListener('now', (e) => put(e.data));
+    };
+    const hide = () => { pop.hidden = true; btn.setAttribute('aria-expanded', 'false'); es?.close(); es = null; clearInterval(ticker); ticker = null; };
+    const toggle = () => (pop.hidden ? show() : hide());
+    btn.addEventListener('click', toggle);
+    // A click anywhere outside the panel (and its button) hides it (n2 #6740).
+    document.addEventListener('click', (e) => { if (!pop.hidden && !pop.contains(e.target) && !btn.contains(e.target)) hide(); });
+    document.addEventListener('keydown', (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === '.') { e.preventDefault(); toggle(); }
+      else if (e.key === 'Escape' && !pop.hidden) hide();
+    });
+  })();
+</script>
+<div id="brand-pop" hidden role="dialog" aria-label="brand colour">
+  <label>hue <input type="range" id="brand-hue" min="0" max="360" step="1"><output id="brand-hue-v"></output></label>
+  <label>strength <input type="range" id="brand-chroma" min="0" max="0.06" step="0.001"><output id="brand-chroma-v"></output></label>
+  <div class="brand-ramp" id="brand-ramp" aria-label="the 12 neutral steps, each with its text colour"></div>
+  <p class="brand-note">The page background and every grey: stellar's 12 lightness steps at this hue, each text colour solved for the APCA contrast stellar reaches on that step (-dim at about Lc 65). Kept by this host, for every browser. <span id="brand-saved"></span></p>
+  <div class="brand-acts"><button type="button" id="brand-reset">stellar's own</button><button type="button" id="brand-close">done</button></div>
+</div>
+<script type="module">
+  import { css, neutral, BASE } from '/static/brand.js?v={{ rev }}';
+  const $ = (id) => document.getElementById(id);
+  const pop = $('brand-pop'), btn = $('brand'), hue = $('brand-hue'), chroma = $('brand-chroma');
+  // The host's brand, as the page came with it; then as last saved here.
+  let host = {{ brand_pick | safe }};
+  const saved = () => host;
+  // A brand this browser kept from before the host kept it: given to the
+  // host if it has none, then dropped here (after save is defined, below).
+  let kept = null;
+  try { kept = JSON.parse(localStorage.getItem('brand') || 'null'); localStorage.removeItem('brand'); localStorage.removeItem('brand-css'); } catch {}
+  const note = (t) => { $('brand-saved').textContent = t; };
+  // Saved to the host on letting go of a slider, or on "stellar's own".
+  const save = async (b) => {
+    note('saving');
+    try {
+      const r = await fetch('/brand', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(b ? {...b, css: css(b)} : {reset: true})});
+      if (!r.ok) throw new Error(await r.text() || r.status);
+      host = b; note('saved');
+    } catch (e) { note(`not saved: ${e.message}`); }
+  };
+  const show = (b) => {
+    hue.value = b.hue; chroma.value = b.chroma;
+    $('brand-hue-v').textContent = Math.round(b.hue); $('brand-chroma-v').textContent = Number(b.chroma).toFixed(3);
+    const t = neutral(b)[document.documentElement.classList.contains('dark') ? 'dark' : 'light'];
+    $('brand-ramp').innerHTML = Array.from({length: 12}, (_, i) => `<span style="background:${t[`neutral-${i + 1}`]};color:${t[`neutral-${i + 1}-on`]}" title="neutral-${i + 1} ${t[`neutral-${i + 1}`]}">${i + 1}</span>`).join('');
+  };
+  const apply = (b) => {
+    const text = b ? css(b) : '';
+    $('brand-css').textContent = text;
+    show(b || BASE);
+  };
+  const now = () => ({hue: Number(hue.value), chroma: Number(chroma.value)});
+  if (kept && !host && Number.isFinite(kept.hue) && Number.isFinite(kept.chroma)) { apply(kept); save(kept); }
+  hue.addEventListener('input', () => apply(now()));
+  chroma.addEventListener('input', () => apply(now()));
+  hue.addEventListener('change', () => save(now()));
+  chroma.addEventListener('change', () => save(now()));
+  $('brand-reset').addEventListener('click', () => { apply(null); save(null); });
+  const toggle = (open) => { pop.hidden = !open; btn.setAttribute('aria-expanded', String(open)); if (open) show(saved() || BASE); };
+  btn.addEventListener('click', () => toggle(pop.hidden));
+  $('brand-close').addEventListener('click', () => toggle(false));
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !pop.hidden) toggle(false); });
+  new MutationObserver(() => { if (!pop.hidden) show(saved() || BASE); }).observe(document.documentElement, {attributes: true, attributeFilter: ['class']});
+</script>
+{% block scripts %}{% endblock %}
+<script>
+  // Sortable tables (n2 #7358): the renderer makes each header a button
+  // (sort-heads, serve.nu), and one listener here sorts any table, cards
+  // the stream adds later included. A click sorts the rows by that column,
+  // a second reverses them. A column whose cells start with a number, a
+  // price (with its currency or without: $159, CA$159, US$309.99), a
+  // date (2026-11-24, with a time or without) or a month sorts by value (a range by its largest, TB above GB); any other
+  // by its text. A cell with no value ("not found", empty)
+  // always goes last.
+  (() => {
+    const MONTHS = ['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
+    const blank = (t) => !t || /^(not found|not stated|n\/a|-|unknown)$/i.test(t);
+    const value = (t) => {
+      const iso = t.match(/^\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}(?::\d{2})?)?/);
+      if (iso) return Date.parse(iso[0].replace(' ', 'T'));
+      const d = t.match(/^([a-z]{3})[a-z]* (\d{4})$/i);
+      if (d && MONTHS.includes(d[1].toLowerCase())) return +d[2] * 100 + MONTHS.indexOf(d[1].toLowerCase());
+      t = t.replace(/^[a-z]{1,3}\$/i, '$');
+      if (!/^[$\d]/.test(t)) return null;
+      const n = [...t.replace(/,/g, '').matchAll(/(\d+(?:\.\d+)?)\s*(tb|gb)?/gi)].map((m) => +m[1] * (/tb/i.test(m[2] || '') ? 1024 : 1));
+      return n.length ? Math.max(...n) : null;
+    };
+    document.addEventListener('click', (e) => {
+      const b = e.target.closest?.('th > .sort-head'); if (!b) return;
+      const th = b.parentElement, table = th.closest('table'), body = table?.tBodies[0];
+      if (!body) return;
+      const heads = [...th.parentElement.cells], col = heads.indexOf(th);
+      const down = th.getAttribute('aria-sort') === 'ascending';
+      heads.forEach((h) => h.removeAttribute('aria-sort'));
+      th.setAttribute('aria-sort', down ? 'descending' : 'ascending');
+      const rows = [...body.rows].map((r) => ({r, t: r.cells[col]?.textContent.trim() || ''}));
+      const numeric = rows.every((x) => blank(x.t) || value(x.t) !== null);
+      const key = (t) => numeric ? value(t) : t.toLowerCase();
+      rows.sort((x, y) => {
+        if (blank(x.t) || blank(y.t)) return blank(x.t) - blank(y.t);
+        const a = key(x.t), z = key(y.t), c = numeric ? a - z : a.localeCompare(z, undefined, {numeric: true});
+        return down ? -c : c;
+      });
+      body.append(...rows.map((x) => x.r));
+    });
+  })();
+</script>
+<script>
+  // Transcripts (transcripts, serve.nu): the line being spoken is lit and
+  // kept in view in its list as the media plays, unless the reader scrolled
+  // the list in the last few seconds; a click on a line plays from there; the search box hides the lines without its words, and a chapter
+  // head with none left under it; clearing it goes back to the line being
+  // spoken. With several players (one script read by each, n2 #8422) each
+  // line carries a time per player: the lines follow the one last started,
+  // its times show, and starting one pauses the others.
+  (() => {
+    const media = (s) => [...s.querySelectorAll('video, audio')];
+    const pick = (s) => s._at ?? 0;
+    const timeOf = (li, i) => { const ts = li.dataset.t.split(' '); return +(ts[i] ?? ts[0]); };
+    const clock = (t) => `${Math.floor(t / 3600)}:${String(Math.floor(t / 60) % 60).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
+    const lines = (s) => s._lines ??= [...s.querySelectorAll('li[data-t]')].map((li) => [timeOf(li, pick(s)), li]);
+    document.addEventListener('play', (e) => {
+      const v = e.target, s = v instanceof HTMLMediaElement && v.closest('.transcript');
+      if (!s) return;
+      const all = media(s), i = all.indexOf(v);
+      for (const o of all) if (o !== v) o.pause();
+      if (i === pick(s)) return;
+      s._at = i; s._lines = null;
+      for (const li of s.querySelectorAll('li[data-t]')) li.querySelector('button').textContent = clock(timeOf(li, i));
+    }, true);
+    document.addEventListener('timeupdate', (e) => {
+      const v = e.target, s = v instanceof HTMLMediaElement && v.closest('.transcript');
+      if (!s || media(s).indexOf(v) !== pick(s)) return;
+      const ls = lines(s);
+      let lo = 0, hi = ls.length - 1, at = -1;
+      while (lo <= hi) { const mid = (lo + hi) >> 1; if (ls[mid][0] <= v.currentTime) { at = mid; lo = mid + 1; } else hi = mid - 1; }
+      const li = at >= 0 ? ls[at][1] : null;
+      if (li === s._cur) return;
+      s._cur?.removeAttribute('aria-current');
+      s._cur = li;
+      if (!li) return;
+      li.setAttribute('aria-current', 'true');
+      const ol = li.parentElement;
+      if (Date.now() - (ol._touched || 0) > 4000) ol.scrollTo({top: li.offsetTop - ol.offsetTop - ol.clientHeight / 3});
+    }, true);
+    for (const t of ['wheel', 'touchmove']) document.addEventListener(t, (e) => {
+      const ol = e.target.closest?.('.transcript ol'); if (ol) ol._touched = Date.now();
+    }, {passive: true, capture: true});
+    // A click anywhere on a line plays from it (n2 #8479), unless it was a
+    // link, or the end of selecting some of its words to copy.
+    document.addEventListener('click', (e) => {
+      const li = e.target.closest?.('.transcript li[data-t]'); if (!li || e.target.closest('a')) return;
+      if (!getSelection().isCollapsed && li.contains(getSelection().anchorNode)) return;
+      const s = li.closest('.transcript'), v = media(s)[pick(s)]; if (!v) return;
+      li.closest('ol')._touched = 0;
+      v.currentTime = timeOf(li, pick(s));
+      v.play();
+    });
+    // The words a search matches are marked in each line it keeps (n2
+    // #8503): <mark>, wrapped round the matching text, and taken off again
+    // before each new search.
+    const markIn = (li, q) => {
+      for (const m of li.querySelectorAll('mark')) m.replaceWith(m.textContent);
+      li.normalize();
+      if (!q) return;
+      const walker = document.createTreeWalker(li, NodeFilter.SHOW_TEXT);
+      const hits = [];
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        if (n.parentElement.closest('button')) continue;
+        const t = n.data.toLowerCase();
+        for (let at = t.indexOf(q); at >= 0; at = t.indexOf(q, at + q.length)) hits.push([n, at]);
+      }
+      for (const [n, at] of hits.reverse()) {
+        const r = document.createRange(); r.setStart(n, at); r.setEnd(n, at + q.length);
+        r.surroundContents(document.createElement('mark'));
+      }
+    };
+    document.addEventListener('input', (e) => {
+      const i = e.target.closest?.('.transcript input[type=search]'); if (!i) return;
+      const q = i.value.trim().toLowerCase();
+      let head = null, shown = 0;
+      for (const li of i.closest('.transcript').querySelectorAll('li')) {
+        if (li.classList.contains('chapter')) { if (head) head.hidden = q && !shown; head = li; shown = 0; continue; }
+        li.hidden = !!q && !li.textContent.toLowerCase().includes(q);
+        if (!li.hidden) shown++;
+        markIn(li, li.hidden ? '' : q);
+      }
+      if (head) head.hidden = q && !shown;
+      const s = i.closest('.transcript'), ol = s.querySelector('ol'), li = s._cur;
+      ol._touched = 0;
+      ol.scrollTo({top: !q && li ? li.offsetTop - ol.offsetTop - ol.clientHeight / 3 : 0});
+    });
+  })();
+</script>
+<script>
+  // Copy buttons on every code block, as in the todomvc notes pages: each
+  // <pre> sits in a <figure> with a copy <button> top right (styled by
+  // notes.css). Copies the code, shows a check for a moment; if the
+  // clipboard is refused, selects the code so it can be copied by hand.
+  // Done here rather than per page, and kept up to date for code blocks a
+  // page adds later (the time page's evidence panel).
+  (() => {
+    const copyIcon = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
+    const check = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>';
+    const wrap = (root) => root.querySelectorAll('pre').forEach((pre) => {
+      if (pre.parentElement.tagName === 'FIGURE') return;
+      const fig = document.createElement('figure');
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.setAttribute('aria-label', 'copy');
+      button.innerHTML = copyIcon;
+      pre.replaceWith(fig);
+      fig.append(button, pre);
+    });
+    wrap(document);
+    new MutationObserver(() => wrap(document.getElementById('content'))).observe(document.getElementById('content'), {childList: true, subtree: true});
+    document.addEventListener('click', (e) => {
+      const button = e.target.closest('figure > button:not(.fs)');
+      if (!button) return;
+      const pre = button.parentElement.querySelector('pre');
+      const done = () => {
+        button.innerHTML = check;
+        button.dataset.copied = '';
+        button.setAttribute('aria-label', 'copied');
+        setTimeout(() => { button.innerHTML = copyIcon; delete button.dataset.copied; button.setAttribute('aria-label', 'copy'); }, 1500);
+      };
+      navigator.clipboard.writeText(pre.textContent).then(done, () => getSelection().selectAllChildren(pre));
+    });
+  })();
+</script>
+</body>
+</html>

@@ -1,57 +1,60 @@
 # The board as one value, folded from the store's frames, oldest first.
-# Every write is a frame on an n3.* topic; its meta is the whole event.
+# Every write is one frame on an n3.* topic; its meta is the event. Each
+# card gets the next number, as n2's cards do, so the page's ids and
+# signal names stay as n2's are.
 #
-#   n3.task    {text}                       a new task; its id is the frame's
-#   n3.card    {task, by, text, choices?}   a card in a task: you or the engine
-#   n3.answer  {card, answer}               a pick on an ask
-#   n3.clear   {task}                       the task leaves the board
+#   n3.request  {text, re?, page?, at}    a new task, or a follow-up (re)
+#   n3.respond  {task, text, status?, steps?, choices?, at}
+#   n3.card     {id, text?, status?, steps?}   the engine updates its card
+#   n3.answer   {card, answer}
+#   n3.clear    {task, undo?}
+#   n3.sleep    {task, until}  /  n3.wake {task}
 
-export def empty [] { {tasks: {} order: []} }
+export def empty [] { {n: 0 cards: {} sleeps: {}} }
 
-export def step [frame: record]: record -> record {
+def put [c: record]: record -> record { let b = $in; $b | update cards ($b.cards | upsert ($c.id | into string) $c) }
+def card [id]: record -> any { $in.cards | get -o ($id | into string) }
+
+export def step [f: record]: record -> record {
   let b = $in
-  let m = $frame.meta? | default {}
-  let at = $frame.id
-  match $frame.topic {
-    "n3.task" => {
-      let t = {id: $frame.id text: $m.text cards: [{id: $frame.id by: you text: $m.text choices: [] answer: null}] cleared: false at: $at}
-      $b | update tasks ($b.tasks | insert $frame.id $t) | update order ($b.order | prepend $frame.id)
-    }
+  let m = $f.meta? | default {}
+  let new = {|kind, re| {id: ($b.n + 1) kind: $kind re: ($re | default "" | into string) text: ($m.text? | default "") at: ($m.at? | default "") status: ($m.status? | default "") steps: ($m.steps? | default []) choices: ($m.choices? | default []) answer: "" cleared: false page: ($m.page? | default "")} }
+  match $f.topic {
+    "n3.request" => { $b | update n { $in + 1 } | put (do $new request $m.re?) }
+    "n3.respond" => { if ($b | card $m.task) == null { return $b }; $b | update n { $in + 1 } | put (do $new response $m.task) }
     "n3.card" => {
-      if $m.task not-in $b.tasks { return $b }
-      let c = {id: $frame.id by: $m.by text: $m.text choices: ($m.choices? | default []) answer: null}
-      let t = $b.tasks | get $m.task | update cards { append $c } | update at $at
-      $b | update tasks ($b.tasks | upsert $m.task $t) | update order ($b.order | where $it != $m.task | prepend $m.task)
+      let c = $b | card $m.id
+      if $c == null { return $b }
+      $b | put ($c | merge ($m | select -o text status steps | transpose k v | where v != null | transpose -rd | default {}))
     }
-    "n3.answer" => {
-      let task = $b.tasks | values | where {|t| $m.card in ($t.cards | get id) } | get 0?.id
-      if $task == null { return $b }
-      let t = $b.tasks | get $task | update cards { each {|c| if $c.id == $m.card { $c | update answer $m.answer } else { $c } } }
-      $b | update tasks ($b.tasks | upsert $task $t)
-    }
-    "n3.clear" => {
-      if $m.task not-in $b.tasks { return $b }
-      $b | update tasks ($b.tasks | upsert $m.task ($b.tasks | get $m.task | update cleared true))
-    }
+    "n3.answer" => { let c = $b | card $m.card; if $c == null or $c.answer != "" { return $b }; $b | put ($c | update answer $m.answer) }
+    "n3.clear" => { let c = $b | card $m.task; if $c == null { return $b }; $b | put ($c | update cleared (not ($m.undo? | default false))) }
+    "n3.sleep" => { $b | update sleeps { upsert ($m.task | into string) {until: $m.until last: ($b.cards | values | where re == ($m.task | into string) | get id | append ($m.task | into int) | math max)} } }
+    "n3.wake" => { $b | update sleeps { reject -o ($m.task | into string) } }
     _ => $b
   }
 }
 
-# The open tasks, newest change first, as the page draws them.
-export def open []: record -> list {
+# The tasks, each with its cards, and where each stands (n2's lanes):
+# needs (an ask not answered), finished, snoozed, moving.
+export def tasks []: record -> list {
   let b = $in
-  $b.order | each {|id| $b.tasks | get $id } | where not cleared
+  let all = $b.cards | values
+  let by = $all | where re != "" | group-by re
+  $all | where kind == request and re == "" | each {|q|
+    let rs = $by | get -o ($q.id | into string) | default [] | sort-by id
+    let last = $rs | last
+    let sl = $b.sleeps | get -o ($q.id | into string)
+    let asleep = $sl != null and ($last == null or $last.id <= $sl.last)
+    let lane = if $last == null { "moving" } else if ($last.choices | is-not-empty) and $last.answer == "" { "needs" } else if $last.kind == response and $last.status in ["done" ""] and ($last.choices | is-empty) { "finished" } else if $last.kind == response and $last.status == snoozed { "snoozed" } else { "moving" }
+    {request: $q responses: $rs lane: (if $asleep { "snoozed" } else { $lane }) ask_lane: $lane asleep: $asleep}
+  }
 }
 
-# What waits for the engine: an open task whose last card is yours, or an
-# ask you have answered since.
+# What waits for the engine, as n2's /pending lists it.
 export def pending []: record -> list {
-  $in | open | each {|t|
-    let last = $t.cards | last
-    if $last.by == "you" {
-      {type: (if ($t.cards | length) == 1 { "request" } else { "followup" }) id: $last.id task: $t.id text: $last.text}
-    } else if ($last.answer != null) {
-      {type: answer id: $last.id task: $t.id text: $last.answer}
-    }
+  $in | tasks | where not $it.request.cleared and not $it.asleep | each {|t|
+    let last = $t.responses | last
+    if $last == null { {type: request id: ($t.request.id | into string) text: $t.request.text at: $t.request.at images: []} } else if $last.kind == request { {type: followup id: ($last.id | into string) re: ($t.request.id | into string) text: $last.text at: $last.at images: []} } else if ($last.choices | is-not-empty) and $last.answer != "" { {type: answer id: ($last.id | into string) re: ($t.request.id | into string) answer: $last.answer at: $last.at images: []} }
   } | compact
 }

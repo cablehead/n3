@@ -1,0 +1,27 @@
+{#- /prototypes/niri/ (n2 #11081): every open thread as a column, the
+    thread you last acted in on the left, the rest to its right by how
+    recently each moved. A column is the whole thread, drawn as a thread is
+    everywhere (board.css .thread): oldest card at the top, its actions
+    under the newest. -#}
+{%- from "cards.html" import card %}
+{%- from "stacks_board.html" import thread_acts %}
+<div id="niri-cols">
+{%- for col in cols %}
+{%- if col.kind == "stack" %}{% set s = col.s %}
+{#- a stack (n2 #13155): its clips in order, a document; each clip edits in
+    place (Cmd+Enter), saved over it -#}
+<section class="niri-col stack-col" id="nc-s{{ s.id }}" data-thread="s{{ s.id }}" data-lane="stack" data-n="{{ s.n }}">
+<p class="stack-head" id="sh-{{ s.id }}"><b>{{ s.name }}</b> <span>stack #s{{ s.id }}, {{ s.n }} clip{{ "" if s.n == 1 else "s" }}</span></p>
+{%- for h in s.clips %}{{ h | safe }}{% endfor %}
+</section>
+{%- else %}{% set t = col.t %}
+<section class="thread niri-col" id="nc-{{ t.request.id }}" data-thread="{{ t.request.id }}" data-lane="{{ t.lane }}" data-n="{{ t.responses | length }}"{% if t.stack %} data-stack="{{ t.stack }}"{% endif %}>
+{%- for c in [t.request] + t.responses %}{{ card(c) }}{% endfor %}
+{{ thread_acts(t) }}</section>
+{%- endif %}
+{%- else %}
+<p class="sv-help">No open tasks.</p>
+{%- endfor %}
+{#- the closed stacks, newest first, for the menu's Open stack (n2 #14296) #}
+<ul id="niri-closed" hidden>{% for s in closed %}<li data-id="{{ s.id }}">{{ s.name }}</li>{% endfor %}</ul>
+</div>
