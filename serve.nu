@@ -13,6 +13,7 @@ const TPL = path self ./templates
 let page_tpl = .mj compile ($TPL | path join niri.html)
 let live_tpl = .mj compile ($TPL | path join niri_live.html)
 let glance_tpl = .mj compile ($TPL | path join stacks_glance.html)
+let doc_card_tpl = .mj compile ($TPL | path join doc_card.html)
 
 def now [] { date now | date to-timezone UTC | format date "%Y-%m-%dT%H:%M:%S%.3fZ" }
 # a new id each start, as n2's boot id: a page on an old stream reopens it
@@ -20,15 +21,20 @@ let BOOT = random chars --length 8
 def board []: nothing -> record { .cat | reduce --fold (fold empty) {|f, b| $b | fold step $f } }
 # the board once the store's history is read (xs.threshold), then after each new frame
 def live [each_board: closure] {
-  .cat --follow | generate {|f, s = {b: {n: 0 cards: {} sleeps: {}} live: false}|
+  .cat --follow | generate {|f, s = {b: {n: 0 cards: {} sleeps: {} clips: {} stacks: {} names: {}} live: false}|
     if $f.topic == "xs.threshold" { return {out: $s.b next: ($s | update live true)} }
     let s = $s | update b {|x| $x.b | fold step $f }
     if $s.live { {out: $s.b next: $s} } else { {next: $s} }
   } | each $each_board
 }
+# the open stacks and tasks as columns, newest first; a closed stack's
+# tasks go with it, and the closed stacks are listed for Open stack
 def cols [b: record]: nothing -> string {
-  let ts = $b | view threads
-  {cols: ($ts | sort-by since_ms --reverse | each {|t| {kind: task ms: $t.since_ms t: $t} }) closed: []} | .mj render $live_tpl
+  let ss = $b | view stacks {|c| {c: $c} | .mj render $doc_card_tpl }
+  let shut = $ss | where closed | each {|s| $"s($s.id)" }
+  let ts = $b | view threads | where {|t| $t.stack not-in $shut }
+  let cs = $ss | where not $it.closed | each {|s| {kind: stack ms: $s.ms s: $s} } | append ($ts | each {|t| {kind: task ms: $t.since_ms t: $t} })
+  {cols: ($cs | sort-by ms --reverse) closed: ($ss | where closed | sort-by ms --reverse | select id name)} | .mj render $live_tpl
 }
 def glance [b: record]: nothing -> string { {counts: (view counts ($b | view threads)) home: "/"} | .mj render $glance_tpl }
 def page [b: record]: nothing -> string {
@@ -110,6 +116,44 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
     }
     ["POST" "/cards/:id"] => { .append n3.card --meta ($raw | from json | merge {id: ($id | into int)}) | ignore; {ok: true id: $id} | to json }
     ["GET" "/cards.json"] => { (board).cards | values | sort-by id | to json }
+    # clips and stacks, as n2's: POST /clips {type?, text, stack?} makes a
+    # clip and answers its id; POST /clips/<id> {clip_text} saves its text
+    # over (the stack's edit) and answers it drawn; POST /stacks {name,
+    # clips} makes a stack (or adds to the one with that name); POST
+    # /stacks/<id> {name?, clips?, closed?} changes one
+    ["POST" "/clips"] => {
+      let b = $raw | from json
+      let text = $b.text? | default ""
+      if ($text | str trim | is-empty) { return ("A clip needs text" | metadata set { merge {'http.response': {status: 400}} }) }
+      let before = (board).n
+      $text | .append n3.clip --meta {type: ($b.type? | default "Markdown") stack: ($b.stack? | default null) at: (now)} | ignore
+      {id: ($before + 1 | into string)} | to json
+    }
+    ["POST" "/clips/:id"] => {
+      let text = $raw | from json | get -o clip_text | default ""
+      if ($text | str trim | is-empty) or ((board).clips | get -o $id) == null { return ("No such clip, or no text" | metadata set { merge {'http.response': {status: 400}} }) }
+      $text | .append n3.clip.update --meta {id: ($id | into int) at: (now)} | ignore
+      $text | view clip-html
+    }
+    ["POST" "/stacks"] => {
+      let b = $raw | from json
+      let name = $b.name? | default "" | str trim
+      if $name == "" { return ("A stack needs a name" | metadata set { merge {'http.response': {status: 400}} }) }
+      .append n3.stack --meta {name: $name clips: ($b.clips? | default [] | each { into int }) at: (now)} | ignore
+      let s = (board).stacks | values | where {|s| ($s.name | str downcase) == ($name | str downcase) } | get 0
+      {id: ($s.id | into string)} | to json
+    }
+    ["POST" "/stacks/:id"] => {
+      let b = $raw | from json
+      if ((board).stacks | get -o $id) == null { return ("No such stack" | metadata set { merge {'http.response': {status: 404}} }) }
+      .append n3.stack.update --meta ($b | select -o name clips closed | merge {id: ($id | into int) at: (now)}) | ignore
+      {id: $id} | to json
+    }
+    ["GET" "/stacks.json"] => { (board).stacks | values | sort-by id | to json }
+    ["GET" "/clips.json"] => {
+      let only = $req.query.only? | default "" | split row "," | where $it != ""
+      (board).clips | values | where {|c| ($only | is-empty) or (($c.id | into string) in $only) } | each {|c| $c | insert text (.cas $c.hash | into string) } | to json
+    }
     # what n2's pages ask of every server, which n3 has no part of
     _ => { ok }
   }

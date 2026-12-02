@@ -1,0 +1,6 @@
+{#- A card in a document (design: doc card): a ```card fence's text drawn
+    by the board's own card macro, framed as the board frames it. Its card
+    is made in serve.nu (doc-card-html): kind response, its label and link
+    from the fence line, no time unless it is a stored card's. -#}
+{%- from "cards.html" import card %}
+<section class="thread doc-card">{{ card(c) }}</section>

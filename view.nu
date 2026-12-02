@@ -96,6 +96,30 @@ export def threads []: record -> list {
   }
 }
 
+# A clip as n2 draws one in a stack (serve.nu: doc-card-html): a card
+# labelled with its number, its text read from the store, edited in place.
+def clip-card [c: record]: nothing -> record {
+  let text = .cas $c.hash | default "" | into string
+  {
+    id: ($c.id | into string) kind: response noun: clip status: done at: "" label: $"#($c.id)" href: $"#c-($c.id)" unstored: true
+    edit: {url: $"/clips/($c.id)" sig: clip_text mode: save}
+    html: ($text | md-html) raw: ($text | esc-html | str replace -a "\n" "&#10;")
+    quote: ($text | str replace -a -r '(?s)```.*?```' ' ' | str replace -a -r '[*`#>"]' '' | str replace -a -r '\s+' ' ' | str trim | if ($in | str length) > 80 { ($in | str substring 0..<80) + "..." } else { $in })
+  }
+}
+
+# The stacks as n2's niri-stacks gives them: each with its clips drawn.
+export def stacks [doc_card: closure]: record -> list {
+  let b = $in
+  $b.stacks | values | each {|s|
+    let cs = $s.clips | each {|i| $b.clips | get -o ($i | into string) } | compact
+    {id: ($s.id | into string) name: $s.name n: ($cs | length) ms: (ms-of $s.at) closed: $s.closed clips: ($cs | each {|c| do $doc_card (clip-card $c) })}
+  }
+}
+
+# A clip's text, drawn, as POST /clips/<id> answers it.
+export def clip-html []: string -> string { md-html }
+
 export def counts [ts: list]: nothing -> record {
   {needs: ($ts | where lane == needs | length) finished: ($ts | where lane == finished | length) moving: ($ts | where lane == moving | length) snoozed: ($ts | where lane == snoozed | length)}
 }

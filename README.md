@@ -20,9 +20,20 @@ frame on an `n3.*` topic. `fold.nu` folds the frames into the board, and
 | `n3.answer` | `{card, answer}` |
 | `n3.clear` | `{task, undo?}` |
 | `n3.sleep`, `n3.wake` | `{task, until?}` |
+| `n3.clip` | `{type, stack?, at}`, the text as the frame's content |
+| `n3.clip.update` | `{id, at}`, the new text as the frame's content |
+| `n3.stack` | `{name, clips, at}`; a name already used adds to that stack |
+| `n3.stack.update` | `{id, name?, clips?, closed?, at}` |
+
+Clips and stacks are kept the way Stacks2 keeps them in xs: a clip's text
+lives in the CAS, a change to it is a new frame with the new text, and a
+stack's changes are frames merged over it.
 
 The engine reads `GET /pending` and answers with `POST /respond/<task>` and
-`POST /cards/<id>`, as on n2.
+`POST /cards/<id>`, as on n2. It makes and changes clips and stacks as on
+n2 too: `POST /clips {type?, text, stack?}`, `POST /clips/<id> {clip_text}`,
+`POST /stacks {name, clips}`, `POST /stacks/<id> {name?, clips?, closed?}`,
+and reads them at `/clips.json?only=<ids>` and `/stacks.json`.
 
 Mermaid diagrams in a card are drawn to SVG on the server by `n3-mermaid`, a
 small command on [merman](https://crates.io/crates/merman) in

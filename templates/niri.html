@@ -61,13 +61,15 @@
      the picked column rises out of it, the request box's .choices inside */
   #niri-menu { position: absolute; z-index: 2; right: var(--size-1); bottom: 100%; width: min(28rem, calc(100% - 2 * var(--size-1))); max-height: 70dvh; overflow-y: auto; padding: var(--size--1); border-radius: 8px 8px 0 0; background: var(--neutral-3); box-shadow: var(--shadow-3); clip-path: inset(-2rem -2rem 0 -2rem); color: var(--neutral-1-on); font-size: var(--font-size-0); }
   /* a phone has no keyboard: Actions alone */
+  /* No counts here: A goes to the nearest column that could use you
+     instead (n2 #14845). */
+  #sv-glance { display: none; }
   /* Narrow, the row keeps what you glance at: the board's name, the
-     connection's dot (its round trip on hover), the counts and the menu;
+     connection's dot (its round trip on hover) and the menu;
      the disk, the pulse and record go into the menu (data-fold-knobs,
      n2 #12905), so it fits one line at a laptop's narrow window. */
   @media (max-width: 63.99rem) {
     html.fold .sf-row .conn .ms { display: none; }
-    html.fold .sf-row #sv-glance { order: 0; flex-basis: auto; }
     html.fold .sf-row > #settings { margin-left: auto; }
   }
   /* With a mouse or trackpad (so most likely a keyboard), Actions shows its
@@ -319,7 +321,9 @@
       // clear or wake
       const acts0 = c?.querySelector('.sv-thread-acts');
       const fu = acts0?.querySelector('.followup-box form.send-box'), fuIn = fu?.querySelector('input:not([type=hidden])');
-      link(card && box ? form : fu);
+      // a stack has no box of its own: what you type there becomes a new task
+      // (Ask about), so pictures pasted here go with the request box (n2 #14823)
+      link(card && box ? form : fu || (c?.dataset.lane === 'stack' ? document.querySelector('.request-area form.send-box') : null));
       if (!(card && box) && fu && t) rows.push({label: `Follow up \u201c${cut(t)}\u201d`, run: () => { put(fuIn, t); fu.requestSubmit(); }});
       // a stack has no follow-up box: what you type there is a new task about
       // it, sent at once and belonging to it (n2 #13315); the send waits a
@@ -445,6 +449,14 @@
       {label: 'Next card', key: 'J', run: () => step(1)},
       {label: 'Card before', key: 'K', run: () => step(-1)},
       // with Shift, to the end: the first or last column, card (n2 #14197)
+      // A: the nearest column that could use you (an ask waiting on you, or
+      // a finished task), to the left first, where you worked last; then to
+      // the right, older threads (n2 #14845)
+      {label: 'Could use you', key: 'A', run: () => {
+        const all = cols(), i = all.findIndex((c) => c.dataset.thread === here), want = (c) => ['needs', 'finished'].includes(c.dataset.lane);
+        const n = all.slice(0, Math.max(i, 0)).reverse().find(want) || all.slice(i + 1).find(want);
+        if (n) go(n.dataset.thread);
+      }},
       {label: 'First column', key: '\u21e7H', run: () => { const n = col(-Infinity); if (n) go(n.dataset.thread); }},
       {label: 'Last column', key: '\u21e7L', run: () => { const n = col(Infinity); if (n) go(n.dataset.thread); }},
       {label: 'Last card', key: '\u21e7J', run: () => step(Infinity)},
@@ -477,13 +489,16 @@
       const r = KEYS.find((x) => x.key === k && !x.keep); if (!r) return;
       e.preventDefault(); r.run();
     });
-    // a link to a task (/requests/#t-N, as cards write them) goes to its
-    // column here when it has one, rather than leaving the page (n2 #12485)
+    // a link to a task (/requests/#t-N, as cards write them) or to a stack
+    // (/stacks/N/) goes to its column here when it has one, rather than
+    // leaving the page (n2 #12485, #14813); a closed stack opens
     document.addEventListener('click', (e) => {
-      const a = e.target.closest?.('a[href]'); if (!a || e.metaKey || e.ctrlKey || e.shiftKey) return;
-      const m = a.pathname === '/requests/' && a.hash.match(/^#t-(\d+)$/);
-      if (!m || !cols().some((c) => c.dataset.thread === m[1])) return;
-      e.preventDefault(); e.stopPropagation(); go(m[1]);
+      const a = e.target.closest?.('a[href]'); if (!a || a.origin !== location.origin || e.metaKey || e.ctrlKey || e.shiftKey) return;
+      const t = a.pathname === '/requests/' && a.hash.match(/^#t-(\d+)$/), s = a.pathname.match(/^\/stacks\/(\d+)\/$/);
+      const id = t ? t[1] : s ? `s${s[1]}` : null;
+      if (!id) return;
+      if (cols().some((c) => c.dataset.thread === id)) { e.preventDefault(); e.stopPropagation(); go(id); }
+      else if (s && document.querySelector(`#niri-closed > li[data-id="${s[1]}"]`)) { e.preventDefault(); e.stopPropagation(); openStack(s[1]); }
     }, true);
     // the counts at the top (needs you, finished, moving) link here as
     // #s-<status>: go to the first column with that status (n2 #11808)
@@ -491,8 +506,6 @@
     // a link to a task, #t-N (an old /#t-N link lands here when this is
     // home), picks its column (n2 #12485)
     const toTask = (hash) => { const m = hash.match(/^#t-(\d+)$/); if (m && cols().some((c) => c.dataset.thread === m[1])) go(m[1]); };
-    // on this page a click on a count goes there at once, the same count twice included
-    document.addEventListener('click', (e) => { const g = e.target.closest('#sv-glance .glance'); if (!g || g.pathname !== location.pathname) return; e.preventDefault(); toStatus(g.hash); });
     // each redraw from the stream: keep the view on the thread you are in
     new MutationObserver((records) => { under(records); mark(true); }).observe(box, {childList: true, subtree: true});
     mark(true);
