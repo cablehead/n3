@@ -315,7 +315,7 @@
 {% block head %}{% endblock %}
 </head>
 <body data-signals:n2beat__ifmissing="''"{% if not own_stream %} data-stream{% endif %}{% block body_attrs %}{% endblock %}>
-<nav aria-label="contents"{% if not own_stream %} data-init="window.n2StreamAt = performance.now(), @get('/nav?page={{ current | urlencode }}&rev={{ nav_rev }}', {retry: 'always', openWhenHidden: true, filterSignals: {include: /^$/}})"{% endif %}><details><summary>contents</summary>
+<nav aria-label="contents"{% if not own_stream %} data-init="window.n2StreamAt = performance.now(), @get('/nav?page={{ current | urlencode }}&rev={{ nav_rev }}', {retry: 'always', openWhenHidden: true, filterSignals: {include: /^$/}})"{% endif %}><details{% if not pages %} hidden{% endif %}><summary>contents</summary>
 {#- The same on every page, as in the todomvc notes pages: every page in one
     fixed order, the current one marked aria-current with its own sections
     (its contents block) nested under it. -#}
@@ -886,7 +886,9 @@
       // so a wide window shows them all (n2 #12697).
       const roomy = window.matchMedia('(min-width: 64rem)');
       const bar = () => {
-        if (!wide.matches) { pagesNav.append(contents); row.prepend(pagesNav); }
+        // no pages to list (n3): no fold in the bar
+        if (contents.hidden) {}
+        else if (!wide.matches) { pagesNav.append(contents); row.prepend(pagesNav); }
         else if (pagesNav.isConnected) { nav.prepend(contents); pagesNav.remove(); }
         if (!roomy.matches) {
           if (!settings.isConnected) { row.append(settings); for (const k of knobs) { const li = document.createElement('li'); li.append(k); menu.append(li); } }
