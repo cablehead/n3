@@ -21,7 +21,7 @@ let BOOT = random chars --length 8
 def board []: nothing -> record { .cat | reduce --fold (fold empty) {|f, b| $b | fold step $f } }
 # the board once the store's history is read (xs.threshold), then after each new frame
 def live [each_board: closure] {
-  .cat --follow | generate {|f, s = {b: {n: 0 cards: {} sleeps: {} clips: {} stacks: {} names: {}} live: false}|
+  .cat --follow | generate {|f, s = {b: {n: 0 cards: {} sleeps: {} clips: {} stacks: {} names: {} brand: null} live: false}|
     if $f.topic == "xs.threshold" { return {out: $s.b next: ($s | update live true)} }
     let s = $s | update b {|x| $x.b | fold step $f }
     if $s.live { {out: $s.b next: $s} } else { {next: $s} }
@@ -40,12 +40,17 @@ def glance [b: record]: nothing -> string { {counts: (view counts ($b | view thr
 def page [b: record]: nothing -> string {
   {
     title: "n3" description: "" current: "/" rev: "1" pages: [] nav_rev: "" brand: "n3"
-    brand_css: (open ($DIR | path join www brand.css)) brand_pick: "null" own_stream: false datastar: $DATASTAR_JS_PATH icons: (view icons) sid: ""
+    brand_css: ($b.brand.css? | default "") brand_pick: ($b.brand | if $in == null { null } else { select hue chroma } | to json -r) own_stream: false datastar: $DATASTAR_JS_PATH icons: (view icons) sid: ""
     glance: (glance $b) request_area: (view busy-area input) request_box: (view send-box input "/request?page=%2F" "New request")
     brand_link: "<a id=\"brand-name\" href=\"/\" class=\"brand\">n3</a>" disk: "" rename_area: "" rename_box: ""
     live: (cols $b)
   } | .mj render $page_tpl
 }
+# the brand's style element, as every page's stream patches it in (n2's
+# brand-style): empty for stellar's own colours
+def brand-style [b: record]: nothing -> string { $"<style id=\"brand-css\">($b.brand.css? | default '')</style>" }
+# what the brand control may save, as n2 checks it: only neutral colours
+const BRAND_CSS = '^:root \{ (--neutral-\d{1,2}(-on|-dim)?: #[0-9a-f]{6}; )+\} :root\.dark \{ (--neutral-\d{1,2}(-on|-dim)?: #[0-9a-f]{6}; )+\}$'
 def signals [req: record]: string -> record { let r = $in; if ($r | is-empty) { {} } else { $r | from datastar-signals $req | default {} } }
 def ok [] { null | metadata set { merge {'http.response': {status: 204}} } }
 # the pictures and files sent with a box: <sig>_images, their URLs, space apart
@@ -61,7 +66,7 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
     # (base.html: the page POSTs /heartbeat and reads it back here), first
     # a beat of its own the moment the stream opens
     ["GET" "/prototypes/niri/sse"] => {
-      null | interleave { live {|b| [(cols $b | to datastar-patch-elements) (glance $b | to datastar-patch-elements)] } | flatten } { .bus sub "n3.beat" | each {|e| {n2beat: ($e.value.n? | default "")} | to datastar-patch-signals } }
+      null | interleave { live {|b| [(cols $b | to datastar-patch-elements) (glance $b | to datastar-patch-elements) (brand-style $b | to datastar-patch-elements)] } | flatten } { .bus sub "n3.beat" | each {|e| {n2beat: ($e.value.n? | default "")} | to datastar-patch-signals } }
       | prepend ({n2beat: $"open:($BOOT)"} | to datastar-patch-signals) | to sse
     }
     ["POST" "/heartbeat"] => { {n: ($raw | from json | get -o n | default "" | into string)} | .bus pub "n3.beat"; null | metadata set { merge {'http.response': {status: 204 headers: {'x-n2-boot': $BOOT}}} } }
@@ -148,6 +153,17 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
       if ((board).stacks | get -o $id) == null { return ("No such stack" | metadata set { merge {'http.response': {status: 404}} }) }
       .append n3.stack.update --meta ($b | select -o name clips closed | merge {id: ($id | into int) at: (now)}) | ignore
       {id: $id} | to json
+    }
+    # the brand control's save (n2's POST /brand): kept as a frame
+    ["POST" "/brand"] => {
+      let b = try { $raw | from json } catch { null }
+      if not ($b | describe | str starts-with "record") { return ("Not a JSON object" | metadata set { merge {'http.response': {status: 400}} }) }
+      if ($b.reset? | default false) { .append n3.brand --meta {reset: true} | ignore; return (ok) }
+      if (($b.hue? | describe) not-in [int float]) or (($b.chroma? | describe) not-in [int float]) or $b.hue < 0 or $b.hue > 360 or $b.chroma < 0 or $b.chroma > 0.06 or not (($b.css? | default "") =~ $BRAND_CSS) {
+        return ("Not a brand: hue 0..360, chroma 0..0.06, and the control's own CSS" | metadata set { merge {'http.response': {status: 400}} })
+      }
+      .append n3.brand --meta ($b | select hue chroma css) | ignore
+      ok
     }
     ["GET" "/stacks.json"] => { (board).stacks | values | sort-by id | to json }
     ["GET" "/clips.json"] => {

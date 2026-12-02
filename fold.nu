@@ -20,8 +20,10 @@
 #   n3.stack        {name, clips, at}   a stack named as one already is,
 #                                       that one (Stacks2: one name, one stack)
 #   n3.stack.update {id, name?, clips?, closed?, at}
+#   n3.brand        {hue, chroma, css} the colours picked with the page's
+#                   brand control, or {reset: true} for stellar's own
 
-export def empty [] { {n: 0 cards: {} sleeps: {} clips: {} stacks: {} names: {}} }
+export def empty [] { {n: 0 cards: {} sleeps: {} clips: {} stacks: {} names: {} brand: null} }
 
 def named [name: string]: record -> any {
   let b = $in
@@ -72,6 +74,7 @@ export def step [f: record]: record -> record {
       let id = $b.n + 1
       $b | update n $id | put-stack {id: $id name: $name clips: $clips closed: false at: ($m.at? | default "")}
     }
+    "n3.brand" => { $b | update brand (if ($m.reset? | default false) { null } else { $m | select hue chroma css }) }
     "n3.stack.update" => {
       let s = $b.stacks | get -o ($m.id | into string)
       if $s == null { return $b }
