@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>n3</title>
+<link rel="stylesheet" href="/style.css">
+<script type="module" src="{{ datastar }}"></script>
+</head>
+<body data-signals="{input: ''}">
+<form class="new" data-on:submit__prevent="@post('/request')">
+<input type="text" placeholder="New task" aria-label="New task" data-bind:input>
+</form>
+<main data-init="@get('/sse', {retry: 'always', openWhenHidden: true})">{{ cols | safe }}</main>
+</body>
+</html>

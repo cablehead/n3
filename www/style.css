@@ -1,0 +1,15 @@
+/* n3's look: columns side by side, each a task's cards, scrolling alone */
+:root { color-scheme: light dark; --gap: 0.75rem; --line: color-mix(in srgb, currentColor 18%, transparent); }
+body { margin: 0; height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr); font: 16px/1.5 system-ui, sans-serif; background: Canvas; color: CanvasText; }
+input { font: inherit; padding: 0.4rem 0.6rem; border: 1px solid var(--line); border-radius: 6px; background: Field; color: FieldText; }
+button { font: inherit; }
+.new { padding: var(--gap); }
+.new input { width: min(60ch, 100%); }
+#cols { display: flex; gap: var(--gap); padding: 0 var(--gap) var(--gap); overflow-x: auto; height: 100%; box-sizing: border-box; }
+.col { flex: 0 0 min(34rem, 90vw); overflow-y: auto; display: flex; flex-direction: column; gap: var(--gap); }
+.card { border: 1px solid var(--line); border-radius: 8px; padding: 0 var(--gap); }
+.card.you { background: color-mix(in srgb, CanvasText 4%, Canvas); }
+.choices { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.choices .picked { font-weight: bold; }
+.followup { display: flex; gap: 0.5rem; }
+.followup input { flex: 1; }
