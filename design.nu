@@ -53,6 +53,7 @@ export const CATALOG = [
   {slug: "fork" title: "fork" desc: "a new thread started from a card in another: the cards it came from shown above it."}
   {slug: "attachments" title: "attachments" desc: "pictures and files sent with a request: a picture drawn, a file as a plate to download."}
   {slug: "send-box" title: "send box" desc: "the box you write in: a new request, a follow-up, a note on an ask."}
+  {slug: "tabs" title: "tabs" desc: "one tab per document shown, with its open threads counted; the tab of the column you're in is marked on the board."}
   {slug: "filter" title: "filter" desc: "the top bar's filter: the tags the board shows, and those it hides."}
 ]
 
@@ -175,6 +176,15 @@ export def stories [slug: string]: nothing -> list {
     "send-box" => [
       {label: "a new request: what New (N) opens" html: $'<div class="request-area" (view busy-area designnew)>(view send-box designnew "/design/sink/request" "New request")</div>'}
       {label: "a follow-up, under a finished thread" html: (view send-box designfu "/design/sink/followup/1" "Follow up on this")}
+    ]
+    "tabs" => [
+      {label: "documents shown, newest first, each counting its open threads; an xs PR's tab is cut to its number" part: "tabs" frames: {|b| [
+        {topic: "n3.clip" meta: {type: "Markdown" text: "## Keys" at: (ago 30)}}
+        {topic: "n3.stack" meta: {name: "http-nu internationalisation" clips: [($b + 1)] at: (ago 30)}}
+        (req "Which projects key messages by name?" 20 --page $"/stacks/($b + 2)/")
+        {topic: "n3.clip" meta: {type: "Markdown" text: "Status" at: (ago 10)}}
+        {topic: "n3.stack" meta: {name: "xs #214 docs: the page's contents on the right" clips: [($b + 4)] at: (ago 10)}}
+      ] }}
     ]
     _ => []
   }

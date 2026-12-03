@@ -80,11 +80,24 @@ def filter-of [q: any]: nothing -> list {
 def fits [tags: list, f: list]: nothing -> bool { $f | all {|x| ($x.tag in $tags) != $x.not } }
 # the threads and documents the filter lets through, most recently changed
 # first; a thread shows its own tags, a document its own
-def cols [b: record, f: list]: nothing -> string {
+def cols [b: record, f: list]: nothing -> record {
   let ss = $b | view stacks {|c| {c: $c} | .mj render $doc_card_tpl } | each {|s| $s | insert tags (own-tags $b $"s($s.id)") | insert hold (hold-note $b $"s($s.id)") }
   let ts = $b | view threads --all | each {|t| $t | insert tags (own-tags $b ($t.request.id | into string)) | insert reach (thread-tags $b $t) | insert hold (hold-note $b ($t.request.id | into string)) }
   let cs = $ss | where {|s| fits ($s.tags | append $"s($s.id)") $f } | each {|s| {kind: stack ms: $s.ms s: $s} } | append ($ts | where {|t| fits $t.reach $f } | each {|t| {kind: task ms: $t.since_ms t: $t} })
-  {cols: ($cs | sort-by ms --reverse) closed: ($ss | where closed | sort-by ms --reverse | select id name)} | .mj render $live_tpl
+  let cs = $cs | sort-by ms --reverse
+  # the tabs (n3 #635): one per document shown, in the columns' order, with
+  # how many of the threads shown are in it; drawn here with the columns,
+  # so the page only marks the one you're in
+  let ts_shown = $cs | where kind == task | get t
+  let tabs = $cs | where kind == stack | get s | each {|s|
+    let n = $ts_shown | where {|t| $"s($s.id)" in $t.stacks } | length
+    let short = $s.name | parse -r '^(?<p>\S+ #\d+)\s' | get 0?.p | default $s.name
+    $'<button type="button" class="stack-tab" data-id="s($s.id)" title="($s.name | view esc-html)(if $n > 0 { $': ($n) open thread(if $n == 1 { '' } else { 's' })' } else { '' })">($short | view esc-html)(if $n > 0 { $'<span class="n">($n)</span>' } else { '' })</button>'
+  } | str join ""
+  {
+    cols: ({cols: $cs closed: ($ss | where closed | sort-by ms --reverse | select id name)} | .mj render $live_tpl)
+    tabs: $'<span id="stack-tabs" class="stack-tabs" aria-label="open documents">($tabs)</span>'
+  }
 }
 # Find thread's search (n3 #505, #518): every card's and clip's text in an
 # in-memory FTS5 table in stor, rebuilt whenever the board has changed since
@@ -156,7 +169,8 @@ def design-page [b: record, slug: string]: nothing -> string {
     design stories $slug | enumerate | each {|e|
       if ($e.item.html? != null) { {label: $e.item.label html: $e.item.html} } else {
         let d = design board (900000 + ($e.index + 1) * 1000) (do $e.item.frames (900000 + ($e.index + 1) * 1000))
-        {label: $e.item.label html: (do $sink (cols $d []))}
+        let v = cols $d []
+        {label: $e.item.label html: (if ($e.item.part? | default "") == "tabs" { $'<div class="bar">($v.tabs)</div>' } else { do $sink $v.cols })}
       }
     }
   }
@@ -177,7 +191,7 @@ def page [b: record, fq: any = null]: nothing -> string {
     brand_css: ($b.brand.css? | default "") brand_pick: ($b.brand | if $in == null { null } else { select hue chroma } | to json -r) own_stream: false datastar: $DATASTAR_JS_PATH icons: (view icons) sid: "" page_script: "/static/push.js"
     glance: (glance $b) request_area: (view busy-area input) request_box: (view send-box input "/request?page=%2F" "New request")
     brand_link: "<a id=\"brand-name\" href=\"/\" class=\"brand\">n3</a>" disk: "" rename_area: "" rename_box: ""
-    live: (cols $b $f) sse: $"/prototypes/niri/sse?f=(filter-of $fq | each {|x| if $x.not { $'-($x.tag)' } else { $x.tag } } | str join ',' | url encode)" filter_html: (chips $f $b)
+    live: (cols $b $f | get cols) tabs_html: (cols $b $f | get tabs) sse: $"/prototypes/niri/sse?f=(filter-of $fq | each {|x| if $x.not { $'-($x.tag)' } else { $x.tag } } | str join ',' | url encode)" filter_html: (chips $f $b)
   } | .mj render $page_tpl
 }
 # the brand's style element, as every page's stream patches it in (n2's
@@ -208,7 +222,7 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
     # a beat of its own the moment the stream opens
     ["GET" "/prototypes/niri/sse"] => {
       let f = filter-of ($req.query | get -o f)
-      null | interleave { live {|b| [(cols $b $f | to datastar-patch-elements) (glance $b | to datastar-patch-elements) (brand-style $b | to datastar-patch-elements)] } | flatten } { .bus sub "n3.beat" | each {|e| {n2beat: ($e.value.n? | default "")} | to datastar-patch-signals } }
+      null | interleave { live {|b| let v = cols $b $f; [($v.tabs | to datastar-patch-elements) ($v.cols | to datastar-patch-elements) (glance $b | to datastar-patch-elements) (brand-style $b | to datastar-patch-elements)] } | flatten } { .bus sub "n3.beat" | each {|e| {n2beat: ($e.value.n? | default "")} | to datastar-patch-signals } }
       | prepend ({n2beat: $"open:($BOOT)"} | to datastar-patch-signals) | to sse
     }
     ["POST" "/heartbeat"] => { {n: ($raw | from json | get -o n | default "" | into string)} | .bus pub "n3.beat"; null | metadata set { merge {'http.response': {status: 204 headers: {'x-n2-boot': $BOOT}}} } }

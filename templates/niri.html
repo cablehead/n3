@@ -107,7 +107,7 @@
 </style>
 {% endblock %}
 {#- the open stacks as tabs across the top bar (n3 #426), drawn by the script #}
-{% block brand_tail %}{{ filter_html | safe }}<span id="stack-tabs" class="stack-tabs" aria-label="open stacks"></span>{% endblock %}
+{% block brand_tail %}{{ filter_html | safe }}{{ tabs_html | safe }}{% endblock %}
 {% block body_attrs %} data-fold data-fold-knobs="disk engine-now-btn rec-btn"{% endblock %}
 {% block main %}
 <div id="niri" data-init="@get('{{ sse }}', {retry: 'always', openWhenHidden: true})">{{ live | safe }}</div>
@@ -209,25 +209,18 @@
     // of the picked column is lit, the picked task's too, and a click slides
     // to it; they scroll sideways when they don't fit. A PR stack's tab says
     // just "xs #215".
-    const tabsEl = document.getElementById('stack-tabs');
+    // The tabs come drawn from the server with the columns (n3 #635): the
+    // page marks the one you're in, keeps it in view, and a click goes there.
+    const tabsEl = () => document.getElementById('stack-tabs');
     const drawTabs = () => {
-      if (!tabsEl) return;
-      const all = [...box.querySelectorAll('.niri-col:not(.gone)')];
-      const cur = all.find((c) => c.dataset.thread === here);
+      const el = tabsEl(); if (!el) return;
+      const cur = box.querySelector(`.niri-col[data-thread="${here}"]:not(.gone)`);
       const lit = !cur ? [] : cur.dataset.lane === 'stack' ? [cur.dataset.thread] : (cur.dataset.stack || '').split(' ');
-      tabsEl.replaceChildren(...all.filter((c) => c.dataset.lane === 'stack').map((c) => {
-        const id = c.dataset.thread, name = c.querySelector('.stack-head b')?.textContent || id;
-        const n = all.filter((x) => (x.dataset.stack || '').split(' ').includes(id)).length;
-        const b = document.createElement('button'); b.type = 'button'; b.className = 'stack-tab'; b.title = n ? `${name}: ${n} open thread${n === 1 ? '' : 's'}` : name;
-        b.append(name.match(/^\S+ #\d+(?=\s)/)?.[0] || name);
-        if (n) { const k = document.createElement('span'); k.className = 'n'; k.textContent = n; b.append(k); }
-        if (lit.includes(id)) b.setAttribute('aria-current', 'true');
-        b.addEventListener('click', () => go(id));
-        return b;
-      }));
-      const on = tabsEl.querySelector('[aria-current]');
-      if (on && (on.offsetLeft < tabsEl.scrollLeft || on.offsetLeft + on.offsetWidth > tabsEl.scrollLeft + tabsEl.clientWidth)) tabsEl.scrollLeft = on.offsetLeft - (tabsEl.clientWidth - on.offsetWidth) / 2;
+      for (const b of el.querySelectorAll('.stack-tab')) b.toggleAttribute('aria-current', lit.includes(b.dataset.id));
+      const on = el.querySelector('[aria-current]');
+      if (on && (on.offsetLeft < el.scrollLeft || on.offsetLeft + on.offsetWidth > el.scrollLeft + el.clientWidth)) el.scrollLeft = on.offsetLeft - (el.clientWidth - on.offsetWidth) / 2;
     };
+    document.addEventListener('click', (e) => { const b = e.target.closest?.('#stack-tabs .stack-tab'); if (b) go(b.dataset.id); });
     const mark = (scroll, slide, near) => {
       const all = cols();
       // the column you were in has gone (cleared): the one now in its place
