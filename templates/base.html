@@ -169,7 +169,10 @@
   .rename-error { margin: 6px 2px 0; color: var(--error-9); font-size: var(--font-size--1); }
   /* The brand control: a swatch of the background, and its sliders. */
   .brand-swatch { display: block; width: 13px; height: 13px; border-radius: 4px; background: var(--neutral-1); box-shadow: inset 0 0 0 1px var(--neutral-6); }
-  #brand-pop { position: fixed; top: 44px; left: 16px; z-index: 50; width: min(22rem, calc(100vw - 32px)); padding: 10px 12px; border-radius: 8px; background: var(--neutral-2); color: var(--neutral-2-on); box-shadow: 0 4px 18px rgb(0 0 0 / 0.18); border: var(--border-width-1) solid var(--neutral-4); font-size: var(--font-size--1); }
+  /* the bell's note, when the browser won't let it notify (n3 #483) */
+  #notify-pop { left: auto !important; right: 16px; }
+  #notify-pop[hidden] { display: none; }
+  #brand-pop, #notify-pop { position: fixed; top: 44px; left: 16px; z-index: 50; width: min(22rem, calc(100vw - 32px)); padding: 10px 12px; border-radius: 8px; background: var(--neutral-2); color: var(--neutral-2-on); box-shadow: 0 4px 18px rgb(0 0 0 / 0.18); border: var(--border-width-1) solid var(--neutral-4); font-size: var(--font-size--1); }
   #brand-pop[hidden] { display: none; }
   #brand-pop label { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr) 3.5rem; align-items: center; gap: 8px; margin: 4px 0; }
   #brand-pop input[type=range] { width: 100%; }
@@ -839,11 +842,21 @@
       n.onclick = () => { window.focus(); if (href) location.href = href; n.close(); };
       return n;
     };
+    // A click the browser won't act on says why, beside the bell, instead
+    // of doing nothing (n3 #483); the next click anywhere puts it away.
+    const note = (text) => {
+      let pop = document.getElementById('notify-pop');
+      if (!pop) { pop = document.createElement('div'); pop.id = 'notify-pop'; pop.setAttribute('role', 'status'); document.body.append(pop); }
+      pop.textContent = text; pop.hidden = false;
+      setTimeout(() => document.addEventListener('click', () => { pop.hidden = true; }, {once: true}));
+    };
     btn.addEventListener('click', async () => {
-      if (!supported || Notification.permission === 'denied') { sync(); return; }
+      if (!supported) { note('This browser has no notifications for web pages.'); sync(); return; }
+      if (Notification.permission === 'denied') { note(`Notifications are blocked for ${location.host} in this browser. In Safari: Settings, then Websites, then Notifications, set ${location.host} to Allow, then reload and click the bell again.`); sync(); return; }
       if (on()) { want(false); sync(); return; }
       const p = Notification.permission === 'default' ? await Notification.requestPermission() : Notification.permission;
       want(p === 'granted'); sync();
+      if (p !== 'granted') note('Notifications weren\'t allowed, so the bell stays off.');
     });
     let counting = false;
     test.addEventListener('click', () => {
