@@ -95,6 +95,7 @@ def cols [b: record, f: list]: nothing -> record {
     $'<button type="button" class="stack-tab" data-id="s($s.id)" title="($s.name | view esc-html)(if $n > 0 { $': ($n) open thread(if $n == 1 { '' } else { 's' })' } else { '' })">($short | view esc-html)(if $n > 0 { $'<span class="n">($n)</span>' } else { '' })</button>'
   } | str join ""
   {
+    counts: (view counts ($ts | where {|t| not $t.request.cleared }))
     cols: ({cols: $cs closed: ($ss | where closed | sort-by ms --reverse | select id name)} | .mj render $live_tpl)
     tabs: $'<span id="stack-tabs" class="stack-tabs" aria-label="open documents">($tabs)</span>'
   }
@@ -143,7 +144,8 @@ def search [b: record, q: string]: nothing -> list {
     }
   }
 }
-def glance [b: record]: nothing -> string { {counts: (view counts ($b | view threads)) home: "/"} | .mj render $glance_tpl }
+# the counts at the top, from the threads cols already built (n3 #746)
+def glance [counts: record]: nothing -> string { {counts: $counts home: "/"} | .mj render $glance_tpl }
 # the filter, as one chip in the top bar (n3 #631): named for how it differs
 # from the usual board (not cleared, not stashed), "Open" when it doesn't;
 # clicking it opens the Actions menu's Filter mode, which changes it
@@ -184,12 +186,13 @@ def design-page [b: record, slug: string]: nothing -> string {
 }
 def page [b: record, fq: any = null]: nothing -> string {
   let f = filter-of $fq
+  let v = cols $b $f
   {
     title: "n3" description: "" current: "/" rev: "1" pages: [] nav_rev: "" brand: "n3"
     brand_css: ($b.brand.css? | default "") brand_pick: ($b.brand | if $in == null { null } else { select hue chroma } | to json -r) own_stream: false datastar: $DATASTAR_JS_PATH icons: (view icons) sid: "" page_script: "/static/push.js"
-    glance: (glance $b) request_area: (view busy-area input) request_box: (view send-box input "/request?page=%2F" "New request")
+    glance: (glance $v.counts) request_area: (view busy-area input) request_box: (view send-box input "/request?page=%2F" "New request")
     brand_link: "<a id=\"brand-name\" href=\"/\" class=\"brand\">n3</a>" disk: "" rename_area: "" rename_box: ""
-    live: (cols $b $f | get cols) tabs_html: (cols $b $f | get tabs) sse: $"/prototypes/niri/sse?f=(filter-of $fq | each {|x| if $x.not { $'-($x.tag)' } else { $x.tag } } | str join ',' | url encode)" filter_html: (chips $f $b)
+    live: $v.cols tabs_html: $v.tabs sse: $"/prototypes/niri/sse?f=(filter-of $fq | each {|x| if $x.not { $'-($x.tag)' } else { $x.tag } } | str join ',' | url encode)" filter_html: (chips $f $b)
   } | .mj render $page_tpl
 }
 # the brand's style element, as every page's stream patches it in (n2's
@@ -220,7 +223,7 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
     # a beat of its own the moment the stream opens
     ["GET" "/prototypes/niri/sse"] => {
       let f = filter-of ($req.query | get -o f)
-      null | interleave { live {|b| let v = cols $b $f; [($v.tabs | to datastar-patch-elements) ($v.cols | to datastar-patch-elements) (glance $b | to datastar-patch-elements) (brand-style $b | to datastar-patch-elements)] } | flatten } { .bus sub "n3.beat" | each {|e| {n2beat: ($e.value.n? | default "")} | to datastar-patch-signals } }
+      null | interleave { live {|b| let v = cols $b $f; [($v.tabs | to datastar-patch-elements) ($v.cols | to datastar-patch-elements) (glance $v.counts | to datastar-patch-elements) (brand-style $b | to datastar-patch-elements)] } | flatten } { .bus sub "n3.beat" | each {|e| {n2beat: ($e.value.n? | default "")} | to datastar-patch-signals } }
       | prepend ({n2beat: $"open:($BOOT)"} | to datastar-patch-signals) | to sse
     }
     ["POST" "/heartbeat"] => { {n: ($raw | from json | get -o n | default "" | into string)} | .bus pub "n3.beat"; null | metadata set { merge {'http.response': {status: 204 headers: {'x-n2-boot': $BOOT}}} } }
