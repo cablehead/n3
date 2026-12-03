@@ -102,7 +102,7 @@ def sent-from [page: string]: nothing -> record {
 # The stacks a task is in, as "s<id>": the one it was sent from (its page),
 # the ones it was joined to or made, and, for a fork, those of the thread it
 # was forked from.
-def stacks-of [b: record, q: record, --depth: int = 0]: nothing -> list {
+export def stacks-of [b: record, q: record, --depth: int = 0]: nothing -> list {
   let page = $q.page? | default "" | parse -r '^/stacks/(?<n>\d+)/' | get 0?.n
   let own = [$page] | compact | append ($q.stacks? | default [])
   let src = if $depth > 3 or $q.from? == null { null } else { $b.cards | get -o ($q.from | into string) }

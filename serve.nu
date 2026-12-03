@@ -265,6 +265,16 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
       if ($s.endpoint? | default "") != "" { .append n3.push.unsubscribe --meta {endpoint: $s.endpoint} | ignore }
       ok
     }
+    # what keeps a thread off the page (n3 #531): cleared, or every stack it's
+    # in closed; a link to it brings it back by undoing that
+    ["GET" "/reach/:id"] => {
+      let b = board
+      let c = $b.cards | get -o $id
+      if $c == null { return ({} | to json -r) }
+      let root = if $c.re == "" { $c } else { $b.cards | get -o $c.re }
+      let shut = $b.stacks | values | where closed | each {|s| $"s($s.id)" }
+      {thread: ($root.id | into string) card: ($c.id | into string) cleared: $root.cleared closed: (view stacks-of $b $root | where {|s| $s in $shut })} | to json -r
+    }
     ["GET" "/search"] => { search (board) ($req.query.q? | default "") | to json -r | metadata set { merge {'http.response': {headers: {content-type: "application/json"}}} } }
     ["GET" "/stacks.json"] => { (board).stacks | values | sort-by id | to json }
     ["GET" "/clips.json"] => {

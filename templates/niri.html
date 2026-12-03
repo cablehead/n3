@@ -638,6 +638,20 @@
         location.hash = card ? `#k-${card.id.slice(2)}` : `#col-${id}`;
       }
       else if (s && document.querySelector(`#niri-closed > li[data-id="${s[1]}"]`)) { e.preventDefault(); e.stopPropagation(); openStack(s[1]); }
+      // a thread kept off the page, cleared or in closed stacks only: it comes
+      // back, its stacks reopened, and the page goes to it as a step Back
+      // undoes (n3 #531)
+      else if (t) {
+        e.preventDefault(); e.stopPropagation();
+        fetch(`/reach/${t[1]}`).then((r) => r.json()).then((w) => {
+          if (!w.thread) return;
+          const there = () => { history.replaceState(history.state, '', location.pathname + location.search + spot()); location.hash = w.card !== w.thread ? `#k-${w.card}` : `#col-${w.thread}`; };
+          const o = new MutationObserver(() => { if (cols().some((c) => c.dataset.thread === w.thread)) { o.disconnect(); there(); } });
+          o.observe(box, {childList: true, subtree: true});
+          if (w.cleared) fetch(`/clear/${w.thread}?undo=1`, {method: 'POST'});
+          for (const sk of w.closed) setStack(sk.slice(1), false);
+        });
+      }
     }, true);
     // the counts at the top (needs you, finished, moving) link here as
     // #s-<status>: go to the first column with that status (n2 #11808)
