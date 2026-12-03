@@ -21,11 +21,11 @@
      framed between the two bars, as in Stacks2) */
   #content { height: 100%; min-height: 0; display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); }
   #niri { height: 100%; min-height: 0; }
-  /* New: no button in the top row. N, or New task in the menu, opens
-     the box over the middle of the window (n2 #12508). Closed, it stays in
-     the page, out of sight, so it can take the cursor. */
-  html.fold .sf-row .request-area:not(:focus-within):not(.sf-open) { position: absolute; width: 1px; height: 1px; overflow: hidden; opacity: 0; pointer-events: none; }
-  html.fold .sf-row .request-area:is(:focus-within, .sf-open) { position: fixed; inset: auto; top: 30dvh; left: 50%; transform: translateX(-50%); width: min(100ch, calc(100vw - 2 * var(--gutter))); margin: 0; z-index: 10; }
+  /* New: the box is off the page until N, or New task in the menu, opens it
+     over the middle of the window (n3 #774); it stays while it has focus or
+     holds unsent text. */
+  html.fold .sf-row .request-area:not(:focus-within):not(.sf-open):not(.new-open) { display: none; }
+  html.fold .sf-row .request-area:is(:focus-within, .sf-open, .new-open) { position: fixed; inset: auto; top: 30dvh; left: 50%; transform: translateX(-50%); width: min(100ch, calc(100vw - 2 * var(--gutter))); margin: 0; z-index: 10; }
   /* the footer (a trial, n2 #12020): where you are, what the picked task
      offers, and the keys; quiet, and the floor the columns stop on */
   /* all to the right: the bottom-left corner is where the browser shows a
@@ -286,7 +286,7 @@
       // its chips are that box's: none carried over from another (n2 #12848)
       window.n2ChipsDraw?.(menuEl.querySelector('form'));
     };
-    let rows = [], sel = 0, sleeping = false, opening = false, finding = false, tagging = false, filtering = false, known = [];
+    let rows = [], sel = 0, sleeping = false, finding = false, tagging = false, filtering = false, known = [];
     const put = (i, t) => { i.value = t; i.dispatchEvent(new Event('input', {bubbles: true})); };
     const build = () => {
       const c = cols().find((x) => x.dataset.thread === here), t = mIn.value.trim();
@@ -338,9 +338,6 @@
       // still moving finishing; that thread's finished card ends it
       const after = (x) => ({label: `Until #${x.dataset.thread} finishes: ${cut(x.querySelector('.card .text')?.textContent.trim() || '')}`, run: () => fetch('/tag', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({target: c.dataset.thread, tag: 'stashed', on: true, after: x.dataset.thread, note: `until #${x.dataset.thread} finishes`})})});
       if (sleeping) { rows = [...times, ...cols().filter((x) => x !== c && x.dataset.lane !== 'stack' && ['moving', 'needs'].includes(x.dataset.lane)).map(after)]; sel = 0; const head = menuEl.querySelector(':scope > p'); head.hidden = false; head.textContent = `Sleep #${c.dataset.thread}`; draw(); return; }
-      // Open stack… lists the closed stacks, newest first, and what you type
-      // narrows them by name (n2 #14296)
-      const shut = [...document.querySelectorAll('#niri-closed > li')].map((li) => ({label: li.textContent, run: () => openStack(li.dataset.id)}));
       // Tag… lists the tags in use, and what you type as a new one; the
       // column's own tags come first, to take off (n3 #541)
       if (tagging && c) {
@@ -364,7 +361,6 @@
         ];
         sel = 0; const head = menuEl.querySelector(':scope > p'); head.hidden = false; head.textContent = `Filter: ${chip?.textContent.replace(/\u25be/, '').trim() || 'Open'}`; draw(); return;
       }
-      if (opening) { rows = t ? shut.filter((r) => hit(r.label)) : shut; sel = 0; const head = menuEl.querySelector(':scope > p'); head.hidden = false; head.textContent = 'Closed documents'; draw(); return; }
       // Find thread… lists the open columns as they sit; what you type ranks
       // them by how many of its words each holds anywhere in its cards, so a
       // question finds the thread that talked about it; Enter slides there
@@ -375,15 +371,15 @@
         const found = cols().map((x) => { const all = x.textContent.toLowerCase(); return {x, n: words.filter((w) => all.includes(w)).length}; });
         rows = (words.length ? found.filter((f) => f.n).sort((a, b) => b.n - a.n) : found).map(({x}) => ({label: name(x), run: () => go(x.dataset.thread)}));
         sel = 0; const head = menuEl.querySelector(':scope > p'); head.hidden = false; head.textContent = 'Find thread'; draw();
-        // then the server's full-text search, over cleared threads and closed
-        // stacks too, ranked, each with the passage that matched (n3 #518);
+        // then the server's full-text search, over cleared threads and stashed
+        // documents too, ranked, each with the passage that matched (n3 #518);
         // it takes the list over when it answers, if you're still on the
         // same words
         if (words.length) {
           const asked = t;
           fetch(`/search?q=${encodeURIComponent(t)}`).then((r) => r.json()).then((hits) => {
             if (!finding || mIn.value.trim() !== asked) return;
-            rows = hits.map((h) => ({label: (h.gone ? (h.target.startsWith('s') ? 'closed: ' : 'cleared: ') : '') + h.title, note: h.snippet, run: () => reach(h)}));
+            rows = hits.map((h) => ({label: (h.gone ? (h.target.startsWith('s') ? 'stashed: ' : 'cleared: ') : '') + h.title, note: h.snippet, run: () => reach(h)}));
             sel = 0; draw();
           }).catch(() => {});
         }
@@ -413,9 +409,6 @@
       }
       // a task's stacks, each a row that goes to it (n3 #389)
       for (const l of c?.querySelectorAll(':scope > .thread-stacks .badge.fork a') || []) acts.push({label: `Go to document ${l.textContent}`, run: () => go(`s${l.pathname.match(/\d+/)[0]}`)});
-      // the closed stacks, to reopen one: named for what it lists, as "Open
-      // stack" and "Reopen a stack" both read as about the one you're on
-      // (n3 #447, #476)
       // New task belongs with a stack (it makes a task in it); for a task it
       // is one of the rows that act on no one thing (rest)
       acts.push({label: 'New thread', rest: c?.dataset.lane !== 'stack', run: () => newTask()});
@@ -450,8 +443,8 @@
       draw();
     };
     let lastXY = '';
-    // a search hit, wherever it is: on the page, slid to; a closed stack,
-    // opened; a cleared thread, brought back, then slid to (n3 #518)
+    // a search hit, wherever it is: on the page, slid to; a stashed document,
+    // unstashed; a cleared thread, brought back, then slid to (n3 #518)
     const reach = (h) => {
       if (cols().some((c) => c.dataset.thread === h.target)) { go(h.target); return; }
       if (h.target.startsWith('s')) { openStack(h.target.slice(1)); return; }
@@ -477,26 +470,23 @@
     // what you typed stays in the box when the menu closes (a click on the
     // page, the record button), and goes once a row has used it (n2 #12800)
     const run = (n) => { const r = rows[n]; if (!r?.run) return; if (!r.keep) close(); r?.run(); if (!r?.keep) mIn.value = ''; };
-    const open = (mode) => { menuEl.hidden = false; sleeping = mode === 'sleep'; opening = false; finding = mode === 'find'; tagging = false; filtering = mode === 'filter'; build(); mIn.focus({preventScroll: true}); fetch('/tags.json').then((r) => r.json()).then((g) => { known = g; if (tagging || filtering) build(); }).catch(() => {}); };
+    const open = (mode) => { menuEl.hidden = false; sleeping = mode === 'sleep'; finding = mode === 'find'; tagging = false; filtering = mode === 'filter'; build(); mIn.focus({preventScroll: true}); fetch('/tags.json').then((r) => r.json()).then((g) => { known = g; if (tagging || filtering) build(); }).catch(() => {}); };
     document.addEventListener('click', (e) => { if (e.target.closest?.('#filter-add')) { open('filter'); menuEl.classList.add('from-chip'); } });
     // Close stack takes the stack and its tasks off the page, and the column
     // next to it is picked; Open stack brings it back, picked, once the page
     // has drawn it (n2 #14296)
     // a tag on or off a column: its thread's id, or s<id> for a document;
-    // taking stashed off a document opens it too, as stashed was closed
     const target = (c) => c.dataset.thread;
     const tag = (c, g, on) => fetch('/tag', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({target: target(c), tag: g.trim().toLowerCase(), on})});
     const untag = (c, g) => {
       if (g === 'cleared' && c.dataset.lane !== 'stack') { fetch(`/clear/${c.dataset.thread}?undo=1`, {method: 'POST'}); }
-      if (g === 'stashed' && c.dataset.lane === 'stack') setStack(c.dataset.thread.slice(1), false);
       return tag(c, g, false);
     };
-    const setStack = (id, closed) => fetch(`/stacks/${id}`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({closed})});
-    const closeStack = (id) => { const n = col(1)?.dataset.thread !== here ? col(1) : col(-1); if (n && n.dataset.thread !== here) go(n.dataset.thread); setStack(id, true); };
+    // a document off the page: unstashed, then gone to once it's drawn (n3 #808)
     const openStack = (id) => {
-      const show = () => { if (!document.getElementById(`nc-s${id}`)) return false; go(`s${id}`); return true; };
-      const o = new MutationObserver(() => { if (show()) o.disconnect(); });
-      o.observe(box, {childList: true, subtree: true}); setStack(id, false);
+      const o = new MutationObserver(() => { if (document.getElementById(`nc-s${id}`)) { o.disconnect(); go(`s${id}`); } });
+      o.observe(box, {childList: true, subtree: true});
+      fetch('/tag', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({target: `s${id}`, tag: 'stashed', on: false})});
     };
     window.n2CmdK = () => (menuEl.hidden ? open() : close());
     // the unsent-text pencil's way in (base.html): to a column, with text in the menu
@@ -513,7 +503,7 @@
       // headers and the line between groups are passed over
       if (down || up) { e.preventDefault(); if (!rows.some((r) => r.run)) return; do { sel = (sel + (down ? 1 : -1) + rows.length) % rows.length; } while (!rows[sel].run); draw(); }
       else if (e.key === 'Enter') { e.preventDefault(); run(sel); }
-      else if (e.key === 'Escape') { e.preventDefault(); if (sleeping || opening || finding || tagging || filtering) { sleeping = opening = finding = tagging = filtering = false; mIn.value = ''; build(); } else close(); }
+      else if (e.key === 'Escape') { e.preventDefault(); if (sleeping || finding || tagging || filtering) { sleeping = finding = tagging = filtering = false; mIn.value = ''; build(); } else close(); }
     });
     mIn.addEventListener('blur', () => setTimeout(() => { if (!menuEl.contains(document.activeElement)) close(); }));
     const go = (id, near) => { here = id; cardPick = ''; sessionStorage.setItem('niri-here', id); place = -1; mark(true, true, near); };
@@ -646,9 +636,9 @@
         history.replaceState(history.state, '', location.pathname + location.search + spot());
         location.hash = card ? `#k-${card.id.slice(2)}` : `#col-${id}`;
       }
-      else if (s && document.querySelector(`#niri-closed > li[data-id="${s[1]}"]`)) { e.preventDefault(); e.stopPropagation(); openStack(s[1]); }
-      // a thread kept off the page, cleared or in closed stacks only: it comes
-      // back, its stacks reopened, and the page goes to it as a step Back
+      else if (s) { e.preventDefault(); e.stopPropagation(); openStack(s[1]); }
+      // a thread kept off the page, cleared or in stashed documents only: it
+      // comes back, its documents unstashed, and the page goes to it as a step Back
       // undoes (n3 #531)
       else if (t) {
         e.preventDefault(); e.stopPropagation();
@@ -658,7 +648,7 @@
           const o = new MutationObserver(() => { if (cols().some((c) => c.dataset.thread === w.thread)) { o.disconnect(); there(); } });
           o.observe(box, {childList: true, subtree: true});
           if (w.cleared) fetch(`/clear/${w.thread}?undo=1`, {method: 'POST'});
-          for (const sk of w.closed) setStack(sk.slice(1), false);
+          for (const sk of w.stashed) fetch('/tag', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({target: sk, tag: 'stashed', on: false})});
         });
       }
     }, true);

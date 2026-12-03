@@ -951,10 +951,10 @@
     menu.addEventListener('mousedown', (e) => e.preventDefault());
     // Cmd+K on a Mac (Ctrl+K elsewhere) opens New: on a Mac, Ctrl+K in a
     // text box deletes to the end of the line, and stays that (n2 #12173)
-    window.n2New = () => { opened = true; input()?.focus(); draw(); };
+    window.n2New = () => { opened = true; area?.classList.add('new-open'); input()?.focus(); draw(); };
     document.addEventListener('keydown', (e) => { if ((mod === 'Ctrl' ? e.ctrlKey : e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); (window.n2CmdK || window.n2New)(); } });
     area?.addEventListener('input', draw);
-    area?.addEventListener('focusout', () => setTimeout(() => { if (!area.matches(':focus-within')) { opened = false; draw(); } }));
+    area?.addEventListener('focusout', () => setTimeout(() => { if (!area.matches(':focus-within')) { opened = false; area.classList.remove('new-open'); draw(); } }));
     area?.addEventListener('submit', () => { opened = false; menu.hidden = true; });
     area?.addEventListener('keydown', (e) => {
       if (!e.target.matches?.('.send-box input:not([type=hidden])')) return;
