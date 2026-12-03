@@ -108,7 +108,8 @@ export def stacks-of [b: record, q: record, --depth: int = 0]: nothing -> list {
   let src = if $depth > 3 or $q.from? == null { null } else { $b.cards | get -o ($q.from | into string) }
   let root = if $src == null { null } else if $src.re == "" { $src } else { $b.cards | get -o $src.re }
   let inherited = if $root == null { [] } else { stacks-of $b $root --depth ($depth + 1) | each { str replace -r '^s' '' } }
-  $own | append $inherited | uniq | each {|s| $"s($s)" }
+  let out = $q.out? | default []
+  $own | append $inherited | uniq | where $it not-in $out | each {|s| $"s($s)" }
 }
 
 # A card as cards.html draws it.

@@ -74,8 +74,11 @@ export def step [f: record]: record -> record {
       let c = $b | card $m.task
       let s = $m.stack? | default "" | into string | str replace -r '^s' ''
       if $c == null or $s == "" { return $b }
+      # a thread taken out of a document stays out of it, even the one it
+      # was sent from (n3 #843); put back in, it's in again
       let have = $c.stacks? | default []
-      $b | put ($c | upsert stacks (if ($m.out? | default false) { $have | where $it != $s } else { $have | append $s | uniq }))
+      let out = $c.out? | default []
+      if ($m.out? | default false) { $b | put ($c | upsert stacks ($have | where $it != $s) | upsert out ($out | append $s | uniq)) } else { $b | put ($c | upsert stacks ($have | append $s | uniq) | upsert out ($out | where $it != $s)) }
     }
     "n3.clip" => {
       let id = $b.n + 1

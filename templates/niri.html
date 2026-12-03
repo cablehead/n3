@@ -409,7 +409,12 @@
         acts.push({label: 'Tag\u2026', keep: true, found: true, run: () => { tagging = true; mIn.value = ''; build(); }});
       }
       // a task's stacks, each a row that goes to it (n3 #389)
-      for (const l of c?.querySelectorAll(':scope > .thread-stacks .badge.fork a') || []) acts.push({label: `Go to document ${l.textContent}`, run: () => go(`s${l.pathname.match(/\d+/)[0]}`)});
+      for (const l of c?.querySelectorAll(':scope > .thread-stacks .badge.fork a') || []) {
+        const s = l.pathname.match(/\d+/)[0];
+        acts.push({label: `Go to document ${l.textContent}`, run: () => go(`s${s}`)});
+        // n3 #843: out of the document, even the one it was sent from
+        acts.push({label: `Take out of ${l.textContent}`, run: () => fetch(`/tasks/${c.dataset.thread}`, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({stack: s, out: true})})});
+      }
       // New task belongs with a stack (it makes a task in it); for a task it
       // is one of the rows that act on no one thing (rest)
       acts.push({label: 'New thread', rest: c?.dataset.lane !== 'stack', run: () => newTask()});
