@@ -288,7 +288,7 @@
       // its chips are that box's: none carried over from another (n2 #12848)
       window.n2ChipsDraw?.(menuEl.querySelector('form'));
     };
-    let rows = [], sel = 0, sleeping = false, finding = false, tagging = false, filtering = false, known = [];
+    let rows = [], sel = 0, sleeping = false, finding = false, tagging = false, filtering = false, adding = false, known = [], docs = [];
     const put = (i, t) => { i.value = t; i.dispatchEvent(new Event('input', {bubbles: true})); };
     const build = () => {
       const c = cols().find((x) => x.dataset.thread === here), t = mIn.value.trim();
@@ -342,6 +342,13 @@
       if (sleeping) { rows = [...times, ...cols().filter((x) => x !== c && x.dataset.lane !== 'stack' && ['moving', 'needs'].includes(x.dataset.lane)).map(after)]; sel = 0; const head = menuEl.querySelector(':scope > p'); head.hidden = false; head.textContent = `Sleep #${c.dataset.thread}`; draw(); return; }
       // Tag… lists the tags in use, and what you type as a new one; the
       // column's own tags come first, to take off (n3 #541)
+      // Add to document… lists the documents the thread isn't in, narrowed by
+      // what you type; the thread joins the one picked (n3 #149)
+      if (adding && c) {
+        const inn = [...c.querySelectorAll(':scope > .thread-stacks .badge.fork a')].map((l) => l.pathname.match(/\d+/)[0]);
+        rows = docs.filter((d) => !inn.includes(String(d.id)) && (!t || hit(d.name))).map((d) => ({label: `Add to ${d.name}`, run: () => fetch(`/tasks/${c.dataset.thread}`, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({stack: String(d.id)})})}));
+        sel = 0; const head = menuEl.querySelector(':scope > p'); head.hidden = false; head.textContent = `Add thread #${c.dataset.thread} to a document`; draw(); return;
+      }
       if (tagging && c) {
         const own = (c.dataset.tags || '').split(' ').filter(Boolean);
         const fresh = t && !known.includes(t.toLowerCase()) && !own.includes(t.toLowerCase()) ? [{label: `Tag \u201c${cut(t)}\u201d`, run: () => tag(c, t, true)}] : [];
@@ -407,6 +414,7 @@
         if (ckind === 'document') acts.push(own.includes('cleared') ? {label: 'Bring the document back', run: () => untag(c, 'cleared')} : {label: 'Clear document', run: () => tag(c, 'cleared', true)});
         else if (own.includes('cleared')) acts.push({label: 'Bring the thread back', run: () => untag(c, 'cleared')});
         acts.push({label: 'Tag\u2026', keep: true, found: true, run: () => { tagging = true; mIn.value = ''; build(); }});
+        if (c.dataset.lane !== 'stack') acts.push({label: 'Add to document\u2026', keep: true, found: true, run: () => { adding = true; mIn.value = ''; build(); fetch('/stacks.json').then((r) => r.json()).then((d) => { docs = d; if (adding) build(); }).catch(() => {}); }});
       }
       // a task's stacks, each a row that goes to it (n3 #389)
       for (const l of c?.querySelectorAll(':scope > .thread-stacks .badge.fork a') || []) {
@@ -476,7 +484,7 @@
     // what you typed stays in the box when the menu closes (a click on the
     // page, the record button), and goes once a row has used it (n2 #12800)
     const run = (n) => { const r = rows[n]; if (!r?.run) return; if (!r.keep) close(); r?.run(); if (!r?.keep) mIn.value = ''; };
-    const open = (mode) => { menuEl.hidden = false; sleeping = mode === 'sleep'; finding = mode === 'find'; tagging = false; filtering = mode === 'filter'; build(); mIn.focus({preventScroll: true}); fetch('/tags.json').then((r) => r.json()).then((g) => { known = g; if (tagging || filtering) build(); }).catch(() => {}); };
+    const open = (mode) => { menuEl.hidden = false; sleeping = mode === 'sleep'; finding = mode === 'find'; tagging = adding = false; filtering = mode === 'filter'; build(); mIn.focus({preventScroll: true}); fetch('/tags.json').then((r) => r.json()).then((g) => { known = g; if (tagging || filtering) build(); }).catch(() => {}); };
     document.addEventListener('click', (e) => { if (e.target.closest?.('#filter-add')) { open('filter'); menuEl.classList.add('from-chip'); } });
     // Close stack takes the stack and its tasks off the page, and the column
     // next to it is picked; Open stack brings it back, picked, once the page
@@ -509,7 +517,7 @@
       // headers and the line between groups are passed over
       if (down || up) { e.preventDefault(); if (!rows.some((r) => r.run)) return; do { sel = (sel + (down ? 1 : -1) + rows.length) % rows.length; } while (!rows[sel].run); draw(); }
       else if (e.key === 'Enter') { e.preventDefault(); run(sel); }
-      else if (e.key === 'Escape') { e.preventDefault(); if (sleeping || finding || tagging || filtering) { sleeping = finding = tagging = filtering = false; mIn.value = ''; build(); } else close(); }
+      else if (e.key === 'Escape') { e.preventDefault(); if (sleeping || finding || tagging || adding || filtering) { sleeping = finding = tagging = adding = filtering = false; mIn.value = ''; build(); } else close(); }
     });
     mIn.addEventListener('blur', () => setTimeout(() => { if (!menuEl.contains(document.activeElement)) close(); }));
     const go = (id, near) => { here = id; cardPick = ''; sessionStorage.setItem('niri-here', id); place = -1; mark(true, true, near); };

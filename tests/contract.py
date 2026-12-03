@@ -169,6 +169,17 @@ def takeout_menu(b, port):
     pg.close()
 
 
+def add_menu(b, port):
+    s = document(port, "Add-to document")
+    t = request(port, "a task to add to a document")
+    pg = page(b, port, f"#col-{t}")
+    menu_click(pg, "Add to document")
+    pg.wait_for_timeout(500); pg.focus("#niri-menu input:not([type=hidden])"); pg.keyboard.type("add-to")
+    until(lambda: pg.evaluate("(() => { const r = [...document.querySelectorAll('#niri-menu .choice')].find((e) => e.textContent.trim().startsWith('Add to Add-to document')); if (r) r.click(); return !!r; })()"), "no row for the document")
+    until(lambda: on_board(port, t, f"s{s}"), "the thread isn't in the document")
+    pg.close()
+
+
 def keys_jk(b, port):
     t = request(port, "a task with cards to step through")
     for i in range(3): respond(port, t, {"text": f"Card {i}.", "status": "done"})
@@ -223,7 +234,7 @@ def real_store(b, port):
 
 CHECKS = {"board.draws": board_draws, "send.new": send_new, "respond.inflight": respond_inflight, "ask.pick": ask_pick,
           "followup.menu": followup_menu, "clear.leaves": clear_leaves, "stash.returns": stash_returns, "tag.filter": tag_filter,
-          "focus.document": focus_document, "takeout.menu": takeout_menu, "keys.jk": keys_jk, "find.fts": find_fts,
+          "focus.document": focus_document, "takeout.menu": takeout_menu, "add.menu": add_menu, "keys.jk": keys_jk, "find.fts": find_fts,
           "doc.title": doc_title, "design.draws": design_draws, "real.store": real_store}
 
 
