@@ -362,7 +362,7 @@
       // it, sent at once and belonging to it (n2 #13315); the send waits a
       // moment, for Datastar to take the box's new page (newTask)
       // the request carries the picked clip (n2 #13723), so the row names it
-      const about = (k) => !k ? 'this stack' : k.classList.contains('stack-head') ? `the stack ${k.querySelector('b')?.textContent}` : k.querySelector('h1, h2, h3')?.textContent.trim() || `clip #${k.id.slice(2)}`;
+      const about = (k) => !k ? 'this document' : k.classList.contains('stack-head') ? `the document ${k.querySelector('b')?.textContent}` : k.querySelector('h1, h2, h3')?.textContent.trim() || `clip #${k.id.slice(2)}`;
       // sent at once, without opening the request box in the middle of the
       // screen, which flashed for a moment (n3 #434)
       // (n3 #434): posted straight to /request, as the box would send it, with
@@ -382,14 +382,14 @@
       // Open stack… lists the closed stacks, newest first, and what you type
       // narrows them by name (n2 #14296)
       const shut = [...document.querySelectorAll('#niri-closed > li')].map((li) => ({label: li.textContent, run: () => openStack(li.dataset.id)}));
-      if (opening) { rows = t ? shut.filter((r) => hit(r.label)) : shut; sel = 0; const head = menuEl.querySelector(':scope > p'); head.hidden = false; head.textContent = 'Closed stacks'; draw(); return; }
+      if (opening) { rows = t ? shut.filter((r) => hit(r.label)) : shut; sel = 0; const head = menuEl.querySelector(':scope > p'); head.hidden = false; head.textContent = 'Closed documents'; draw(); return; }
       // Find thread… lists the open columns as they sit; what you type ranks
       // them by how many of its words each holds anywhere in its cards, so a
       // question finds the thread that talked about it; Enter slides there
       // (n3 #197). A long word matches by its start: "zooming" finds "zoom".
       if (finding) {
         const words = (t.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) || []).map((w) => w.slice(0, Math.max(4, w.length - 3)));
-        const name = (x) => x.dataset.lane === 'stack' ? `Stack ${x.querySelector('.stack-head b')?.textContent || ''}` : `#${x.dataset.thread} ${cut(x.querySelector('.card .text')?.textContent.trim() || '')}`;
+        const name = (x) => x.dataset.lane === 'stack' ? `Document ${x.querySelector('.stack-head b')?.textContent || ''}` : `#${x.dataset.thread} ${cut(x.querySelector('.card .text')?.textContent.trim() || '')}`;
         const found = cols().map((x) => { const all = x.textContent.toLowerCase(); return {x, n: words.filter((w) => all.includes(w)).length}; });
         rows = (words.length ? found.filter((f) => f.n).sort((a, b) => b.n - a.n) : found).map(({x}) => ({label: name(x), run: () => go(x.dataset.thread)}));
         sel = 0; const head = menuEl.querySelector(':scope > p'); head.hidden = false; head.textContent = 'Find thread'; draw();
@@ -419,16 +419,16 @@
       // What you type goes with it, as a note on a choice does: typed, the row
       // comes first, ahead of Ask about (n3 #411).
       if (pr) { const m = pr.dataset.checks === 'green' ? `Squash merge ${pr.dataset.pr}` : `Squash merge ${pr.dataset.pr} when its checks pass`; if (t) rows.unshift({label: `${m} + \u201c${cut(t)}\u201d`, run: () => askNew(`${m}, ${t}`)}); else acts.unshift({label: m, run: () => askNew(m)}); }
-      if (c?.dataset.lane === 'stack') acts.push({label: 'Close stack', run: () => closeStack(c.dataset.thread.slice(1))});
+      if (c?.dataset.lane === 'stack') acts.push({label: 'Close document', run: () => closeStack(c.dataset.thread.slice(1))});
       // a task's stacks, each a row that goes to it (n3 #389)
-      for (const l of c?.querySelectorAll(':scope > .thread-stacks a') || []) acts.push({label: `Go to stack ${l.textContent}`, run: () => go(`s${l.pathname.match(/\d+/)[0]}`)});
+      for (const l of c?.querySelectorAll(':scope > .thread-stacks a') || []) acts.push({label: `Go to document ${l.textContent}`, run: () => go(`s${l.pathname.match(/\d+/)[0]}`)});
       // the closed stacks, to reopen one: named for what it lists, as "Open
       // stack" and "Reopen a stack" both read as about the one you're on
       // (n3 #447, #476)
       // New task belongs with a stack (it makes a task in it); for a task it
       // is one of the rows that act on no one thing (rest)
       acts.push({label: 'New thread', rest: c?.dataset.lane !== 'stack', run: () => newTask()});
-      if (shut.length) acts.push({label: 'Closed stacks\u2026', rest: true, keep: true, found: true, run: () => { opening = true; mIn.value = ''; build(); }});
+      if (shut.length) acts.push({label: 'Closed documents\u2026', rest: true, keep: true, found: true, run: () => { opening = true; mIn.value = ''; build(); }});
       acts.push({label: 'Find thread\u2026', rest: true, keep: true, found: true, run: () => { finding = true; mIn.value = ''; build(); }});
       acts.push({label: 'Keyboard shortcuts', rest: true, key: '?', run: () => keysShow()});
       // each row's key, as the list ? shows has it
@@ -449,7 +449,7 @@
           if (own.length) grouped.push({head: `${c?.dataset.lane === 'stack' ? 'Clip' : 'Card'} #${k.id.slice(2)}`}, ...own);
         }
         const col = acts.filter((r) => !r.rest);
-        if (col.length) grouped.push({head: c?.dataset.lane === 'stack' ? `Stack ${c.querySelector('.stack-head b')?.textContent || ''}` : `Thread #${c?.dataset.thread}`}, ...col);
+        if (col.length) grouped.push({head: c?.dataset.lane === 'stack' ? `Document ${c.querySelector('.stack-head b')?.textContent || ''}` : `Thread #${c?.dataset.thread}`}, ...col);
         grouped.push({line: true}, ...acts.filter((r) => r.rest));
         rows = grouped;
       }

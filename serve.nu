@@ -80,7 +80,7 @@ def search [b: record, q: string]: nothing -> list {
   | each {|r|
     if ($r.target | str starts-with "s") {
       let st = $b.stacks | get -o ($r.target | str substring 1..)
-      {target: $r.target title: $"Stack ($st.name? | default '')" snippet: ($r.snip | str replace -a "\n" " ") gone: ($st.closed? | default false)}
+      {target: $r.target title: $"Document ($st.name? | default '')" snippet: ($r.snip | str replace -a "\n" " ") gone: ($st.closed? | default false)}
     } else {
       let c = $b.cards | get -o $r.target
       {target: $r.target title: $"#($r.target) ($c.text? | default '' | lines | get 0? | default '' | str substring 0..<80)" snippet: ($r.snip | str replace -a "\n" " ") gone: ($c.cleared? | default false)}
