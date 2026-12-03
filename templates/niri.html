@@ -427,13 +427,15 @@
         // then its stack or task, each headed by its name; then, under a
         // plain line, the rows that act on no one thing. Typing searches
         // them all, ungrouped.
-        const k = pickedCard(), grouped = [];
+        // The ask's choices come first, under its question and with no
+        // header: they answer what you'd type in the box (n3 #500).
+        const k = pickedCard(), grouped = [...rows];
         if (k?.classList.contains('card')) {
           const ed = k.querySelector('[data-edit-url]'), cp = k.querySelector('.copy-act'), fk = k.querySelector('.fork-act');
           const own = [ed && {label: 'Edit', key: '\u2318\u21b5', run: () => ed.click()}, cp && {label: 'Copy', run: () => cp.click()}, fk && {label: 'Fork', run: () => fk.click()}].filter(Boolean);
           if (own.length) grouped.push({head: `${c?.dataset.lane === 'stack' ? 'Clip' : 'Card'} #${k.id.slice(2)}`}, ...own);
         }
-        const col = [...rows, ...acts.filter((r) => !r.rest)];
+        const col = acts.filter((r) => !r.rest);
         if (col.length) grouped.push({head: c?.dataset.lane === 'stack' ? `Stack ${c.querySelector('.stack-head b')?.textContent || ''}` : `Task #${c?.dataset.thread}`}, ...col);
         grouped.push({line: true}, ...acts.filter((r) => r.rest));
         rows = grouped;
