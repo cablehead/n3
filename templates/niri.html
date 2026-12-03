@@ -66,8 +66,6 @@
   #sv-glance { display: none; }
   /* the top bar's sides line up with the columns' (n3 #104) */
   html.fold .sf-row { padding-inline: var(--size-1); }
-  /* a trial (n3 #143): the name at the left, its status and buttons at the right */
-  html.fold .sf-row > #nav-top { flex: 1; display: flex; justify-content: space-between; align-items: center; }
   /* Narrow, the row keeps what you glance at: the board's name, the
      connection's dot (its round trip on hover) and the menu;
      the disk, the pulse and record go into the menu (data-fold-knobs,
@@ -428,7 +426,10 @@
       const {cards, top} = topOf(c), to = cards[Math.max(0, Math.min(cards.length - 1, cards.indexOf(pickedCard()) + d))];
       if (!to) return;
       cardPick = to.id; markCard();
-      c.scrollBy({top: top(to), behavior: 'smooth'});
+      // the stack's head sticks to the top, so it is always "there": picking
+      // it goes to the stack's start instead (n3 #195)
+      if (to.classList.contains('stack-head')) c.scrollTo({top: 0, behavior: 'smooth'});
+      else c.scrollBy({top: top(to), behavior: 'smooth'});
     };
     // New with a stack picked (n2 #13155): the request's page is the stack's,
     // /stacks/<id>/, so the task belongs to it; with a task picked, this page
