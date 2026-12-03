@@ -2,6 +2,8 @@
 
 n3 is a board you share with an engine, an LLM harness running on the same machine. You send it requests, and its answers come back as cards, one column per task. It's the columns page from n2, rebuilt on vanilla [http-nu](https://github.com/cablehead/http-nu), with everything kept in an [xs](https://github.com/cablehead/xs) store.
 
+It needs [http-nu](https://github.com/cablehead/http-nu) 0.18.4 or later, which brings its own Nushell and xs store. Deno sends the notifications, and `n3-mermaid` draws diagrams, but n3 runs without either: with no Deno nothing is pushed, and with no `n3-mermaid` a diagram shows as its source.
+
 To run it, then open http://127.0.0.1:3093:
 
 ```
