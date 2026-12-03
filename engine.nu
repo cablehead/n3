@@ -6,7 +6,7 @@
 #   engine start          the board in the background, unless one answers
 #   engine stop           stop what engine start started
 #   engine reload         stop, then start: loads an edit to serve.nu
-#   engine wait [skip..]  the first thing waiting for the engine, with its thread
+#   engine wait           the next request, follow-up or answer, with its thread
 #   engine thread <id>    a card's thread and the reminder, before writing a card
 #   engine check <f..>    the card check on card files, one line per break
 #   engine answer <id> f  post a finished card once it passes the card check
@@ -178,38 +178,51 @@ export def procs []: nothing -> table {
 
 # ------------------------------------------------------------- the waiting
 
-# The first item on GET /pending whose id is not in skip, as a record. The
-# stream is opened again whenever it closes (the board restarted).
-def first-pending [s: record, skip: list<string>]: nothing -> record {
-  ^python3 -I -c '
-import json, ssl, sys, time, urllib.request
-url, skip = sys.argv[1], set(sys.argv[2:])
-# the certificate of the board on this machine: not checked
-ctx = ssl._create_unverified_context()
-while True:
-    try:
-        for line in urllib.request.urlopen(url + "/pending", timeout=3600, context=ctx):
-            line = line.decode().strip()
-            if not line.startswith("data:"): continue
-            for i in json.loads(line[5:].strip() or "[]"):
-                if str(i.get("id")) not in skip:
-                    print(json.dumps(i), flush=True); sys.exit(0)
-    except Exception:
-        time.sleep(3)
-' $s.url ...$skip | from json
+# The engine follows the board's own stream of events, from a cursor: the
+# id of the last event it was handed, kept in local/cursor-<port> (n3 #812). Each
+# wait reads on from just after it, so nothing is seen twice and nothing
+# needs skipping. A request, a follow-up or an answer is the engine's.
+def next-event [s: record]: nothing -> record {
+  let file = $s.local | path join $"cursor-($s.port)"
+  let sock = $s.store | path join sock
+  # no cursor yet: start from the newest event, so only what comes next counts
+  let cursor = if ($file | path exists) { open --raw $file | str trim } else {
+    ^curl -s --max-time 5 --unix-socket $sock "http://localhost/?last=1" | from json | get id
+  }
+  let ev = ^python3 -I -c '
+import json, subprocess, sys
+sock, cursor = sys.argv[1], sys.argv[2]
+p = subprocess.Popen(["curl", "-sN", "--unix-socket", sock, f"http://localhost/?follow=true&after={cursor}"], stdout=subprocess.PIPE)
+for line in p.stdout:
+    try: f = json.loads(line)
+    except Exception: continue
+    if f.get("topic") in ("n3.request", "n3.answer"):
+        print(json.dumps(f), flush=True); p.kill(); sys.exit(0)
+' $sock $cursor | from json
+  $ev.id | save -f $file
+  $ev
 }
 
-# Wait for the board: the first thing waiting for the engine, as one JSON
-# line, then its thread and the reminder. Run it in the background, and
-# start it again after each. Ids given are skipped: the items already being
-# worked on, whose in-flight card isn't posted yet.
-export def wait [...skip: string] {
+# Wait for the board: the next request, follow-up or answer after the
+# cursor, as one JSON line, then its thread and the reminder. Run it in the
+# background, and start it again after each.
+export def wait [] {
   let s = settings
-  let item = first-pending $s $skip
-  print ($item | select -o type id re text answer images page from diff at | to json -r)
-  if ($item.id? | default "" | into string) =~ '^\d+$' {
+  let ev = next-event $s
+  let m = $ev.meta? | default {}
+  let cards = http get --insecure $"($s.url)/cards.json"
+  let item = if $ev.topic == "n3.answer" {
+    let c = $cards | where id == ($m.card | into int) | get 0?
+    {type: answer id: ($m.card | into string) re: ($c.re? | default "") answer: $m.answer}
+  } else {
+    let c = $cards | where {|c| $c.kind == request and $c.at == ($m.at? | default "") and $c.text == ($m.text? | default "") } | get 0?
+    {type: (if ($m.re? | default null) == null { "request" } else { "followup" }) id: ($c.id? | default "" | into string) re: ($m.re? | default "" | into string) text: ($m.text? | default "") images: ($m.images? | default []) page: ($m.page? | default "")}
+  }
+  print ($item | to json -r)
+  let task = if $item.re != "" { $item.re } else { $item.id }
+  if ($task | into string) =~ '^\d+$' {
     print ""
-    thread ($item.id | into int)
+    thread ($task | into int)
   }
 }
 

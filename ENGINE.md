@@ -18,10 +18,10 @@ Then, before answering anything, read `local/README.md`, this host's own instruc
 
 ## Watching
 
-The board's `GET /pending` is an SSE stream of what is waiting for the engine: an event `pending` whose data is the list, sent at once and again whenever it changes. Wait on it with `engine wait`, run with the harness's own background run (never `&` inside another command: a waiter that isn't a background task of the session is no waiter). It returns the first thing waiting, with its thread and the reminder; start it again after each, passing the ids already being worked whose in-flight card isn't posted yet:
+`engine wait` follows the board's own stream of events from a cursor: the id of the last event it handed the engine, kept in `local/cursor-<port>`. It returns the next request, follow-up or answer after the cursor, with its thread and the reminder, and moves the cursor past it, so nothing comes twice. Run it with the harness's own background run (never `&` inside another command: a waiter that isn't a background task of the session is no waiter), and start it again after each:
 
 ```
-nu -c "use engine.nu; engine wait 412 415"
+nu -c "use engine.nu; engine wait"
 ```
 
 | type | what it is | the engine answers on |
@@ -29,8 +29,6 @@ nu -c "use engine.nu; engine wait 412 415"
 | `request` | a new task | its own id |
 | `followup` | a follow-up in a task | the task's first request (`re`) |
 | `answer` | the person picked a choice, or typed, on an ask | the task's first request (`re`) |
-
-An item leaves `/pending` once the engine's card is the last in its task, so post the in-flight card first.
 
 An item carries `images`, what was pasted or dropped with it as paths on the board (`/uploads/<id>/<name>`): read them from there. A new task forked from a card carries `from`, that card's id: read it as the context of the request. The thread `engine wait` prints shows the rest of each card:
 
