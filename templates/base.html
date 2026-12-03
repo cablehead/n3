@@ -888,7 +888,8 @@
     const row = document.createElement('div'); row.id = 'sf-row'; row.className = 'sf-row';
     document.querySelector('nav').before(row);
     const area = document.querySelector('#content > .request-area');
-    row.append(document.getElementById('nav-top'), document.getElementById('sv-glance'));
+    // a page without the glance leaves it out (append writes a missing one as "null")
+    row.append(...[document.getElementById('nav-top'), document.getElementById('sv-glance')].filter(Boolean));
     if (area) { row.append(area); const k = document.createElement('span'); k.className = 'sf-hint'; k.innerHTML = '<kbd>&#8984;</kbd><kbd>K</kbd>'; area.append(k); }
     // Narrow (n2 #1872): the contents fold moves to the start of the row,
     // and the settings into a menu at its end; wide, both go back.

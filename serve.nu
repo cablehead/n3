@@ -177,9 +177,7 @@ def design-page [b: record, slug: string]: nothing -> string {
   {
     title: $"n3 design: ($entry.title)" description: $entry.desc current: "/design/" rev: "1" pages: [] nav_rev: "" brand: "n3"
     brand_css: ($b.brand.css? | default "") brand_pick: ($b.brand | if $in == null { null } else { select hue chroma } | to json -r) own_stream: true datastar: $DATASTAR_JS_PATH icons: (view icons) sid: "" page_script: ""
-    glance: (glance $b) brand_link: "<a id=\"brand-name\" href=\"/\" class=\"brand\">n3</a> <a href=\"/design/\">design</a>" disk: "" rename_area: "" rename_box: ""
-    # the board's own request box, its sends going nowhere
-    request_area: (view busy-area input) request_box: (view send-box input "/design/sink/request" "New request")
+    glance: "" brand_link: "<a id=\"brand-name\" href=\"/\" class=\"brand\">n3</a> <a href=\"/design/\">design</a>" disk: "" rename_area: "" rename_box: ""
     catalog: ($design.CATALOG) slug: $slug entry: $entry stories: $stories
     slugs: ($design.CATALOG | get slug | to json -r) slug_js: ($slug | to json -r)
   } | .mj render $design_tpl

@@ -9,8 +9,6 @@
   /* no sidebar: the page is one column, as the board's is */
   body { grid-template-columns: minmax(0, 1fr); }
   body > nav { display: none; }
-  /* the counts are the board's; the board hides them too */
-  #sv-glance { display: none; }
   .design-main { display: grid; grid-template-columns: minmax(12rem, 18rem) minmax(0, 1fr); gap: var(--size-2); align-items: start; padding: var(--size-1); }
   .design-nav { position: sticky; top: var(--size-1); display: flex; flex-direction: column; gap: 2px; }
   .design-nav a { display: block; padding: var(--size--2) var(--size--1); border-radius: 6px; color: var(--neutral-1-on); text-decoration: none; }
