@@ -387,7 +387,7 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
     ["POST" "/tag"] => {
       let m = $raw | from json
       if ($m.target? | default "" | into string) == "" or ($m.tag? | default "" | str trim) == "" { return ("A tag needs a target and a tag" | metadata set { merge {'http.response': {status: 400}} }) }
-      .append n3.tag --meta ({target: ($m.target | into string) tag: ($m.tag | str trim | str downcase) on: ($m.on? | default true) at: (now)} | merge ($m | select -o until after note | transpose k v | where v != null | transpose -rd | default {})) | ignore
+      .append n3.tag --meta ({target: ($m.target | into string) tag: ($m.tag | str trim | str downcase) on: ($m.on? | default true) at: (now)} | merge ([until after note] | where {|k| ($m | get -o $k) != null } | reduce --fold {} {|k, acc| $acc | insert $k ($m | get $k) })) | ignore
       ok
     }
     ["GET" "/tags.json"] => { let b = board; $b.tags? | default {} | values | flatten | append [stashed cleared] | uniq | sort | to json -r }
