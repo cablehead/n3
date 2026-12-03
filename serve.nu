@@ -8,11 +8,12 @@ use http-nu/datastar *
 use fold.nu
 use view.nu
 use design.nu
+use columns.nu
 
 const DIR = path self .
 const TPL = path self ./templates
 let page_tpl = .mj compile ($TPL | path join niri.html)
-let live_tpl = .mj compile ($TPL | path join niri_live.html)
+let column_tpl = .mj compile ($TPL | path join column.html)
 let glance_tpl = .mj compile ($TPL | path join stacks_glance.html)
 let doc_card_tpl = .mj compile ($TPL | path join doc_card.html)
 let tabs_tpl = .mj compile ($TPL | path join tabs.html)
@@ -28,43 +29,16 @@ if $registered != $notify { $notify | .append xs.actor.n3notify.create | ignore 
 let stash = open --raw ($DIR | path join actors stash.nu)
 let stash_registered = .cat -T xs.actor.n3stash.create | last | if $in == null { "" } else { .cas $in.hash | into string }
 if $stash_registered != $stash { $stash | .append xs.actor.n3stash.create | ignore }
+# the columns actor (actors/columns.nu, n3 #791): keeps every column of the
+# board drawn, in SQLite, and announces which an event changed
+let columns_actor = open --raw ($DIR | path join actors columns.nu) | str replace -a "N3_DIR" $DIR
+let columns_registered = .cat -T xs.actor.n3cols.create | last | if $in == null { "" } else { .cas $in.hash | into string }
+if $columns_registered != $columns_actor { $columns_actor | .append xs.actor.n3cols.create | ignore }
 
 def now [] { date now | date to-timezone UTC | format date "%Y-%m-%dT%H:%M:%S%.3fZ" }
 # a new id each start, as n2's boot id: a page on an old stream reopens it
 let BOOT = random chars --length 8
 def board []: nothing -> record { .cat | reduce --fold (fold empty) {|f, b| $b | fold step $f } }
-# the board once the store's history is read (xs.threshold), then after each new frame
-def live [each_board: closure] {
-  .cat --follow | generate {|f, s = {b: {n: 0 cards: {} clips: {} stacks: {} names: {} brand: null tags: {} holds: {}} live: false}|
-    if $f.topic == "xs.threshold" { return {out: $s.b next: ($s | update live true)} }
-    let s = $s | update b {|x| $x.b | fold step $f }
-    if $s.live { {out: $s.b next: $s} } else { {next: $s} }
-  } | each $each_board
-}
-# Tags (n3 #541): a thread's or document's own, plus cleared for a cleared
-# thread, which was there before tags
-def own-tags [b: record, k: string]: nothing -> list {
-  let own = $b.tags? | default {} | get -o $k | default []
-  let was = if ($b.cards | get -o $k | get -o cleared | default false) { ["cleared"] } else { [] }
-  $own | append $was | uniq
-}
-# what ends a stash that has a condition, in words (n3 #531)
-def hold-note [b: record, k: string]: nothing -> string {
-  let h = $b.holds? | default {} | get -o $k
-  if $h == null { return "" }
-  $h.note
-}
-# a thread also carries its documents' tags: any document's, but stashed and
-# cleared only once every document it's in has them
-def thread-tags [b: record, t: record]: nothing -> list {
-  let own = own-tags $b ($t.request.id | into string)
-  let docs = $t.stacks | each {|s| own-tags $b $s }
-  let any = $docs | flatten | where $it not-in [stashed cleared]
-  let every = if ($docs | is-empty) { [] } else { [stashed cleared] | where {|x| $docs | all {|d| $x in $d } } }
-  # and the documents themselves: a document's id is a tag its threads
-  # hold, so focus is the filter with that id in it (n3 #633)
-  $own | append $any | append $every | append $t.stacks | uniq
-}
 # The board is a filter of tags, from the address: ?f=nushell,-cleared,-stashed
 # (a leading - is "not"); with none given, not cleared and not stashed
 def filter-of [q: any]: nothing -> list {
@@ -72,25 +46,54 @@ def filter-of [q: any]: nothing -> list {
   $q | split row "," | each { str trim | str downcase } | where $it not-in ["" "-"] | each {|x| if ($x | str starts-with "-") { {tag: ($x | str substring 1..) not: true} } else { {tag: $x not: false} } }
 }
 def fits [tags: list, f: list]: nothing -> bool { $f | all {|x| ($x.tag in $tags) != $x.not } }
-# the threads and documents the filter lets through, most recently changed
-# first; a thread shows its own tags, a document its own
-def cols [b: record, f: list]: nothing -> record {
-  let ss = $b | view stacks {|c| {c: $c} | .mj render $doc_card_tpl } | each {|s| $s | insert tags (own-tags $b $"s($s.id)") | insert hold (hold-note $b $"s($s.id)") }
-  let ts = $b | view threads --all | each {|t| $t | insert tags (own-tags $b ($t.request.id | into string)) | insert reach (thread-tags $b $t) | insert hold (hold-note $b ($t.request.id | into string)) }
-  let cs = $ss | where {|s| fits ($s.tags | append $"s($s.id)") $f } | each {|s| {kind: stack ms: $s.ms s: $s} } | append ($ts | where {|t| fits $t.reach $f } | each {|t| {kind: task ms: $t.since_ms t: $t} })
-  let cs = $cs | sort-by ms --reverse
-  # the tabs (n3 #635): one per document shown, in the columns' order, with
-  # how many of the threads shown are in it; drawn here with the columns,
-  # so the page only marks the one you're in
-  let ts_shown = $cs | where kind == task | get t
-  let tabs = $cs | where kind == stack | get s | each {|s|
-    {id: $s.id name: $s.name short: ($s.name | parse -r '^(?<p>\S+ #\d+)\s' | get 0?.p | default $s.name) n: ($ts_shown | where {|t| $"s($s.id)" in $t.stacks } | length)}
-  }
+# The board for a filter, from its rows (columns.nu): the columns it lets
+# through, most recently changed first; the tabs (n3 #635), one per
+# document shown with how many of the threads shown are in it; and the
+# counts, of every thread not cleared
+def board-view [rows: list, f: list]: nothing -> record {
+  let cs = $rows | where kind in [task stack] | where {|r| fits $r.tags $f } | sort-by ms --reverse
+  let shown = $cs | where kind == task
+  let tabs = $cs | where kind == stack | each {|s| {id: ($s.id | str substring 1..) name: $s.meta.name short: $s.meta.short n: ($shown | where {|t| $s.id in $t.meta.stacks } | length)} }
   {
-    counts: (view counts ($ts | where {|t| not $t.request.cleared }))
-    cols: ({cols: $cs} | .mj render $live_tpl)
+    rows: $cs
+    counts: (view counts ($rows | where kind == task | where {|t| not $t.meta.cleared } | each {|t| {lane: $t.meta.lane} }))
+    cols: (if ($cs | is-empty) { '<div id="niri-cols"><p class="sv-help">No open threads.</p></div>' } else { $"<div id=\"niri-cols\">($cs | get html | str join "\n")</div>" })
     tabs: ({tabs: $tabs} | .mj render $tabs_tpl)
   }
+}
+def brand-row [b: record]: nothing -> record { {id: brand kind: brand ms: 0 tags: [] html: ($b.brand.css? | default "") meta: ($b.brand | default {} | reject -o css)} }
+# the rows the columns actor keeps (n3_cols); before it has drawn them,
+# rows drawn from the board here
+def live-rows []: nothing -> list {
+  let rows = try { stor open | query db "select * from n3_cols" } catch { [] }
+  if ($rows | is-not-empty) { return ($rows | each {|r| $r | update tags { from json } | update meta { from json } }) }
+  let b = board
+  columns rows $b $column_tpl $doc_card_tpl | append (brand-row $b)
+}
+def cols [b: record, f: list]: nothing -> record { board-view (columns rows $b $column_tpl $doc_card_tpl) $f }
+# a document's name for each s<n>, for the filter chip
+def names-of [rows: list]: nothing -> record { $rows | where kind == stack | reduce --fold {} {|r, acc| $acc | insert $r.id $r.meta.name } }
+# The patches that bring a page's columns from was (their ids, in order) to
+# rows (in order now), for the columns in ids, which an event changed. One
+# still in its place is morphed there; one that moved goes before the
+# column now after it, or to the end, working from the last, so that one is
+# already in place; one no longer shown is removed.
+def patches [rows: list, was: list, ids: list]: nothing -> list {
+  let now = $rows | get id
+  let at = {|l, i| if $i < 0 { null } else { $l | get -o $i } }
+  let gone = $ids | where {|i| $i in $was and $i not-in $now } | each {|i| "" | to datastar-patch-elements --selector $"#nc-($i)" --mode remove }
+  let w = $was | where {|x| $x in $now }
+  let placed = $now | enumerate | where {|e| $e.item in $ids } | reverse | each {|e|
+    let html = $rows | get $e.index | get html
+    let next = do $at $now ($e.index + 1)
+    let wi = $w | enumerate | where item == $e.item | get 0?.index
+    let in_place = $wi != null and (do $at $w ($wi + 1)) == $next and (do $at $w ($wi - 1)) == (do $at $now ($e.index - 1))
+    if $in_place { [($html | to datastar-patch-elements)] } else {
+      let out = if $wi != null { [("" | to datastar-patch-elements --selector $"#nc-($e.item)" --mode remove)] } else { [] }
+      $out | append (if $next == null { $html | to datastar-patch-elements --selector "#niri-cols" --mode append } else { $html | to datastar-patch-elements --selector $"#nc-($next)" --mode before })
+    }
+  } | flatten
+  $gone | append $placed
 }
 # Find thread's search (n3 #505, #518): every card's and clip's text in an
 # in-memory FTS5 table in stor, rebuilt whenever the board has changed since
@@ -129,7 +132,7 @@ def search [b: record, q: string]: nothing -> list {
   | each {|r|
     if ($r.target | str starts-with "s") {
       let st = $b.stacks | get -o ($r.target | str substring 1..)
-      {target: $r.target title: $"Document ($st.name? | default '')" snippet: ($r.snip | str replace -a "\n" " ") gone: ("stashed" in (own-tags $b $r.target))}
+      {target: $r.target title: $"Document ($st.name? | default '')" snippet: ($r.snip | str replace -a "\n" " ") gone: ("stashed" in (columns own-tags $b $r.target))}
     } else {
       let c = $b.cards | get -o $r.target
       {target: $r.target title: $"#($r.target) ($c.text? | default '' | lines | get 0? | default '' | str substring 0..<80)" snippet: ($r.snip | str replace -a "\n" " ") gone: ($c.cleared? | default false)}
@@ -141,9 +144,9 @@ def glance [counts: record]: nothing -> string { {counts: $counts home: "/"} | .
 # the filter, as one chip in the top bar (n3 #631): named for how it differs
 # from the usual board (not cleared, not stashed), "Open" when it doesn't;
 # clicking it opens the Actions menu's Filter mode, which changes it
-def chips [f: list, b: record]: nothing -> string {
+def chips [f: list, names: record]: nothing -> string {
   let terms = $f | each {|x| if $x.not { $"-($x.tag)" } else { $x.tag } }
-  let say = {|g| if $g =~ '^s\d+$' { $b.stacks | get -o ($g | str substring 1..) | get -o name | default $g } else { $g } }
+  let say = {|g| if $g =~ '^s\d+$' { $names | get -o $g | default $g } else { $g } }
   # what differs: each term beyond the usual, and each usual one left out
   let extra = $terms | where $it not-in [-cleared -stashed] | each {|x| if ($x | str starts-with "-") { $"not (do $say ($x | str substring 1..))" } else { do $say $x } }
   let dropped = [cleared stashed] | where {|g| $"-($g)" not-in $terms and $g not-in $terms }
@@ -157,7 +160,7 @@ def chips [f: list, b: record]: nothing -> string {
 def design-page [b: record, slug: string]: nothing -> string {
   let entry = $design.CATALOG | where slug == $slug | first
   let stories = if $slug == "filter" {
-    $design.FILTERS | each {|x| {label: $"($x.label): `/?f=($x.q)`" html: $'<div class="bar">(chips (filter-of $x.q) $b)</div>'} }
+    $design.FILTERS | each {|x| {label: $"($x.label): `/?f=($x.q)`" html: $'<div class="bar">(chips (filter-of $x.q) ($b.stacks | values | reduce --fold {} {|t, acc| $acc | insert $"s($t.id)" $t.name }))</div>'} }
   } else {
     design stories $slug | enumerate | each {|e|
       if ($e.item.html? != null) { {label: $e.item.label html: $e.item.html} } else {
@@ -175,20 +178,22 @@ def design-page [b: record, slug: string]: nothing -> string {
     slugs: ($design.CATALOG | get slug | to json -r) slug_js: ($slug | to json -r)
   } | .mj render $design_tpl
 }
-def page [b: record, fq: any = null]: nothing -> string {
+def page [fq: any = null]: nothing -> string {
   let f = filter-of $fq
-  let v = cols $b $f
+  let rows = live-rows
+  let v = board-view $rows $f
+  let brand = $rows | where kind == brand | get 0? | default {html: "" meta: {}}
   {
     title: "n3" description: "" current: "/" rev: "1" pages: [] nav_rev: "" brand: "n3"
-    brand_css: ($b.brand.css? | default "") brand_pick: ($b.brand | if $in == null { null } else { select hue chroma } | to json -r) own_stream: false datastar: $DATASTAR_JS_PATH icons: (view icons) sid: "" page_script: "/static/push.js"
+    brand_css: $brand.html brand_pick: (if ($brand.meta | is-empty) { null } else { $brand.meta | select -o hue chroma } | to json -r) own_stream: false datastar: $DATASTAR_JS_PATH icons: (view icons) sid: "" page_script: "/static/push.js"
     glance: (glance $v.counts) request_area: (view busy-area input) request_box: (view send-box input "/request?page=%2F" "New request")
     brand_link: "<a id=\"brand-name\" href=\"/\" class=\"brand\">n3</a>" disk: "" rename_area: "" rename_box: ""
-    live: $v.cols tabs_html: $v.tabs sse: $"/sse?f=(filter-of $fq | each {|x| if $x.not { $'-($x.tag)' } else { $x.tag } } | str join ',' | url encode)" filter_html: (chips $f $b)
+    live: $v.cols tabs_html: $v.tabs sse: $"/sse?f=(filter-of $fq | each {|x| if $x.not { $'-($x.tag)' } else { $x.tag } } | str join ',' | url encode)" filter_html: (chips $f (names-of $rows))
   } | .mj render $page_tpl
 }
 # the brand's style element, as every page's stream patches it in (n2's
 # brand-style): empty for stellar's own colours
-def brand-style [b: record]: nothing -> string { $"<style id=\"brand-css\">($b.brand.css? | default '')</style>" }
+def brand-style [rows: list]: nothing -> string { $"<style id=\"brand-css\">($rows | where kind == brand | get 0?.html | default '')</style>" }
 # what the brand control may save, as n2 checks it: only neutral colours
 const BRAND_CSS = '^:root \{ (--neutral-\d{1,2}(-on|-dim)?: #[0-9a-f]{6}; )+\} :root\.dark \{ (--neutral-\d{1,2}(-on|-dim)?: #[0-9a-f]{6}; )+\}$'
 def signals [req: record]: string -> record { let r = $in; if ($r | is-empty) { {} } else { $r | from datastar-signals $req | default {} } }
@@ -201,7 +206,7 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
   let raw = try { $body | default "" | if ($in | describe) == binary { decode utf-8 } else { into string } } catch { "" }
   let id = $req.path | parse -r '^/[a-z]+/(?<id>\d+)$' | get 0?.id
   match [$req.method ($req.path | str replace -r '/\d+$' '/:id')] {
-    ["GET" "/"] => { page (board) ($req.query | get -o f) }
+    ["GET" "/"] => { page ($req.query | get -o f) }
     # the board's old addresses: in cards' "sent from" links, and the stream
     # a page opened before they moved
     ["GET" "/prototypes/niri/sse"] => { null | metadata set { merge {'http.response': {status: 301 headers: {location: ($"/sse?($req.query | url build-query)" | str replace -r '\?$' '')}}} } }
@@ -217,7 +222,24 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
     # a beat of its own the moment the stream opens
     ["GET" "/sse"] => {
       let f = filter-of ($req.query | get -o f)
-      null | interleave { live {|b| let v = cols $b $f; [($v.tabs | to datastar-patch-elements) ($v.cols | to datastar-patch-elements) (glance $v.counts | to datastar-patch-elements) (brand-style $b | to datastar-patch-elements)] } | flatten } { .bus sub "n3.beat" | each {|e| {beat: ($e.value.n? | default "")} | to datastar-patch-signals } }
+      let first = live-rows
+      let v = board-view $first $f
+      let whole = {|v, rows| [($v.tabs | to datastar-patch-elements) ($v.cols | to datastar-patch-elements) (glance $v.counts | to datastar-patch-elements) (brand-style $rows | to datastar-patch-elements)] }
+      # then, on each change the columns actor announces, only what changed
+      let start = $v.rows | get id
+      null | interleave {
+        .cat --follow --new | where topic == "n3.cols" | generate {|fr, st = {order: [] fresh: true}|
+        let was = if $st.fresh { $start } else { $st.order }
+        let rows = live-rows
+        let v = board-view $rows $f
+        let order = $v.rows | get id
+        let ids = $fr.meta.ids? | default []
+        let out = if ($fr.meta.all? | default false) or ($was | is-empty) or ($order | is-empty) { do $whole $v $rows } else {
+          patches $v.rows $was $ids | append [($v.tabs | to datastar-patch-elements) (glance $v.counts | to datastar-patch-elements)] | append (if "brand" in $ids { [(brand-style $rows | to datastar-patch-elements)] } else { [] })
+        }
+        {out: $out next: {order: $order fresh: false}}
+      } | flatten | prepend (do $whole $v $first)
+      } { .bus sub "n3.beat" | each {|e| {beat: ($e.value.n? | default "")} | to datastar-patch-signals } }
       | prepend ({beat: $"open:($BOOT)"} | to datastar-patch-signals) | to sse
     }
     ["POST" "/heartbeat"] => { {n: ($raw | from json | get -o n | default "" | into string)} | .bus pub "n3.beat"; null | metadata set { merge {'http.response': {status: 204}} } }
@@ -370,7 +392,7 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
       let c = $b.cards | get -o $id
       if $c == null { return ({} | to json -r) }
       let root = if $c.re == "" { $c } else { $b.cards | get -o $c.re }
-      {thread: ($root.id | into string) card: ($c.id | into string) cleared: $root.cleared stashed: (view stacks-of $b $root | where {|s| "stashed" in (own-tags $b $s) })} | to json -r
+      {thread: ($root.id | into string) card: ($c.id | into string) cleared: $root.cleared stashed: (view stacks-of $b $root | where {|s| "stashed" in (columns own-tags $b $s) })} | to json -r
     }
     # tags (n3 #541): put one on or take it off a thread or document,
     # POST /tag {target: "411" or "s334", tag, on}; and every tag in use

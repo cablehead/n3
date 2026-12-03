@@ -1,8 +1,7 @@
-{#- /prototypes/niri/ (n2 #11081): every open thread as a column, the
-    thread you last acted in on the left, the rest to its right by how
-    recently each moved. A column is the whole thread, drawn as a thread is
-    everywhere (board.css .thread): oldest card at the top, its actions
-    under the newest. -#}
+{#- One column of the board: a thread (its cards, oldest first, its actions
+    under the newest) or a document (its title over its clips). Rendered
+    with col, it draws that one column, as the columns actor stores it;
+    serve.nu joins the rows into the board. -#}
 {%- from "cards.html" import card %}
 {#- a finished or waiting thread's follow up, sleep and clear, under its last card -#}
 {%- macro thread_acts(t) %}
@@ -21,8 +20,7 @@
 <div class="sv-thread-acts" id="sv-back-{{ t.request.id }}" data-thread="{{ t.request.id }}" {{ t.back_area | safe }}><p>Cleared. {{ t.acts.back | safe }}</p></div>
 {%- endif %}
 {%- endmacro %}
-<div id="niri-cols">
-{%- for col in cols %}
+{%- macro column(col) %}
 {%- if col.kind == "stack" %}{% set s = col.s %}
 {#- a stack (n2 #13155): its clips in order, a document; each clip edits in
     place (Cmd+Enter), saved over it -#}
@@ -37,7 +35,5 @@
 {%- for c in (t.before or []) + [t.request] + t.responses %}{{ card(c) }}{% endfor %}
 {{ thread_acts(t) }}</section>
 {%- endif %}
-{%- else %}
-<p class="sv-help">No open threads.</p>
-{%- endfor %}
-</div>
+{%- endmacro %}
+{%- if col is defined %}{{ column(col) }}{% endif %}

@@ -212,6 +212,29 @@ def doc_title(b, port):
     pg.close()
 
 
+def live_column(b, port):
+    a, z = request(port, "a column that changes"), request(port, "a column that stays")
+    import threading
+    got, ready = [], threading.Event()
+    def read():
+        r = urllib.request.urlopen(f"http://127.0.0.1:{port}/sse", timeout=30); ev = []
+        while True:
+            line = r.readline().decode()
+            if not line: return
+            if line.strip(): ev.append(line.rstrip("\n")); continue
+            if ev and ready.is_set(): got.append((time.time(), ev))
+            if any('id="niri-cols"' in l for l in ev): ready.set()
+            ev = []
+    threading.Thread(target=read, daemon=True).start()
+    until(ready.is_set, "the stream sent no board")
+    t0 = time.time(); http(port, "/tag", {"target": a, "tag": "livex"})
+    hit = until(lambda: next((g for g in got if any(f'id="nc-{a}"' in l for l in g[1])), None), "the changed column never arrived", timeout=5)
+    assert hit[0] - t0 < 1, f"it took {hit[0] - t0:.2f} s"
+    sent = "\n".join(l for g in got for l in g[1])
+    assert 'id="niri-cols"' not in sent, "the whole board was sent again"
+    assert f'id="nc-{z}"' not in sent, "a column that didn't change was sent"
+
+
 def design_draws(b, port):
     slugs = re.findall(r'slug: "([^"]+)"', open(os.path.join(N3, "design.nu")).read())
     assert slugs, "no /design pages listed"
@@ -235,7 +258,7 @@ def real_store(b, port):
 CHECKS = {"board.draws": board_draws, "send.new": send_new, "respond.inflight": respond_inflight, "ask.pick": ask_pick,
           "followup.menu": followup_menu, "clear.leaves": clear_leaves, "stash.returns": stash_returns, "tag.filter": tag_filter,
           "focus.document": focus_document, "takeout.menu": takeout_menu, "add.menu": add_menu, "keys.jk": keys_jk, "find.fts": find_fts,
-          "doc.title": doc_title, "design.draws": design_draws, "real.store": real_store}
+          "doc.title": doc_title, "live.column": live_column, "design.draws": design_draws, "real.store": real_store}
 
 
 def main():

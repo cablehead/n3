@@ -14,7 +14,9 @@ http-nu --datastar --services --tls cert.pem --store ./store 127.0.0.1:3093 serv
 
 ## How it works
 
-The page is drawn from n2's templates, which sit unchanged in `templates/`. Everything you or the engine do appends a frame to the store. `fold.nu` reads the frames into the board as it stands, and `view.nu` turns the board into what the templates expect.
+Everything you or the engine do appends a frame to the store. `fold.nu` reads the frames into the board as it stands, `view.nu` turns the board into what the templates in `templates/` expect, and `columns.nu` draws each thread and document as a column.
+
+The columns actor, `actors/columns.nu`, keeps every column drawn, in an in-memory SQLite table, `n3_cols`. After each event it redraws only the columns that event changed, and says which with a short-lived `n3.cols` frame. The board page reads its columns from the table, and `/sse` sends each open page only the changed columns, so neither ever folds the whole store itself.
 
 | topic | meta |
 |---|---|

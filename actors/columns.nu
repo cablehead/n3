@@ -1,0 +1,46 @@
+# The columns actor (n3 #791): keeps every column of the board drawn, in
+# the in-memory SQLite table n3_cols (columns.nu says what a row holds),
+# so a page never folds the store or draws the whole board itself.
+#
+# It reads the store from the start, folding each frame as /sse used to.
+# Once live (xs.threshold), it draws every column, then after each event
+# redraws only the columns whose fingerprint changed, and announces them
+# with an ephemeral n3.cols frame, {ids} or {all: true}, which /sse follows
+# to send each open page just those columns. serve.nu fills in N3_DIR.
+use N3_DIR/fold.nu
+use N3_DIR/view.nu
+use N3_DIR/columns.nu
+{
+  start: "first"
+  run: {|frame, state|
+    let s = $state | default {b: (fold empty) live: false prints: {}}
+    let tpl = {|| {col: (.mj compile "N3_DIR/templates/column.html") doc: (.mj compile "N3_DIR/templates/doc_card.html")} }
+    # write rows: each replaces the row with its id; the brand is a row too
+    let put = {|b, ids|
+      let t = do $tpl
+      let rows = if $ids == null { columns rows $b $t.col $t.doc } else { columns rows $b $t.col $t.doc --only ($ids | where $it != "brand") }
+      let rows = $rows | append {id: brand kind: brand ms: 0 tags: [] html: ($b.brand.css? | default "") meta: ($b.brand | default {} | reject -o css)}
+      for id in ($rows | get id) { stor delete --table-name n3_cols --where-clause $"id = '($id)'" | ignore }
+      if $ids != null { for id in ($ids | where $it not-in ($rows | get id)) { stor delete --table-name n3_cols --where-clause $"id = '($id)'" | ignore } }
+      for r in $rows { stor insert --table-name n3_cols --data-record ($r | update tags { to json -r } | update meta { to json -r }) | ignore }
+    }
+    let with_brand = {|b| columns prints $b | insert brand ($b.brand | to json -r | hash md5) }
+    if $frame.topic == "xs.threshold" {
+      try { stor delete --table-name n3_cols | ignore } catch { null }
+      stor create --table-name n3_cols --columns {id: str kind: str ms: int tags: str html: str meta: str} | ignore
+      do $put $s.b null
+      .append n3.cols --ttl ephemeral --meta {all: true} | ignore
+      return {next: ($s | update live true | update prints (do $with_brand $s.b))}
+    }
+    if not ($frame.topic | str starts-with "n3.") or $frame.topic in [n3.cols n3.upload] { return {next: $s} }
+    let b = $s.b | fold step $frame
+    if not $s.live { return {next: ($s | update b $b)} }
+    let prints = do $with_brand $b
+    let ids = columns changed $s.prints $prints
+    if ($ids | is-not-empty) {
+      do $put $b $ids
+      .append n3.cols --ttl ephemeral --meta {ids: $ids} | ignore
+    }
+    {next: {b: $b live: true prints: $prints}}
+  }
+}

@@ -133,9 +133,9 @@ def card-view [c: record, edit?: record]: nothing -> record {
 }
 
 # The open tasks as n2's threads gives them to the columns page.
-export def threads [--all]: record -> list {
+export def threads [--all, --only: list<string>]: record -> list {
   let b = $in
-  $b | fold tasks | where {|t| $all or not $t.request.cleared } | each {|t|
+  $b | fold tasks | where {|t| $all or not $t.request.cleared } | where {|t| $only == null or ($t.request.id | into string) in $only } | each {|t|
     let id = $t.request.id
     # a fork shows the thread it came from inline, up to the card it was
     # forked from, read from that thread as it is now; its own request says
@@ -187,9 +187,9 @@ def clip-card [c: record]: nothing -> record {
 }
 
 # The stacks as n2's niri-stacks gives them: each with its clips drawn.
-export def stacks [doc_card: closure]: record -> list {
+export def stacks [doc_card: closure, --only: list<string>]: record -> list {
   let b = $in
-  $b.stacks | values | each {|s|
+  $b.stacks | values | where {|s| $only == null or ($s.id | into string) in $only } | each {|s|
     let cs = $s.clips | each {|i| $b.clips | get -o ($i | into string) } | compact
     {id: ($s.id | into string) name: $s.name n: ($cs | length) ms: (ms-of $s.at) clips: ($cs | each {|c| do $doc_card (clip-card $c) })}
   }

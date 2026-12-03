@@ -15,6 +15,7 @@
     {"id": "keys.jk", "says": "K picks the card before, J the next one"},
     {"id": "find.fts", "says": "Find thread (/) lists a thread whose card holds the words typed"},
     {"id": "doc.title", "says": "a document's title stays in view while its clips scroll"},
+    {"id": "live.column", "says": "a change reaches an open page within a second, as the changed column alone, not the whole board"},
     {"id": "design.draws", "says": "every /design page draws"},
     {"id": "real.store", "says": "the board draws from a copy of the real store, and a new /sse connection gets its columns"}
   ]
