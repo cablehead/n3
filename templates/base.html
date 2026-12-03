@@ -910,51 +910,53 @@
       if (box) { box.focus({preventScroll: true}); box.scrollIntoView({block: 'nearest', behavior: 'smooth'}); }
     }, true);
     const input = () => area?.querySelector('.send-box input:not([type=hidden])');
-    // A diagram, or a card image, fills the window in the browser's top layer (a popover):
-    // inside a column that slides (a transform), position: fixed would fill
-    // only that column, and moving it elsewhere breaks its arrows and boxes,
-    // which point at ids the same diagram repeats in the card's other copies.
-    window.n2Zoom = (fig) => {
-      if (fig.classList.contains('zoomed')) {
-        fig.classList.remove('zoomed');
-        if (fig.matches(':popover-open')) fig.hidePopover();
-        fig.removeAttribute('popover'); return;
-      }
-      fig.setAttribute('popover', 'manual'); fig.showPopover(); fig.classList.add('zoomed');
-    };
-    // A card image (design: card image, n2 #7066) fills the window too,
-    // instead of opening on its own: a picture that links to itself, in a
-    // card or in any card's text (the requests page shows a task's cards in
-    // its summary too: n2 #6781). Not the picture itself but a copy, in a
-    // layer of its own on the page: moved into the top layer, the picture
-    // came out as a speck in the corner on iPadOS 17 (n2 #6852).
-    const zoomImage = (img) => {
+    // A diagram or a picture in a card fills the window the same way
+    // (n3 #311): a container in a layer of its own on the page, holding a
+    // copy of the thing, the diagram still an SVG so its words stay text.
+    // A copy, not the thing moved: moved into the top layer, a picture came
+    // out as a speck in the corner on iPadOS 17 (n2 #6852), and a diagram
+    // moved out of its card loses the styles its card gives it. The page
+    // stays in sight, dimmed, and a Close button says how to get back; a
+    // tap anywhere does the same, unless it ends a text selection (n2 #6915).
+    const zoom = (el) => {
       const layer = document.createElement('div');
-      layer.className = 'img-zoom';
+      layer.className = 'zoom';
       layer.setAttribute('role', 'dialog');
-      layer.setAttribute('aria-label', img.alt || 'picture');
-      const copy = document.createElement('img'); copy.src = img.currentSrc || img.src; copy.alt = img.alt;
-      // Its shape, so CSS can grow it to the largest size that fits, small
-      // pictures included (n2 #6930).
+      const box = document.createElement('figure');
+      // its shape, so CSS can grow it to the largest size that fits (n2 #6930)
       const shape = (w, h) => { if (w && h) layer.style.setProperty('--ar', w / h); };
-      shape(img.naturalWidth, img.naturalHeight);
-      copy.addEventListener('load', () => shape(copy.naturalWidth, copy.naturalHeight));
-      // The page stays in sight, dimmed, and a Close button says how to get
-      // back to it; a tap anywhere does the same (n2 #6915).
-      const close = document.createElement('button'); close.type = 'button'; close.className = 'img-zoom-close'; close.textContent = 'Close';
-      layer.append(copy, close);
-      layer.addEventListener('click', () => layer.remove());
+      if (el.tagName === 'IMG') {
+        const copy = document.createElement('img'); copy.src = el.currentSrc || el.src; copy.alt = el.alt;
+        copy.addEventListener('load', () => shape(copy.naturalWidth, copy.naturalHeight));
+        shape(el.naturalWidth, el.naturalHeight);
+        box.append(copy);
+        layer.setAttribute('aria-label', el.alt || 'picture');
+      } else {
+        box.className = 'diagram';
+        const svg = el.querySelector('svg').cloneNode(true);
+        const vb = svg.viewBox?.baseVal;
+        shape(vb?.width, vb?.height);
+        box.append(svg);
+        layer.setAttribute('aria-label', 'diagram');
+      }
+      const close = document.createElement('button'); close.type = 'button'; close.className = 'zoom-close'; close.textContent = 'Close';
+      layer.append(box, close);
+      layer.addEventListener('click', () => { if (!String(getSelection())) layer.remove(); });
       document.body.append(layer);
     };
     document.addEventListener('keydown', (e) => {
-      if (e.key !== 'Escape') return;
-      document.querySelectorAll('figure.diagram.zoomed').forEach((f) => n2Zoom(f));
-      document.querySelectorAll('.img-zoom').forEach((l) => l.remove());
+      if (e.key === 'Escape') document.querySelectorAll('.zoom').forEach((l) => l.remove());
     });
+    // What zooms: a diagram, or a picture that links to nothing or to
+    // itself; a picture that links elsewhere opens its link.
     document.addEventListener('click', (e) => {
-      const img = e.target.closest?.('.card a > img, .md a > img');
-      if (!img || img.closest('a').href !== img.src || e.metaKey || e.ctrlKey || e.shiftKey) return;
-      e.preventDefault(); zoomImage(img);
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.target.closest?.('.zoom')) return;
+      const el = e.target.closest?.(':is(.card, .md) :is(figure.diagram, img)');
+      if (!el || String(getSelection())) return;
+      const a = el.closest('a');
+      if (a && el.tagName === 'IMG' && a.href !== el.src) return;
+      if (a) e.preventDefault();
+      zoom(el);
     });
     // The request box's choices (design: send-box, n2 #5103, #5201), the
     // ask's .choices under the box, each with its key. Cmd+K (Ctrl+K) opens

@@ -141,12 +141,6 @@
 figure.diagram { position: relative; margin: var(--size-0, 0.6em) 0; overflow-x: auto; }
 figure.diagram svg { max-width: 100%; height: auto; }
 html.dark figure.diagram svg { filter: invert(0.88) hue-rotate(180deg); }
-figure.diagram .fs { position: absolute; top: 4px; right: 4px; padding: 4px; line-height: 0; border: 0; border-radius: 4px; background: var(--neutral-2); color: var(--neutral-1-dim); cursor: pointer; opacity: 0; }
-figure.diagram:hover .fs, figure.diagram .fs:focus-visible { opacity: 1; }
-@media (hover: none) { figure.diagram .fs { opacity: 1; } }
-figure.diagram.zoomed { position: fixed; inset: 0; z-index: 1000; margin: 0; width: auto; height: auto; max-width: none; max-height: none; border: 0; color: inherit; display: flex; align-items: center; justify-content: center; padding: 24px; background: var(--neutral-1); overflow: auto; }
-figure.diagram.zoomed svg { width: 100%; height: 100%; max-width: none !important; }
-figure.diagram.zoomed .fs { position: fixed; top: 12px; right: 12px; opacity: 1; }
 /* A pie chart's colours are Stellar's: slice and legend k take
    --chart-qualitative-k (light and dark sets of their own), so a pie is
    left out of the dark-mode invert, and its text takes the page's. */
@@ -196,9 +190,12 @@ figure.diagram :is(.bar-plot-11, .line-plot-11) { --xy: var(--chart-qualitative-
 .card-images { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .card-images img { display: block; height: 72px; width: auto; max-width: 160px; object-fit: cover; border-radius: 4px; border: var(--border-width-1) solid var(--neutral-4); background: var(--neutral-2); }
 .card a > img, .md a > img { cursor: zoom-in; }
-.img-zoom { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 56px 24px 24px; background: color-mix(in oklab, var(--neutral-1) 72%, transparent); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); cursor: zoom-out; }
-.img-zoom img { display: block; width: min(100%, calc((100dvh - 80px) * var(--ar, 1))); height: auto; max-height: 100%; object-fit: contain; border: var(--border-width-1) solid var(--neutral-4); border-radius: 6px; box-shadow: 0 8px 32px color-mix(in oklab, var(--neutral-12) 25%, transparent); }
-.img-zoom-close { position: absolute; top: 12px; right: 16px; padding: 6px 14px; border: var(--border-width-1) solid var(--neutral-4); border-radius: 6px; background: var(--neutral-2); color: var(--neutral-12); font: inherit; cursor: pointer; }
+/* a diagram or a picture, zoomed (n3 #311): one container for both */
+:is(.card, .md) :is(figure.diagram, img) { cursor: zoom-in; }
+.zoom { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 56px 24px 24px; background: color-mix(in oklab, var(--neutral-1) 72%, transparent); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); cursor: zoom-out; }
+.zoom > figure { margin: 0; overflow: hidden; width: min(100%, calc((100dvh - 80px) * var(--ar, 1))); aspect-ratio: var(--ar, 1); max-height: 100%; background: var(--neutral-1); border: var(--border-width-1) solid var(--neutral-4); border-radius: 6px; box-shadow: 0 8px 32px color-mix(in oklab, var(--neutral-12) 25%, transparent); }
+.zoom > figure > :is(img, svg) { display: block; width: 100%; height: 100%; max-width: none !important; object-fit: contain; }
+.zoom-close { position: absolute; top: 12px; right: 16px; padding: 6px 14px; border: var(--border-width-1) solid var(--neutral-4); border-radius: 6px; background: var(--neutral-2); color: var(--neutral-12); font: inherit; cursor: pointer; }
 /* A picture in a card's text, a screenshot say, fits the card and stays
    short enough to read the card around it. */
 .doc img, .doc video { max-width: 100%; height: auto; }
