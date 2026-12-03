@@ -366,6 +366,8 @@
       const pr = c?.dataset.lane === 'stack' ? c.querySelector('[data-pr][data-state=open][data-checks=green]') : null;
       if (pr) acts.unshift({label: `Squash merge ${pr.dataset.pr}`, run: () => askNew(`Squash merge ${pr.dataset.pr}`)});
       if (c?.dataset.lane === 'stack') acts.push({label: 'Close stack', run: () => closeStack(c.dataset.thread.slice(1))});
+      // a task's stacks, each a row that goes to it (n3 #389)
+      for (const l of c?.querySelectorAll(':scope > .thread-stacks a') || []) acts.push({label: `Go to stack ${l.textContent}`, run: () => go(`s${l.pathname.match(/\d+/)[0]}`)});
       if (shut.length) acts.push({label: 'Open stack\u2026', keep: true, found: true, run: () => { opening = true; mIn.value = ''; build(); }});
       acts.push({label: 'Find thread\u2026', keep: true, found: true, run: () => { finding = true; mIn.value = ''; build(); }});
       acts.push({label: 'New task', run: () => newTask()});

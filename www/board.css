@@ -510,3 +510,6 @@ figure.diff pre code > span.file { color: var(--neutral-1-dim); font-weight: 600
 .badge.st-ok { background: var(--ok-7); color: var(--ok-7-on); }
 .badge.st-error { background: var(--error-7); color: var(--error-7-on); }
 .badge.st-none { background: var(--neutral-3); color: var(--neutral-1-dim); }
+
+/* the stacks a task is in, above its first card (n3 #389) */
+.thread-stacks { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 var(--size--1, 6px); }

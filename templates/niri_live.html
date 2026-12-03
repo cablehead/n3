@@ -16,6 +16,8 @@
 </section>
 {%- else %}{% set t = col.t %}
 <section class="thread niri-col" id="nc-{{ t.request.id }}" data-thread="{{ t.request.id }}" data-lane="{{ t.lane }}" data-n="{{ t.responses | length }}"{% if t.stack %} data-stack="{{ t.stack }}"{% endif %}>
+{#- the stacks this task is in, each a link that slides to it (n3 #389) #}
+{%- if t.stack_links %}<p class="thread-stacks">{% for k in t.stack_links %}<span class="badge fork">in stack <a href="/stacks/{{ k.id }}/">{{ k.name }}</a></span> {% endfor %}</p>{% endif %}
 {%- for c in (t.before or []) + [t.request] + t.responses %}{{ card(c) }}{% endfor %}
 {{ thread_acts(t) }}</section>
 {%- endif %}
