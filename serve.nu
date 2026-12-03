@@ -73,26 +73,21 @@ def live-rows []: nothing -> list {
 def cols [b: record, f: list]: nothing -> record { board-view (columns rows $b $column_tpl $doc_card_tpl) $f }
 # a document's name for each s<n>, for the filter chip
 def names-of [rows: list]: nothing -> record { $rows | where kind == stack | reduce --fold {} {|r, acc| $acc | insert $r.id $r.meta.name } }
-# The patches that bring a page's columns from was (their ids, in order) to
-# rows (in order now), for the columns in ids, which an event changed. One
-# still in its place is morphed there; one that moved goes before the
-# column now after it, or to the end, working from the last, so that one is
-# already in place; one no longer shown is removed.
+# The patches that bring a page's columns from was (their ids) to rows
+# (in order now), for the columns in ids, which an event changed. One still
+# shown is morphed in place, and the page puts its columns in order by
+# data-ms, so one whose time changed slides into its place (n3 #933: a
+# move sent as a remove and an insert lost the column). One new to the page
+# goes before the column now after it, or to the end; one no longer shown
+# is removed.
 def patches [rows: list, was: list, ids: list]: nothing -> list {
   let now = $rows | get id
-  let at = {|l, i| if $i < 0 { null } else { $l | get -o $i } }
   let gone = $ids | where {|i| $i in $was and $i not-in $now } | each {|i| "" | to datastar-patch-elements --selector $"#nc-($i)" --mode remove }
-  let w = $was | where {|x| $x in $now }
   let placed = $now | enumerate | where {|e| $e.item in $ids } | reverse | each {|e|
     let html = $rows | get $e.index | get html
-    let next = do $at $now ($e.index + 1)
-    let wi = $w | enumerate | where item == $e.item | get 0?.index
-    let in_place = $wi != null and (do $at $w ($wi + 1)) == $next and (do $at $w ($wi - 1)) == (do $at $now ($e.index - 1))
-    if $in_place { [($html | to datastar-patch-elements)] } else {
-      let out = if $wi != null { [("" | to datastar-patch-elements --selector $"#nc-($e.item)" --mode remove)] } else { [] }
-      $out | append (if $next == null { $html | to datastar-patch-elements --selector "#niri-cols" --mode append } else { $html | to datastar-patch-elements --selector $"#nc-($next)" --mode before })
-    }
-  } | flatten
+    let next = $now | get -o ($e.index + 1)
+    if $e.item in $was { $html | to datastar-patch-elements } else if $next == null { $html | to datastar-patch-elements --selector "#niri-cols" --mode append } else { $html | to datastar-patch-elements --selector $"#nc-($next)" --mode before }
+  }
   $gone | append $placed
 }
 # Find thread's search (n3 #505, #518): every card's and clip's text in an

@@ -235,6 +235,22 @@ def live_column(b, port):
     assert f'id="nc-{z}"' not in sent, "a column that didn't change was sent"
 
 
+def live_move(b, port):
+    a = request(port, "a thread that moves to the front")
+    z = request(port, "a newer thread")
+    pg = page(b, port, f"#col-{z}")
+    first = lambda: pg.evaluate("document.querySelector('#niri-cols > .niri-col:not(.gone)')?.dataset.thread")
+    until(lambda: first() == z, "the newer thread isn't first")
+    pg.evaluate("window.__dup = 0; setInterval(() => { const ids = [...document.querySelectorAll('[id^=nc-]')].map(e => e.id); if (ids.length !== new Set(ids).size) window.__dup++; }, 16)")
+    respond(port, a, {"text": "A new card.", "status": "done"})
+    until(lambda: first() == a, "the thread with the new card didn't move to the front", timeout=5)
+    pg.wait_for_timeout(800)
+    n = pg.evaluate(f"document.querySelectorAll('#niri-cols > .niri-col:not(.gone)[data-thread=\"{a}\"]').length")
+    assert n == 1, f"the thread is on the page {n} times"
+    assert pg.evaluate("window.__dup") == 0, "two columns had the same id"
+    pg.close()
+
+
 def design_draws(b, port):
     slugs = re.findall(r'slug: "([^"]+)"', open(os.path.join(N3, "design.nu")).read())
     assert slugs, "no /design pages listed"
@@ -258,7 +274,7 @@ def real_store(b, port):
 CHECKS = {"board.draws": board_draws, "send.new": send_new, "respond.inflight": respond_inflight, "ask.pick": ask_pick,
           "followup.menu": followup_menu, "clear.leaves": clear_leaves, "stash.returns": stash_returns, "tag.filter": tag_filter,
           "focus.document": focus_document, "takeout.menu": takeout_menu, "add.menu": add_menu, "keys.jk": keys_jk, "find.fts": find_fts,
-          "doc.title": doc_title, "live.column": live_column, "design.draws": design_draws, "real.store": real_store}
+          "doc.title": doc_title, "live.column": live_column, "live.move": live_move, "design.draws": design_draws, "real.store": real_store}
 
 
 def main():

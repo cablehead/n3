@@ -184,16 +184,24 @@
     };
     // A column that's gone (cleared, slept) stays where you saw it for the
     // glide, under the columns sliding into its place, and fades (n2 #12117).
+    // A column that moved (the server sends a move as a remove, then an
+    // insert in its new place) is still on the board: no ghost for it. A
+    // ghost drops its ids, so no update can land on it (n3 #933).
     const under = (records) => {
       const row = box.querySelector('#niri-cols');
       if (still.matches || !row) return;
       for (const r of records) for (const c of r.removedNodes) {
         const was = c.classList?.contains('niri-col') && !c.isConnected && seenAt[c.dataset.thread];
         if (was === undefined || was === false) continue;
-        c.classList.add('gone'); c.classList.remove('here');
-        c.style.left = `${was - row.getBoundingClientRect().left - row.clientLeft + row.scrollLeft}px`;
-        row.append(c);
-        c.animate([{opacity: 1}, {opacity: 0}], {duration: 320, easing: 'ease-in'}).finished.then(() => c.remove());
+        // its insert can come a moment after its remove: decide next frame
+        requestAnimationFrame(() => {
+          if (box.querySelector(`.niri-col[data-thread="${c.dataset.thread}"]:not(.gone)`)) return;
+          c.removeAttribute('id'); for (const x of c.querySelectorAll('[id]')) x.removeAttribute('id');
+          c.classList.add('gone'); c.classList.remove('here');
+          c.style.left = `${was - row.getBoundingClientRect().left - row.clientLeft + row.scrollLeft}px`;
+          row.append(c);
+          c.animate([{opacity: 1}, {opacity: 0}], {duration: 320, easing: 'ease-in'}).finished.then(() => c.remove());
+        });
       }
     };
     box.addEventListener('scroll', remember, true);
@@ -688,7 +696,17 @@
     };
     addEventListener('hashchange', () => toSpot(location.hash));
     // each redraw from the stream: keep the view on the thread you are in
-    new MutationObserver((records) => { under(records); mark(true); }).observe(box, {childList: true, subtree: true});
+    // The columns in order, newest first, by data-ms: a column the server
+    // morphed in place with a new time moves to its place here (n3 #933).
+    // Moving a node keeps it on the page, so it leaves no ghost.
+    const order = () => {
+      const row = box.querySelector('#niri-cols'); if (!row) return;
+      const cs = [...row.children].filter((c) => c.matches('.niri-col:not(.gone)'));
+      const want = [...cs].sort((a, b) => (+b.dataset.ms || 0) - (+a.dataset.ms || 0));
+      if (want.every((c, i) => c === cs[i])) return;
+      want.forEach((c, i) => { if (row.children[i] !== c) row.insertBefore(c, row.children[i]); });
+    };
+    new MutationObserver((records) => { order(); under(records); mark(true); }).observe(box, {childList: true, subtree: true, attributes: true, attributeFilter: ['data-ms']});
     mark(true);
     toStatus(location.hash);
     toTask(location.hash);
