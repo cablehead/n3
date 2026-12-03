@@ -131,6 +131,8 @@
   .niri-col.here :is(.card, .stack-head).picked { box-shadow: var(--shadow-2); }
 </style>
 {% endblock %}
+{#- the open stacks as tabs across the top bar (n3 #426), drawn by the script #}
+{% block brand_tail %}<span id="stack-tabs" class="stack-tabs" aria-label="open stacks"></span>{% endblock %}
 {% block body_attrs %} data-fold data-fold-knobs="disk engine-now-btn rec-btn"{% endblock %}
 {% block main %}
 <div id="niri" data-init="@get('/prototypes/niri/sse', {retry: 'always', openWhenHidden: true})">{{ live | safe }}</div>
@@ -237,6 +239,30 @@
     // slide: when you move (a click, a key) the row slides to your column; a
     // redraw that moves it (a new task to the left of it) puts it straight
     // back, before the page is drawn, so it never seems to move (n2 #11785)
+    // The open stacks as tabs across the top bar (n3 #426, #428): in the
+    // order their columns sit, each with how many tasks it holds. The stack
+    // of the picked column is lit, the picked task's too, and a click slides
+    // to it; they scroll sideways when they don't fit. A PR stack's tab says
+    // just "xs #215".
+    const tabsEl = document.getElementById('stack-tabs');
+    const drawTabs = () => {
+      if (!tabsEl) return;
+      const all = [...box.querySelectorAll('.niri-col:not(.gone)')];
+      const cur = all.find((c) => c.dataset.thread === here);
+      const lit = !cur ? [] : cur.dataset.lane === 'stack' ? [cur.dataset.thread] : (cur.dataset.stack || '').split(' ');
+      tabsEl.replaceChildren(...all.filter((c) => c.dataset.lane === 'stack').map((c) => {
+        const id = c.dataset.thread, name = c.querySelector('.stack-head b')?.textContent || id;
+        const n = all.filter((x) => (x.dataset.stack || '').split(' ').includes(id)).length;
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'stack-tab'; b.title = name;
+        b.append(name.match(/^\S+ #\d+(?=\s)/)?.[0] || name);
+        if (n) { const k = document.createElement('span'); k.className = 'n'; k.textContent = n; b.append(k); }
+        if (lit.includes(id)) b.setAttribute('aria-current', 'true');
+        b.addEventListener('click', () => go(id));
+        return b;
+      }));
+      const on = tabsEl.querySelector('[aria-current]');
+      if (on && (on.offsetLeft < tabsEl.scrollLeft || on.offsetLeft + on.offsetWidth > tabsEl.scrollLeft + tabsEl.clientWidth)) tabsEl.scrollLeft = on.offsetLeft - (tabsEl.clientWidth - on.offsetWidth) / 2;
+    };
     const mark = (scroll, slide, near) => {
       // the focus and its neighbours shown, the rest put away
       for (const c of box.querySelectorAll('.niri-col:not(.gone)')) { c.classList.toggle('off', !related(c)); }
@@ -245,6 +271,7 @@
       // takes over, so you stay where you were (n2 #11782)
       if (!all.some((c) => c.dataset.thread === here)) { here = all[Math.min(Math.max(place, 0), all.length - 1)]?.dataset.thread || ''; sessionStorage.setItem('niri-here', here); place = -1; }
       all.forEach((c) => c.classList.toggle('here', c.dataset.thread === here));
+      drawTabs();
       // a column opens at its newest card, and follows new ones
       all.forEach((c) => { const n = +c.dataset.n, list = c; if (seen[c.dataset.thread] !== n) { seen[c.dataset.thread] = n; list.scrollTop = list.scrollHeight; } });
       // the view follows the thread only when it changed place, so a
