@@ -99,36 +99,11 @@
   #niri-menu .choice:hover { background: none; }
   #niri-menu .choice.picked { background: var(--neutral-4); }
   #niri-menu > p { margin: 0; padding: 4px var(--mi) 0; border-top: 1px solid var(--neutral-4); font-size: var(--font-size--1); color: var(--neutral-1-dim); }
-  /* an ask on a card: its question and choices to read; it's answered from
-     the menu, which works the card's own note box and choices */
-  .niri-col .card > form.send-box, .niri-col .card > .choice-hint { display: none !important; }
-  .niri-col .card > .choices { display: block; }
-  /* a task's follow up, sleep and clear are in the menu (n2 #12494) */
-  .niri-col .sv-thread-acts { display: none; }
-  .niri-col .card > .choices > .choice { display: list-item; list-style: disc inside; border: 0; background: none; box-shadow: none; padding: 0; pointer-events: none; }
-  /* a phone has no Ctrl key, and no room for the hints */
   /* the column you're in sits in the middle of the window, its neighbours
      showing on both sides (n2 #11684, #12599); the first one sits off the
      window's edge by the same space as between columns (n2 #12209) */
   /* no scroll bar: the footer's "4 of 12" says where you are (n2 #12270) */
   #niri-cols { scrollbar-width: none; position: relative; --col: min(36rem, 92vw); display: grid; grid-auto-flow: column; grid-auto-columns: var(--col); gap: var(--size-1); overflow-x: auto; scroll-padding-inline: var(--size-1); height: 100%; padding: 0 var(--size-1); }
-  .niri-col { z-index: 1; overflow-y: auto; min-height: 0; margin: 0 0 var(--size--1); padding: var(--size--1) var(--size--1) var(--size-2); border-radius: 0 0 8px 8px; background: var(--neutral-2); }
-  /* where you are: the column comes up out of the footer, the same surface
-     with no seam, as Stacks's Cmd+K menu rises from its bar (n2 #12074);
-     its shadow stops at the footer. Amber would read as an ask waiting on you. */
-  /* a column is narrow: its replies and follow-ups run its full width, not
-     indented under the request as on the wide requests page (n2 #12209) */
-  .niri-col .card:is(.response, .request.followup) { margin-left: 0; }
-  .niri-col.off { display: none; }
-  .niri-col.gone { position: absolute; z-index: 0; top: 0; bottom: var(--size--1); width: var(--col); pointer-events: none; }
-  .niri-col.here { margin-bottom: 0; border-radius: 0; background: var(--primary-4); box-shadow: var(--shadow-3); clip-path: inset(0 -2rem); }
-  /* the picked column's picked card, as a stack page picks a clip: the
-     others dimmed, it raised (n2 #13723) */
-  .niri-col.here .card:not(.picked) { opacity: 0.6; }
-  /* a stack's name stays at the top of its column, so the whole stack can be
-     picked without scrolling up to it (n2 #14048) */
-  .niri-col > .stack-head { position: sticky; top: calc(-1 * var(--size--1)); z-index: 1; margin-top: calc(-1 * var(--size--1)); padding-top: var(--size--1); background: inherit; }
-  .niri-col.here :is(.card, .stack-head).picked { box-shadow: var(--shadow-2); }
 </style>
 {% endblock %}
 {#- the open stacks as tabs across the top bar (n3 #426), drawn by the script #}

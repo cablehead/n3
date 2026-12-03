@@ -169,7 +169,8 @@ export def threads [--all]: record -> list {
 # A clip as n2 draws one in a stack (serve.nu: doc-card-html): a card
 # labelled with its number, its text read from the store, edited in place.
 def clip-card [c: record]: nothing -> record {
-  let text = .cas $c.hash | default "" | into string
+  # a made-up clip (/design) carries its text; a stored one is read from the store
+  let text = if $c.text? != null { $c.text } else { .cas $c.hash | default "" | into string }
   {
     id: ($c.id | into string) kind: response noun: clip status: done at: "" label: $"#($c.id)" href: $"#c-($c.id)" unstored: true
     edit: {url: $"/clips/($c.id)" sig: clip_text mode: save}

@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{#- /design (n3 #635): every component of the board, each drawn from a
+    made-up board by the board's own code (design.nu). The catalog on the
+    left, the picked component's stories on the right; Ctrl-N and Ctrl-P
+    step through the catalog. Its own CSS is layout only. -#}
+{% block head %}
+<link rel="stylesheet" href="/static/board.css?v={{ rev }}">
+<style>
+  /* no sidebar: the page is one column, as the board's is */
+  body { grid-template-columns: minmax(0, 1fr); }
+  body > nav { display: none; }
+  /* the counts are the board's; the board hides them too */
+  #sv-glance { display: none; }
+  .design-main { display: grid; grid-template-columns: minmax(12rem, 18rem) minmax(0, 1fr); gap: var(--size-2); align-items: start; padding: var(--size-1); }
+  .design-nav { position: sticky; top: var(--size-1); display: flex; flex-direction: column; gap: 2px; }
+  .design-nav a { display: block; padding: var(--size--2) var(--size--1); border-radius: 6px; color: var(--neutral-1-on); text-decoration: none; }
+  .design-nav a .desc { display: block; font-size: var(--font-size--1); color: var(--neutral-1-dim); }
+  .design-nav a[aria-current] { background: var(--neutral-3); }
+  .design-preview { display: flex; flex-direction: column; gap: var(--size-2); min-width: 0; }
+  .design-preview > h1 { margin: 0; font-size: var(--font-size-2); }
+  .design-preview > h1 + p { margin: 0; color: var(--neutral-1-dim); }
+  .story > .label { margin: 0 0 var(--size--2); font-size: var(--font-size--1); color: var(--neutral-1-dim); }
+  /* a column as wide as the board draws one */
+  .story #niri-cols { --col: min(36rem, 100%); display: grid; grid-auto-flow: column; grid-auto-columns: var(--col); gap: var(--size-1); }
+  .story .niri-col { overflow: visible; }
+  .story .bar { display: flex; align-items: center; min-height: 46px; padding-inline: var(--size-1); background: var(--neutral-3); border-radius: 8px; }
+  @media (max-width: 48rem) { .design-main { grid-template-columns: minmax(0, 1fr); } .design-nav { position: static; } }
+</style>
+{% endblock %}
+{% block main %}
+<div class="design-main">
+<nav class="design-nav" aria-label="components">
+{%- for c in catalog %}
+<a href="/design/{{ c.slug }}"{% if c.slug == slug %} aria-current="page"{% endif %}><span class="title">{{ c.title }}</span><span class="desc">{{ c.desc }}</span></a>
+{%- endfor %}
+</nav>
+<section class="design-preview">
+<h1>{{ entry.title }}</h1>
+<p>{{ entry.desc }}</p>
+{%- for s in stories %}
+<section class="story"><p class="label">{{ s.label }}</p>{{ s.html | safe }}</section>
+{%- endfor %}
+</section>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+  // Ctrl-N, Ctrl-P: the next or previous component in the catalog
+  (() => {
+    const slugs = {{ slugs | safe }}, i = slugs.indexOf({{ slug_js | safe }});
+    document.addEventListener('keydown', (e) => {
+      if (!e.ctrlKey || e.metaKey || e.altKey || i < 0) return;
+      if (e.key === 'n') { e.preventDefault(); location.href = `/design/${slugs[(i + 1) % slugs.length]}`; }
+      if (e.key === 'p') { e.preventDefault(); location.href = `/design/${slugs[(i - 1 + slugs.length) % slugs.length]}`; }
+    });
+  })();
+</script>
+{% endblock %}

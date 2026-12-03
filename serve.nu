@@ -3,10 +3,11 @@
 # the store's frames, folded (fold.nu) into what n2's server gives them
 # (view.nu).
 #
-#   http-nu --datastar --store ./store 127.0.0.1:3093 serve.nu
+#   http-nu --datastar --services --tls cert.pem --store ./store 127.0.0.1:3093 serve.nu
 use http-nu/datastar *
 use fold.nu
 use view.nu
+use design.nu
 
 const DIR = path self .
 const TPL = path self ./templates
@@ -14,6 +15,7 @@ let page_tpl = .mj compile ($TPL | path join niri.html)
 let live_tpl = .mj compile ($TPL | path join niri_live.html)
 let glance_tpl = .mj compile ($TPL | path join stacks_glance.html)
 let doc_card_tpl = .mj compile ($TPL | path join doc_card.html)
+let design_tpl = .mj compile ($TPL | path join design.html)
 
 # The notify actor (actors/notify.nu), registered with the store when its
 # script changes, with this machine's deno and n3's push sender filled in;
@@ -124,6 +126,31 @@ def chips [f: list]: nothing -> string {
   let cs = $f | enumerate | each {|e| let rest = $f | enumerate | where index != $e.index | get item; $'<a class="chip(if $e.item.not { " not" } else { "" })" href="/?f=(do $q $rest | url encode)" title="take this off the filter">(if $e.item.not { "not " } else { "" })($e.item.tag | view esc-html)<span aria-hidden="true">×</span></a>' } | str join ""
   $'<span id="filter-chips" class="filter-chips" data-f="(do $q $f | view esc-html)">($cs)<button type="button" class="chip add" id="filter-add" title="add a tag to the filter">+ tag</button></span>'
 }
+# /design (n3 #635): a component's stories, each a made-up board drawn by
+# the code that draws the live one. A story's ids start far past any real
+# card's, and what it would write goes to /design/sink, so trying a
+# component never touches the board.
+def design-page [b: record, slug: string]: nothing -> string {
+  let entry = $design.CATALOG | where slug == $slug | first
+  let sink = {|h| $h | str replace -a -r `(['"])/(answer|followup|clear|sleep|wake|clips|request|tag)\b` '${1}/design/sink/${2}' }
+  let stories = if $slug == "filter" {
+    $design.FILTERS | each {|x| {label: $"($x.label): `/?f=($x.q)`" html: $'<div class="bar">(chips (filter-of $x.q))</div>'} }
+  } else {
+    design stories $slug | enumerate | each {|e|
+      let d = design board (900000 + ($e.index + 1) * 1000) (do $e.item.frames (900000 + ($e.index + 1) * 1000))
+      {label: $e.item.label html: (do $sink (cols $d []))}
+    }
+  }
+  {
+    title: $"n3 design: ($entry.title)" description: $entry.desc current: "/design/" rev: "1" pages: [] nav_rev: "" brand: "n3"
+    brand_css: ($b.brand.css? | default "") brand_pick: ($b.brand | if $in == null { null } else { select hue chroma } | to json -r) own_stream: true datastar: $DATASTAR_JS_PATH icons: (view icons) sid: "" page_script: ""
+    glance: (glance $b) brand_link: "<a id=\"brand-name\" href=\"/\" class=\"brand\">n3</a> <a href=\"/design/\">design</a>" disk: "" rename_area: "" rename_box: ""
+    # the board's own request box, its sends going nowhere
+    request_area: (view busy-area input) request_box: (view send-box input "/design/sink/request" "New request")
+    catalog: ($design.CATALOG) slug: $slug entry: $entry stories: $stories
+    slugs: ($design.CATALOG | get slug | to json -r) slug_js: ($slug | to json -r)
+  } | .mj render $design_tpl
+}
 def page [b: record, fq: any = null]: nothing -> string {
   let f = filter-of $fq
   {
@@ -150,6 +177,13 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
   let id = $req.path | parse -r '^/[a-z]+/(?<id>\d+)$' | get 0?.id
   match [$req.method ($req.path | str replace -r '/\d+$' '/:id')] {
     ["GET" "/"] | ["GET" "/prototypes/niri/"] => { page (board) ($req.query | get -o f) }
+    ["GET" "/design"] | ["GET" "/design/"] => { null | metadata set { merge {'http.response': {status: 302 headers: {location: $"/design/($design.CATALOG | first | get slug)"}}} } }
+    ["GET" $d] if ($req.path | str starts-with "/design/") => {
+      let slug = $req.path | str replace "/design/" "" | str trim -c "/"
+      if $slug not-in ($design.CATALOG | get slug) { return ("No such component" | metadata set { merge {'http.response': {status: 404}} }) }
+      design-page (board) $slug
+    }
+    ["POST" $d] if ($req.path | str starts-with "/design/sink/") => { ok }
     # the columns and the counts on each change, and the heartbeat's echo
     # (base.html: the page POSTs /heartbeat and reads it back here), first
     # a beat of its own the moment the stream opens

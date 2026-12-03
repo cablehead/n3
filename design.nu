@@ -1,0 +1,163 @@
+# /design: every component of the board, each drawn from a made-up board
+# with no real data, to get a feel for it (as http-nu's 2048 example keeps
+# one). A story is a list of frames, folded by fold.nu's own step into a
+# board that serve.nu draws with the same code as the live page, so a
+# story can't drift from the board. Everything on the board is composed
+# of components shown here; a new one is added here first (n3 #635).
+#
+# Adding a component: a catalog entry, and its stories in `stories`.
+
+use fold.nu
+
+# A card's text using every construct a card renders.
+const MD_SAMPLE = "## A heading
+
+**A card leads with what changes for you, in bold.** Then sentences, with *emphasis*, [a link](https://github.com/cablehead/n3), and inline `code` for a flag or a file.
+
+### A smaller heading
+
+- A list item.
+- A list item with **a bold lead-in**, then the rest of the sentence.
+
+1. First, the step.
+2. Then the next.
+
+> A quote: someone's words, word for word.
+
+| port | serves |
+|---|---|
+| 3093 | the board |
+| 3094 | a test copy |
+
+```
+nu -c \"use engine.nu; engine start\"
+```
+
+```mermaid
+flowchart LR
+  Y[\"you\"] -->|\"a request\"| B[\"the board\"]
+  E[\"the engine\"] -->|\"its cards\"| B
+```"
+
+export const CATALOG = [
+  {slug: "moving" title: "moving" desc: "a task the engine is working on: your request, then its in-flight card ticking off steps."}
+  {slug: "ask" title: "ask" desc: "a decision only you can make: its choices, the recommended one first; and once picked, your pick."}
+  {slug: "finished" title: "finished" desc: "a task with nothing left: the answer, and the task's follow up, clear and sleep."}
+  {slug: "snoozed" title: "snoozed" desc: "a task waiting on something outside (CI, a release, a time), quiet until it moves."}
+  {slug: "markdown" title: "markdown" desc: "everything a card can say: headings, lists, links, code, a table, a quote and a diagram."}
+  {slug: "document" title: "document" desc: "a stack: a column of clips, each edited in place, with its tags."}
+  {slug: "clip-edit" title: "clip edit" desc: "your edit of a clip, filed as a task in the clip's document, with what changed."}
+  {slug: "in-a-document" title: "in a document" desc: "a thread that belongs to a document, and carries tags: links to each."}
+  {slug: "filter" title: "filter" desc: "the top bar's filter: the tags the board shows, and those it hides."}
+]
+
+# Times a story's cards were sent: minutes before now.
+def ago [min: int]: nothing -> string { (date now) - ($min * 1min) | date to-timezone UTC | format date "%Y-%m-%dT%H:%M:%S%.3fZ" }
+
+def req [text: string, min: int, --re: int, --page: string = "", --diff: string = ""]: nothing -> record {
+  {topic: "n3.request" meta: ({text: $text page: $page images: [] at: (ago $min)} | if $re != null { insert re $re } else { $in } | if $diff != "" { insert diff $diff } else { $in })}
+}
+def resp [task: int, text: string, min: int, --status: string = "done", --steps: list = [], --choices: list = []]: nothing -> record {
+  {topic: "n3.respond" meta: {task: $task text: $text status: $status steps: $steps choices: $choices at: (ago $min)}}
+}
+def step-list [labels: list, done: int]: nothing -> list { $labels | enumerate | each {|e| {label: $e.item done: ($e.index < $done)} } }
+
+# A story's frames, given the id its board starts from (b): ids in a story
+# are b + 1, b + 2, ... in the order its frames make cards, clips and stacks.
+export def stories [slug: string]: nothing -> list {
+  match $slug {
+    "moving" => [
+      {label: "just started: nothing ticked yet" frames: {|b| [
+        (req "Make the stack tabs scroll when there are more than fit." 3)
+        (resp ($b + 1) "Making the tabs scroll sideways instead of spilling off the page." 2 --status in-flight --steps (step-list ["Find the tab strip" "Make it scroll" "Check it at 800 px"] 0))
+      ] }}
+      {label: "part way: steps ticked as they're done" frames: {|b| [
+        (req "Find any work I've done on a Rocket component for CodeMirror." 12)
+        (resp ($b + 1) "Searching this Mac and GitHub for a CodeMirror Rocket component." 11 --status in-flight --steps (step-list ["Search your repos" "Search your notes" "Say what I found"] 2))
+      ] }}
+    ]
+    "ask" => [
+      {label: "waiting on you: answered from the Actions menu, where its choices and note box are" frames: {|b| [
+        (req "Tag my open stacks." 20)
+        (resp ($b + 1) "**Two kinds of tag: a project tag for work on a project, and one shared tag for the thinking you're fleshing out.** Thinking pieces get only that tag." 5 --status "" --choices ["Tag them like this, as garden" "Tag them like this, as ideas" "Let me adjust first"])
+      ] }}
+      {label: "answered: your pick, under the question" frames: {|b| [
+        (req "It looks like there are uncommitted changes. Talk me through them." 40)
+        (resp ($b + 1) "**The changes make the board run its own engine. They're waiting for your go to commit.**" 35 --status "" --choices ["Commit it" "Not yet"])
+        {topic: "n3.answer" meta: {card: ($b + 2) answer: "Commit it" images: []}}
+      ] }}
+    ]
+    "finished" => [
+      {label: "done: the answer leads with what changes for you" frames: {|b| [
+        (req "How are Nushell's docs served?" 30)
+        (resp ($b + 1) "Checking how the docs are built and served." 29 --status in-flight --steps (step-list ["Read the docs repo" "Check the live site"] 2))
+        (resp ($b + 1) "**Nushell's docs are static HTML built with VuePress 2 and served by GitHub Pages.** On every push to `main`, a workflow runs `vuepress build` and publishes the output." 25)
+      ] }}
+      {label: "a follow-up, and its answer" frames: {|b| [
+        (req "Can you find a Rocket component for CodeMirror?" 60)
+        (resp ($b + 1) "**I found none.** The nearest is an editor built on `contenteditable`." 55)
+        (req "What about Stacks2?" 50 --re ($b + 1))
+        (resp ($b + 1) "**Stacks2 has no CodeMirror either: its clip editor is a plain `textarea`.**" 45)
+      ] }}
+    ]
+    "snoozed" => [
+      {label: "waiting on the world: says what it waits for, and when the engine will look" frames: {|b| [
+        (req "Squash merge xs #214 when its checks pass." 90)
+        (resp ($b + 1) "**Waiting on xs #214's release builds, about 25 minutes. I'll merge and deploy when they pass.**" 80 --status snoozed)
+      ] }}
+    ]
+    "markdown" => [
+      {label: "every construct a card renders" frames: {|b| [
+        (req "Show me everything a card can say." 15)
+        (resp ($b + 1) $MD_SAMPLE 10)
+      ] }}
+    ]
+    "document" => [
+      {label: "a document: its name, its clips in order, and its tags" frames: {|b| [
+        {topic: "n3.clip" meta: {type: "Markdown" text: "## Dates and numbers\n\nDanish writes 1.234,5 where English writes 1,234.5, and dates differ the same way.\n\n| project | formatting |\n|---|---|\n| Symfony | ICU |\n| Fluent | `NUMBER()` |\n| gettext | none |" at: (ago 30)}}
+        {topic: "n3.clip" meta: {type: "Markdown" text: "## Keys\n\nA message's key is either its text in the base language or a name. gettext keys by the text; Fluent by a name." at: (ago 20)}}
+        {topic: "n3.stack" meta: {name: "http-nu internationalisation" clips: [($b + 1) ($b + 2)] at: (ago 20)}}
+        {topic: "n3.tag" meta: {target: $"s($b + 3)" tag: "http-nu" on: true}}
+      ] }}
+      {label: "a clip made as HTML: a pull request's status, its badges drawn" frames: {|b| [
+        {topic: "n3.clip" meta: {type: "html" text: "**[xs PR #214](https://github.com/cablehead/xs/pull/214): docs: the page's contents on the right of a wide window**\n\nTry it: on a preview of its branch, in a window over 1300 px wide.\n\n<p data-pr=\"xs #214\" data-state=\"open\" data-checks=\"running\"><span class=\"badge st-info\">open</span> <span class=\"added\">+48</span> <span class=\"removed\">&minus;3</span></p>\n\n- Checks: <span class=\"badge st-ok\">5 passed</span> <span class=\"badge st-info\">2 running</span>\n- Branch: `docs-toc`, into `main`" at: (ago 10)}}
+        {topic: "n3.stack" meta: {name: "xs #214 docs: the page's contents on the right" clips: [($b + 1)] at: (ago 10)}}
+      ] }}
+    ]
+    "clip-edit" => [
+      {label: "you edited a clip: a task in its document, with your change" frames: {|b| [
+        {topic: "n3.clip" meta: {type: "Markdown" text: "## Keys\n\nA message's key is its text or a name." at: (ago 30)}}
+        {topic: "n3.stack" meta: {name: "http-nu internationalisation" clips: [($b + 1)] at: (ago 30)}}
+        (req $"Edited clip #($b + 1) in \"http-nu internationalisation\"." 5 --page $"/stacks/($b + 2)/" --diff "@@ -1,3 +1,3 @@\n ## Keys\n \n-A message's key is its text or a name.\n+A message's key is either its text in the base language or a name.")
+        {topic: "n3.task" meta: {task: ($b + 3) stack: ($"($b + 2)") out: false}}
+      ] }}
+    ]
+    "in-a-document" => [
+      {label: "a thread in a document, tagged: the document's link and each tag's" frames: {|b| [
+        {topic: "n3.clip" meta: {type: "Markdown" text: "## How Find thread searches\n\nNo index: each keystroke reads the text of every open column." at: (ago 50)}}
+        {topic: "n3.stack" meta: {name: "Find thread" clips: [($b + 1)] at: (ago 50)}}
+        (req "Should Find thread search cleared threads too?" 40 --page $"/stacks/($b + 2)/")
+        (resp ($b + 3) "**Yes: it now searches every card and clip, cleared and closed too.**" 30)
+        {topic: "n3.tag" meta: {target: $"($b + 3)" tag: "n3" on: true}}
+      ] }}
+    ]
+    _ => []
+  }
+}
+
+# The filter stories: each the address's filter, as serve.nu reads it.
+export const FILTERS = [
+  {label: "the usual board: not cleared, not stashed" q: "-cleared,-stashed"}
+  {label: "one project: n3's threads and documents still open" q: "n3,-cleared,-stashed"}
+  {label: "everything put away for one project" q: "xs,stashed"}
+  {label: "no filter: every thread and document" q: ""}
+]
+
+# A board from a story's frames, its ids starting after b. A clip carries
+# its text, as no store holds it.
+export def board [b: int, frames: list]: nothing -> record {
+  $frames | reduce --fold (fold empty | update n $b) {|f, acc|
+    let next = $acc | fold step ($f | insert hash null)
+    if $f.topic == "n3.clip" { $next | update clips { update ($next.n | into string) { insert text $f.meta.text } } } else { $next }
+  }
+}

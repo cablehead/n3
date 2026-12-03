@@ -88,6 +88,14 @@ A stack is a document: a column of clips, each a piece of Markdown (or `html`) t
 - A document says where things stand now, short enough to take in at once. A document about code states its design as the code first: the types and the signatures, a now and an after where something changes.
 - When asked to start a document "with a single clip", the clip is the title they gave, word for word. Write a section only when asked to expand it.
 
+## Building the board
+
+[/design](/design/) shows every component of the board, each drawn from a made-up board by the code that draws the live one (`design.nu`). Everything on the board is composed of components from that page.
+
+- Before changing how the board looks or behaves, read `/design` and the code behind it: `design.nu`, `templates/cards.html`, `templates/niri_live.html`, `www/board.css`.
+- A new component, or a new state of one, goes on `/design` first, as a story in `design.nu`, then onto the board. A page's own CSS is layout only; how a component looks lives in `www/board.css`.
+- Try a change on `/design` with a test copy before the live board.
+
 ## One engine, all the jobs
 
 The engine does every job itself, long ones included (a build and test run, a sweep across many files, a change on a branch): it reads the code, checks each claim it makes against the source, and writes every card in its own words, with the whole thread and what the person asked in mind. Cards a fresh worker wrote from its brief alone came out cryptic, so the engine starts no workers.

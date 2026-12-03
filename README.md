@@ -31,6 +31,10 @@ The page is drawn from n2's templates, which sit unchanged in `templates/`. Ever
 
 A clip's text is the content of its frame, in the store's CAS. Editing a clip appends a new frame with the new text, so earlier versions stay. Stacks2 keeps its clips the same way.
 
+## Design
+
+`/design` shows every component of the board, each drawn from a made-up board by the same code as the live page, with no real data (`design.nu`). Everything on the board is built from what it shows.
+
 ## The engine
 
 An LLM harness running as the engine reads [ENGINE.md](ENGINE.md), its role, and runs its commands from `engine.nu` (`nu -c "use engine.nu; engine start"`, `engine wait`, `engine answer`). What belongs to one machine, its instructions, lessons and scripts, goes in `local/`, which git ignores.
