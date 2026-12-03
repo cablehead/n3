@@ -412,22 +412,41 @@
       // the closed stacks, to reopen one: named for what it lists, as "Open
       // stack" and "Reopen a stack" both read as about the one you're on
       // (n3 #447, #476)
-      if (shut.length) acts.push({label: 'Closed stacks\u2026', keep: true, found: true, run: () => { opening = true; mIn.value = ''; build(); }});
-      acts.push({label: 'Find thread\u2026', keep: true, found: true, run: () => { finding = true; mIn.value = ''; build(); }});
-      acts.push({label: 'New task', run: () => newTask()});
-      acts.push({label: 'Keyboard shortcuts', key: '?', run: () => keysShow()});
+      // New task belongs with a stack (it makes a task in it); for a task it
+      // is one of the rows that act on no one thing (rest)
+      acts.push({label: 'New task', rest: c?.dataset.lane !== 'stack', run: () => newTask()});
+      if (shut.length) acts.push({label: 'Closed stacks\u2026', rest: true, keep: true, found: true, run: () => { opening = true; mIn.value = ''; build(); }});
+      acts.push({label: 'Find thread\u2026', rest: true, keep: true, found: true, run: () => { finding = true; mIn.value = ''; build(); }});
+      acts.push({label: 'Keyboard shortcuts', rest: true, key: '?', run: () => keysShow()});
       // each row's key, as the list ? shows has it
       for (const r of acts) r.key = KEYS.find((k) => k.label === r.label)?.key || r.key;
       // a search reaches the sleep times too; what it names goes first
       if (t) { named.push(...[...acts, ...times].filter((r) => (!r.keep || r.found) && hit(r.label))); rows = [...named, ...rows]; }
-      else rows.push(...acts);
-      sel = 0;
+      else {
+        // Grouped, nearest first (n3 #478, #487): the picked clip or card,
+        // then its stack or task, each headed by its name; then, under a
+        // plain line, the rows that act on no one thing. Typing searches
+        // them all, ungrouped.
+        const k = pickedCard(), grouped = [];
+        if (k?.classList.contains('card')) {
+          const ed = k.querySelector('[data-edit-url]'), cp = k.querySelector('.copy-act'), fk = k.querySelector('.fork-act');
+          const own = [ed && {label: 'Edit', key: '\u2318\u21b5', run: () => ed.click()}, cp && {label: 'Copy', run: () => cp.click()}, fk && {label: 'Fork', run: () => fk.click()}].filter(Boolean);
+          if (own.length) grouped.push({head: `${c?.dataset.lane === 'stack' ? 'Clip' : 'Card'} #${k.id.slice(2)}`}, ...own);
+        }
+        const col = [...rows, ...acts.filter((r) => !r.rest)];
+        if (col.length) grouped.push({head: c?.dataset.lane === 'stack' ? `Stack ${c.querySelector('.stack-head b')?.textContent || ''}` : `Task #${c?.dataset.thread}`}, ...col);
+        grouped.push({line: true}, ...acts.filter((r) => r.rest));
+        rows = grouped;
+      }
+      sel = Math.max(0, rows.findIndex((r) => r.run));
       const q = card ? [...card.querySelectorAll('.text strong')].pop()?.textContent.trim() : '';
       const head = menuEl.querySelector(':scope > p'); head.hidden = !q; head.textContent = q ? `#${c.dataset.thread} asks: ${q}` : '';
       draw();
     };
     let lastXY = '';
     const draw = () => mList.replaceChildren(...rows.map((r, n) => {
+      if (r.head) { const h = document.createElement('p'); h.className = 'menu-head'; h.textContent = r.head; return h; }
+      if (r.line) return document.createElement('hr');
       const b = document.createElement('button'); b.type = 'button'; b.className = n === sel ? 'choice picked' : 'choice'; b.setAttribute('role', 'option');
       // a row's key shows at its right, as Figma's menu does: the key to
       // use with the menu closed (n2 #12875); the picked row adds Enter
@@ -441,7 +460,7 @@
     const close = () => { menuEl.hidden = true; };
     // what you typed stays in the box when the menu closes (a click on the
     // page, the record button), and goes once a row has used it (n2 #12800)
-    const run = (n) => { const r = rows[n]; if (!r?.keep) close(); r?.run(); if (!r?.keep) mIn.value = ''; };
+    const run = (n) => { const r = rows[n]; if (!r?.run) return; if (!r.keep) close(); r?.run(); if (!r?.keep) mIn.value = ''; };
     const open = (mode) => { menuEl.hidden = false; sleeping = mode === 'sleep'; opening = false; finding = mode === 'find'; build(); mIn.focus({preventScroll: true}); };
     // Close stack takes the stack and its tasks off the page, and the column
     // next to it is picked; Open stack brings it back, picked, once the page
@@ -465,7 +484,8 @@
       // down and up: the arrows, or Ctrl+N and Ctrl+P, macOS's own keys for
       // the next and previous line in a text box (n2 #12477)
       const down = e.key === 'ArrowDown' || (e.ctrlKey && e.key === 'n'), up = e.key === 'ArrowUp' || (e.ctrlKey && e.key === 'p');
-      if (down || up) { e.preventDefault(); sel = (sel + (down ? 1 : -1) + rows.length) % rows.length; draw(); }
+      // headers and the line between groups are passed over
+      if (down || up) { e.preventDefault(); if (!rows.some((r) => r.run)) return; do { sel = (sel + (down ? 1 : -1) + rows.length) % rows.length; } while (!rows[sel].run); draw(); }
       else if (e.key === 'Enter') { e.preventDefault(); run(sel); }
       else if (e.key === 'Escape') { e.preventDefault(); if (sleeping || opening || finding) { sleeping = opening = finding = false; mIn.value = ''; build(); } else close(); }
     });
