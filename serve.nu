@@ -15,6 +15,7 @@ let page_tpl = .mj compile ($TPL | path join niri.html)
 let live_tpl = .mj compile ($TPL | path join niri_live.html)
 let glance_tpl = .mj compile ($TPL | path join stacks_glance.html)
 let doc_card_tpl = .mj compile ($TPL | path join doc_card.html)
+let tabs_tpl = .mj compile ($TPL | path join tabs.html)
 let design_tpl = .mj compile ($TPL | path join design.html)
 
 # The notify actor (actors/notify.nu), registered with the store when its
@@ -90,14 +91,12 @@ def cols [b: record, f: list]: nothing -> record {
   # so the page only marks the one you're in
   let ts_shown = $cs | where kind == task | get t
   let tabs = $cs | where kind == stack | get s | each {|s|
-    let n = $ts_shown | where {|t| $"s($s.id)" in $t.stacks } | length
-    let short = $s.name | parse -r '^(?<p>\S+ #\d+)\s' | get 0?.p | default $s.name
-    $'<button type="button" class="stack-tab" data-id="s($s.id)" title="($s.name | view esc-html)(if $n > 0 { $': ($n) open thread(if $n == 1 { '' } else { 's' })' } else { '' })">($short | view esc-html)(if $n > 0 { $'<span class="n">($n)</span>' } else { '' })</button>'
-  } | str join ""
+    {id: $s.id name: $s.name short: ($s.name | parse -r '^(?<p>\S+ #\d+)\s' | get 0?.p | default $s.name) n: ($ts_shown | where {|t| $"s($s.id)" in $t.stacks } | length)}
+  }
   {
     counts: (view counts ($ts | where {|t| not $t.request.cleared }))
     cols: ({cols: $cs closed: ($ss | where closed | sort-by ms --reverse | select id name)} | .mj render $live_tpl)
-    tabs: $'<span id="stack-tabs" class="stack-tabs" aria-label="open documents">($tabs)</span>'
+    tabs: ({tabs: $tabs} | .mj render $tabs_tpl)
   }
 }
 # Find thread's search (n3 #505, #518): every card's and clip's text in an
