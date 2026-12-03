@@ -73,6 +73,18 @@ def sent-from [page: string]: nothing -> record {
   }
 }
 
+# The stacks a task is in, as "s<id>": the one it was sent from (its page),
+# the ones it was joined to or made, and, for a fork, those of the thread it
+# was forked from.
+def stacks-of [b: record, q: record, --depth: int = 0]: nothing -> list {
+  let page = $q.page? | default "" | parse -r '^/stacks/(?<n>\d+)/' | get 0?.n
+  let own = [$page] | compact | append ($q.stacks? | default [])
+  let src = if $depth > 3 or $q.from? == null { null } else { $b.cards | get -o ($q.from | into string) }
+  let root = if $src == null { null } else if $src.re == "" { $src } else { $b.cards | get -o $src.re }
+  let inherited = if $root == null { [] } else { stacks-of $b $root --depth ($depth + 1) | each { str replace -r '^s' '' } }
+  $own | append $inherited | uniq | each {|s| $"s($s)" }
+}
+
 # A card as cards.html draws it.
 def card-view [c: record, edit?: record]: nothing -> record {
   let ms = ms-of $c.at
@@ -113,7 +125,7 @@ export def threads []: record -> list {
     let at = {|k, label| act $label --show $"$sleep($id)_open && !$sleep($id)_busy" --on $"$sleep($id)_busy = true; @post\('/sleep/($id)?' + window.n2Sleep.query\('($k)'\)\)" --prevent }
     {
       request: (card-view $t.request $edit | merge $fork) responses: ($t.responses | each {|c| card-view $c $edit }) before: $before
-      lane: $t.lane asleep: $t.asleep asleep_ask: ($t.asleep and $t.ask_lane == needs) class: "" class_line: "" stack: ($t.request.stack? | default ($t.request.page | parse -r '^/stacks/(?<n>\d+)/' | get 0?.n | default "") | if $in == "" { "" } else { $"s($in)" })
+      lane: $t.lane asleep: $t.asleep asleep_ask: ($t.asleep and $t.ask_lane == needs) class: "" class_line: "" stacks: (stacks-of $b $t.request) stack: (stacks-of $b $t.request | str join " ")
       since_ms: $ms since_ago: (ago-text $ms)
       area: (if $finished or $asking { [(busy-area $"fu($id)" $"clear($id)" $"sleep($id)" $"wake($id)") (leaving-area $"clear($id)") (reset-signals {$"wake($id)_busy": false $"sleep($id)_open": false})] | str join " " } else { reset-signals {$"fu($id)": "" $"fu($id)_images": "" $"fu($id)_busy": false $"clear($id)_busy": false $"clear($id)_gone": false} })
       followup_box: (if $finished { send-box $"fu($id)" $"/followup/($id)" "Follow up on this" } else { "" })
@@ -133,6 +145,10 @@ def clip-card [c: record]: nothing -> record {
   {
     id: ($c.id | into string) kind: response noun: clip status: done at: "" label: $"#($c.id)" href: $"#c-($c.id)" unstored: true
     edit: {url: $"/clips/($c.id)" sig: clip_text mode: save}
+    # where it came from, kept with it, not in its text
+    page: (if $c.source? == null { "" } else { $"/requests/#t-($c.source)" })
+    page_href: (if $c.source? == null { "" } else { $"/requests/#t-($c.source)" })
+    page_label: (if $c.source? == null { "" } else { $"#($c.source)" })
     html: ($text | md-html) raw: ($text | esc-html | str replace -a "\n" "&#10;")
     quote: ($text | str replace -a -r '(?s)```.*?```' ' ' | str replace -a -r '[*`#>"]' '' | str replace -a -r '\s+' ' ' | str trim | if ($in | str length) > 80 { ($in | str substring 0..<80) + "..." } else { $in })
   }

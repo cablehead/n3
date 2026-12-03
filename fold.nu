@@ -10,17 +10,19 @@
 #   n3.answer   {card, answer}
 #   n3.clear    {task, undo?}
 #   n3.sleep    {task, until}  /  n3.wake {task}
-#   n3.task     {task, stack}  joins a task to a stack ("" takes it out), the
-#                              same as having sent it from the stack
+#   n3.task     {task, stack, out?}  joins a task to a stack, or takes it
+#                              out (out: true); a task can be in several
 #
 # Clips and stacks, kept as Stacks2 keeps them in xs: a clip's text is its
 # frame's content, in the CAS, and a change to it is a new frame whose
 # content is the new text; a stack's changes are frames of their own,
 # merged over it; ids are the board's next number, as cards'.
 #
-#   n3.clip         {type, stack?, at}  content: the text
+#   n3.clip         {type, stack?, source?, at}  content: the text; source:
+#                                       the task it was made from
 #   n3.clip.update  {id, at}            content: the new text
-#   n3.stack        {name, clips, at}   a stack named as one already is,
+#   n3.stack        {name, clips, task?, at}  task: the thread that made it,
+#                                       which is in it; a stack named as one already is,
 #                                       that one (Stacks2: one name, one stack)
 #   n3.stack.update {id, name?, clips?, closed?, at}
 #   n3.brand        {hue, chroma, css} the colours picked with the page's
@@ -62,10 +64,16 @@ export def step [f: record]: record -> record {
     "n3.clear" => { let c = $b | card $m.task; if $c == null { return $b }; $b | put ($c | update cleared (not ($m.undo? | default false))) }
     "n3.sleep" => { $b | update sleeps { upsert ($m.task | into string) {until: $m.until last: ($b.cards | values | where re == ($m.task | into string) | get id | append ($m.task | into int) | math max)} } }
     "n3.wake" => { $b | update sleeps { reject -o ($m.task | into string) } }
-    "n3.task" => { let c = $b | card $m.task; if $c == null { return $b }; $b | put ($c | upsert stack ($m.stack? | default "" | into string | str replace -r '^s' '')) }
+    "n3.task" => {
+      let c = $b | card $m.task
+      let s = $m.stack? | default "" | into string | str replace -r '^s' ''
+      if $c == null or $s == "" { return $b }
+      let have = $c.stacks? | default []
+      $b | put ($c | upsert stacks (if ($m.out? | default false) { $have | where $it != $s } else { $have | append $s | uniq }))
+    }
     "n3.clip" => {
       let id = $b.n + 1
-      let b = $b | update n $id | update clips { upsert ($id | into string) {id: $id type: ($m.type? | default "Markdown") hash: $f.hash at: ($m.at? | default "")} }
+      let b = $b | update n $id | update clips { upsert ($id | into string) {id: $id type: ($m.type? | default "Markdown") hash: $f.hash at: ($m.at? | default "") source: ($m.source? | default null)} }
       let s = $b.stacks | get -o ($m.stack? | default "" | into string)
       if $s == null { $b } else { $b | put-stack ($s | update clips { append $id } | update at ($m.at? | default $s.at)) }
     }
@@ -73,7 +81,7 @@ export def step [f: record]: record -> record {
       let k = $m.id | into string
       let c = $b.clips | get -o $k
       if $c == null { return $b }
-      let b = $b | update clips { upsert $k ($c | merge {hash: $f.hash at: ($m.at? | default $c.at)}) }
+      let b = $b | update clips { upsert $k ($c | merge {hash: $f.hash at: ($m.at? | default $c.at) source: ($m.source? | default ($c.source? | default null))}) }
       # the stacks holding it moved too
       $b.stacks | values | where {|s| $c.id in $s.clips } | reduce --fold $b {|s, acc| $acc | put-stack ($s | update at ($m.at? | default $s.at)) }
     }
@@ -84,7 +92,10 @@ export def step [f: record]: record -> record {
       let same = $b | named $name
       if $same != null { return ($b | put-stack ($same | update clips { append $clips | uniq } | update at ($m.at? | default $same.at))) }
       let id = $b.n + 1
-      $b | update n $id | put-stack {id: $id name: $name clips: $clips closed: false at: ($m.at? | default "")}
+      let b = $b | update n $id | put-stack {id: $id name: $name clips: $clips closed: false at: ($m.at? | default "")}
+      # the thread it was made in is in it from the start
+      let t = if $m.task? == null { null } else { $b | card $m.task }
+      if $t == null { $b } else { $b | put ($t | upsert stacks (($t.stacks? | default []) | append ($id | into string) | uniq)) }
     }
     "n3.brand" => { $b | update brand (if ($m.reset? | default false) { null } else { $m | select hue chroma css }) }
     "n3.stack.update" => {

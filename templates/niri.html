@@ -149,11 +149,13 @@
     let primary = (() => { try { return sessionStorage.getItem('niri-primary') || ''; } catch { return ''; } })();
     // a column's stack: itself if it is one, else the stack it was started from
     const colOf = (id) => id && box.querySelector(`.niri-col[data-thread="${id}"]:not(.gone)`);
-    const stackOf = (c) => !c ? '' : c.dataset.lane === 'stack' ? c.dataset.thread : (c.dataset.stack || '');
+    // the stacks a column is in: a stack is its own; a thread can be in
+    // several (n3 #235), space apart in data-stack
+    const stackOf = (c) => !c ? [] : c.dataset.lane === 'stack' ? [c.dataset.thread] : (c.dataset.stack || '').split(' ').filter(Boolean);
     const related = (c) => {
       const p = colOf(primary); if (!p || c === p) return true;
       const sk = stackOf(p);
-      return !!sk && stackOf(c) === sk;
+      return stackOf(c).some((s) => sk.includes(s));
     };
     // the row's own order, the focus where it falls among its neighbours
     const cols = () => [...box.querySelectorAll('.niri-col:not(.gone)')].filter(related);
@@ -452,7 +454,7 @@
       // the stack a new task belongs to: the picked stack, else the stack of
       // the picked task, else the focus's stack (n2 #13415), so a task made
       // inside a focus stays in it
-      const sk = stackOf(colOf(here)) || stackOf(colOf(primary));
+      const sk = stackOf(colOf(here))[0] || stackOf(colOf(primary))[0];
       // and where you were: the focus, the picked column and its picked
       // card, as /stacks/13201/?focus=s13201&column=13234#c-13404 (n2 #13723)
       const q = new URLSearchParams(Object.entries({focus: primary, column: here}).filter(([, v]) => v)), k = pickedCard();

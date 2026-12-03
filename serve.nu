@@ -39,7 +39,7 @@ def live [each_board: closure] {
 def cols [b: record]: nothing -> string {
   let ss = $b | view stacks {|c| {c: $c} | .mj render $doc_card_tpl }
   let shut = $ss | where closed | each {|s| $"s($s.id)" }
-  let ts = $b | view threads | where {|t| $t.stack not-in $shut }
+  let ts = $b | view threads | where {|t| ($t.stacks | is-empty) or ($t.stacks | any {|s| $s not-in $shut }) }
   let cs = $ss | where not $it.closed | each {|s| {kind: stack ms: $s.ms s: $s} } | append ($ts | each {|t| {kind: task ms: $t.since_ms t: $t} })
   {cols: ($cs | sort-by ms --reverse) closed: ($ss | where closed | sort-by ms --reverse | select id name)} | .mj render $live_tpl
 }
@@ -130,12 +130,12 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
       .append n3.respond --meta ($b | select -o text status steps choices | merge {task: ($id | into int) at: (now)}) | ignore
       {id: ($before + 1)} | to json
     }
-    # a task joined to a stack, or taken out ({stack: ""}), as n2's
-    # POST /tasks/<id> {stack}
+    # a task joined to a stack, {stack}, or taken out of one, {stack, out:
+    # true}; a task can be in several
     ["POST" "/tasks/:id"] => {
       let s = try { $raw | from json } catch { {} }
       if ((board).cards | get -o $id) == null or ("stack" not-in ($s | columns)) { return ("A task and {stack}" | metadata set { merge {'http.response': {status: 400}} }) }
-      .append n3.task --meta {task: ($id | into int) stack: ($s.stack | default "" | into string)} | ignore
+      .append n3.task --meta {task: ($id | into int) stack: ($s.stack | default "" | into string) out: ($s.out? | default false)} | ignore
       {id: $id stack: $s.stack} | to json
     }
     ["POST" "/cards/:id"] => { .append n3.card --meta ($raw | from json | merge {id: ($id | into int)}) | ignore; {ok: true id: $id} | to json }
@@ -150,20 +150,21 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
       let text = $b.text? | default ""
       if ($text | str trim | is-empty) { return ("A clip needs text" | metadata set { merge {'http.response': {status: 400}} }) }
       let before = (board).n
-      $text | .append n3.clip --meta {type: ($b.type? | default "Markdown") stack: ($b.stack? | default null) at: (now)} | ignore
+      $text | .append n3.clip --meta {type: ($b.type? | default "Markdown") stack: ($b.stack? | default null) source: ($b.source? | default null) at: (now)} | ignore
       {id: ($before + 1 | into string)} | to json
     }
     ["POST" "/clips/:id"] => {
       let text = $raw | from json | get -o clip_text | default ""
       if ($text | str trim | is-empty) or ((board).clips | get -o $id) == null { return ("No such clip, or no text" | metadata set { merge {'http.response': {status: 400}} }) }
-      $text | .append n3.clip.update --meta {id: ($id | into int) at: (now)} | ignore
+      let src = $raw | from json | get -o source
+      $text | .append n3.clip.update --meta ({id: ($id | into int) at: (now)} | if $src != null { insert source $src } else { $in }) | ignore
       $text | view clip-html
     }
     ["POST" "/stacks"] => {
       let b = $raw | from json
       let name = $b.name? | default "" | str trim
       if $name == "" { return ("A stack needs a name" | metadata set { merge {'http.response': {status: 400}} }) }
-      .append n3.stack --meta {name: $name clips: ($b.clips? | default [] | each { into int }) at: (now)} | ignore
+      .append n3.stack --meta {name: $name clips: ($b.clips? | default [] | each { into int }) task: ($b.task? | default null) at: (now)} | ignore
       let s = (board).stacks | values | where {|s| ($s.name | str downcase) == ($name | str downcase) } | get 0
       {id: ($s.id | into string)} | to json
     }
