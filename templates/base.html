@@ -1,10 +1,8 @@
-{#- Every n2 page extends this. A page sets:
-      title        the <title>
-      description  optional, for the meta tag
-      current      this page's path, as listed in the contents (e.g. /schema/)
-      rev          the static/ cache-buster
-    and fills blocks: head (extra <head> content), body_attrs, contents (a
-    <ul> of this page's sections, nested under it in the nav), main, scripts. -#}
+{#- The page every n3 page extends: the board (niri.html) and /design
+    (design.html). It draws the top row (the brand, its status, the glance
+    and the New box) and holds the scripts every page shares. A page sets
+    title, description, rev (the static/ cache-buster) and own_stream, and
+    fills the blocks head, body_attrs, main and scripts. -#}
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -70,31 +68,10 @@
   /* The request box, at the top of every page: the shared send-box, a
      little larger. */
   .request-area { margin: 0 0 var(--size-3); }
-  /* Less space above the page than notes.css gives (n2 #2231): --size-2
-     at the top, not --size-6, and the sticky nav stops at the same line. */
+  /* Less space above the page than notes.css gives. */
   @media (min-width: 48rem) { body { padding-top: var(--size-2); } }
-  @media (min-width: 64rem) { nav { top: var(--size-2); max-height: calc(100vh - 2 * var(--size-2)); } }
   .request-area .send-box input, .request-area .send-box button { font-size: var(--font-size-0); padding: var(--size--1) var(--size-1); }
   .request-area .send-box button { padding-inline: var(--size-2); }
-  @media (min-width: 64rem) {
-    /* The contents column fits its contents (up to 17rem: the status row,
-       with every icon showing, must fit; n2 #2167), and the gap
-       between it and the page is size-0: the whole gap, rather than the
-       empty rest of a fixed-width column. */
-    body { grid-template-columns: fit-content(17rem) minmax(0, 1fr); column-gap: var(--size-0); }
-  }
-  /* The page's sections beside the page nav (nav lab: sections beside, the
-     default), in a column of their own from the top, rather than nested
-     under the page's entry. Narrow, and with sections nested, they stay in
-     the fold under the entry. */
-  #page-toc { display: none; }
-  @media (min-width: 64rem) {
-    html.toc-beside body { grid-template-columns: fit-content(36rem) minmax(0, 1fr); }
-    html.toc-beside nav { display: flex; align-items: flex-start; gap: var(--size-0); }
-    html.toc-beside nav > details { flex: none; max-width: 17rem; }
-    html.toc-beside #page-toc { display: block; flex: none; max-width: 17rem; }
-    #page-toc a { color: var(--neutral-1-dim); }
-  }
   /* The top of the nav: n2, then its status. The status (connection, then
      notifications) sits beside n2 when the nav is a sidebar, and beside
      "contents" when it is folded on a narrow screen, so it is always in view.
@@ -106,11 +83,6 @@
      green while live (Stellar has no green: darker on light, lighter on
      dark), the page's red when not connected. */
   .conn { display: inline-flex; align-items: center; gap: 5px; font-size: var(--font-size--2); font-variant-numeric: tabular-nums; padding: 1px 8px 1px 7px; border-radius: 10px; background: var(--neutral-3); color: var(--neutral-1-dim); white-space: nowrap; }
-  /* The nav's groups (n2 #2197): a small heading over a group's pages. */
-  #pages .nav-group { display: block; margin-top: 6px; font-size: var(--font-size--2); text-transform: uppercase; letter-spacing: 0.04em; color: var(--neutral-1-dim); }
-  #pages li.in-group > a { padding-left: 10px; }
-  #pages .nav-sub { display: block; margin: 4px 0 0 10px; font-size: var(--font-size--2); color: var(--neutral-1-dim); }
-  #pages li.in-sub > a { padding-left: 20px; }
   .conn .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--neutral-6); flex: none; }
   .conn .ms { min-width: 3.2ch; text-align: right; }
   .conn:not([data-state]) .dot { background: var(--info-7); }
@@ -174,35 +146,20 @@
   /* The light/dark crossfade (n2Mode in the head): the whole page, a
      quarter second. */
   html.mode-fade::view-transition-old(root), html.mode-fade::view-transition-new(root) { animation-duration: 250ms; animation-timing-function: ease-in-out; }
-  /* On a wide screen the nav waits, unseen, until it is lined up with the
-     page (align, in the nav's script), then appears in place, rather than
-     being seen to move. */
-  @media (min-width: 64rem) { html:not(.nav-aligned) nav { visibility: hidden; } }
   /* The status row keeps one width while it loads and changes state
      (icons arriving, "connecting" becoming "live 4ms"), so a nav it sizes
      never pushes the page sideways. */
   #mode, #notify { width: 24px; flex: none; }
-  /* The sidebar nav scrolls when it is taller than the window: keep room for
-     its scrollbar from the start, so one appearing never pushes the page. */
-  @media (min-width: 64rem) { nav { scrollbar-gutter: stable; } }
   /* One width whatever it says ("live 4ms" to "not connected" or "slow
      12000ms"), so nothing beside it moves as it changes. */
   .conn { box-sizing: border-box; width: calc(9.8em + 16px); }
-  /* Nav lab's visible links: a scroll-spied entry, a hovered entry's
-     target, and the entries for what you point at in the page. */
-  /* The spy's entries: what is on screen, bright and bold beside its bar. */
-  a.n2-inview, #page-toc a.n2-inview { color: var(--neutral-1-on); font-weight: 600; }
-  .n2-inview-bar { list-style: none; position: absolute; left: -10px; width: 3px; border-radius: 2px; background: var(--neutral-6); pointer-events: none; display: none; }
-  nav a.nav-from { background: var(--neutral-3); color: var(--neutral-1-on); }
-  .nav-target { outline: 2px solid var(--neutral-8); outline-offset: 2px; }
   /* --- the sketch's top row (n2 #2432, step 2; on every page since n2 #2763): n2, the connection, the
      glance and the request box on one line across the page. The script at
      the end moves the real elements here, so every stream and script that
      drives them keeps working. --- */
   /* Pinned: the one part of a page that never scrolls away (n2 #2763). */
   .sf-row { grid-column: 1 / -1; display: flex; align-items: center; gap: 14px; height: 46px; box-sizing: border-box; position: sticky; top: 0; z-index: 5; margin: 0 0 var(--size-0); background: var(--neutral-1); }
-  @media (min-width: 64rem) { body:has(#sf-row) nav { top: 56px !important; max-height: calc(100vh - 64px) !important; } }
-  .sf-row #nav-top { margin: 0 !important; min-height: 0 !important; flex: none; flex-wrap: nowrap; }
+  .sf-row #nav-top { margin: 0; min-height: 0; flex: none; flex-wrap: nowrap; }
   .sf-row #sv-glance { margin: 0; flex: none; flex-wrap: nowrap; }
   .sf-row .request-area { margin: 0 0 0 auto; align-self: flex-start; margin-top: 9px; position: relative; flex: 0 1 14rem; transition: flex-basis 180ms ease-in-out; }
   .sf-row .request-area:focus-within, .sf-row .request-area.sf-open { flex: 0 1 100ch; margin-top: 0; }
@@ -269,7 +226,7 @@
     .sf-row nav > details > summary::before { content: "\2630"; font-size: var(--font-size-1); }
     .sf-row :is(nav > details, #settings)[open] > summary { background: var(--neutral-5); }
     /* Each opens down to the bottom inset, so its end clears an app's own buttons there (Pai Sho's, n2 #5418): 100% is the bar it hangs from. */
-    .sf-row :is(nav > details > #pages, #settings > menu) { position: absolute; top: 100%; left: 0; right: 0; z-index: 6; max-height: calc(100dvh - 100% - env(safe-area-inset-bottom, 0px)); overflow-y: auto; margin: 0; padding: var(--size-0) var(--gutter); background: var(--neutral-1); border-bottom: var(--border-width-1) solid var(--neutral-4); box-shadow: var(--shadow-2); font-size: var(--font-size-0); }
+    .sf-row #settings > menu { position: absolute; top: 100%; left: 0; right: 0; z-index: 6; max-height: calc(100dvh - 100% - env(safe-area-inset-bottom, 0px)); overflow-y: auto; margin: 0; padding: var(--size-0) var(--gutter); background: var(--neutral-1); border-bottom: var(--border-width-1) solid var(--neutral-4); box-shadow: var(--shadow-2); font-size: var(--font-size-0); }
     #settings menu { list-style: none; }
     #settings menu .icon-btn { width: 100%; height: auto; justify-content: flex-start; gap: var(--size-0); padding: var(--size--1) 0; font-size: var(--font-size-0); }
     #settings menu .icon-btn::after { content: attr(aria-label); }
@@ -304,80 +261,25 @@
 {% block head %}{% endblock %}
 </head>
 <body data-signals:n2beat__ifmissing="''"{% if not own_stream %} data-stream{% endif %}{% block body_attrs %}{% endblock %}>
-<nav aria-label="contents"{% if not own_stream %} data-init="window.n2StreamAt = performance.now(), @get('/nav?page={{ current | urlencode }}&rev={{ nav_rev }}', {retry: 'always', openWhenHidden: true, filterSignals: {include: /^$/}})"{% endif %}><details{% if not pages %} hidden{% endif %}><summary>contents</summary>
-{#- The same on every page, as in the todomvc notes pages: every page in one
-    fixed order, the current one marked aria-current with its own sections
-    (its contents block) nested under it. -#}
-{#- pages comes from serve.nu (PAGES), and the list is live: a page with
-    no stream of its own holds /nav, which sends it again (see nav-pages);
-    the current entry (li.here) is never patched, so its sections stay put. -#}
-{#- The page's live stream (its own, or the nav's /nav) opens once, as the
-    page starts; Datastar reconnects it after a restart (n2 #11060). -#}
-{#- The heartbeat's echo, back from the page's own stream (base.html's
-    connection signal times it). -#}
+{#- The heartbeat's echo, back from the page's own stream (the connection
+    signal below times it). -#}
 <span hidden data-effect="$n2beat && window.n2Beat && window.n2Beat($n2beat)"></span>
+{#- The top row: the brand and its status, the glance, and the request box,
+    which opens in the middle of the window with N or Cmd+K. -#}
+<div id="sf-row" class="sf-row">
 <p id="nav-top" class="nav-top">{% if brand_link %}{{ brand_link | safe }}{% else %}<a href="/" class="brand">{{ brand }}</a>{% endif %}{% block brand_tail %}{% endblock %}<span id="nav-status" class="nav-status" data-no-anchor><span id="conn" class="conn" role="status" aria-live="polite" title="connection to the server: a ping every 3 seconds, timed"><span class="dot"></span><span class="word">connecting</span><span class="ms"></span></span>{% if disk %}{{ disk | safe }}{% endif %}<button type="button" id="drafts" class="icon-btn" hidden aria-label="go to unsent text">{{ icons.pencil | safe }}<span class="count"></span></button><button type="button" id="brand" class="icon-btn" aria-expanded="false" aria-controls="brand-pop" aria-label="brand colour" title="brand: the background colour"><span class="brand-swatch"></span></button><button type="button" id="mode" class="icon-btn" aria-label="switch light or dark" title="switch light or dark">{{ icons.moon | safe }}{{ icons.sun | safe }}</button><button type="button" id="rec-btn" class="icon-btn" aria-pressed="false" aria-label="show the engine your screen" title="show the engine your screen: press to record it, press again to stop; the recording goes into New, to send with a note">{{ icons.record | safe }}</button><button type="button" id="notify" class="icon-btn" data-state="off" aria-pressed="false" aria-label="notify me" title="notify me: off">{{ icons.bell_off | safe }}{{ icons.bell | safe }}</button><button type="button" id="notify-test" class="icon-btn" hidden aria-label="send a test notification" title="send a test notification in 3 seconds (switch away to see it as you would)">{{ icons.send | safe }}<span class="count"></span></button></span></p>
 {%- if glance %}{{ glance | safe }}{% endif %}
-<ul id="pages">
-{%- for p in pages %}
-  {%- if p.href == current %}
-  <li id="{{ p.id }}" class="here{% if p.group %} in-group{% endif %}{% if p.sub %} in-sub{% endif %}">{% if p.head %}<span class="nav-group">{{ p.group }}</span>{% endif %}{% if p.subhead %}<span class="nav-sub">{{ p.sub }}</span>{% endif %}<a href="{{ p.href }}" aria-current="page">{{ p.name }}</a>{% block contents %}{% endblock %}</li>
-  {%- else %}
-  <li id="{{ p.id }}"{% if p.group %} class="in-group{% if p.sub %} in-sub{% endif %}"{% endif %}>{% if p.head %}<span class="nav-group">{{ p.group }}</span>{% endif %}{% if p.subhead %}<span class="nav-sub">{{ p.sub }}</span>{% endif %}<a href="{{ p.href }}">{{ p.name }}</a></li>
-  {%- endif %}
-{%- endfor %}
-</ul>
-</details><div id="page-toc" aria-label="this page"></div></nav>
+{%- if request_box %}{% include "request_area.html" %}{% endif %}
+</div>
 <script>
-  // The contents is a sidebar when the page is wide, always open, and a
-  // collapsed <details> at the top when narrow, closing again once a link is
-  // picked. As in the todomvc notes pages.
-  const contents = document.querySelector('nav details');
-  // A page whose body has data-fold keeps the narrow bar at any width: the
-  // contents in a fold in the top row, no sidebar (n2 #11847).
+  // Narrow, the top row folds (html.fold): its settings go into a menu. A
+  // page whose body has data-fold keeps the narrow bar at any width.
   const wide = document.body.hasAttribute('data-fold') ? {matches: false, addEventListener() {}} : window.matchMedia('(min-width: 64rem)');
   const foldBar = () => document.documentElement.classList.toggle('fold', !wide.matches);
   foldBar(); wide.addEventListener('change', foldBar);
-  // The status (connection and notifications) sits beside n2 when the nav
-  // is open as a sidebar, and beside "contents" when it is folded, so it is
-  // always in view. Its buttons don't fold the nav when it is in the summary.
+  // The status's buttons act on their own, never as a link or a fold.
   const status = document.getElementById('nav-status');
-  const fit = () => { contents.open = wide.matches; };
   status.addEventListener('click', (e) => { if (e.target.closest('button')) e.preventDefault(); });
-  // On a wide screen the nav lines up with the page: its top row level with
-  // the page's title, and its list of pages starting level with the page's
-  // first content after the title (the element marked data-nav-anchor). Measured within each column, so
-  // scrolling doesn't skew it.
-  // How the nav ties to the page, as chosen in the nav piece's lab on /design/nav/ (kept in
-  // this browser): align none | title | content; spy and hover on or off.
-  const navPref = (k, d) => { try { return localStorage.getItem('n2-nav-' + k) ?? d; } catch { return d; } };
-  const align = () => {
-    const top = document.getElementById('nav-top'), pages = document.getElementById('pages');
-    const mode = navPref('align', 'title');
-    top.style.marginTop = top.style.minHeight = pages.style.marginTop = '';
-    // Before main is parsed there is nothing to line up with: stay unseen.
-    if (!document.getElementById('content')?.nextElementSibling && document.readyState === 'loading') return;
-    document.documentElement.classList.add('nav-aligned');
-    // The line to level with: the request box at the top of the page, or
-    // the page's title where there is none.
-    const h1 = document.querySelector('main > .request-area') || document.querySelector('main h1');
-    if (!wide.matches || !h1 || mode === 'none') return;
-    const nav = document.querySelector('nav').getBoundingClientRect(), main = document.getElementById('content').getBoundingClientRect();
-    const t = h1.getBoundingClientRect();
-    top.style.marginTop = `${Math.max(0, t.top - main.top - (top.getBoundingClientRect().top - nav.top))}px`;
-    top.style.minHeight = `${t.height}px`;
-    if (mode === 'title') return;
-    const anchor = document.querySelector('main [data-nav-anchor]') || h1.nextElementSibling;
-    if (!anchor) return;
-    const gap = (anchor.getBoundingClientRect().top - main.top) - (pages.getBoundingClientRect().top - nav.top);
-    if (gap > 0) pages.style.marginTop = `${gap}px`;
-  };
-  addEventListener('DOMContentLoaded', align);
-  wide.addEventListener('change', align);
-  addEventListener('resize', align);
-  wide.addEventListener('change', fit);
-  fit();
-  contents.addEventListener('click', (e) => { if (!wide.matches && e.target.closest('a')) contents.open = false; });
   // The connection signal, beside n2 in the nav, after the box office in
   // datastar-instant-intent: a ping every 3s, timed. "live" with the round
   // trip while the server answers; "not connected" after two pings in a row
@@ -442,16 +344,6 @@
     };
     document.addEventListener('datastar-fetch', (e) => {
       const type = e.detail && e.detail.type;
-      // When the stream (or a reply) last changed the page: the watchdog
-      // below says how long before an area got stuck.
-      if (typeof type === 'string' && type.startsWith('datastar-patch')) window.n2LastPatch = performance.now();
-      // The stream's own story, for the watchdog's report: how often it was
-      // (re)started, and the last thing that happened to it.
-      const st = window.n2Stream = window.n2Stream || {starts: 0, errors: 0, last: '', at: 0};
-      if (type === 'started') st.starts += 1;
-      if (typeof type === 'string' && type.startsWith('datastar-patch')) st.patches = (st.patches || 0) + 1;
-      if (type === 'error' || type === 'retrying' || type === 'retries-failed') st.errors += 1;
-      st.last = type; st.at = performance.now();
       if (type === 'error' || type === 'retrying' || type === 'retries-failed') { misses = 2; show('down', 'not connected'); }
     });
     const tick = streams ? beatTick : ping;
@@ -817,44 +709,25 @@
   })();
 </script>
 <main id="content">
-{%- if request_box %}{% include "request_area.html" %}{% endif %}
 {% block main %}{% endblock %}
 </main>
 <script>
-  // The top row, on every page (n2 #2763): n2, the connection and the glance
-  // moved out of the nav, and the request box out of the page, into one row
-  // across the top. Cmd+K (Ctrl+K off a Mac) opens the box with its choices
-  // (below); Escape gives the keys back to the page.
+  // The top row (drawn above main): narrow, its settings go into a menu at
+  // its end, and come back when wide.
   (() => {
-    const row = document.createElement('div'); row.id = 'sf-row'; row.className = 'sf-row';
-    document.querySelector('nav').before(row);
-    const area = document.querySelector('#content > .request-area');
-    // a page without the glance leaves it out (append writes a missing one as "null")
-    row.append(...[document.getElementById('nav-top'), document.getElementById('sv-glance')].filter(Boolean));
-    if (area) { row.append(area); const k = document.createElement('span'); k.className = 'sf-hint'; k.innerHTML = '<kbd>&#8984;</kbd><kbd>K</kbd>'; area.append(k); }
-    // Narrow (n2 #1872): the contents fold moves to the start of the row,
-    // and the settings into a menu at its end; wide, both go back.
+    const row = document.getElementById('sf-row');
+    const area = row.querySelector('.request-area');
+    if (area) { const k = document.createElement('span'); k.className = 'sf-hint'; k.innerHTML = '<kbd>&#8984;</kbd><kbd>K</kbd>'; area.append(k); }
     {
-      const nav = document.querySelector('nav'), top = document.getElementById('nav-top'), status = document.getElementById('nav-status');
       const settings = document.createElement('details'); settings.id = 'settings';
       settings.innerHTML = '<summary aria-label="settings" title="settings">&#8943;</summary><menu></menu>';
       const menu = settings.querySelector('menu');
       // a page can send more of the row into the menu when narrow, by id
-      // (data-fold-knobs on its body: the columns page, n2 #12905)
+      // (data-fold-knobs on its body)
       const extra = (document.body.dataset.foldKnobs || '').split(' ').filter(Boolean).map((id) => document.getElementById(id)).filter(Boolean);
       const knobs = ['brand', 'mode', 'notify', 'notify-test'].map((id) => document.getElementById(id)).filter(Boolean).concat(extra);
-      // The fold goes in a nav of its own, so it keeps the nav's look and
-      // what the page does with links in a nav.
-      const pagesNav = document.createElement('nav'); pagesNav.setAttribute('aria-label', 'pages');
-      // The contents fold with the bar (a page with data-fold keeps it at any
-      // width); the settings go into the menu only when the window is narrow,
-      // so a wide window shows them all (n2 #12697).
       const roomy = window.matchMedia('(min-width: 64rem)');
       const bar = () => {
-        // no pages to list (n3): no fold in the bar
-        if (contents.hidden) {}
-        else if (!wide.matches) { pagesNav.append(contents); row.prepend(pagesNav); }
-        else if (pagesNav.isConnected) { nav.prepend(contents); pagesNav.remove(); }
         if (!roomy.matches) {
           if (!settings.isConnected) { row.append(settings); for (const k of knobs) { const li = document.createElement('li'); li.append(k); menu.append(li); } }
         } else if (settings.isConnected) {
@@ -863,9 +736,9 @@
           menu.replaceChildren();
         }
       };
-      bar(); wide.addEventListener('change', bar); roomy.addEventListener('change', bar);
-      // A tap outside an open fold or menu closes it.
-      document.addEventListener('click', (e) => { if (wide.matches) return; for (const d of row.querySelectorAll(':scope > nav > details[open], :scope > #settings[open]')) if (!d.contains(e.target)) d.open = false; });
+      bar(); roomy.addEventListener('change', bar);
+      // A tap outside the open menu closes it.
+      document.addEventListener('click', (e) => { if (settings.open && !settings.contains(e.target)) settings.open = false; });
     }
     // Opening a task's follow up puts the cursor in its box, brought into
     // view smoothly, on any page that shows one (n2 #11928).
@@ -928,178 +801,25 @@
       if (a) e.preventDefault();
       zoom(el);
     });
-    // The request box's choices (design: send-box, n2 #5103, #5201), the
-    // ask's .choices under the box, each with its key. Cmd+K (Ctrl+K) opens
-    // the box with them; typing shows them too. Enter asks about this page
-    // (what the box always did); Cmd+Enter starts a new page about the text
-    // (sent as "New page: ...", which is not tagged with this page).
-    // Clicking a choice does the same.
+    // The New box opens in the middle of the window, with N or Cmd+K
+    // (Ctrl+K off a Mac; on a Mac, Ctrl+K in a text box deletes to the end
+    // of the line), and folds away once it holds nothing and loses focus.
     const mod = /Mac|iPhone|iPad/.test(navigator.platform) ? '\u2318' : 'Ctrl';
-    const menu = document.createElement('div'); menu.className = 'choices'; menu.setAttribute('role', 'listbox'); menu.hidden = true; area?.append(menu);
-    let opened = false;
-    const send = (text) => { const i = input(); if (!i?.value.trim()) return i?.focus(); if (text !== undefined) { i.value = text; i.dispatchEvent(new Event('input', {bubbles: true})); } i.form.requestSubmit(); };
-    const newPage = () => send('New page: ' + input().value.trim());
-    const here = document.querySelector('nav #pages li.here > a')?.textContent.trim() || document.title;
-    // Each choice's keys are drawn like the Cmd+K hint beside the box: one
-    // key per <kbd>, as glyphs (\u21b5 is Return).
-    menu.replaceChildren(...[['Ask about this page (' + here + ')', ['\u21b5'], () => send()], ['Start a new page', [mod, '\u21b5'], newPage]].map(([label, keys, run], i) => {
-      const b = document.createElement('button'); b.type = 'button'; b.className = i ? 'choice' : 'choice picked';  // the first is Enter's b.setAttribute('role', 'option');
-      const k = document.createElement('span'); k.append(...keys.map((t) => { const kb = document.createElement('kbd'); kb.textContent = t; return kb; }));
-      b.append(label, k); b.addEventListener('click', run); return b;
-    }));
-    const draw = () => { menu.hidden = !area.matches(':focus-within') || !(opened || input()?.value.trim()); };
-    menu.addEventListener('mousedown', (e) => e.preventDefault());
-    // Cmd+K on a Mac (Ctrl+K elsewhere) opens New: on a Mac, Ctrl+K in a
-    // text box deletes to the end of the line, and stays that (n2 #12173)
-    window.n2New = () => { opened = true; area?.classList.add('new-open'); input()?.focus(); draw(); };
+    window.n2New = () => { area?.classList.add('new-open'); input()?.focus(); };
     document.addEventListener('keydown', (e) => { if ((mod === 'Ctrl' ? e.ctrlKey : e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); (window.n2CmdK || window.n2New)(); } });
-    area?.addEventListener('input', draw);
-    area?.addEventListener('focusout', () => setTimeout(() => { if (!area.matches(':focus-within')) { opened = false; area.classList.remove('new-open'); draw(); } }));
-    area?.addEventListener('submit', () => { opened = false; menu.hidden = true; });
-    area?.addEventListener('keydown', (e) => {
-      if (!e.target.matches?.('.send-box input:not([type=hidden])')) return;
-      if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); newPage(); }
-    });
-    area?.addEventListener('keydown', (e) => { if (e.key === 'Escape') { input()?.blur(); (document.getElementById('sv') || document.getElementById('content'))?.focus?.(); } });
+    area?.addEventListener('focusout', () => setTimeout(() => { if (!area.matches(':focus-within')) area.classList.remove('new-open'); }));
+    area?.addEventListener('keydown', (e) => { if (e.key === 'Escape') { input()?.blur(); document.getElementById('content')?.focus?.(); } });
     // Pressing Send must not take the focus out of the box: in Safari a
     // button takes no focus, so the box would lose it on mousedown, fold up,
     // hide Send, and the click would land on nothing (n2 #2478).
     area?.addEventListener('mousedown', (e) => { if (e.target.closest('.send-box button')) e.preventDefault(); });
     // The box stays open while it holds anything unsent: data-class:sf-open
     // on the area, from its signals (request_area.html).
-    // Folded, the box just says "New" (n2 #2608).
     const word = () => { const i = input(); if (i) i.placeholder = (area.matches(':focus-within') || area.classList.contains('sf-open')) ? 'New request' : 'New'; };
     area?.addEventListener('focusin', word); area?.addEventListener('focusout', () => setTimeout(word)); area?.addEventListener('input', word); word();
   })();
 </script>
 <script>
-  // Line the nav up with the page now, before the first paint (align is
-  // defined with the nav, above), so nothing moves as the page appears.
-  align();
-  // The in-view spy, for any contents list: the entries whose sections are
-  // mostly on screen get the n2-inview mark and one solid bar beside them.
-  // list: the contents; links: its entries; target(a): the heading a entry
-  // stands for; scroller: what scrolls (the window unless given); end(): the
-  // bottom of the last section. A section runs from its heading to the next.
-  // A list redrawn live (the requests page's statuses) passes list and links
-  // as functions, looked up afresh each time, and shown(a) when "in view"
-  // means something other than a section on screen; it calls the returned
-  // track after each redraw.
-  window.n2Inview = ({list, links, target, scroller = null, end, shown = null}) => {
-    const getList = typeof list === 'function' ? list : () => list;
-    const getLinks = typeof links === 'function' ? links : () => links;
-    if (typeof list !== 'function' && (!list || !links.length)) return () => {};
-    // The bar is placed against the list: make it a containing block, but
-    // leave a list that is already positioned (sticky contents) as it is.
-    // In a <ul> or <ol> the bar is an item the reader skips, so the list
-    // holds only list items. A redrawn list gets a fresh bar.
-    let bar = null;
-    const makeBar = (l) => {
-      if (getComputedStyle(l).position === 'static') l.style.position = 'relative';
-      const x = document.createElement(/^(UL|OL)$/.test(l.tagName) ? 'li' : 'div'); x.className = 'n2-inview-bar'; x.setAttribute('aria-hidden', 'true');
-      l.append(x); return x;
-    };
-    const track = () => {
-      const l = getList(), ls = getLinks() || [];
-      if (!l) return;
-      if (!bar || bar.parentElement !== l) { bar?.remove(); bar = makeBar(l); }
-      const b = bar;
-      let on;
-      if (shown) on = ls.filter(shown);
-      else {
-        const sr = scroller ? scroller.getBoundingClientRect() : {top: 0, bottom: innerHeight};
-        const view = {top: Math.max(sr.top, 0), bottom: Math.min(sr.bottom, innerHeight)};
-        // A heading not drawn (its section hidden) is never in view.
-        const tops = ls.map((a) => { const t = target(a); return t && t.offsetParent ? t.getBoundingClientRect().top : Infinity; }), last = end();
-        on = ls.filter((a, i) => {
-          const top = tops[i], bottom = i + 1 < tops.length ? Math.max(top, tops[i + 1]) : last, h = Math.max(1, bottom - top);
-          const seen = Math.max(0, Math.min(bottom, view.bottom) - Math.max(top, view.top));
-          return seen > h / 2 || seen > (view.bottom - view.top) / 2;
-        });
-      }
-      ls.forEach((a) => a.classList.toggle('n2-inview', on.includes(a)));
-      if (!on.length || !l.offsetParent) { b.style.display = 'none'; return; }
-      const lr = l.getBoundingClientRect(), f = on[0].getBoundingClientRect(), z = on.at(-1).getBoundingClientRect();
-      Object.assign(b.style, {display: 'block', top: (f.top - lr.top + l.scrollTop) + 'px', height: (z.bottom - f.top) + 'px'});
-    };
-    // The window scrolls too when the scroller is itself on a scrolling page.
-    [scroller, window].forEach((x) => x?.addEventListener('scroll', () => requestAnimationFrame(track), {passive: true}));
-    addEventListener('resize', () => requestAnimationFrame(track));
-    track(); setTimeout(track, 600);
-    return track;
-  };
-  // The contents track the page (n2 #2763), as the requests page's list
-  // tracks its preview: the entries whose sections are mostly on screen get
-  // one solid bar beside them. A section runs from its heading to the next
-  // heading the contents link to. Tracking, never selecting.
-  (() => {
-    // A page whose sections come from a document (the engine page, from
-    // ENGINE.md) has no contents of its own: build them from its headings,
-    // so its sections are a stack beside it too (n2 #2769). Only headings
-    // on show: design's hidden column titles ("groups", "pieces") were
-    // listed as its sections (n2 #2691). Nor a fold's: those are its
-    // text's own, inside its block (n2 #2996). A transcluded page is one
-    // section, named by its title, not its own headings.
-    const here = document.querySelector('nav #pages li.here');
-    if (here && !here.querySelector(':scope > ul')) {
-      const hs = [...document.querySelectorAll('#content h2, #content .transclusion')].filter((h) => !h.closest('.dz-piece, .story-render, .card, .doc-fold') && !(h.matches('h2') && h.closest('.transclusion')) && h.getClientRects().length);
-      const named = (h) => (h.matches('.transclusion') ? h.querySelector('.transclusion-head a')?.textContent : h.textContent)?.trim() || '';
-      if (hs.length > 1) {
-        const ul = document.createElement('ul');
-        // A diff view's file list (diffview.html, n2 #2755), drawn after the
-        // view by the server, goes under the entry of the heading the view
-        // is in: the real element, so the stream's redraw of an entry (its
-        // tick) still finds it by id.
-        const tocs = [...document.querySelectorAll('#content .dv-toc')].filter((t) => !t.closest('.story-render'));
-        hs.forEach((h, i) => {
-          if (!h.id) h.id = 'sec-' + named(h).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-          const li = document.createElement('li'), a = document.createElement('a'); a.href = '#' + h.id; a.textContent = named(h); li.append(a);
-          const next = hs[i + 1];
-          tocs.filter((t) => (h.compareDocumentPosition(t) & Node.DOCUMENT_POSITION_FOLLOWING) && (!next || (next.compareDocumentPosition(t) & Node.DOCUMENT_POSITION_PRECEDING))).forEach((t) => li.append(t));
-          ul.append(li);
-        });
-        here.append(ul);
-      }
-    }
-    const list = document.querySelector('nav #pages li.here > ul'); if (!list) return;
-    // Sections beside the page nav (nav lab, default) on a wide screen; under
-    // the page's entry otherwise. The same list moves, so tracking follows.
-    // A list marked data-nav-nested (the requests page's statuses, lined up
-    // with its columns) always stays under its entry.
-    const toc = document.getElementById('page-toc');
-    const placeToc = () => {
-      const beside = wide.matches && navPref('toc', 'beside') === 'beside' && !list.hasAttribute('data-nav-nested');
-      document.documentElement.classList.toggle('toc-beside', beside);
-      (beside ? toc : here).append(list);
-    };
-    placeToc();
-    wide.addEventListener('change', () => { placeToc(); align(); });
-    const links = [...list.querySelectorAll('a[href^="#"]')].filter((a) => a.getAttribute('href').length > 1 && document.getElementById(a.getAttribute('href').slice(1)));
-    n2Inview({list, links, target: (a) => document.getElementById(a.getAttribute('href').slice(1)), end: () => document.getElementById('content').getBoundingClientRect().bottom});
-  })();
-  // Links between the nav and the page, made visible (nav lab choice):
-  // hover both ways: pointing at a nav entry outlines its target; pointing at
-  // something a nav entry links to marks that entry. The requests list is
-  // re-rendered by /sse, so the links are looked up afresh each time. (What
-  // is on screen is the shared spy's job, above.)
-  (() => {
-    const hover = navPref('hover', '0') === '1';
-    if (!hover) return;
-    const links = () => [...document.querySelectorAll('nav a[href^="#"]')].filter((a) => a.getAttribute('href').length > 1);
-    const target = (a) => document.getElementById(a.getAttribute('href').slice(1));
-    if (hover) {
-      document.addEventListener('mouseover', (e) => {
-        document.querySelectorAll('.nav-target').forEach((x) => x.classList.remove('nav-target'));
-        document.querySelectorAll('nav a.nav-from').forEach((x) => x.classList.remove('nav-from'));
-        const a = e.target.closest('nav a[href^="#"]');
-        if (a) { target(a)?.classList.add('nav-target'); return; }
-        const inMain = e.target.closest('main');
-        if (!inMain) return;
-        const ids = new Set(); for (let el = e.target; el && el !== inMain; el = el.parentElement) if (el.id) ids.add(el.id);
-        links().forEach((l) => { if (ids.has(l.getAttribute('href').slice(1))) l.classList.add('nav-from'); });
-      });
-    }
-  })();
   // Every time[data-ms] as how long ago, counting up each second: seconds
   // while under a minute, then minutes and seconds, then hours, minutes and
   // seconds, then days and hours. Looks the times up afresh on each tick,
