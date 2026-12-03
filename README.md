@@ -1,77 +1,124 @@
 # n3
 
-n3 is a board you share with an engine, an LLM harness running on the same machine. You send it requests, and its answers come back as cards, one column per task. It's the columns page from n2, rebuilt on vanilla [http-nu](https://github.com/cablehead/http-nu), with everything kept in an [xs](https://github.com/cablehead/xs) store.
+n3 is a local web board you share with an AI engine running on the same machine. You send requests from the browser. The engine answers each request in its own column of cards.
 
-It needs [http-nu](https://github.com/cablehead/http-nu) 0.18.4 or later, which brings its own Nushell and xs store. Deno sends the notifications, and `n3-mermaid` draws diagrams, but n3 runs without either: with no Deno nothing is pushed, and with no `n3-mermaid` a diagram shows as its source.
+Each card in a thread shows where that task stands. An in-flight card lists steps the engine ticks off while it works. An ask card presents choices with a reply box for decisions only you can make. A snoozed card marks work waiting on something outside the board. Finished work ends on a done card.
 
-To run it, then open https://127.0.0.1:3093:
+You also share documents called stacks alongside your threads. Each stack is a column of Markdown or HTML clips you read and edit in place. Focusing a document shows only that document with the threads linked to it. Editing a clip files a task containing your diff so the engine sees what changed.
+
+Press `N` to open the New box and start a thread. You can attach pasted images or a screen recording that logs your keystrokes. Open a thread's `Cmd+K` menu to answer an ask or send a follow-up. That menu also adds threads to documents or removes them. `J` and `K` step through cards in a column. Press `/` to search threads by card text. Press `C` to clear a thread into the cleared filter. Tagging filters the board to matching threads. Stashing hides a thread until you bring it back. A stash can also wait for a time or for another task to finish, and then it also ends when a new card arrives in the thread.
+
+## Running n3
+
+n3 requires [http-nu](https://github.com/cablehead/http-nu) 0.18.4 or later, which bundles Nushell and the [xs](https://github.com/cablehead/xs) event store. Deno is optional for Web Push notifications. Rust 1.95 or later is optional for building the Mermaid diagram renderer.
+
+Start the board from this directory, then open `https://127.0.0.1:3093`.
 
 ```
 http-nu --datastar --services --tls cert.pem --store ./store 127.0.0.1:3093 serve.nu
 ```
 
-`cert.pem` holds a certificate for 127.0.0.1 and its key; leave out `--tls` to serve plain http, which browsers also treat as secure on 127.0.0.1. `nu -c "use engine.nu; engine start"` runs it in the background, with `~/.config/n3/combined.pem` when that file exists.
+`cert.pem` holds a TLS certificate for `127.0.0.1` and its private key. Leave out `--tls cert.pem` to serve plain HTTP, which browsers also treat as secure on `127.0.0.1`. Keep `--services` so the background actors run.
 
-## How it works
-
-Everything you or the engine do appends a frame to the store. `fold.nu` reads the frames into the board as it stands, `view.nu` turns the board into what the templates in `templates/` expect, and `columns.nu` draws each thread and document as a column.
-
-The columns actor, `actors/columns.nu`, keeps every column drawn, in an in-memory SQLite table, `n3_cols`. After each event it redraws only the columns that event changed, and says which with a short-lived `n3.cols` frame. The board page reads its columns from the table, and `/sse` sends each open page only the changed columns, so neither ever folds the whole store itself.
-
-| topic | meta |
-|---|---|
-| `n3.request` | `{text, re?, page?, at}` |
-| `n3.respond` | `{task, text, status?, steps?, choices?, card, at}` |
-| `n3.card` | `{id, text?, status?, steps?}` |
-| `n3.answer` | `{card, answer}` |
-| `n3.clear` | `{task, undo?}` |
-| `n3.tag` | `{target, tag, on?, until?, after?, note?, why?}`; a stash with `until` (a time) or `after` (a task finishing) is ended by the stash actor, `actors/stash.nu`, which appends it taken off, with `why` |
-| `n3.sleep`, `n3.wake` | `{task, until?}`, from before Sleep was a stash: read as stashing until a time, and unstashing |
-| `n3.clip` | `{type, stack?, at}`, the text as the frame's content |
-| `n3.clip.update` | `{id, at}`, the new text as the frame's content |
-| `n3.stack` | `{name, clips, at}`; a name already used adds to that stack |
-| `n3.stack.update` | `{id, name?, clips?, at}`; an old `closed` is read as stashing the document |
-
-A clip's text is the content of its frame, in the store's CAS. Editing a clip appends a new frame with the new text, so earlier versions stay. Stacks2 keeps its clips the same way.
-
-## Design
-
-`/design` shows every component of the board, each drawn from a made-up board by the same code as the live page, with no real data (`design.nu`). Everything on the board is built from what it shows.
-
-## Contract
-
-`contract.json` lists what the board promises the person, one line each ("C clears the thread: it leaves the board, and the cleared filter shows it"). `tests/contract.py` checks each promise in WebKit on a throwaway n3 with a fresh store, and checks that the board draws from a copy of the real store. Run it before each commit:
+You can also start n3 in the background with `engine.nu`.
 
 ```
-nu -c "use engine.nu; engine contract"
+nu -c "use engine.nu; engine start"
 ```
 
-It needs a Python with Playwright and its WebKit (`N3_PYTHON`).
+`engine start` uses `~/.config/n3/combined.pem` (or `N3_TLS`) when that file exists. It serves plain HTTP when no certificate file exists. It waits until the board answers and prints the URL.
 
-## The engine
+An LLM harness running as the engine follows [ENGINE.md](ENGINE.md). It waits for incoming events with `nu -c "use engine.nu; engine wait"`. It posts replies with `engine answer`.
 
-An LLM harness running as the engine reads [ENGINE.md](ENGINE.md), its role, and runs its commands from `engine.nu` (`nu -c "use engine.nu; engine start"`, `engine wait`, `engine answer`). What belongs to one machine, its instructions, lessons and scripts, goes in `local/`, which git ignores.
+### Diagrams
 
-The engine follows the store's events from a cursor, taking each `n3.request` and `n3.answer` as its own (`engine wait`), and answers with `POST /respond/<task>` and `POST /cards/<id>`. It makes clips with `POST /clips {type?, text, stack?}` and stacks with `POST /stacks {name, clips}`, changes them with `POST /clips/<id> {clip_text}` and `POST /stacks/<id> {name?, clips?}`, and reads them at `/clips.json?only=<ids>` and `/stacks.json`.
+n3 renders Mermaid diagrams inside cards as SVG on the server through `n3-mermaid`. Its Rust source lives in `tools/n3-mermaid` and uses [merman](https://crates.io/crates/merman). n3 runs without it by showing each diagram as its source text.
 
-## Diagrams
-
-n3 draws a card's Mermaid diagrams as SVG on the server, with `n3-mermaid`, a small command built on [merman](https://crates.io/crates/merman) in `tools/n3-mermaid`. Build it once on each machine, with Rust 1.95 or later:
+Build `n3-mermaid` once on each machine with Rust 1.95 or later.
 
 ```
 cd tools/n3-mermaid && cargo build --release && mkdir -p ../../bin && cp target/release/n3-mermaid ../../bin/
 ```
 
-## Notifications
+### Notifications
 
-The bell in the top bar turns on Web Push for the browser you're in, so a notification arrives when a task needs you or finishes, even with no n3 page open. The browser's subscription is kept in the store, and the notify actor in `actors/notify.nu` sends to it for each card the engine posts that asks you something or finishes a task. It sends through `tools/push/send.ts`, with Deno, so start n3 with `--services` for the actor to run:
+The bell in the top bar turns on Web Push for your current browser. Notifications arrive when a task asks you something or finishes, even with no n3 page open. n3 runs without Deno, with nothing pushed.
 
-```
-http-nu --datastar --services --tls cert.pem --store ./store 127.0.0.1:3093 serve.nu
-```
-
-n3's own push keys are made once, into `vapid.json`, which stays out of git:
+Generate n3's push keys once into `vapid.json`, which stays out of git.
 
 ```
 deno run -A tools/push/keys.ts
+```
+
+Start n3 with `--services`, as above, so the notify actor runs.
+
+## How it works
+
+Every action by you or the engine appends an event frame to the `xs` store. `serve.nu` handles HTTP routes and renders HTML from `templates/`. `fold.nu` folds store frames from oldest to newest into the current board state. `view.nu` shapes that board state into what `templates/` expects. `columns.nu` renders each thread or document column with its HTML and metadata for filtering and ordering.
+
+### Actors
+
+Background actors in `actors/` run when http-nu starts with `--services`.
+
+`actors/columns.nu` folds the store into an in-memory SQLite table named `n3_cols`. It redraws only the columns changed by each new event. It then appends a short-lived `n3.cols` frame naming those columns. Board pages read their columns from `n3_cols`. The `/sse` stream sends each open page only the changed columns over Datastar, so neither the page nor `/sse` folds the whole store itself.
+
+`actors/stash.nu` watches stashes with an `until` timestamp (in milliseconds) or an `after` task ID. The actor appends a frame taking the stash off with `why` once the time arrives or the watched task finishes.
+
+`actors/notify.nu` loads browser subscriptions (`n3.push.subscribe`) from the store. It sends a Web Push through `tools/push/send.ts` with Deno whenever the engine posts an ask or done card after startup. It records each send as an `n3notify.out` frame.
+
+### Store frames
+
+Every write appends a frame on an `n3.*` topic.
+
+| topic | meta |
+|---|---|
+| `n3.request` | `{text, re?, page?, from?, at}` |
+| `n3.respond` | `{task, text, status?, steps?, choices?, card, at}` |
+| `n3.card` | `{id, text?, status?, steps?}` |
+| `n3.answer` | `{card, answer}` |
+| `n3.clear` | `{task, undo?}` |
+| `n3.tag` | `{target, tag, on?, until?, after?, note?, why?}` |
+| `n3.sleep`, `n3.wake` | `{task, until?}` |
+| `n3.clip` | `{type, stack?, at}` |
+| `n3.clip.update` | `{id, at}` |
+| `n3.stack` | `{name, clips, at}` |
+| `n3.stack.update` | `{id, name?, clips?, at}` |
+
+A clip's text is the content of its frame in the store's CAS. Editing a clip appends a new frame with the new text so earlier versions stay in the store. An `n3.stack` frame whose name is already in use adds its clips to that stack.
+
+`n3.sleep` and `n3.wake` are legacy frames from before Sleep became a stash. `fold.nu` reads them as stashing until a time or unstashing. An older `closed` field on `n3.stack.update` is read as stashing the document.
+
+### The engine
+
+`engine.nu` holds the engine's commands, including `engine start`, `engine wait`, `engine answer`, `engine thread` and `engine reload`. `engine wait` follows the store from a cursor in `local/cursor-<port>`. It returns the next `n3.request` or `n3.answer` with its thread context, then moves the cursor past it so no event arrives twice.
+
+Machine-specific files stay in `local/`, which git ignores. That folder holds `local/README.md`, `local/memories.md`, host scripts and server logs.
+
+The engine answers tasks with `POST /respond/<task>` and updates existing cards with `POST /cards/<id>`. It manages clips, stacks, tags and task links through these routes.
+
+| route | body or query |
+|---|---|
+| `POST /clips` | `{text, type?, stack?, source?}` |
+| `POST /clips/<id>` | `{clip_text, source?, quiet?}` |
+| `POST /stacks` | `{name, clips, task?}` |
+| `POST /stacks/<id>` | `{name?, clips?}` |
+| `POST /tasks/<id>` | `{stack}` or `{stack, out: true}` |
+| `POST /tag` | `{target, tag, on?}` |
+| `GET /clips.json` | `?only=<ids>` |
+| `GET /stacks.json` | |
+
+Passing `quiet: true` on `POST /clips/<id>` lets the engine edit a clip without filing a new task in that clip's stacks.
+
+### Design catalog
+
+`/design` shows every component of the board, drawn from synthetic frames in `design.nu` with no real store data. Those frames run through `fold.nu` and the live rendering code, so `/design` cannot drift from the live board. Every part of the board is composed from the components shown there.
+
+### Contract tests
+
+`contract.json` lists what the board promises the person, one entry per promise. `tests/contract.py` checks every promise in WebKit against a throwaway n3 on a fresh store. It also checks that the board renders and streams `/sse` from a copy of the real store.
+
+Running the suite needs a Python installation with Playwright and its WebKit browser (`N3_PYTHON`). Run the contract tests before each commit.
+
+```
+nu -c "use engine.nu; engine contract"
 ```
