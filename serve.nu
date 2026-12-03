@@ -58,7 +58,7 @@ def own-tags [b: record, k: string]: nothing -> list {
 def hold-note [b: record, k: string]: nothing -> string {
   let h = $b.holds? | default {} | get -o $k
   if $h == null { return "" }
-  if $h.note != "" { $h.note } else if $h.until != "" { $"until (($h.until | into int) * 1_000_000 | into datetime | date to-timezone local | format date '%a %-H:%M')" } else { $"until #($h.after) finishes" }
+  $h.note
 }
 # a thread also carries its documents' tags: any document's, but stashed and
 # cleared only once every document it's in has them, as a closed document
@@ -257,9 +257,6 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
       ok
     }
     ["POST" "/clear/:id"] => { .append n3.clear --meta {task: ($id | into int) undo: ($req.query.undo? == "1")} | ignore; ok }
-    # Sleep is a stash until a time, and Wake takes the stash off (n3 #531)
-    ["POST" "/sleep/:id"] => { .append n3.tag --meta {target: $id tag: stashed on: true until: ($req.query.until? | default "") note: ($req.query.note? | default "") at: (now)} | ignore; ok }
-    ["POST" "/wake/:id"] => { .append n3.tag --meta {target: $id tag: stashed on: false at: (now)} | ignore; ok }
     # a picture or file sent with a box, kept in the store: its frame's
     # content, named in its meta, and fetched back by the frame's id
     ["POST" "/upload"] => {
@@ -382,8 +379,10 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
     }
     # tags (n3 #541): put one on or take it off a thread or document,
     # POST /tag {target: "411" or "s334", tag, on}; and every tag in use
+    # a tag on or off; Sleep and Wake send theirs in the address, the page's
+    # menu as JSON (n3 #804)
     ["POST" "/tag"] => {
-      let m = $raw | from json
+      let m = try { $raw | from json } catch { {} } | default {} | merge $req.query | upsert on {|x| ($x.on? | default true | into string) != "false" }
       if ($m.target? | default "" | into string) == "" or ($m.tag? | default "" | str trim) == "" { return ("A tag needs a target and a tag" | metadata set { merge {'http.response': {status: 400}} }) }
       .append n3.tag --meta ({target: ($m.target | into string) tag: ($m.tag | str trim | str downcase) on: ($m.on? | default true) at: (now)} | merge ([until after note] | where {|k| ($m | get -o $k) != null } | reduce --fold {} {|k, acc| $acc | insert $k ($m | get $k) })) | ignore
       ok

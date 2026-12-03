@@ -121,7 +121,8 @@ export def step [f: record]: record -> record {
       let until = $m.until? | default "" | into string
       let after = $m.after? | default "" | into string
       if $on and ($until != "" or $after != "") {
-        $b | upsert holds {|x| $x.holds? | default {} | upsert $k {until: $until after: $after note: ($m.note? | default "")} }
+        # the board keeps only the words; the stash actor keeps when it ends (n3 #802)
+        $b | upsert holds {|x| $x.holds? | default {} | upsert $k {note: ($m.note? | default "")} }
       } else {
         $b | upsert holds {|x| $x.holds? | default {} | reject -o $k }
       }

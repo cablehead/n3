@@ -149,7 +149,7 @@ export def threads [--all]: record -> list {
     let latest = $t.responses | last | default $t.request
     let ms = ms-of $latest.at
     let clear = $"$clear($id)_gone = true; $clear($id)_busy = true; @post\('/clear/($id)'\)"
-    let at = {|k, label| act $label --show $"$sleep($id)_open && !$sleep($id)_busy" --on $"$sleep($id)_busy = true; @post\('/sleep/($id)?' + window.n2Sleep.query\('($k)'\)\)" --prevent }
+    let at = {|k, label| act $label --show $"$sleep($id)_open && !$sleep($id)_busy" --on $"$sleep($id)_busy = true; @post\('/tag?target=($id)&tag=stashed&' + window.n2Sleep.query\('($k)'\)\)" --prevent }
     {
       request: (card-view $t.request $edit | merge $fork) responses: ($t.responses | each {|c| card-view $c $edit }) before: $before
       lane: $t.lane asleep: $t.asleep asleep_ask: ($t.asleep and $t.ask_lane == needs) class: "" class_line: "" stacks: (stacks-of $b $t.request) stack: (stacks-of $b $t.request | str join " ")
@@ -160,7 +160,7 @@ export def threads [--all]: record -> list {
       acts: (if $finished or $asking { {
         foot_follow: (if $finished { act "follow up" } else { "" })
         foot_clear: (act "clear" --show $"!$clear($id)_busy" --on $clear --prevent)
-        foot_sleep: (if $t.asleep { act "wake" --show $"!$wake($id)_busy" --on $"$wake($id)_busy = true; @post\('/wake/($id)'\)" --prevent } else { [(act "sleep" --on $"$sleep($id)_open = !$sleep($id)_open" --prevent) (do $at morning "until morning") (do $at monday "until Monday") (do $at hours "for 2 hours")] | str join "" })
+        foot_sleep: (if $t.asleep { act "wake" --show $"!$wake($id)_busy" --on $"$wake($id)_busy = true; @post\('/tag?target=($id)&tag=stashed&on=false'\)" --prevent } else { [(act "sleep" --on $"$sleep($id)_open = !$sleep($id)_open" --prevent) (do $at morning "until morning") (do $at monday "until Monday") (do $at hours "for 2 hours")] | str join "" })
       } } else { {} })
     }
   }
