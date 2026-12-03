@@ -154,8 +154,10 @@ def design-page [b: record, slug: string]: nothing -> string {
     $design.FILTERS | each {|x| {label: $"($x.label): `/?f=($x.q)`" html: $'<div class="bar">(chips (filter-of $x.q) $b)</div>'} }
   } else {
     design stories $slug | enumerate | each {|e|
-      let d = design board (900000 + ($e.index + 1) * 1000) (do $e.item.frames (900000 + ($e.index + 1) * 1000))
-      {label: $e.item.label html: (do $sink (cols $d []))}
+      if ($e.item.html? != null) { {label: $e.item.label html: $e.item.html} } else {
+        let d = design board (900000 + ($e.index + 1) * 1000) (do $e.item.frames (900000 + ($e.index + 1) * 1000))
+        {label: $e.item.label html: (do $sink (cols $d []))}
+      }
     }
   }
   {

@@ -8,6 +8,7 @@
 # Adding a component: a catalog entry, and its stories in `stories`.
 
 use fold.nu
+use view.nu
 
 # A card's text using every construct a card renders.
 const MD_SAMPLE = "## A heading
@@ -49,14 +50,17 @@ export const CATALOG = [
   {slug: "document" title: "document" desc: "a stack: a column of clips, each edited in place, with its tags."}
   {slug: "clip-edit" title: "clip edit" desc: "your edit of a clip, filed as a task in the clip's document, with what changed."}
   {slug: "in-a-document" title: "in a document" desc: "a thread that belongs to a document, and carries tags: links to each."}
+  {slug: "fork" title: "fork" desc: "a new thread started from a card in another: the cards it came from shown above it."}
+  {slug: "attachments" title: "attachments" desc: "pictures and files sent with a request: a picture drawn, a file as a plate to download."}
+  {slug: "send-box" title: "send box" desc: "the box you write in: a new request, a follow-up, a note on an ask."}
   {slug: "filter" title: "filter" desc: "the top bar's filter: the tags the board shows, and those it hides."}
 ]
 
 # Times a story's cards were sent: minutes before now.
 def ago [min: int]: nothing -> string { (date now) - ($min * 1min) | date to-timezone UTC | format date "%Y-%m-%dT%H:%M:%S%.3fZ" }
 
-def req [text: string, min: int, --re: int, --page: string = "", --diff: string = ""]: nothing -> record {
-  {topic: "n3.request" meta: ({text: $text page: $page images: [] at: (ago $min)} | if $re != null { insert re $re } else { $in } | if $diff != "" { insert diff $diff } else { $in })}
+def req [text: string, min: int, --re: int, --from: int, --page: string = "", --diff: string = "", --images: list = []]: nothing -> record {
+  {topic: "n3.request" meta: ({text: $text page: $page images: $images at: (ago $min)} | if $re != null { insert re $re } else { $in } | if $from != null { insert from $from } else { $in } | if $diff != "" { insert diff $diff } else { $in })}
 }
 def resp [task: int, text: string, min: int, --status: string = "done", --steps: list = [], --choices: list = []]: nothing -> record {
   {topic: "n3.respond" meta: {task: $task text: $text status: $status steps: $steps choices: $choices at: (ago $min)}}
@@ -154,6 +158,23 @@ export def stories [slug: string]: nothing -> list {
         (resp ($b + 3) "**Yes: it now searches every card and clip, cleared and closed too.**" 30)
         {topic: "n3.tag" meta: {target: $"($b + 3)" tag: "n3" on: true}}
       ] }}
+    ]
+    "fork" => [
+      {label: "forked from a card: the thread it came from, up to that card, then the new request" frames: {|b| [
+        (req "Which browsers support anchor positioning?" 50)
+        (resp ($b + 1) "**All of them, for about a year.** It places one element against another in CSS alone." 45)
+        (req "Use it for the Actions menu." 10 --from ($b + 2))
+      ] }}
+    ]
+    "attachments" => [
+      {label: "a request with a picture and a file" frames: {|b| [
+        (req "These tabs need to scroll; the stylesheet is attached." 5 --images ["/static/design-sample.png" "/static/board.css"])
+      ] }}
+    ]
+    # the box itself, drawn by view.nu's send-box, posting nowhere
+    "send-box" => [
+      {label: "a new request: what New (N) opens" html: $'<div class="request-area" (view busy-area designnew)>(view send-box designnew "/design/sink/request" "New request")</div>'}
+      {label: "a follow-up, under a finished thread" html: (view send-box designfu "/design/sink/followup/1" "Follow up on this")}
     ]
     _ => []
   }
