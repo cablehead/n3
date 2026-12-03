@@ -366,15 +366,14 @@
       // question finds the thread that talked about it; Enter slides there
       // (n3 #197). A long word matches by its start: "zooming" finds "zoom".
       if (finding) {
-        const words = (t.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) || []).map((w) => w.slice(0, Math.max(4, w.length - 3)));
+        // Find thread: with nothing typed, the columns as they sit; typed,
+        // the full-text search over every card and clip, cleared threads and
+        // stashed documents too, ranked, each with the passage that matched
+        // (n3 #518, #822)
+        const words = t.match(/[\p{L}\p{N}]{2,}/gu) || [];
         const name = (x) => x.dataset.lane === 'stack' ? `Document ${x.querySelector('.stack-head b')?.textContent || ''}` : `#${x.dataset.thread} ${cut(x.querySelector('.card .text')?.textContent.trim() || '')}`;
-        const found = cols().map((x) => { const all = x.textContent.toLowerCase(); return {x, n: words.filter((w) => all.includes(w)).length}; });
-        rows = (words.length ? found.filter((f) => f.n).sort((a, b) => b.n - a.n) : found).map(({x}) => ({label: name(x), run: () => go(x.dataset.thread)}));
+        rows = words.length ? [] : cols().map((x) => ({label: name(x), run: () => go(x.dataset.thread)}));
         sel = 0; const head = menuEl.querySelector(':scope > p'); head.hidden = false; head.textContent = 'Find thread'; draw();
-        // then the server's full-text search, over cleared threads and stashed
-        // documents too, ranked, each with the passage that matched (n3 #518);
-        // it takes the list over when it answers, if you're still on the
-        // same words
         if (words.length) {
           const asked = t;
           fetch(`/search?q=${encodeURIComponent(t)}`).then((r) => r.json()).then((hits) => {
