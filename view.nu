@@ -113,7 +113,7 @@ export def threads []: record -> list {
     let at = {|k, label| act $label --show $"$sleep($id)_open && !$sleep($id)_busy" --on $"$sleep($id)_busy = true; @post\('/sleep/($id)?' + window.n2Sleep.query\('($k)'\)\)" --prevent }
     {
       request: (card-view $t.request $edit | merge $fork) responses: ($t.responses | each {|c| card-view $c $edit }) before: $before
-      lane: $t.lane asleep: $t.asleep asleep_ask: ($t.asleep and $t.ask_lane == needs) class: "" class_line: "" stack: ($t.request.page | parse -r '^/stacks/(?<n>\d+)/' | get 0?.n | if $in == null { "" } else { $"s($in)" })
+      lane: $t.lane asleep: $t.asleep asleep_ask: ($t.asleep and $t.ask_lane == needs) class: "" class_line: "" stack: ($t.request.stack? | default ($t.request.page | parse -r '^/stacks/(?<n>\d+)/' | get 0?.n | default "") | if $in == "" { "" } else { $"s($in)" })
       since_ms: $ms since_ago: (ago-text $ms)
       area: (if $finished or $asking { [(busy-area $"fu($id)" $"clear($id)" $"sleep($id)" $"wake($id)") (leaving-area $"clear($id)") (reset-signals {$"wake($id)_busy": false $"sleep($id)_open": false})] | str join " " } else { reset-signals {$"fu($id)": "" $"fu($id)_images": "" $"fu($id)_busy": false $"clear($id)_busy": false $"clear($id)_gone": false} })
       followup_box: (if $finished { send-box $"fu($id)" $"/followup/($id)" "Follow up on this" } else { "" })

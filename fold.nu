@@ -10,6 +10,8 @@
 #   n3.answer   {card, answer}
 #   n3.clear    {task, undo?}
 #   n3.sleep    {task, until}  /  n3.wake {task}
+#   n3.task     {task, stack}  joins a task to a stack ("" takes it out), the
+#                              same as having sent it from the stack
 #
 # Clips and stacks, kept as Stacks2 keeps them in xs: a clip's text is its
 # frame's content, in the CAS, and a change to it is a new frame whose
@@ -60,6 +62,7 @@ export def step [f: record]: record -> record {
     "n3.clear" => { let c = $b | card $m.task; if $c == null { return $b }; $b | put ($c | update cleared (not ($m.undo? | default false))) }
     "n3.sleep" => { $b | update sleeps { upsert ($m.task | into string) {until: $m.until last: ($b.cards | values | where re == ($m.task | into string) | get id | append ($m.task | into int) | math max)} } }
     "n3.wake" => { $b | update sleeps { reject -o ($m.task | into string) } }
+    "n3.task" => { let c = $b | card $m.task; if $c == null { return $b }; $b | put ($c | upsert stack ($m.stack? | default "" | into string | str replace -r '^s' '')) }
     "n3.clip" => {
       let id = $b.n + 1
       let b = $b | update n $id | update clips { upsert ($id | into string) {id: $id type: ($m.type? | default "Markdown") hash: $f.hash at: ($m.at? | default "")} }

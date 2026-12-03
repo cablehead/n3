@@ -130,6 +130,14 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
       .append n3.respond --meta ($b | select -o text status steps choices | merge {task: ($id | into int) at: (now)}) | ignore
       {id: ($before + 1)} | to json
     }
+    # a task joined to a stack, or taken out ({stack: ""}), as n2's
+    # POST /tasks/<id> {stack}
+    ["POST" "/tasks/:id"] => {
+      let s = try { $raw | from json } catch { {} }
+      if ((board).cards | get -o $id) == null or ("stack" not-in ($s | columns)) { return ("A task and {stack}" | metadata set { merge {'http.response': {status: 400}} }) }
+      .append n3.task --meta {task: ($id | into int) stack: ($s.stack | default "" | into string)} | ignore
+      {id: $id stack: $s.stack} | to json
+    }
     ["POST" "/cards/:id"] => { .append n3.card --meta ($raw | from json | merge {id: ($id | into int)}) | ignore; {ok: true id: $id} | to json }
     ["GET" "/cards.json"] => { (board).cards | values | sort-by id | to json }
     # clips and stacks, as n2's: POST /clips {type?, text, stack?} makes a
