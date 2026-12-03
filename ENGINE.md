@@ -74,7 +74,7 @@ A stack is a document: a column of clips, each a piece of Markdown (or `html`) t
 | `POST /clips` | `{text, type?, stack?, source?}`; answers `{id}` |
 | `POST /clips/<id>` | `{clip_text, source?, quiet?}` |
 | `POST /stacks` | `{name, clips, task?}`; answers `{id}` |
-| `POST /stacks/<id>` | `{name?, clips?, closed?}` |
+| `POST /stacks/<id>` | `{name?, clips?}` |
 | `POST /tasks/<id>` | `{stack}`, or `{stack, out: true}` |
 | `POST /tag` | `{target, tag, on?}` |
 | `GET /clips.json` | `?only=<ids>` |

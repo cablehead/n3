@@ -28,7 +28,7 @@ The page is drawn from n2's templates, which sit unchanged in `templates/`. Ever
 | `n3.clip` | `{type, stack?, at}`, the text as the frame's content |
 | `n3.clip.update` | `{id, at}`, the new text as the frame's content |
 | `n3.stack` | `{name, clips, at}`; a name already used adds to that stack |
-| `n3.stack.update` | `{id, name?, clips?, closed?, at}` |
+| `n3.stack.update` | `{id, name?, clips?, at}`; an old `closed` is read as stashing the document |
 
 A clip's text is the content of its frame, in the store's CAS. Editing a clip appends a new frame with the new text, so earlier versions stay. Stacks2 keeps its clips the same way.
 
@@ -40,7 +40,7 @@ A clip's text is the content of its frame, in the store's CAS. Editing a clip ap
 
 An LLM harness running as the engine reads [ENGINE.md](ENGINE.md), its role, and runs its commands from `engine.nu` (`nu -c "use engine.nu; engine start"`, `engine wait`, `engine answer`). What belongs to one machine, its instructions, lessons and scripts, goes in `local/`, which git ignores.
 
-The engine waits on `GET /pending`, a stream of what needs it, and answers with `POST /respond/<task>` and `POST /cards/<id>`. It makes clips with `POST /clips {type?, text, stack?}` and stacks with `POST /stacks {name, clips}`, changes them with `POST /clips/<id> {clip_text}` and `POST /stacks/<id> {name?, clips?, closed?}`, and reads them at `/clips.json?only=<ids>` and `/stacks.json`.
+The engine follows the store's events from a cursor, taking each `n3.request` and `n3.answer` as its own (`engine wait`), and answers with `POST /respond/<task>` and `POST /cards/<id>`. It makes clips with `POST /clips {type?, text, stack?}` and stacks with `POST /stacks {name, clips}`, changes them with `POST /clips/<id> {clip_text}` and `POST /stacks/<id> {name?, clips?}`, and reads them at `/clips.json?only=<ids>` and `/stacks.json`.
 
 ## Diagrams
 

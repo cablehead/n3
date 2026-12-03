@@ -156,10 +156,3 @@ export def tasks []: record -> list {
   }
 }
 
-# What waits for the engine, as n2's /pending lists it.
-export def pending []: record -> list {
-  $in | tasks | where not $it.request.cleared and not $it.asleep | each {|t|
-    let last = $t.responses | last
-    if $last == null { {type: request id: ($t.request.id | into string) text: $t.request.text at: $t.request.at images: ($t.request.images? | default [])} | if $t.request.from != null { insert from ($t.request.from | into string) } else { $in } } else if $last.kind == request { {type: followup id: ($last.id | into string) re: ($t.request.id | into string) text: $last.text at: $last.at images: ($last.images? | default [])} } else if ($last.choices | is-not-empty) and $last.answer != "" { {type: answer id: ($last.id | into string) re: ($t.request.id | into string) answer: $last.answer at: $last.at images: ($last.answer_images? | default [])} }
-  } | compact
-}

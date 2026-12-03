@@ -263,8 +263,7 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
       if $f == null { return ("no such upload" | metadata set { merge {'http.response': {status: 404}} }) }
       .cas $f.hash | metadata set { merge {'http.response': {headers: {content-type: $f.meta.type cache-control: "max-age=31536000, immutable"}}} }
     }
-    # the engine's side, as n2's: what waits, its answers, its cards' changes
-    ["GET" "/pending"] => { live {|b| {event: pending data: ($b | fold pending | to json -r)} } | to sse }
+    # the engine's side: its answers, and its cards' changes
     ["POST" "/respond/:id"] => {
       let b = $raw | from json
       let before = (board).n
