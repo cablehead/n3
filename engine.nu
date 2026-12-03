@@ -13,6 +13,7 @@
 #   engine spawn          start a long-running process on the engine's list
 #   engine stop <pid>     stop a process on that list, if the pid still runs it
 #   engine procs          the list, and whether each is still running
+#   engine contract       check every promise in contract.json, before a commit
 #
 # Settings come from the environment:
 #
@@ -21,6 +22,8 @@
 #   N3_TLS    a PEM with the certificate and its key, to serve https;
 #             default ~/.config/n3/combined.pem when it exists, else http
 #   N3_URL    where the board is reached from here (from the port and TLS)
+#   N3_PYTHON a Python with Playwright and its WebKit, for engine contract
+#             (~/.local/share/webkit-test/bin/python when it exists)
 
 const here = path self .
 
@@ -377,4 +380,17 @@ export def answer [
   if ($breaks | is-not-empty) { error make {msg: "the card check found breaks; nothing was posted"} }
   let body = if ($choices | is-not-empty) { {text: $text, status: "", choices: $choices} } else if $snooze { {text: $text, status: snoozed} } else { {text: $text, status: done} }
   http post --insecure --content-type application/json $"($s.url)/respond/($task)" $body
+}
+
+# The contract (contract.json): tests/contract.py checks each promise in
+# WebKit on a throwaway n3 with a fresh store (port 3098), and the last on a
+# copy of the real store (3099), then stops both. Its stores and logs are
+# in local/contract, a short path, as a store's socket needs one.
+export def contract [] {
+  let s = settings
+  let venv = $nu.home-dir | path join .local share webkit-test bin python
+  let py = $env.N3_PYTHON? | default (if ($venv | path exists) { $venv } else { "python3" })
+  let work = $s.local | path join contract
+  mkdir $work
+  ^$py -I ($s.here | path join tests contract.py) $s.here $work
 }

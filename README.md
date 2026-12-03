@@ -36,6 +36,16 @@ A clip's text is the content of its frame, in the store's CAS. Editing a clip ap
 
 `/design` shows every component of the board, each drawn from a made-up board by the same code as the live page, with no real data (`design.nu`). Everything on the board is built from what it shows.
 
+## Contract
+
+`contract.json` lists what the board promises the person, one line each ("C clears the thread: it leaves the board, and the cleared filter shows it"). `tests/contract.py` checks each promise in WebKit on a throwaway n3 with a fresh store, and checks that the board draws from a copy of the real store. Run it before each commit:
+
+```
+nu -c "use engine.nu; engine contract"
+```
+
+It needs a Python with Playwright and its WebKit (`N3_PYTHON`).
+
 ## The engine
 
 An LLM harness running as the engine reads [ENGINE.md](ENGINE.md), its role, and runs its commands from `engine.nu` (`nu -c "use engine.nu; engine start"`, `engine wait`, `engine answer`). What belongs to one machine, its instructions, lessons and scripts, goes in `local/`, which git ignores.

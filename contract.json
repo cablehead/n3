@@ -1,0 +1,20 @@
+{
+  "about": "What n3's board promises the person. tests/contract.py checks each one in WebKit against a throwaway n3 on a fresh store, and the last against a copy of the real store. Run it with `engine contract` before each commit.",
+  "promises": [
+    {"id": "board.draws", "says": "the board's page opens on a fresh store"},
+    {"id": "send.new", "says": "N opens the New box; a request typed there and sent becomes the board's first column"},
+    {"id": "respond.inflight", "says": "the engine's in-flight card shows in its thread with its steps"},
+    {"id": "ask.pick", "says": "picking an ask's choice in its thread's Cmd+K menu closes it, \"answer submitted\", and the store holds the answer"},
+    {"id": "followup.menu", "says": "text typed in a thread's Cmd+K menu and sent becomes a follow-up in that thread"},
+    {"id": "clear.leaves", "says": "C clears the thread: it leaves the board, and the cleared filter shows it"},
+    {"id": "stash.returns", "says": "a thread stashed until a time leaves the board, and comes back when a new card arrives in it"},
+    {"id": "tag.filter", "says": "a thread tagged x is on the board filtered by x, and a thread without it is not"},
+    {"id": "focus.document", "says": "a document's focus shows the document and its threads, and nothing else"},
+    {"id": "takeout.menu", "says": "\"Take out of\" in a thread's menu takes it out of the document it was sent from"},
+    {"id": "keys.jk", "says": "K picks the card before, J the next one"},
+    {"id": "find.fts", "says": "Find thread (/) lists a thread whose card holds the words typed"},
+    {"id": "doc.title", "says": "a document's title stays in view while its clips scroll"},
+    {"id": "design.draws", "says": "every /design page draws"},
+    {"id": "real.store", "says": "the board draws from a copy of the real store, and a new /sse connection gets its columns"}
+  ]
+}

@@ -131,6 +131,7 @@ The engine holds all of the board's state at once. The person sees one card, wit
   nu -c "use engine.nu; engine spawn <task> --why 'n3 test copy' -- http-nu --datastar --store /tmp/n3t 127.0.0.1:3094 serve.nu"
   ```
 
-- Commit each stable, tested change, as `n3: <what you can now do>`.
+- `contract.json` lists what the board promises the person, and `engine contract` checks every promise in a browser, on a throwaway n3 and on a copy of the real store. Run it before each commit, and commit only when it passes. A new behaviour adds its promise and its check (`tests/contract.py`) in the same commit.
+- Commit and push each stable change, as `n3: <what you can now do>`, without asking. Before each push, check what goes out for anything sensitive: the repository is public.
 - n2 is deprecated. Where n3 takes a part of it, the part is copied into n3 and changed here.
 - **Processes.** Start every long-running process (a preview, a scratch server) through `engine spawn <task> --why "..." -- <command>`, which puts it on the engine's list in `local/procs/`. Stop one only with `engine stop <pid>`: it refuses unless the pid still runs the listed command. `engine procs` shows the list. Anything not on it (the person's processes, whatever listens on a port) is never signalled without the person's go, and never by name.

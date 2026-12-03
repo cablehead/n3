@@ -1,0 +1,259 @@
+#!/usr/bin/env python3
+"""Check n3's contract (contract.json): each promise, in WebKit, against a
+throwaway n3 on a fresh store, and the last one against a copy of the real
+store. It starts both servers itself and stops them when done. Never point
+it at the live board: it sends requests, answers asks and clears threads.
+
+    python tests/contract.py N3_DIR WORK_DIR
+
+WORK_DIR holds the two stores and the servers' logs; its path must stay
+short, as an xs store's socket can't be made at a path over about 104
+characters on macOS. The results go to WORK_DIR/results.json.
+"""
+import json, os, re, shutil, subprocess, sys, time, urllib.request
+from playwright.sync_api import sync_playwright
+
+N3, WORK = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2])
+HTTP_NU = os.environ.get("HTTP_NU") or shutil.which("http-nu") or os.path.expanduser("~/bin/http-nu")
+FRESH, REAL = 3098, 3099
+
+
+def start(store, port, log):
+    p = subprocess.Popen([HTTP_NU, "--datastar", "--services", "--store", store, f"127.0.0.1:{port}", "serve.nu"],
+                         cwd=N3, stdout=open(log, "w"), stderr=subprocess.STDOUT)
+    for _ in range(240):
+        try:
+            urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=30).read(); return p
+        except Exception:
+            time.sleep(0.5)
+    p.kill(); raise RuntimeError(f"n3 on {port} didn't answer; see {log}")
+
+
+def http(port, path, body=None):
+    data = None if body is None else json.dumps(body).encode()
+    req = urllib.request.Request(f"http://127.0.0.1:{port}{path}", data=data, method="GET" if body is None else "POST",
+                                 headers={"Content-Type": "application/json"} if body is not None else {})
+    return urllib.request.urlopen(req, timeout=30).read().decode()
+
+
+def cards(port):
+    return json.loads(http(port, "/cards.json"))
+
+
+def until(test, what, timeout=8):
+    end = time.time() + timeout
+    while time.time() < end:
+        v = test()
+        if v: return v
+        time.sleep(0.2)
+    raise AssertionError(what)
+
+
+def request(port, text, page=""):
+    http(port, "/request" + (f"?page={urllib.request.quote(page, safe='')}" if page else ""), {"input": text})
+    return until(lambda: next((str(c["id"]) for c in cards(port) if c["text"] == text and not c.get("re")), None), f"request not stored: {text}")
+
+
+def respond(port, task, body):
+    return str(json.loads(http(port, f"/respond/{task}", body))["id"])
+
+
+def on_board(port, col, f=None):
+    return f'id="nc-{col}"' in http(port, "/" + (f"?f={f}" if f else ""))
+
+
+def page(browser, port, hash=""):
+    pg = browser.new_page(viewport={"width": 1300, "height": 800})
+    pg.goto(f"http://127.0.0.1:{port}/{hash}"); pg.wait_for_selector(".niri-col", timeout=15000); pg.wait_for_timeout(1200)
+    return pg
+
+
+def menu_click(pg, starts):
+    pg.keyboard.press("Meta+k"); pg.wait_for_timeout(500)
+    ok = pg.evaluate("(s) => { const r = [...document.querySelectorAll('#niri-menu .choice')].find((e) => e.textContent.trim().startsWith(s)); if (r) r.click(); return !!r; }", starts)
+    if not ok: raise AssertionError(f"no menu row starting {starts!r}")
+
+
+# each promise's check, by its id in contract.json; it raises when the promise is broken
+def board_draws(b, port):
+    html = http(port, "/")
+    assert 'id="niri-foot"' in html, "the page has no footer"
+
+
+def send_new(b, port):
+    request(port, "an older thread")
+    pg = page(b, port); text = f"sent from the New box {time.time()}"
+    pg.keyboard.press("n"); pg.wait_for_timeout(400); pg.keyboard.type(text); pg.keyboard.press("Enter")
+    until(lambda: text in (pg.evaluate("document.querySelector('.niri-col .card .text')?.textContent") or ""), "the new request isn't the first column")
+    pg.close()
+
+
+def respond_inflight(b, port):
+    t = request(port, "a task in flight")
+    respond(port, t, {"text": "Working on it.", "status": "in-flight", "steps": [{"label": "Step one", "done": False}]})
+    pg = page(b, port, f"#col-{t}")
+    until(lambda: pg.evaluate(f"(document.querySelector('#nc-{t} .card.in-flight')?.textContent || '').includes('Step one')"), "no in-flight card with its step")
+    pg.close()
+
+
+def ask_pick(b, port):
+    t = request(port, "a task with an ask")
+    a = respond(port, t, {"text": "Pick one.", "choices": ["This", "That"]})
+    pg = page(b, port, f"#col-{t}")
+    menu_click(pg, "This")
+    until(lambda: next((c for c in cards(port) if str(c["id"]) == a), {}).get("answer") == "This", "the store has no answer")
+    until(lambda: pg.evaluate(f"(document.getElementById('c-{a}')?.textContent || '').includes('answer submitted')"), "the ask isn't closed")
+    pg.close()
+
+
+def followup_menu(b, port):
+    t = request(port, "a task to follow up")
+    respond(port, t, {"text": "Done.", "status": "done"})
+    pg = page(b, port, f"#col-{t}"); text = f"a follow-up from the menu {time.time()}"
+    pg.keyboard.press("Meta+k"); pg.wait_for_timeout(500); pg.keyboard.type(text); pg.keyboard.press("Enter")
+    until(lambda: any(c["text"] == text and str(c.get("re")) == t for c in cards(port)), "no follow-up stored in the thread")
+    until(lambda: pg.evaluate(f"(document.getElementById('nc-{t}')?.textContent || '').includes({json.dumps(text)})"), "the follow-up isn't in the thread's column")
+    pg.close()
+
+
+def clear_leaves(b, port):
+    t = request(port, "a task to clear")
+    respond(port, t, {"text": "Done.", "status": "done"})
+    pg = page(b, port, f"#col-{t}")
+    pg.keyboard.press("c")
+    until(lambda: not pg.evaluate(f"!!document.getElementById('nc-{t}')"), "the thread is still on the board")
+    assert on_board(port, t, "cleared"), "the cleared filter doesn't show it"
+    pg.close()
+
+
+def stash_returns(b, port):
+    t = request(port, "a task to stash")
+    respond(port, t, {"text": "Done.", "status": "done"})
+    later = int(time.time() * 1000) + 3600_000
+    http(port, "/tag", {"target": t, "tag": "stashed", "until": later, "note": "until later"})
+    until(lambda: not on_board(port, t), "the stashed thread is still on the board")
+    respond(port, t, {"text": "Something new.", "status": "done"})
+    until(lambda: on_board(port, t), "the thread didn't come back with its new card", timeout=15)
+
+
+def tag_filter(b, port):
+    a, z = request(port, "a tagged task"), request(port, "an untagged task")
+    http(port, "/tag", {"target": a, "tag": "contractx"})
+    until(lambda: on_board(port, a, "contractx"), "the tagged thread isn't on the filtered board")
+    assert not on_board(port, z, "contractx"), "the untagged thread is on the filtered board"
+
+
+def document(port, name, clips=1, task=None):
+    ids = [json.loads(http(port, "/clips", {"text": f"## {name} {i}\n\n" + "A line of the clip. " * 40}))["id"] for i in range(clips)]
+    body = {"name": name, "clips": ids}
+    if task: body["task"] = int(task)
+    return str(json.loads(http(port, "/stacks", body))["id"])
+
+
+def focus_document(b, port):
+    a, z = request(port, "a task in the document"), request(port, "a task outside it")
+    s = document(port, "Contract document", task=a)
+    until(lambda: on_board(port, a, f"s{s}"), "the document's thread isn't in its focus")
+    assert on_board(port, f"s{s}", f"s{s}"), "the document isn't in its own focus"
+    assert not on_board(port, z, f"s{s}"), "a thread outside the document is in its focus"
+
+
+def takeout_menu(b, port):
+    s = document(port, "Take-out document")
+    t = request(port, "a task sent from the document", page=f"/stacks/{s}/")
+    until(lambda: on_board(port, t, f"s{s}"), "the thread sent from the document isn't in it")
+    pg = page(b, port, f"#col-{t}")
+    menu_click(pg, "Take out of")
+    until(lambda: not on_board(port, t, f"s{s}"), "the thread is still in the document")
+    assert on_board(port, t), "the thread left the board"
+    pg.close()
+
+
+def keys_jk(b, port):
+    t = request(port, "a task with cards to step through")
+    for i in range(3): respond(port, t, {"text": f"Card {i}.", "status": "done"})
+    pg = page(b, port, f"#col-{t}")
+    picked = lambda: pg.evaluate(f"document.querySelector('#nc-{t} .card.picked')?.id")
+    last = until(picked, "no card is picked")
+    pg.keyboard.press("k"); before = until(lambda: picked() != last and picked(), "K picked nothing new")
+    pg.keyboard.press("j"); until(lambda: picked() == last, "J didn't go back to the next card")
+    assert before != last
+    pg.close()
+
+
+def find_fts(b, port):
+    t = request(port, "zebracontract is the word to find")
+    pg = page(b, port)
+    pg.keyboard.press("/"); pg.wait_for_timeout(300); pg.keyboard.type("zebracontract")
+    until(lambda: pg.evaluate(f"[...document.querySelectorAll('#niri-menu .choice')].some((e) => e.textContent.includes('#{t} '))"), "Find thread didn't list the thread")
+    pg.close()
+
+
+def doc_title(b, port):
+    s = document(port, "A long document", clips=12)
+    pg = page(b, port, f"#col-s{s}")
+    head = lambda: pg.evaluate(f"(() => {{ const c = document.getElementById('nc-s{s}'); return Math.round(c.querySelector('.stack-head').getBoundingClientRect().top - c.getBoundingClientRect().top); }})()")
+    top = head()
+    pg.evaluate(f"(() => {{ const c = document.getElementById('nc-s{s}'); const sc = c.querySelector('.stack-clips') || c; sc.scrollTop = 0; }})()"); pg.wait_for_timeout(300)
+    at0 = head()
+    pg.evaluate(f"(() => {{ const c = document.getElementById('nc-s{s}'); const sc = c.querySelector('.stack-clips') || c; sc.scrollTop = sc.scrollHeight / 2; }})()"); pg.wait_for_timeout(300)
+    assert head() == at0 == top, f"the title moved: {top}, {at0}, {head()} px from the column's top"
+    pg.close()
+
+
+def design_draws(b, port):
+    slugs = re.findall(r'slug: "([^"]+)"', open(os.path.join(N3, "design.nu")).read())
+    assert slugs, "no /design pages listed"
+    bad = []
+    for s in slugs:
+        try: http(port, f"/design/{s}")
+        except Exception as e: bad.append(f"{s}: {e}")
+    assert not bad, "; ".join(bad)
+
+
+def real_store(b, port):
+    html = http(port, "/")
+    assert 'class="niri-col' in html, "the page has no columns"
+    r = urllib.request.urlopen(f"http://127.0.0.1:{port}/prototypes/niri/sse", timeout=30); end = time.time() + 20
+    while time.time() < end:
+        line = r.readline().decode()
+        if "niri-col" in line: return
+    raise AssertionError("the /sse stream sent no columns")
+
+
+CHECKS = {"board.draws": board_draws, "send.new": send_new, "respond.inflight": respond_inflight, "ask.pick": ask_pick,
+          "followup.menu": followup_menu, "clear.leaves": clear_leaves, "stash.returns": stash_returns, "tag.filter": tag_filter,
+          "focus.document": focus_document, "takeout.menu": takeout_menu, "keys.jk": keys_jk, "find.fts": find_fts,
+          "doc.title": doc_title, "design.draws": design_draws, "real.store": real_store}
+
+
+def main():
+    promises = json.load(open(os.path.join(N3, "contract.json")))["promises"]
+    missing = [p["id"] for p in promises if p["id"] not in CHECKS]
+    if missing: raise SystemExit(f"no check for: {', '.join(missing)}")
+    os.makedirs(WORK, exist_ok=True)
+    fresh, real = os.path.join(WORK, "fresh"), os.path.join(WORK, "real")
+    for d in (fresh, real): shutil.rmtree(d, ignore_errors=True)
+    subprocess.run(["cp", "-R", os.path.join(N3, "store"), real], stderr=subprocess.DEVNULL)
+    servers = [start(fresh, FRESH, os.path.join(WORK, "fresh.log")), start(real, REAL, os.path.join(WORK, "real.log"))]
+    results = []
+    try:
+        with sync_playwright() as p:
+            b = p.webkit.launch()
+            for pr in promises:
+                port = REAL if pr["id"] == "real.store" else FRESH
+                t = time.time()
+                try:
+                    CHECKS[pr["id"]](b, port); ok, why = True, ""
+                except Exception as e:
+                    ok, why = False, str(e) or type(e).__name__
+                results.append({"id": pr["id"], "says": pr["says"], "ok": ok, "why": why, "s": round(time.time() - t, 1)})
+                print(f"{'ok  ' if ok else 'FAIL'} {pr['id']:<18} {why}", flush=True)
+            b.close()
+    finally:
+        for s in servers: s.kill()
+    json.dump(results, open(os.path.join(WORK, "results.json"), "w"), indent=1)
+    sys.exit(0 if all(r["ok"] for r in results) else 1)
+
+
+main()
