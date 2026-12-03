@@ -14,7 +14,7 @@ nu -c "use engine.nu; engine start"
 
 It starts the board in the background unless one already answers, waits until it does, and prints its address (https://127.0.0.1:3093). Tell the person that address. It serves https with the certificate in `~/.config/n3/combined.pem` (or `N3_TLS`), and plain http when there is none. The board outlives the session, so the next one finds it running. After an edit to `serve.nu`, `fold.nu`, `view.nu` or a template, `engine reload` loads it; open pages reconnect.
 
-Then start watching (below), and read `local/README.md` for this host's own instructions and jobs.
+Then, before answering anything, read `local/README.md`, this host's own instructions and jobs, and `local/memories.md`, the lessons learned here that aren't in this file yet. Then start watching (below).
 
 ## Watching
 
@@ -125,7 +125,7 @@ The engine holds all of the board's state at once. The person sees one card, wit
 
 ## Changing n3
 
-- **A lesson goes in `local/memories.md`, never in the harness's own memory.** Write it when you learn it: the date, the thread it came from, and the lesson in a sentence. `CLAUDE.md` loads that file with this one. Now and then, or when the person asks, draft the merge into this file for the person to review, and remove each merged lesson from `local/memories.md`. A lesson about one host only goes into its `local/README.md` instead.
+- **A lesson goes in `local/memories.md`, never in the harness's own memory.** Write it when you learn it: the date, the thread it came from, and the lesson in a sentence. Every engine reads it at the start (Starting, above). Now and then, or when the person asks, draft the merge into this file for the person to review, and remove each merged lesson from `local/memories.md`. A lesson about one host only goes into its `local/README.md` instead.
 - `local/` is this host's own: its instructions, memories, scripts, the engine's process list, the server's log. It is never in git, so it names people, machines and projects freely. Everything git tracks stays domain agnostic.
 - Test a change on a copy with its own store and port, never on the live board: driving the live page in a test can file real tasks.
 
