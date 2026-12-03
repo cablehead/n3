@@ -40,7 +40,7 @@
   /* a thin line where the footer starts (n2 #12663), but not under the
      picked column, which stays joined to the bar (n2 #12672) */
   #niri-foot { box-shadow: inset 0 1px 0 var(--neutral-4); }
-  #niri-foot::before { content: ''; position: absolute; top: 0; left: var(--gap-l, 0); width: var(--gap-w, 0); height: 1px; background: var(--neutral-3); }
+  #niri-foot::before { content: ''; position: fixed; position-anchor: --here; top: anchor(--foot top); left: anchor(left); width: anchor-size(width); height: 1px; background: var(--neutral-3); }
   /* as Stacks2's footer: the label plain, centred on its key caps, a thin
      line between the items (n2 #12638) */
   #niri-foot .nf-menu { display: inline-flex; align-items: center; gap: 4px; text-decoration: none; color: var(--neutral-1-on); padding: 0; }
@@ -56,10 +56,10 @@
   #niri-menu .choice.picked kbd { background: var(--neutral-5); }
   #niri-foot .nf-menu kbd { display: inline-grid; place-items: center; min-width: 1.6em; height: 1.6em; line-height: 1; }
   #niri-foot .nf-place { padding-left: var(--size-1); border-left: 1px solid var(--neutral-4); }
-  #niri-foot .nf-here { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); display: flex; align-items: center; gap: var(--size-1); white-space: nowrap; }
+  #niri-foot .nf-here { position: fixed; position-anchor: --here; top: anchor(--foot center); left: anchor(center); transform: translate(-50%, -50%); display: flex; align-items: center; gap: var(--size-1); white-space: nowrap; }
   /* the menu (n2 #11996, a trial): rises out of the footer's right end as
      the picked column rises out of it, the request box's .choices inside */
-  #niri-menu { position: absolute; z-index: 2; right: var(--size-1); bottom: 100%; width: min(28rem, calc(100% - 2 * var(--size-1))); max-height: 70dvh; overflow-y: auto; padding: var(--size--1); border-radius: 8px 8px 0 0; background: var(--neutral-3); box-shadow: var(--shadow-3); clip-path: inset(-2rem -2rem 0 -2rem); color: var(--neutral-1-on); font-size: var(--font-size-0); }
+  #niri-menu { position: fixed; z-index: 2; position-anchor: --here; left: anchor(center); translate: -50% 0; bottom: anchor(--foot top); width: min(28rem, anchor-size(width), calc(100vw - 2 * var(--size-1))); max-height: 70dvh; overflow-y: auto; padding: var(--size--1); border-radius: 8px 8px 0 0; background: var(--neutral-3); box-shadow: var(--shadow-3); clip-path: inset(-2rem -2rem 0 -2rem); color: var(--neutral-1-on); font-size: var(--font-size-0); }
   /* a phone has no keyboard: Actions alone */
   /* No counts here: A goes to the nearest column that could use you
      instead (n2 #14845). */
@@ -88,6 +88,17 @@
   /* one left edge for the picture, the typing line and the rows' words;
      room above a picture for its x (n2 #12646) */
   #niri-menu { padding: 0; --mi: 12px; }
+  /* The picked column is the anchor its footer, the footer's Actions and the
+     menu line up under (n3 #550): CSS places them, no script measures. The
+     filter chip is the menu's anchor when it opens the menu (n3 #631), and
+     the menu drops from it. Fixed, so the viewport is what they're placed
+     in: an anchor must sit inside the placed element's containing block.
+     The column is each one's default anchor (position-anchor), the only
+     kind whose scrolling the browser follows as the row slides. */
+  .niri-col.here { anchor-name: --here; }
+  #niri-foot { anchor-name: --foot; }
+  #filter-add { anchor-name: --chip; }
+  #niri-menu.from-chip { position: fixed; position-anchor: --chip; top: anchor(bottom); bottom: auto; left: anchor(left); translate: none; width: min(28rem, calc(100vw - 2 * var(--size-1))); border-radius: 0 0 8px 8px; }
   #niri-menu .send-chips:not(:empty) { padding: 12px var(--mi) 0; }
   #niri-menu .send-box { margin: 0; }
   #niri-menu .send-box input { border: 0; border-radius: 0; background: none; box-shadow: none; outline: none; padding: var(--size--1) var(--mi); }
@@ -158,18 +169,8 @@
       cardPick = last?.id || ''; return last;
     };
     const markCard = () => { const k = pickedCard(); for (const x of box.querySelectorAll(':is(.card, .stack-head).picked')) if (x !== k) x.classList.remove('picked'); k?.classList.add('picked'); };
-    const remember = () => { seenAt = {}; for (const c of cols()) seenAt[c.dataset.thread] = at(c); under0(); markCard(); };
+    const remember = () => { seenAt = {}; for (const c of cols()) seenAt[c.dataset.thread] = at(c); markCard(); };
     // the footer's Actions and place, and the menu, follow the picked column
-    const under0 = () => {
-      const f = document.getElementById('niri-foot'), c = box.querySelector('.niri-col.here'); if (!f || !c) return;
-      const fr = f.getBoundingClientRect(), r = c.getBoundingClientRect(), h = f.querySelector('.nf-here'), m = document.getElementById('niri-menu');
-      const half = h.offsetWidth / 2, pad = 8;
-      h.style.left = `${Math.min(Math.max(r.left + r.width / 2 - fr.left, half + pad), fr.width - half - pad)}px`;
-      f.style.setProperty('--gap-l', `${r.left - fr.left}px`); f.style.setProperty('--gap-w', `${r.width}px`);
-      // the menu is at most 28rem wide, centred under the column (n2 #12752)
-      const w = Math.min(r.width, fr.width - 2 * pad, 28 * parseFloat(getComputedStyle(document.documentElement).fontSize));
-      m.style.width = `${w}px`; m.style.right = 'auto'; m.style.left = `${Math.min(Math.max(r.left + (r.width - w) / 2 - fr.left, pad), fr.width - w - pad)}px`;
-    };
     const still = window.matchMedia('(prefers-reduced-motion: reduce)');
     const glide = () => {
       if (still.matches) return;
@@ -251,7 +252,7 @@
       place = i;
       remember();
       foot(all, i);
-      under0(); markCard();
+      markCard();
     };
     // The footer: the picked column's place in the row; the picked task's
     // actions are in the menu.
@@ -472,12 +473,12 @@
       // pointer would otherwise take the pick back from the keys (n2 #12800)
       b.addEventListener('click', () => run(n)); b.addEventListener('mousemove', (e) => { const xy = `${e.screenX},${e.screenY}`; if (xy === lastXY) return; lastXY = xy; if (sel !== n) { sel = n; draw(); } }); return b;
     }));
-    const close = () => { menuEl.hidden = true; };
+    const close = () => { menuEl.hidden = true; menuEl.classList.remove('from-chip'); };
     // what you typed stays in the box when the menu closes (a click on the
     // page, the record button), and goes once a row has used it (n2 #12800)
     const run = (n) => { const r = rows[n]; if (!r?.run) return; if (!r.keep) close(); r?.run(); if (!r?.keep) mIn.value = ''; };
     const open = (mode) => { menuEl.hidden = false; sleeping = mode === 'sleep'; opening = false; finding = mode === 'find'; tagging = false; filtering = mode === 'filter'; build(); mIn.focus({preventScroll: true}); fetch('/tags.json').then((r) => r.json()).then((g) => { known = g; if (tagging || filtering) build(); }).catch(() => {}); };
-    document.getElementById('filter-add')?.addEventListener('click', () => open('filter'));
+    document.addEventListener('click', (e) => { if (e.target.closest?.('#filter-add')) { open('filter'); menuEl.classList.add('from-chip'); } });
     // Close stack takes the stack and its tasks off the page, and the column
     // next to it is picked; Open stack brings it back, picked, once the page
     // has drawn it (n2 #14296)
