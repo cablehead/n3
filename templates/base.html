@@ -9,11 +9,6 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<script>
-  // The requests page moved from / to /requests/ (n2 #4245); / is the
-  // overview. A link to a task or a status there still opens it.
-  if (location.pathname === '/' && /^#(t|s)-/.test(location.hash)) location.replace('/requests/' + location.hash);
-</script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>{{ title }}</title>
 {{ icons.script | safe }}
@@ -162,11 +157,6 @@
   .icon-btn[data-state="blocked"] { color: var(--error-8); }
   .icon-btn[hidden] { display: none; }
   /* Rename this n2: the pencil after the name, and its box below it. */
-  .nav-top .rename-open { margin-left: -2px; opacity: 0.55; }
-  .nav-top .rename-open:hover, .nav-top .rename-open:focus-visible { opacity: 1; }
-  .rename-pop { position: fixed; top: 64px; left: 16px; z-index: 50; width: min(22rem, calc(100vw - 32px)); padding: 8px; border-radius: 8px; background: var(--neutral-2); box-shadow: 0 4px 18px rgb(0 0 0 / 0.18); border: var(--border-width-1) solid var(--neutral-4); }
-  .rename-pop .send-box { margin: 0; }
-  .rename-error { margin: 6px 2px 0; color: var(--error-9); font-size: var(--font-size--1); }
   /* The brand control: a swatch of the background, and its sliders. */
   .brand-swatch { display: block; width: 13px; height: 13px; border-radius: 4px; background: var(--neutral-1); box-shadow: inset 0 0 0 1px var(--neutral-6); }
   /* the bell's note, when the browser won't let it notify (n3 #483) */
@@ -330,7 +320,7 @@
 {#- The heartbeat's echo, back from the page's own stream (base.html's
     connection signal times it). -#}
 <span hidden data-effect="$n2beat && window.n2Beat && window.n2Beat($n2beat)"></span>
-<p id="nav-top" class="nav-top">{% if brand_link %}{{ brand_link | safe }}{% if rename_box %}<button type="button" id="rename-open" class="icon-btn rename-open" aria-label="rename this n2" title="rename this n2" aria-controls="rename-pop" data-on:click="$rename_open = !$rename_open; $rename = document.getElementById('brand-name').textContent; $rename_error = ''">{{ icons.pencil | safe }}</button>{% endif %}{% else %}<a href="/" class="brand">{{ brand }}</a>{% endif %}{% block brand_tail %}{% endblock %}<span id="nav-status" class="nav-status" data-no-anchor><span id="conn" class="conn" role="status" aria-live="polite" title="connection to the server: a ping every 3 seconds, timed"><span class="dot"></span><span class="word">connecting</span><span class="ms"></span></span>{% if disk %}{{ disk | safe }}{% endif %}<button type="button" id="drafts" class="icon-btn" hidden aria-label="go to unsent text">{{ icons.pencil | safe }}<span class="count"></span></button><button type="button" id="brand" class="icon-btn" aria-expanded="false" aria-controls="brand-pop" aria-label="brand colour" title="brand: the background colour"><span class="brand-swatch"></span></button><button type="button" id="mode" class="icon-btn" aria-label="switch light or dark" title="switch light or dark">{{ icons.moon | safe }}{{ icons.sun | safe }}</button><button type="button" id="engine-now-btn" class="icon-btn" aria-expanded="false" aria-controls="engine-now" aria-label="the engine, now" title="the engine, now: its tool calls as they happen (Cmd+.)">{{ icons.pulse | safe }}</button><button type="button" id="rec-btn" class="icon-btn" aria-pressed="false" aria-label="show the engine your screen" title="show the engine your screen: press to record it, press again to stop; the recording goes into New, to send with a note">{{ icons.record | safe }}</button><button type="button" id="notify" class="icon-btn" data-state="off" aria-pressed="false" aria-label="notify me" title="notify me: off">{{ icons.bell_off | safe }}{{ icons.bell | safe }}</button><button type="button" id="notify-test" class="icon-btn" hidden aria-label="send a test notification" title="send a test notification in 3 seconds (switch away to see it as you would)">{{ icons.send | safe }}<span class="count"></span></button></span></p>
+<p id="nav-top" class="nav-top">{% if brand_link %}{{ brand_link | safe }}{% else %}<a href="/" class="brand">{{ brand }}</a>{% endif %}{% block brand_tail %}{% endblock %}<span id="nav-status" class="nav-status" data-no-anchor><span id="conn" class="conn" role="status" aria-live="polite" title="connection to the server: a ping every 3 seconds, timed"><span class="dot"></span><span class="word">connecting</span><span class="ms"></span></span>{% if disk %}{{ disk | safe }}{% endif %}<button type="button" id="drafts" class="icon-btn" hidden aria-label="go to unsent text">{{ icons.pencil | safe }}<span class="count"></span></button><button type="button" id="brand" class="icon-btn" aria-expanded="false" aria-controls="brand-pop" aria-label="brand colour" title="brand: the background colour"><span class="brand-swatch"></span></button><button type="button" id="mode" class="icon-btn" aria-label="switch light or dark" title="switch light or dark">{{ icons.moon | safe }}{{ icons.sun | safe }}</button><button type="button" id="rec-btn" class="icon-btn" aria-pressed="false" aria-label="show the engine your screen" title="show the engine your screen: press to record it, press again to stop; the recording goes into New, to send with a note">{{ icons.record | safe }}</button><button type="button" id="notify" class="icon-btn" data-state="off" aria-pressed="false" aria-label="notify me" title="notify me: off">{{ icons.bell_off | safe }}{{ icons.bell | safe }}</button><button type="button" id="notify-test" class="icon-btn" hidden aria-label="send a test notification" title="send a test notification in 3 seconds (switch away to see it as you would)">{{ icons.send | safe }}<span class="count"></span></button></span></p>
 {%- if glance %}{{ glance | safe }}{% endif %}
 <ul id="pages">
 {%- for p in pages %}
@@ -471,51 +461,6 @@
     const tick = streams ? beatTick : ping;
     tick();
     setInterval(tick, 3000);
-  })();
-  // The instant-intent watchdog, on every page. An area pulses (busy) from
-  // the moment you send until the answer comes back on the stream. One that
-  // has pulsed for 10s is stuck: it is reported once (POST /stuck), and the
-  // server makes it a task, so the engine hears about it.
-  // Page errors, kept for the watchdog's report.
-  window.n2Errs = [];
-  addEventListener('error', (e) => { window.n2Errs.push(String(e.message || e.error || 'error').slice(0, 160)); window.n2Errs = window.n2Errs.slice(-4); });
-  addEventListener('unhandledrejection', (e) => { window.n2Errs.push(('rejection: ' + String(e.reason?.message || e.reason)).slice(0, 160)); window.n2Errs = window.n2Errs.slice(-4); });
-  (() => {
-    const since = new WeakMap(), told = new WeakSet();
-    setInterval(() => {
-      const now = performance.now();
-      // Not the design page's stories: one shows the busy state on purpose,
-      // and stays busy (n2 #2727).
-      // Nor an area that waits on the engine, not on the stream (a fold
-      // sent to be rewritten, n2 #2996): the engine takes minutes.
-      document.querySelectorAll('.busy:not(.leaving)').forEach((el) => {
-        if (el.closest('.story-render') || el.hasAttribute('data-waits-engine')) return;
-        if (!since.has(el)) { since.set(el, {at: now, patch: window.n2LastPatch, patches: window.n2Stream?.patches || 0}); return; }
-        const s = since.get(el);
-        if (now - s.at < 10000 || told.has(el)) return;
-        told.add(el);
-        const input = el.querySelector('input:not([type=hidden]), textarea');
-        const sent = (input && input.value) || el.querySelector('.choice.picked')?.textContent || el.textContent.trim().replace(/\s+/g, ' ');
-        const area = el.id || (el.getAttribute('data-class:busy') || '').replace(/\$|_busy/g, '').trim() || el.className;
-        fetch('/stuck', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({
-          page: location.pathname + location.hash, area, sent: (sent || '').slice(0, 300), busy_ms: Math.round(now - s.at),
-          stream_ms: s.patch == null ? null : Math.round(s.at - s.patch), boot: window.n2Boot || '', ua: navigator.userAgent,
-          stream: {starts: window.n2Stream?.starts ?? 0, errors: window.n2Stream?.errors ?? 0, last: window.n2Stream?.last || '', last_ms_ago: window.n2Stream ? Math.round(now - window.n2Stream.at) : null,
-            reopened_ms_ago: window.n2Reopened ? Math.round(now - window.n2Reopened) : null, conn: document.getElementById('conn')?.innerText || '', visible: document.visibilityState, page_ms: Math.round(now),
-            patches_since_busy: (window.n2Stream?.patches || 0) - (s.patches || 0)},
-          // What the page shows now about the stuck area's task, if it has
-          // one: if the page already moved it on, the update came but did
-          // not take this area away.
-          view: (() => { const m = (el.id || '').match(/(\d+)$/); const n = m && m[1]; return {
-            same_id: el.id ? document.querySelectorAll('#' + CSS.escape(el.id)).length : null, connected: el.isConnected,
-            task_lane: n ? (document.querySelector(`#sv-tasks .clip[data-thread="${n}"]`)?.dataset.lane || null) : null, errors: window.n2Errs.slice(),
-            answered: !!el.querySelector('.badge.closed'), signals_attr: (el.getAttribute('data-signals') || '').slice(0, 160),
-            busy_attr: (el.getAttribute('data-class:busy') || '').slice(0, 80) }; })(),
-        })}).catch(() => {});
-      });
-      // An area that stopped pulsing starts afresh next time.
-      document.querySelectorAll('[data-class\\:busy]:not(.busy)').forEach((el) => { since.delete(el); told.delete(el); });
-    }, 1000);
   })();
   // Notifications, on every page: the bell turns them on or off (asking the
   // browser the first time) and the choice is kept in this browser. While
@@ -901,7 +846,7 @@
       // a page can send more of the row into the menu when narrow, by id
       // (data-fold-knobs on its body: the columns page, n2 #12905)
       const extra = (document.body.dataset.foldKnobs || '').split(' ').filter(Boolean).map((id) => document.getElementById(id)).filter(Boolean);
-      const knobs = ['rename-open', 'brand', 'mode', 'notify', 'notify-test'].map((id) => document.getElementById(id)).filter(Boolean).concat(extra);
+      const knobs = ['brand', 'mode', 'notify', 'notify-test'].map((id) => document.getElementById(id)).filter(Boolean).concat(extra);
       // The fold goes in a nav of its own, so it keeps the nav's look and
       // what the page does with links in a nav.
       const pagesNav = document.createElement('nav'); pagesNav.setAttribute('aria-label', 'pages');
@@ -918,7 +863,7 @@
           if (!settings.isConnected) { row.append(settings); for (const k of knobs) { const li = document.createElement('li'); li.append(k); menu.append(li); } }
         } else if (settings.isConnected) {
           settings.remove();
-          for (const k of knobs) { const brand = document.getElementById('brand'); if (k.id === 'rename-open') top.insertBefore(k, status); else if (extra.includes(k)) status.insertBefore(k, brand?.parentNode === status ? brand : null); else status.append(k); }
+          for (const k of knobs) { const brand = document.getElementById('brand'); if (extra.includes(k)) status.insertBefore(k, brand?.parentNode === status ? brand : null); else status.append(k); }
           menu.replaceChildren();
         }
       };
@@ -1202,9 +1147,9 @@
     tick();
     setInterval(tick, 1000);
     // A patch from /sse brings back the plain timestamps: relabel at once
-    // rather than on the next tick. The engine-now panel's stream too.
+    // rather than on the next tick.
     const relabel = new MutationObserver(tick);
-    const watch = () => ['content', 'engine-now'].forEach((id) => { const el = document.getElementById(id); if (el) relabel.observe(el, {childList: true, subtree: true}); });
+    const watch = () => ['content'].forEach((id) => { const el = document.getElementById(id); if (el) relabel.observe(el, {childList: true, subtree: true}); });
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', watch); else watch();
     // A tile's "follow up" link: open that thread's follow-up box and put the
     // cursor in it.
@@ -1297,79 +1242,6 @@
   })();
 </script>
 <script>
-  // Jump reports: if the card you are reading is yanked away (it moves more
-  // than 40px on screen) without you having scrolled, clicked or typed in
-  // the last 800ms, and not by a scroll n2 made itself, the page puts it
-  // back where it was, and tells the server what it saw (POST /diag): what
-  // moved, how far, the recent scrolls, changes anywhere in the page just
-  // before, focus, the address, when the live stream last reopened, and
-  // whether the browser or n2 keeps your place. At most one report every 10
-  // seconds; it puts things back every time.
-  (() => {
-    let lastInput = -1e9, lastReport = -1e9, lastScroll = -1e9, watched = null, recent = [], scrolls = [];
-    // A flick on a phone goes on scrolling for a second or more after the
-    // finger lifts. Scrolling that carries on, frame after frame, from your
-    // own is yours too, not a yank: it was put back mid-glide (#1830).
-    addEventListener('scroll', () => {
-      const t = performance.now();
-      if (t - lastScroll < 150 && t - lastInput < 5000) lastInput = t;
-      lastScroll = t;
-      scrolls.push([Math.round(t), Math.round(scrollY)]); scrolls = scrolls.slice(-12);
-    }, {passive: true});
-    for (const ev of ['wheel', 'touchmove', 'keydown', 'pointerdown', 'click']) addEventListener(ev, () => { lastInput = performance.now(); }, {passive: true, capture: true});
-    // The browser's own scrolls aren't yanks: going to a #address (on load or
-    // after), and settling in the first two seconds after the page loads.
-    // A smooth scroll to a #address on a long page can take seconds, in
-    // bursts when frames are slow (a diff view's file list, n2 #2755): its
-    // scrolling stays the browser's for as long as it carries on, up to 5s.
-    let hashAt = -1e9;
-    addEventListener('hashchange', () => { hashAt = performance.now(); window.n2OwnScroll = hashAt + 1200; });
-    addEventListener('scroll', () => { const t = performance.now(); if (t - hashAt < 5000) window.n2OwnScroll = Math.max(window.n2OwnScroll || 0, t + 800); }, {passive: true});
-    window.n2OwnScroll = Math.max(window.n2OwnScroll || 0, 1200);
-    // Safari restores your scroll position a while after the page loads:
-    // that's the browser's, not a yank. Two seconds' grace after load.
-    addEventListener('load', () => { window.n2OwnScroll = performance.now() + 1200; });
-    const main = document.getElementById('content');
-    const pick = () => {
-      for (const el of main.querySelectorAll('[id]')) {
-        if (el.closest('[data-no-anchor]')) continue;
-        const r = el.getBoundingClientRect();
-        if (r.height > 0 && r.top >= 0 && r.top < innerHeight * 0.6) return {el, top: r.top, scrollY};
-      }
-      return null;
-    };
-    new MutationObserver((ms) => {
-      const t = performance.now();
-      for (const m of ms) { const n = m.target.nodeType === 3 ? m.target.parentElement : m.target; if (n?.closest?.('time.ago')) continue; recent.push({t: Math.round(t), type: m.type, target: (n?.id || n?.className || n?.nodeName || '?').toString().slice(0, 40), added: m.addedNodes.length, removed: m.removedNodes.length}); }
-      recent = recent.filter((r) => t - r.t < 3000).slice(-20);
-    }).observe(document.body, {childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden']});
-    const check = () => {
-      const now = performance.now();
-      if (watched && watched.el.isConnected) {
-        const top = watched.el.getBoundingClientRect().top;
-        const moved = top - watched.top;
-        const quiet = now - lastInput > 800 && now - (window.n2OwnScroll || -1e9) > 800;
-        if (Math.abs(moved) > 40 && quiet) {
-          // Put it back: the card returns to where you were reading it.
-          window.n2OwnScroll = performance.now(); scrollBy({top: moved, behavior: 'instant'});
-          if (now - lastReport < 10000) { watched = pick(); return; }
-          lastReport = now;
-          const report = {
-            page: location.pathname + location.hash, at: new Date().toISOString(), card: watched.el.id,
-            moved: Math.round(moved), scroll_before: Math.round(watched.scrollY), scroll_after: Math.round(scrollY),
-            cause: Math.abs(scrollY - watched.scrollY) > 2 ? 'the page scrolled' : 'the content moved',
-            input_ms_ago: Math.round(now - lastInput), keep_place: {native: window.n2KeepPlace?.native, on: window.n2KeepPlace?.on},
-            put_back: true, hash: location.hash, focus: document.activeElement ? (document.activeElement.id || document.activeElement.tagName) : null,
-            stream_reopened_ms_ago: window.n2Reopened ? Math.round(now - window.n2Reopened) : null, scrolls: scrolls.slice(),
-            viewport: [innerWidth, innerHeight], ua: navigator.userAgent, changes_before: recent.slice(-12),
-          };
-          fetch('/diag', {method: 'POST', body: JSON.stringify(report), headers: {'Content-Type': 'application/json'}}).catch(() => {});
-        }
-      }
-      watched = pick();
-    };
-    setInterval(check, 250);
-  })();
   // Sleep's three times (n2 #7445; here, as any page with a task's sleep
   // has it, n2 #12494), worked out from this browser's clock:
   // the next 9:00, the next Monday at 9:00, or two hours from now. The
@@ -1456,54 +1328,6 @@
     })).observe(document.body, {attributes: true, attributeFilter: ['class'], subtree: true});
   })();
 </script>
-{%- if rename_box %}
-{#- Rename this n2 (n2 #3720): the pencil beside the brand opens this box;
-    Enter or Save sends it (POST /name), Escape closes it. The new name comes
-    back on every open page's stream (serve.nu beat-echoes). -#}
-<div id="rename-pop" class="rename-pop" role="dialog" aria-label="rename this n2" style="display: none"
-  data-signals:rename_open__ifmissing="false" data-signals:rename_error__ifmissing="''" {{ rename_area | safe }}
-  data-show="$rename_open" data-effect="$rename_open && setTimeout(() => el.querySelector('input:not([type=hidden])')?.select())"
-  data-on:keydown="evt.key === 'Escape' && ($rename_open = false)">
-{{ rename_box | safe }}
-<p class="rename-error" data-show="$rename_error" data-text="$rename_error" style="display: none"></p>
-</div>
-{%- endif %}
-{#- engine now (design: engine now, n2 #5907): the engine's tool calls as
-    they happen. The pulse button or Cmd+. shows it and hides it, Escape
-    hides it; open, it follows /engine/now/stream, and closed it follows
-    nothing. -#}
-<div id="engine-now" hidden role="dialog" aria-label="the engine, now"><div id="eo-body"></div><p class="eo-foot">Cmd+., Escape or a click outside hides it.</p></div>
-<script>
-  (() => {
-    const pop = document.getElementById('engine-now'), btn = document.getElementById('engine-now-btn');
-    if (!pop || !btn) return;
-    let es = null, ticker = null;
-    // A running call or a thinking spell counts up each second, from its data-since (ms).
-    const tick = () => pop.querySelectorAll('[data-since]').forEach((el) => {
-      const s = Math.max(0, Math.floor((Date.now() - Number(el.dataset.since)) / 1000));
-      const v = s < 60 ? `${s} s` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`;
-      if (el.textContent !== v) el.textContent = v;
-    });
-    const put = (html) => { const b = document.getElementById('eo-body'); if (b) b.outerHTML = html; tick(); };
-    const show = async () => {
-      pop.hidden = false; btn.setAttribute('aria-expanded', 'true');
-      ticker ??= setInterval(tick, 1000);
-      try { const r = await fetch('/engine/now'); if (!pop.hidden) put(await r.text()); } catch {}
-      if (pop.hidden || es) return;
-      es = new EventSource('/engine/now/stream');
-      es.addEventListener('now', (e) => put(e.data));
-    };
-    const hide = () => { pop.hidden = true; btn.setAttribute('aria-expanded', 'false'); es?.close(); es = null; clearInterval(ticker); ticker = null; };
-    const toggle = () => (pop.hidden ? show() : hide());
-    btn.addEventListener('click', toggle);
-    // A click anywhere outside the panel (and its button) hides it (n2 #6740).
-    document.addEventListener('click', (e) => { if (!pop.hidden && !pop.contains(e.target) && !btn.contains(e.target)) hide(); });
-    document.addEventListener('keydown', (e) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === '.') { e.preventDefault(); toggle(); }
-      else if (e.key === 'Escape' && !pop.hidden) hide();
-    });
-  })();
-</script>
 <div id="brand-pop" hidden role="dialog" aria-label="brand colour">
   <label>hue <input type="range" id="brand-hue" min="0" max="360" step="1"><output id="brand-hue-v"></output></label>
   <label>strength <input type="range" id="brand-chroma" min="0" max="0.06" step="0.001"><output id="brand-chroma-v"></output></label>
@@ -1557,135 +1381,6 @@
   new MutationObserver(() => { if (!pop.hidden) show(saved() || BASE); }).observe(document.documentElement, {attributes: true, attributeFilter: ['class']});
 </script>
 {% block scripts %}{% endblock %}
-<script>
-  // Sortable tables (n2 #7358): the renderer makes each header a button
-  // (sort-heads, serve.nu), and one listener here sorts any table, cards
-  // the stream adds later included. A click sorts the rows by that column,
-  // a second reverses them. A column whose cells start with a number, a
-  // price (with its currency or without: $159, CA$159, US$309.99), a
-  // date (2026-11-24, with a time or without) or a month sorts by value (a range by its largest, TB above GB); any other
-  // by its text. A cell with no value ("not found", empty)
-  // always goes last.
-  (() => {
-    const MONTHS = ['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
-    const blank = (t) => !t || /^(not found|not stated|n\/a|-|unknown)$/i.test(t);
-    const value = (t) => {
-      const iso = t.match(/^\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}(?::\d{2})?)?/);
-      if (iso) return Date.parse(iso[0].replace(' ', 'T'));
-      const d = t.match(/^([a-z]{3})[a-z]* (\d{4})$/i);
-      if (d && MONTHS.includes(d[1].toLowerCase())) return +d[2] * 100 + MONTHS.indexOf(d[1].toLowerCase());
-      t = t.replace(/^[a-z]{1,3}\$/i, '$');
-      if (!/^[$\d]/.test(t)) return null;
-      const n = [...t.replace(/,/g, '').matchAll(/(\d+(?:\.\d+)?)\s*(tb|gb)?/gi)].map((m) => +m[1] * (/tb/i.test(m[2] || '') ? 1024 : 1));
-      return n.length ? Math.max(...n) : null;
-    };
-    document.addEventListener('click', (e) => {
-      const b = e.target.closest?.('th > .sort-head'); if (!b) return;
-      const th = b.parentElement, table = th.closest('table'), body = table?.tBodies[0];
-      if (!body) return;
-      const heads = [...th.parentElement.cells], col = heads.indexOf(th);
-      const down = th.getAttribute('aria-sort') === 'ascending';
-      heads.forEach((h) => h.removeAttribute('aria-sort'));
-      th.setAttribute('aria-sort', down ? 'descending' : 'ascending');
-      const rows = [...body.rows].map((r) => ({r, t: r.cells[col]?.textContent.trim() || ''}));
-      const numeric = rows.every((x) => blank(x.t) || value(x.t) !== null);
-      const key = (t) => numeric ? value(t) : t.toLowerCase();
-      rows.sort((x, y) => {
-        if (blank(x.t) || blank(y.t)) return blank(x.t) - blank(y.t);
-        const a = key(x.t), z = key(y.t), c = numeric ? a - z : a.localeCompare(z, undefined, {numeric: true});
-        return down ? -c : c;
-      });
-      body.append(...rows.map((x) => x.r));
-    });
-  })();
-</script>
-<script>
-  // Transcripts (transcripts, serve.nu): the line being spoken is lit and
-  // kept in view in its list as the media plays, unless the reader scrolled
-  // the list in the last few seconds; a click on a line plays from there; the search box hides the lines without its words, and a chapter
-  // head with none left under it; clearing it goes back to the line being
-  // spoken. With several players (one script read by each, n2 #8422) each
-  // line carries a time per player: the lines follow the one last started,
-  // its times show, and starting one pauses the others.
-  (() => {
-    const media = (s) => [...s.querySelectorAll('video, audio')];
-    const pick = (s) => s._at ?? 0;
-    const timeOf = (li, i) => { const ts = li.dataset.t.split(' '); return +(ts[i] ?? ts[0]); };
-    const clock = (t) => `${Math.floor(t / 3600)}:${String(Math.floor(t / 60) % 60).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
-    const lines = (s) => s._lines ??= [...s.querySelectorAll('li[data-t]')].map((li) => [timeOf(li, pick(s)), li]);
-    document.addEventListener('play', (e) => {
-      const v = e.target, s = v instanceof HTMLMediaElement && v.closest('.transcript');
-      if (!s) return;
-      const all = media(s), i = all.indexOf(v);
-      for (const o of all) if (o !== v) o.pause();
-      if (i === pick(s)) return;
-      s._at = i; s._lines = null;
-      for (const li of s.querySelectorAll('li[data-t]')) li.querySelector('button').textContent = clock(timeOf(li, i));
-    }, true);
-    document.addEventListener('timeupdate', (e) => {
-      const v = e.target, s = v instanceof HTMLMediaElement && v.closest('.transcript');
-      if (!s || media(s).indexOf(v) !== pick(s)) return;
-      const ls = lines(s);
-      let lo = 0, hi = ls.length - 1, at = -1;
-      while (lo <= hi) { const mid = (lo + hi) >> 1; if (ls[mid][0] <= v.currentTime) { at = mid; lo = mid + 1; } else hi = mid - 1; }
-      const li = at >= 0 ? ls[at][1] : null;
-      if (li === s._cur) return;
-      s._cur?.removeAttribute('aria-current');
-      s._cur = li;
-      if (!li) return;
-      li.setAttribute('aria-current', 'true');
-      const ol = li.parentElement;
-      if (Date.now() - (ol._touched || 0) > 4000) ol.scrollTo({top: li.offsetTop - ol.offsetTop - ol.clientHeight / 3});
-    }, true);
-    for (const t of ['wheel', 'touchmove']) document.addEventListener(t, (e) => {
-      const ol = e.target.closest?.('.transcript ol'); if (ol) ol._touched = Date.now();
-    }, {passive: true, capture: true});
-    // A click anywhere on a line plays from it (n2 #8479), unless it was a
-    // link, or the end of selecting some of its words to copy.
-    document.addEventListener('click', (e) => {
-      const li = e.target.closest?.('.transcript li[data-t]'); if (!li || e.target.closest('a')) return;
-      if (!getSelection().isCollapsed && li.contains(getSelection().anchorNode)) return;
-      const s = li.closest('.transcript'), v = media(s)[pick(s)]; if (!v) return;
-      li.closest('ol')._touched = 0;
-      v.currentTime = timeOf(li, pick(s));
-      v.play();
-    });
-    // The words a search matches are marked in each line it keeps (n2
-    // #8503): <mark>, wrapped round the matching text, and taken off again
-    // before each new search.
-    const markIn = (li, q) => {
-      for (const m of li.querySelectorAll('mark')) m.replaceWith(m.textContent);
-      li.normalize();
-      if (!q) return;
-      const walker = document.createTreeWalker(li, NodeFilter.SHOW_TEXT);
-      const hits = [];
-      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-        if (n.parentElement.closest('button')) continue;
-        const t = n.data.toLowerCase();
-        for (let at = t.indexOf(q); at >= 0; at = t.indexOf(q, at + q.length)) hits.push([n, at]);
-      }
-      for (const [n, at] of hits.reverse()) {
-        const r = document.createRange(); r.setStart(n, at); r.setEnd(n, at + q.length);
-        r.surroundContents(document.createElement('mark'));
-      }
-    };
-    document.addEventListener('input', (e) => {
-      const i = e.target.closest?.('.transcript input[type=search]'); if (!i) return;
-      const q = i.value.trim().toLowerCase();
-      let head = null, shown = 0;
-      for (const li of i.closest('.transcript').querySelectorAll('li')) {
-        if (li.classList.contains('chapter')) { if (head) head.hidden = q && !shown; head = li; shown = 0; continue; }
-        li.hidden = !!q && !li.textContent.toLowerCase().includes(q);
-        if (!li.hidden) shown++;
-        markIn(li, li.hidden ? '' : q);
-      }
-      if (head) head.hidden = q && !shown;
-      const s = i.closest('.transcript'), ol = s.querySelector('ol'), li = s._cur;
-      ol._touched = 0;
-      ol.scrollTo({top: !q && li ? li.offsetTop - ol.offsetTop - ol.clientHeight / 3 : 0});
-    });
-  })();
-</script>
 <script>
   // Copy buttons on every code block, as in the todomvc notes pages: each
   // <pre> sits in a <figure> with a copy <button> top right (styled by

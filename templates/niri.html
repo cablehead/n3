@@ -119,7 +119,7 @@
 {% endblock %}
 {#- the open stacks as tabs across the top bar (n3 #426), drawn by the script #}
 {% block brand_tail %}{{ filter_html | safe }}{{ tabs_html | safe }}{% endblock %}
-{% block body_attrs %} data-fold data-fold-knobs="disk engine-now-btn rec-btn"{% endblock %}
+{% block body_attrs %} data-fold data-fold-knobs="rec-btn"{% endblock %}
 {% block main %}
 <div id="niri" data-init="@get('{{ sse }}', {retry: 'always', openWhenHidden: true})">{{ live | safe }}</div>
 <div id="niri-keys" hidden role="dialog" aria-label="keyboard shortcuts"></div>
