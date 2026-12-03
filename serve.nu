@@ -243,7 +243,7 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
       | prepend ({beat: $"open:($BOOT)"} | to datastar-patch-signals) | to sse
     }
     ["POST" "/heartbeat"] => { {n: ($raw | from json | get -o n | default "" | into string)} | .bus pub "n3.beat"; null | metadata set { merge {'http.response': {status: 204}} } }
-    ["GET" "/ping"] => { null | metadata set { merge {'http.response': {status: 204 headers: {'cache-control': 'no-store'}}} } }
+    ["GET" "/ping"] | ["HEAD" "/ping"] => { null | metadata set { merge {'http.response': {status: 204 headers: {'cache-control': 'no-store'}}} } }
     ["GET" $f] if ($f | str starts-with "/static/") => { .static ($DIR | path join www) ($req.path | str replace "/static/" "/") }
     ["POST" "/request"] => {
       let s = $raw | signals $req
