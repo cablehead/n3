@@ -10,7 +10,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>{{ title }}</title>
 {{ icons.script | safe }}
-<link rel="icon" id="favicon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23263238'/><text x='16' y='21.5' font-size='15' font-family='sans-serif' font-weight='700' text-anchor='middle' fill='%23e8f0ee'>n2</text></svg>">
+<link rel="icon" id="favicon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23263238'/><text x='16' y='21.5' font-size='15' font-family='sans-serif' font-weight='700' text-anchor='middle' fill='%23e8f0ee'>n3</text></svg>">
 {%- if description %}
 <meta name="description" content="{{ description }}">
 {%- endif %}
@@ -22,7 +22,7 @@
   // the system again. Runs before anything paints.
   (() => {
     const mq = matchMedia('(prefers-color-scheme: dark)');
-    const KEY = 'n2-mode';
+    const KEY = 'n2-mode'; // stored in the browser under its old name, so the choice stays
     const system = () => (mq.matches ? 'dark' : 'light');
     const read = () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } };
     const write = (v) => { try { if (v) localStorage.setItem(KEY, JSON.stringify(v)); else localStorage.removeItem(KEY); } catch {} };
@@ -33,7 +33,7 @@
       document.documentElement.classList.toggle('dark', mode === 'dark');
       document.documentElement.dataset.mode = mode;
       document.documentElement.dataset.modeBy = o ? 'you' : 'system';
-      dispatchEvent(new CustomEvent('n2-mode', {detail: mode}));
+      dispatchEvent(new CustomEvent('n3-mode', {detail: mode}));
     };
     apply();
     addEventListener('storage', (e) => { if (e.key === KEY) apply(); });
@@ -45,7 +45,7 @@
       document.startViewTransition(change).finished.finally(() => document.documentElement.classList.remove('mode-fade'));
     };
     mq.addEventListener('change', () => fade(() => { write(null); apply(); }));
-    window.n2Mode = {
+    window.n3Mode = {
       apply,
       toggle() {
         const next = document.documentElement.classList.contains('dark') ? 'light' : 'dark';
@@ -72,8 +72,8 @@
   @media (min-width: 48rem) { body { padding-top: var(--size-2); } }
   .request-area .send-box input, .request-area .send-box button { font-size: var(--font-size-0); padding: var(--size--1) var(--size-1); }
   .request-area .send-box button { padding-inline: var(--size-2); }
-  /* The top of the nav: n2, then its status. The status (connection, then
-     notifications) sits beside n2 when the nav is a sidebar, and beside
+  /* The start of the top row: the brand, then its status. The status (connection, then
+     notifications) sits beside the brand when the nav is a sidebar, and beside
      "contents" when it is folded on a narrow screen, so it is always in view.
      Each state is shape, word and colour together, never colour alone. */
   .nav-top { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin: 0; }
@@ -124,7 +124,6 @@
   .icon-btn[data-state="on"] { color: var(--ok-8); }
   .icon-btn[data-state="blocked"] { color: var(--error-8); }
   .icon-btn[hidden] { display: none; }
-  /* Rename this n2: the pencil after the name, and its box below it. */
   /* The brand control: a swatch of the background, and its sliders. */
   .brand-swatch { display: block; width: 13px; height: 13px; border-radius: 4px; background: var(--neutral-1); box-shadow: inset 0 0 0 1px var(--neutral-6); }
   /* the bell's note, when the browser won't let it notify (n3 #483) */
@@ -143,7 +142,7 @@
   /* Both icons of a pair are on the page; the state shows one. */
   html.dark #mode .when-light, html:not(.dark) #mode .when-dark,
   #notify:not([data-state="on"]) .when-on, #notify[data-state="on"] .when-off { display: none; }
-  /* The light/dark crossfade (n2Mode in the head): the whole page, a
+  /* The light/dark crossfade (n3Mode in the head): the whole page, a
      quarter second. */
   html.mode-fade::view-transition-old(root), html.mode-fade::view-transition-new(root) { animation-duration: 250ms; animation-timing-function: ease-in-out; }
   /* The status row keeps one width while it loads and changes state
@@ -195,7 +194,7 @@
   /* Narrow, where the contents fold up (below 64rem): the top row wraps
      instead of running past the window's right edge, and the request box,
      opened, lies over the whole row rather than pushing it apart. On a
-     phone the counts take a line of their own under n2 and New. */
+     phone the counts take a line of their own under the brand and New. */
   @media (max-width: 63.99rem) {
     .sf-row { flex-wrap: wrap; height: auto; padding-block: var(--size--2); row-gap: var(--size--2); }
     /* the counts on a line of their own under the bar: a phone's width only */
@@ -207,9 +206,8 @@
   }
   /* Narrow (n2 #1872): the top row is one bar across the whole width,
      held at the top, reaching up behind a phone's clock (viewport-fit
-     cover lets the page run under it): the contents fold (in a nav of its own, so it keeps
-     the nav's look) at its start, a menu of the settings at its end, n2
-     and its connection (with the round trip) beside the contents, New
+     cover lets the page run under it): the brand and its connection at
+     its start, a menu of the settings at its end, New
      before the menu, the counts on a line under them. Each opens full
      width under the bar. The page asks for the folded bar on a wide
      screen too with data-fold on its body (the columns page, n2 #11847):
@@ -260,10 +258,10 @@
 </style>
 {% block head %}{% endblock %}
 </head>
-<body data-signals:n2beat__ifmissing="''"{% if not own_stream %} data-stream{% endif %}{% block body_attrs %}{% endblock %}>
+<body data-signals:beat__ifmissing="''"{% if not own_stream %} data-stream{% endif %}{% block body_attrs %}{% endblock %}>
 {#- The heartbeat's echo, back from the page's own stream (the connection
     signal below times it). -#}
-<span hidden data-effect="$n2beat && window.n2Beat && window.n2Beat($n2beat)"></span>
+<span hidden data-effect="$beat && window.n3Beat && window.n3Beat($beat)"></span>
 {#- The top row: the brand and its status, the glance, and the request box,
     which opens in the middle of the window with N or Cmd+K. -#}
 <div id="sf-row" class="sf-row">
@@ -280,7 +278,7 @@
   // The status's buttons act on their own, never as a link or a fold.
   const status = document.getElementById('nav-status');
   status.addEventListener('click', (e) => { if (e.target.closest('button')) e.preventDefault(); });
-  // The connection signal, beside n2 in the nav, after the box office in
+  // The connection signal, beside the brand, after the box office in
   // datastar-instant-intent: a ping every 3s, timed. "live" with the round
   // trip while the server answers; "not connected" after two pings in a row
   // fail, or at once when Datastar reports the live stream failing (it then
@@ -288,7 +286,7 @@
   (() => {
     const el = document.getElementById('conn');
     const word = el.querySelector('.word'), ms = el.querySelector('.ms');
-    let misses = 0, lastBoot = null;
+    let misses = 0;
     // A page whose stream carries the heartbeat (data-stream on the body)
     // times the round trip through that stream: POST a nonce, wait for it
     // to come back out on the stream. No echo for 9s: the stream is stuck,
@@ -299,21 +297,18 @@
     const streams = document.body.hasAttribute('data-stream');
     const beats = new Map(); let lastEcho = performance.now(), beatMs = null;
     // An echo marks the page live at once (edge-triggered), as does the beat
-    // a stream sends the moment it opens ("open:<boot>", n2 #3529). That
-    // stream is new, so its boot is simply the current one.
-    window.n2Beat = (n) => {
+    // a stream sends the moment it opens.
+    window.n3Beat = (n) => {
       const now = performance.now();
-      // The stream's first beat: its latency is the time since the page asked
-      // for the stream (n2StreamAt, set where the stream is requested), so the
-      // page shows a number at once, not after a heartbeat's round trip (n2 #3588).
-      if (String(n).startsWith('open:')) { lastEcho = now; misses = 0; lastBoot = window.n2Boot = String(n).slice(5); if (window.n2StreamAt) { beatMs = Math.round(now - window.n2StreamAt); window.n2BeatState = {ms: beatMs, at: now, open: true}; } show(beatMs > 600 ? 'slow' : 'live', beatMs > 600 ? 'slow' : 'live', beatMs); window.n2OnOpen?.(); return; }
+      // The stream's first beat ("open:") marks the page live at once.
+      if (String(n).startsWith('open:')) { lastEcho = now; misses = 0; show(beatMs > 600 ? 'slow' : 'live', beatMs > 600 ? 'slow' : 'live', beatMs); window.n3OnOpen?.(); return; }
       const t0 = beats.get(n); if (t0 == null) return; beats.delete(n);
-      beatMs = Math.round(now - t0); lastEcho = now; misses = 0; window.n2BeatState = {ms: beatMs, at: lastEcho};
+      beatMs = Math.round(now - t0); lastEcho = now; misses = 0;
       if (beatMs > 600) show('slow', 'slow', beatMs); else show('live', 'live', beatMs);
     };
     const beat = () => { const n = Math.random().toString(36).slice(2, 10); beats.set(n, performance.now()); if (beats.size > 20) beats.delete(beats.keys().next().value);
       fetch('/heartbeat', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({n})})
-        .then((r) => { if (!r.ok) throw new Error(r.status); misses = 0; seen(r.headers.get('x-n2-boot')); })
+        .then((r) => { if (!r.ok) throw new Error(r.status); misses = 0; })
         .catch(() => { misses += 1; if (misses >= 2) show('down', 'not connected'); }); };
     // A page whose stream carries the heartbeat needs nothing else: the
     // beat's echo is its liveness and its round trip. Only a page with a
@@ -323,9 +318,6 @@
       if (misses >= 2) return;
       if (performance.now() - lastEcho > 9000) { show('slow', 'stream stuck'); lastEcho = performance.now(); }
     };
-    // The server's boot id, from /ping and the heartbeat's reply: a restart
-    // ends the stream, and Datastar's retry opens it again on its own.
-    const seen = (boot) => { if (!boot) return; lastBoot = boot; window.n2Boot = boot; };
     // Slow: a round trip over 300ms still works, but you'd feel it.
     const show = (state, text, t) => { el.dataset.state = state; word.textContent = text; ms.textContent = t == null ? '' : `${t}ms`; };
     const ping = async () => {
@@ -333,7 +325,7 @@
       try {
         const r = await fetch('/ping', {cache: 'no-store', signal: AbortSignal.timeout(2500)});
         if (!r.ok) throw new Error(r.status);
-        seen(r.headers.get('x-n2-boot'));
+       
         misses = 0;
         const t = Math.round(performance.now() - t0);
         if (t > 300) show('slow', 'slow', t); else show('live', 'live', t);
@@ -354,7 +346,7 @@
   // browser the first time) and the choice is kept in this browser. While
   // on, the paper plane sends a test in 3 seconds, so you can switch away
   // and see it arrive as a real one would. The requests page decides when
-  // to notify (window.n2Notify.send).
+  // to notify (window.n3Notify.send).
   // The mode toggle: the moon switches to dark, the sun to light. Its title
   // says whether the mode follows the system or you, and until when.
   (() => {
@@ -365,8 +357,8 @@
       btn.title = `${dark ? 'dark' : 'light'}, ${by}: click for ${dark ? 'light' : 'dark'}`;
       btn.setAttribute('aria-label', btn.title);
     };
-    btn.addEventListener('click', () => window.n2Mode.toggle());
-    addEventListener('n2-mode', sync);
+    btn.addEventListener('click', () => window.n3Mode.toggle());
+    addEventListener('n3-mode', sync);
     sync();
   })();
   // Images and files into any send box: paste them, or drop them on the box.
@@ -377,7 +369,7 @@
   // box, and they are drawn back into it. Sending sets <sig>_images (the
   // box's hidden input) to their URLs just before Datastar posts, after any
   // upload still going has finished. Once the box is reset (<sig>_images
-  // back to '', by the page or /sse: n2-chips-clear), the sent chips go.
+  // back to '', by the page or /sse: n3-chips-clear), the sent chips go.
   (() => {
     const held = {}; // sig -> [{file, src, url, state, sent}]
     const sigOf = (form) => form.querySelector('input[type=hidden]')?.getAttributeNames().find((n) => n.startsWith('data-bind:'))?.slice(10);
@@ -432,7 +424,7 @@
     const target = (e) => { const f = e.target.closest?.('.send-box'); return f && f.querySelector('.send-chips') ? f : null; };
     // a file from the page itself (a screen recording, n2 #12623) into the
     // request box, opened, to send with a note
-    window.n2Attach = (file) => { window.n2New?.(); const f = document.querySelector('.request-area form.send-box'); if (f) add(f, file); };
+    window.n3Attach = (file) => { window.n3New?.(); const f = document.querySelector('.request-area form.send-box'); if (f) add(f, file); };
     document.addEventListener('paste', (e) => {
       const form = target(e); if (!form) return;
       const fs = files(e.clipboardData); if (!fs.length) return;
@@ -463,7 +455,7 @@
       list.forEach((h) => { h.sent = true; });
     }, true);
     // The box was reset: drop the chips that were sent.
-    document.addEventListener('n2-chips-clear', (e) => {
+    document.addEventListener('n3-chips-clear', (e) => {
       const form = e.target.closest?.('.send-box'); const sig = form && sigOf(form);
       if (!sig || !held[sig]?.some((h) => h.sent)) return;
       // every box on that signal: one may stand in for another (the columns
@@ -472,7 +464,7 @@
       for (const f of document.querySelectorAll('.send-box')) if (sigOf(f) === sig) draw(f);
     });
     // a box that now stands in for another signal draws that one's chips
-    window.n2ChipsDraw = (form) => { const chips = form.querySelector('.send-chips'); if (!sigOf(form)) { chips?.replaceChildren(); return; } draw(form); };
+    window.n3ChipsDraw = (form) => { const chips = form.querySelector('.send-chips'); if (!sigOf(form)) { chips?.replaceChildren(); return; } draw(form); };
     // A morph rebuilt a box: draw its chips back.
     new MutationObserver(() => {
       for (const sig of Object.keys(held)) {
@@ -503,14 +495,14 @@
       const list = unsent(); if (!list.length) return;
       const form = list[next++ % list.length];
       // text left in the Cmd+K menu's box: the click opens the menu on it (n3 #349)
-      if (form.closest('#niri-menu')) { if (form.closest('#niri-menu').hidden) window.n2CmdK?.(); return; }
+      if (form.closest('#niri-menu')) { if (form.closest('#niri-menu').hidden) window.n3CmdK?.(); return; }
       // a box the columns page keeps hidden (a task's follow-up, an ask's
       // note): the click goes to its column and opens the menu with the
       // text in it, where the menu's rows send it (n3 #353)
       const inp = form.querySelector('input:not([type=hidden])'), col = form.closest('.niri-col');
-      if (!inp.getClientRects().length && col && window.n2MenuWith) {
+      if (!inp.getClientRects().length && col && window.n3MenuWith) {
         const t = inp.value; inp.value = ''; inp.dispatchEvent(new Event('input', {bubbles: true}));
-        window.n2MenuWith(col.dataset.thread, t); return;
+        window.n3MenuWith(col.dataset.thread, t); return;
       }
       for (let d = form.closest('details'); d; d = d.parentElement.closest('details')) d.open = true;
       form.scrollIntoView({block: 'center', behavior: 'smooth'});
@@ -551,14 +543,14 @@
     const key = /Mac|iPhone|iPad/.test(navigator.platform) ? 'Cmd' : 'Ctrl';
     // The card you are on: the one holding the focus, else the one under the
     // pointer if it moved since the last key, else the page's pick (the
-    // requests page's, n2PickedCard).
+    // requests page's, n3PickedCard).
     let pointer = null, pointerAt = 0, keyAt = 0;
     const track = (e) => { pointer = e.target.closest?.('.card') || null; pointerAt = performance.now(); };
     document.addEventListener('mouseover', track, {passive: true});
     document.addEventListener('mousedown', track, {passive: true});
     document.documentElement.addEventListener('mouseleave', () => { pointer = null; });
     const editable = (c) => c?.isConnected && c.querySelector(':scope > form[data-ignore-morph]') ? c : null;
-    const current = () => editable(document.activeElement?.closest?.('.card')) || (pointerAt > keyAt && editable(pointer)) || window.n2PickedCard?.() || null;
+    const current = () => editable(document.activeElement?.closest?.('.card')) || (pointerAt > keyAt && editable(pointer)) || window.n3PickedCard?.() || null;
     // Where the cursor goes: the end of the source line holding the words
     // just before where you clicked in the card, found with the Markdown's
     // marks and runs of space set aside.
@@ -651,9 +643,9 @@
       if (card && open(card)) { e.preventDefault(); e.stopPropagation(); }
     }, true);
   })();
-  window.n2Notify = (() => {
+  window.n3Notify = (() => {
     const btn = document.getElementById('notify'), test = document.getElementById('notify-test');
-    const KEY = 'n2-notify';
+    const KEY = 'n2-notify'; // stored in the browser under its old name, so the choice stays
     const wanted = () => { try { return localStorage.getItem(KEY) === '1'; } catch { return false; } };
     const want = (v) => { try { localStorage.setItem(KEY, v ? '1' : '0'); } catch {} };
     const supported = 'Notification' in window;
@@ -665,12 +657,12 @@
       btn.title = !supported ? 'notifications: not in this browser' : blocked ? 'notifications: blocked for this site in your browser settings' : state === 'on' ? 'notify me: on (click to turn off)' : 'notify me: off (click to turn on)';
       test.hidden = state !== 'on';
     };
-    // The title starts with this n2's own name, as the page shows it now
+    // The title starts with the board's own name, as the page shows it now
     // (a rename shows at once), so notifications from several copies tell
     // themselves apart (n2 #5137).
     const send = (what, body, href, tag) => {
       if (!on()) return null;
-      const name = document.getElementById('brand-name')?.textContent.trim() || 'n2';
+      const name = document.getElementById('brand-name')?.textContent.trim() || 'n3';
       const n = new Notification(`${name}: ${what}`, {body, tag, icon: document.getElementById('favicon')?.href});
       n.onclick = () => { window.focus(); if (href) location.href = href; n.close(); };
       return n;
@@ -701,7 +693,7 @@
         left -= 1;
         if (left > 0) { count.textContent = left; return; }
         clearInterval(tick); count.textContent = ''; counting = false;
-        send('test notification', 'Notifications from n2 work. Click to come back.', location.href, 'n2-test');
+        send('test notification', 'Notifications from n3 work. Click to come back.', location.href, 'n3-test');
       }, 1000);
     });
     sync();
@@ -805,8 +797,8 @@
     // (Ctrl+K off a Mac; on a Mac, Ctrl+K in a text box deletes to the end
     // of the line), and folds away once it holds nothing and loses focus.
     const mod = /Mac|iPhone|iPad/.test(navigator.platform) ? '\u2318' : 'Ctrl';
-    window.n2New = () => { area?.classList.add('new-open'); input()?.focus(); };
-    document.addEventListener('keydown', (e) => { if ((mod === 'Ctrl' ? e.ctrlKey : e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); (window.n2CmdK || window.n2New)(); } });
+    window.n3New = () => { area?.classList.add('new-open'); input()?.focus(); };
+    document.addEventListener('keydown', (e) => { if ((mod === 'Ctrl' ? e.ctrlKey : e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); (window.n3CmdK || window.n3New)(); } });
     area?.addEventListener('focusout', () => setTimeout(() => { if (!area.matches(':focus-within')) area.classList.remove('new-open'); }));
     area?.addEventListener('keydown', (e) => { if (e.key === 'Escape') { input()?.blur(); document.getElementById('content')?.focus?.(); } });
     // Pressing Send must not take the focus out of the box: in Safari a
@@ -851,7 +843,6 @@
     // on hover.
     const when = new Intl.DateTimeFormat(undefined, {day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short'});
     const day = new Intl.DateTimeFormat(undefined, {day: 'numeric', month: 'short', year: 'numeric'});
-    window.n2When = (ms) => when.format(new Date(ms));
     const put = (el, key, v) => { if (el[key] !== v) el[key] = v; };
     // Writes only text that changed: the observer below watches for changes,
     // and rewriting the same text would set it off again, forever.
@@ -884,13 +875,13 @@
   // the engine answered in (n2 #2738), so n2 checks after every change, in
   // every browser: note the element at the top of the window and where it
   // sits on screen; after the page changes, if it moved, scroll it back.
-  // Where the browser held it, nothing moved and n2 does nothing. Not at
+  // Where the browser held it, nothing moved and the page does nothing. Not at
   // the very top of the page, where new content should just show, and not
   // for a change you made yourself (a fold, a box you opened): your place is
-  // then where it now is. window.n2KeepPlace.on can switch it off (the
+  // then where it now is. window.n3KeepPlace.on can switch it off (the
   // scroll test page does).
   (() => {
-    window.n2KeepPlace = {native: CSS.supports('overflow-anchor', 'auto'), on: true};
+    window.n3KeepPlace = {native: CSS.supports('overflow-anchor', 'auto'), on: true};
     const main = document.getElementById('content');
     let saved = null, pending = 0, queued = false, lastInput = -1e9;
     // An element in a block that scrolls on its own (a long file's lines)
@@ -920,16 +911,16 @@
       return null;
     };
     // Changes that can't move anything: the times ticking ("5m 08s ago").
-    // Shared (window.n2OnlyTimes): every observer that redraws on a change
+    // Shared (window.n3OnlyTimes): every observer that redraws on a change
     // skips these, or the clock would redraw the page every second (n2 #2974).
     const onlyTimes = (ms) => ms.every((m) => {
       const t = m.target.nodeType === 3 ? m.target.parentElement : m.target;
       return t && t.closest && t.closest('time.ago, time[data-ms], time[data-at]');
     });
-    window.n2OnlyTimes = onlyTimes;
+    window.n3OnlyTimes = onlyTimes;
     const save = () => { saved = pick(); };
     // What it holds now, for a test to read.
-    window.n2KeepPlace.anchor = () => saved && {el: saved.el, top: saved.top};
+    window.n3KeepPlace.anchor = () => saved && {el: saved.el, top: saved.top};
     const soon = () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; if (!pending) save(); }); };
     // Your own scrolling moves your place; so does what you do (after it
     // has drawn). A scroll while a change is being checked is the browser's
@@ -940,11 +931,11 @@
     for (const ev of ['pointerup', 'keyup']) addEventListener(ev, () => requestAnimationFrame(soon), {passive: true, capture: true});
     save();
     const back = () => {
-      if (!window.n2KeepPlace.on || !saved || !saved.el.isConnected) return;
+      if (!window.n3KeepPlace.on || !saved || !saved.el.isConnected) return;
       const b = saved.el.getBoundingClientRect();
       if (b.height === 0) return;
       const moved = b.top - saved.top;
-      if (Math.abs(moved) >= 1) { window.n2OwnScroll = performance.now(); scrollBy({top: moved, behavior: 'instant'}); }
+      if (Math.abs(moved) >= 1) { scrollBy({top: moved, behavior: 'instant'}); }
     };
     // Checked at once, and again over the next two frames, in case the
     // browser's own anchoring moves it after: each check puts the same
@@ -962,7 +953,7 @@
   // has it, n2 #12494), worked out from this browser's clock:
   // the next 9:00, the next Monday at 9:00, or two hours from now. The
   // server stores the instant and these words for it, in your time.
-  window.n2Sleep = {
+  window.n3Sleep = {
     at(kind) {
       const now = new Date(), t = new Date(now);
       if (kind === 'hours') return new Date(now.getTime() + 2 * 3600 * 1000);
@@ -996,7 +987,7 @@
         stream.getTracks().forEach((t) => t.stop()); rec = null; btn.setAttribute('aria-pressed', 'false');
         const blob = new Blob(chunks, {type: r.mimeType || 'video/webm'});
         const name = `screen-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.${blob.type.includes('mp4') ? 'mp4' : 'webm'}`;
-        if (blob.size) window.n2Attach?.(new File([blob], name, {type: blob.type}));
+        if (blob.size) window.n3Attach?.(new File([blob], name, {type: blob.type}));
       };
       stream.getVideoTracks()[0]?.addEventListener('ended', () => { if (r.state === 'recording') r.stop(); });
       r.start(1000); btn.setAttribute('aria-pressed', 'true');

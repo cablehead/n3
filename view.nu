@@ -13,7 +13,7 @@ export def send-box [sig: string, url: string, placeholder: string, --token, --l
   let submit = if $token { "$" + $sig + ".trim() && ($" + $sig + "_token = Math.random().toString(36).slice(2), $" + $busy + " = true, " + $post + ")" } else { "$" + $sig + ".trim() && ($" + $busy + " = true, " + $post + ")" }
   let token_def = if $token { $" data-signals:($sig)_token__ifmissing=\"''\"" } else { "" }
   let images = $"($sig)_images"
-  let chips = $"<div class=\"send-chips\" data-ignore-morph data-effect=\"$($images) === '' && el.dispatchEvent\(new CustomEvent\('n2-chips-clear', {bubbles: true}\)\)\"></div><input type=\"hidden\" data-bind:($images)>"
+  let chips = $"<div class=\"send-chips\" data-ignore-morph data-effect=\"$($images) === '' && el.dispatchEvent\(new CustomEvent\('n3-chips-clear', {bubbles: true}\)\)\"></div><input type=\"hidden\" data-bind:($images)>"
   $"<form class=\"send-box\" data-signals:($sig)__ifmissing=\"''\" data-signals:($images)__ifmissing=\"''\"($token_def) data-on:submit=\"($submit)\">($chips)<input data-bind:($sig) data-attr:disabled=\"$($busy)\" autocapitalize=\"off\" autocorrect=\"off\" autocomplete=\"off\" placeholder=\"($placeholder)\" aria-label=\"($placeholder)\"><button type=\"submit\" data-attr:disabled=\"$($busy)\">($label)</button></form>"
 }
 export def busy-area [...sigs: string]: nothing -> string {
@@ -150,7 +150,7 @@ export def threads [--all]: record -> list {
     let latest = $t.responses | last | default $t.request
     let ms = ms-of $latest.at
     let clear = $"$clear($id)_gone = true; $clear($id)_busy = true; @post\('/clear/($id)'\)"
-    let at = {|k, label| act $label --show $"$sleep($id)_open && !$sleep($id)_busy" --on $"$sleep($id)_busy = true; @post\('/tag?target=($id)&tag=stashed&' + window.n2Sleep.query\('($k)'\)\)" --prevent }
+    let at = {|k, label| act $label --show $"$sleep($id)_open && !$sleep($id)_busy" --on $"$sleep($id)_busy = true; @post\('/tag?target=($id)&tag=stashed&' + window.n3Sleep.query\('($k)'\)\)" --prevent }
     {
       request: (card-view $t.request $edit | merge $fork) responses: ($t.responses | each {|c| card-view $c $edit }) before: $before
       lane: $t.lane asleep: $t.asleep asleep_ask: ($t.asleep and $t.ask_lane == needs) class: "" class_line: "" stacks: (stacks-of $b $t.request) stack: (stacks-of $b $t.request | str join " ")

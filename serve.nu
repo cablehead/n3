@@ -183,7 +183,7 @@ def page [b: record, fq: any = null]: nothing -> string {
     brand_css: ($b.brand.css? | default "") brand_pick: ($b.brand | if $in == null { null } else { select hue chroma } | to json -r) own_stream: false datastar: $DATASTAR_JS_PATH icons: (view icons) sid: "" page_script: "/static/push.js"
     glance: (glance $v.counts) request_area: (view busy-area input) request_box: (view send-box input "/request?page=%2F" "New request")
     brand_link: "<a id=\"brand-name\" href=\"/\" class=\"brand\">n3</a>" disk: "" rename_area: "" rename_box: ""
-    live: $v.cols tabs_html: $v.tabs sse: $"/prototypes/niri/sse?f=(filter-of $fq | each {|x| if $x.not { $'-($x.tag)' } else { $x.tag } } | str join ',' | url encode)" filter_html: (chips $f $b)
+    live: $v.cols tabs_html: $v.tabs sse: $"/sse?f=(filter-of $fq | each {|x| if $x.not { $'-($x.tag)' } else { $x.tag } } | str join ',' | url encode)" filter_html: (chips $f $b)
   } | .mj render $page_tpl
 }
 # the brand's style element, as every page's stream patches it in (n2's
@@ -201,7 +201,11 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
   let raw = try { $body | default "" | if ($in | describe) == binary { decode utf-8 } else { into string } } catch { "" }
   let id = $req.path | parse -r '^/[a-z]+/(?<id>\d+)$' | get 0?.id
   match [$req.method ($req.path | str replace -r '/\d+$' '/:id')] {
-    ["GET" "/"] | ["GET" "/prototypes/niri/"] => { page (board) ($req.query | get -o f) }
+    ["GET" "/"] => { page (board) ($req.query | get -o f) }
+    # the board's old addresses: in cards' "sent from" links, and the stream
+    # a page opened before they moved
+    ["GET" "/prototypes/niri/sse"] => { null | metadata set { merge {'http.response': {status: 301 headers: {location: ($"/sse?($req.query | url build-query)" | str replace -r '\?$' '')}}} } }
+    ["GET" "/prototypes/niri/"] => { null | metadata set { merge {'http.response': {status: 301 headers: {location: ($"/?($req.query | url build-query)" | str replace -r '\?$' '')}}} } }
     ["GET" "/design"] | ["GET" "/design/"] => { null | metadata set { merge {'http.response': {status: 302 headers: {location: $"/design/($design.CATALOG | first | get slug)"}}} } }
     ["GET" $d] if ($req.path | str starts-with "/design/") => {
       let slug = $req.path | str replace "/design/" "" | str trim -c "/"
@@ -211,13 +215,13 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
     # the columns and the counts on each change, and the heartbeat's echo
     # (base.html: the page POSTs /heartbeat and reads it back here), first
     # a beat of its own the moment the stream opens
-    ["GET" "/prototypes/niri/sse"] => {
+    ["GET" "/sse"] => {
       let f = filter-of ($req.query | get -o f)
-      null | interleave { live {|b| let v = cols $b $f; [($v.tabs | to datastar-patch-elements) ($v.cols | to datastar-patch-elements) (glance $v.counts | to datastar-patch-elements) (brand-style $b | to datastar-patch-elements)] } | flatten } { .bus sub "n3.beat" | each {|e| {n2beat: ($e.value.n? | default "")} | to datastar-patch-signals } }
-      | prepend ({n2beat: $"open:($BOOT)"} | to datastar-patch-signals) | to sse
+      null | interleave { live {|b| let v = cols $b $f; [($v.tabs | to datastar-patch-elements) ($v.cols | to datastar-patch-elements) (glance $v.counts | to datastar-patch-elements) (brand-style $b | to datastar-patch-elements)] } | flatten } { .bus sub "n3.beat" | each {|e| {beat: ($e.value.n? | default "")} | to datastar-patch-signals } }
+      | prepend ({beat: $"open:($BOOT)"} | to datastar-patch-signals) | to sse
     }
-    ["POST" "/heartbeat"] => { {n: ($raw | from json | get -o n | default "" | into string)} | .bus pub "n3.beat"; null | metadata set { merge {'http.response': {status: 204 headers: {'x-n2-boot': $BOOT}}} } }
-    ["GET" "/ping"] => { null | metadata set { merge {'http.response': {status: 204 headers: {'cache-control': 'no-store' 'x-n2-boot': $BOOT}}} } }
+    ["POST" "/heartbeat"] => { {n: ($raw | from json | get -o n | default "" | into string)} | .bus pub "n3.beat"; null | metadata set { merge {'http.response': {status: 204}} } }
+    ["GET" "/ping"] => { null | metadata set { merge {'http.response': {status: 204 headers: {'cache-control': 'no-store'}}} } }
     ["GET" $f] if ($f | str starts-with "/static/") => { .static ($DIR | path join www) ($req.path | str replace "/static/" "/") }
     ["POST" "/request"] => {
       let s = $raw | signals $req
@@ -386,6 +390,6 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
       (board).clips | values | where {|c| ($only | is-empty) or (($c.id | into string) in $only) } | each {|c| $c | insert text (.cas $c.hash | into string) } | to json
     }
     # what n2's pages ask of every server, which n3 has no part of
-    _ => { ok }
+    _ => { "No such page" | metadata set { merge {'http.response': {status: 404}} } }
   }
 }

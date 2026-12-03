@@ -225,7 +225,7 @@ def design_draws(b, port):
 def real_store(b, port):
     html = http(port, "/")
     assert 'class="niri-col' in html, "the page has no columns"
-    r = urllib.request.urlopen(f"http://127.0.0.1:{port}/prototypes/niri/sse", timeout=30); end = time.time() + 20
+    r = urllib.request.urlopen(f"http://127.0.0.1:{port}/sse", timeout=30); end = time.time() + 20
     while time.time() < end:
         line = r.readline().decode()
         if "niri-col" in line: return

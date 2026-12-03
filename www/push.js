@@ -21,7 +21,7 @@ const unsubscribe = async () => {
 // Safari only subscribes from a click
 bell?.addEventListener("click", () => {
   if (!reg || !key) return;
-  (window.n2Notify?.on() ? unsubscribe() : subscribe()).catch((e) => console.warn("n3 push:", e));
+  (window.n3Notify?.on() ? unsubscribe() : subscribe()).catch((e) => console.warn("n3 push:", e));
 }, true);
 // on from before: make sure the server still has this browser
-if (reg && window.n2Notify?.on()) reg.then((r) => r.pushManager.getSubscription()).then((s) => s && post("/push/subscribe", s.toJSON()));
+if (reg && window.n3Notify?.on()) reg.then((r) => r.pushManager.getSubscription()).then((s) => s && post("/push/subscribe", s.toJSON()));
