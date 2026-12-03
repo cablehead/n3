@@ -153,11 +153,29 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
       $text | .append n3.clip --meta {type: ($b.type? | default "Markdown") stack: ($b.stack? | default null) source: ($b.source? | default null) at: (now)} | ignore
       {id: ($before + 1 | into string)} | to json
     }
+    # An edit of a clip starts a thread of its own in each of the clip's
+    # stacks, holding what changed, so it reaches the engine whatever
+    # became of the thread the clip came from (n3 #255). The engine's own
+    # updates pass quiet.
     ["POST" "/clips/:id"] => {
-      let text = $raw | from json | get -o clip_text | default ""
-      if ($text | str trim | is-empty) or ((board).clips | get -o $id) == null { return ("No such clip, or no text" | metadata set { merge {'http.response': {status: 400}} }) }
-      let src = $raw | from json | get -o source
+      let b = $raw | from json
+      let text = $b | get -o clip_text | default ""
+      let clip = (board).clips | get -o $id
+      if ($text | str trim | is-empty) or $clip == null { return ("No such clip, or no text" | metadata set { merge {'http.response': {status: 400}} }) }
+      let old = .cas $clip.hash
+      let src = $b | get -o source
       $text | .append n3.clip.update --meta ({id: ($id | into int) at: (now)} | if $src != null { insert source $src } else { $in }) | ignore
+      if not ($b.quiet? | default false) and $old != $text {
+        let ss = (board).stacks | values | where {|s| ($id | into int) in $s.clips }
+        let a = mktemp -t n3clip.XXXXXX; let z = mktemp -t n3clip.XXXXXX
+        $old | save -f $a; $text | save -f $z
+        let d = ^diff -U2 $a $z | complete | get stdout | lines | skip 2 | where {|l| not ($l | str starts-with '\') } | str join "\n"
+        rm -f $a $z
+        let where = $ss | each {|s| $"\"($s.name)\"" } | str join ", " | if $in == "" { "" } else { $" in ($in)" }
+        let tid = (board).n + 1
+        .append n3.request --meta {text: $"Edited clip #($id)($where)." diff: $d page: (if ($ss | is-empty) { "" } else { $"/stacks/($ss.0.id)/" }) images: [] at: (now)} | ignore
+        for s in $ss { .append n3.task --meta {task: $tid stack: ($s.id | into string) out: false} | ignore }
+      }
       $text | view clip-html
     }
     ["POST" "/stacks"] => {

@@ -58,8 +58,10 @@ def diff-html [d: string]: nothing -> string {
 # (--trusted): only the person and the engine write clips (n3 #340).
 def md-html [--trusted]: string -> string {
   let src = $in
-  let diffs = $src | parse --regex '(?s)```diff\n(?<d>.*?)```' | get d
-  let src = $diffs | enumerate | reduce --fold $src {|d, acc| $acc | str replace $"```diff\n($d.item)```" $"N3DIFF($d.index)" }
+  # a fence opens and closes at a line's start: inside, every line of a
+  # diff starts with its mark, so a fence in the text it shows can't end it
+  let diffs = $src | parse --regex '(?ms)^```diff\n(?<d>.*?)\n```$' | get d
+  let src = $diffs | enumerate | reduce --fold $src {|d, acc| $acc | str replace $"```diff\n($d.item)\n```" $"N3DIFF($d.index)" }
   let html = $src | md-mermaid $trusted
   $diffs | enumerate | reduce --fold $html {|d, acc| $acc | str replace $"<p>N3DIFF($d.index)</p>" (diff-html $d.item) }
 }
@@ -112,7 +114,8 @@ def stacks-of [b: record, q: record, --depth: int = 0]: nothing -> list {
 # A card as cards.html draws it.
 def card-view [c: record, edit?: record]: nothing -> record {
   let ms = ms-of $c.at
-  let body = if $c.kind == response { {html: ($c.text | md-html)} } else { {text_html: ($c.text | esc-html)} }
+  # a clip's edit carries what changed, drawn under its line (n3 #255)
+  let body = if $c.kind == response { {html: ($c.text | md-html)} } else if ($c.diff? | default "") != "" { {html: $"<p>($c.text | esc-html)</p>(diff-html $c.diff)"} } else { {text_html: ($c.text | esc-html)} }
   $c | merge $body | merge {
     ms: $ms ago: (ago-text $ms) forks: [] steps_done: ($c.steps | where done | length)
     uploads: ($c.images? | default [] | append ($c.answer_images? | default []) | each {|u| let name = $u | path basename; {url: $u name: $name size: "" kind: (if ($name | str downcase) =~ '\.(png|jpe?g|gif|webp)$' { "image" } else { "file" })} })

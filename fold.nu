@@ -43,7 +43,7 @@ def card [id]: record -> any { $in.cards | get -o ($id | into string) }
 export def step [f: record]: record -> record {
   let b = $in
   let m = $f.meta? | default {}
-  let new = {|kind, re| {id: ($b.n + 1) kind: $kind re: ($re | default "" | into string) text: ($m.text? | default "") at: ($m.at? | default "") status: ($m.status? | default "") steps: ($m.steps? | default []) choices: ($m.choices? | default []) answer: "" cleared: false page: ($m.page? | default "") images: ($m.images? | default []) from: ($m.from? | default null)} }
+  let new = {|kind, re| {id: ($b.n + 1) kind: $kind re: ($re | default "" | into string) text: ($m.text? | default "") at: ($m.at? | default "") status: ($m.status? | default "") steps: ($m.steps? | default []) choices: ($m.choices? | default []) answer: "" cleared: false page: ($m.page? | default "") images: ($m.images? | default []) from: ($m.from? | default null) diff: ($m.diff? | default "")} }
   match $f.topic {
     "n3.request" => { $b | update n { $in + 1 } | put (do $new request $m.re?) }
     "n3.respond" => {
