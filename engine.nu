@@ -18,17 +18,23 @@
 #
 #   N3_PORT   the port (3093)
 #   N3_STORE  the xs store (./store, beside this file)
-#   N3_URL    where the board is reached from here (from the port)
+#   N3_TLS    a PEM with the certificate and its key, to serve https;
+#             default ~/.config/n3/combined.pem when it exists, else http
+#   N3_URL    where the board is reached from here (from the port and TLS)
 
 const here = path self .
 
 export def settings []: nothing -> record {
   let port = $env.N3_PORT? | default 3093 | into int
+  let pem = $nu.home-dir | path join .config n3 combined.pem
+  let tls = if 'N3_TLS' in $env { $env.N3_TLS } else if ($pem | path exists) { $pem } else { '' }
+  let scheme = if ($tls | is-empty) { 'http' } else { 'https' }
   {
     here: $here
     port: $port
     store: ($env.N3_STORE? | default ($here | path join store))
-    url: ($env.N3_URL? | default $"http://127.0.0.1:($port)")
+    tls: $tls
+    url: ($env.N3_URL? | default $"($scheme)://127.0.0.1:($port)")
     local: ($here | path join local)
   }
 }
@@ -43,7 +49,7 @@ def --wrapped detach [log: string, ...cmd: string]: nothing -> int {
 def alive [pid: int]: nothing -> bool { ps | where pid == $pid | is-not-empty }
 
 def answering [s: record]: nothing -> bool {
-  try { http head --max-time 2sec $"($s.url)/ping" | ignore; true } catch { false }
+  try { http head --insecure --max-time 2sec $"($s.url)/ping" | ignore; true } catch { false }
 }
 
 # The board in the background, with its services (the notify actor). The
@@ -56,7 +62,8 @@ export def start [] {
   let log = $s.local | path join server.log
   cd $s.here
   let http_nu = which http-nu | get 0?.path | default http-nu
-  let pid = detach $log $http_nu --datastar --services --store $s.store $"127.0.0.1:($s.port)" serve.nu
+  let tls = if ($s.tls | is-empty) { [] } else { [--tls $s.tls] }
+  let pid = detach $log $http_nu --datastar --services ...$tls --store $s.store $"127.0.0.1:($s.port)" serve.nu
   $pid | into string | save -f ($s.local | path join server.pid)
   for _ in 1..60 {
     if (answering $s) { print $"n3 on ($s.url), pid ($pid), log ($log)"; return }
@@ -175,11 +182,13 @@ export def procs []: nothing -> table {
 # stream is opened again whenever it closes (the board restarted).
 def first-pending [s: record, skip: list<string>]: nothing -> record {
   ^python3 -I -c '
-import json, sys, time, urllib.request
+import json, ssl, sys, time, urllib.request
 url, skip = sys.argv[1], set(sys.argv[2:])
+# the certificate of the board on this machine: not checked
+ctx = ssl._create_unverified_context()
 while True:
     try:
-        for line in urllib.request.urlopen(url + "/pending", timeout=3600):
+        for line in urllib.request.urlopen(url + "/pending", timeout=3600, context=ctx):
             line = line.decode().strip()
             if not line.startswith("data:"): continue
             for i in json.loads(line[5:].strip() or "[]"):
@@ -222,7 +231,7 @@ export def thread [
   task: int
 ] {
   let s = settings
-  let cards = http get $"($s.url)/cards.json"
+  let cards = http get --insecure $"($s.url)/cards.json"
   let re = $cards | where id == $task | get 0?.re? | default "" | into string
   let root = if $re =~ '^\d+$' { $re | into int } else { $task }
   let thread = $cards | where {|c| $c.id == $root or ($c.re? | default "" | into string) == ($root | into string) } | sort-by id
@@ -351,5 +360,5 @@ export def answer [
   $breaks | each {|b| print $"($file) ($b)" }
   if ($breaks | is-not-empty) { error make {msg: "the card check found breaks; nothing was posted"} }
   let body = if ($choices | is-not-empty) { {text: $text, status: "", choices: $choices} } else if $snooze { {text: $text, status: snoozed} } else { {text: $text, status: done} }
-  http post --content-type application/json $"($s.url)/respond/($task)" $body
+  http post --insecure --content-type application/json $"($s.url)/respond/($task)" $body
 }

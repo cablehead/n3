@@ -4,11 +4,13 @@ n3 is a board you share with an engine, an LLM harness running on the same machi
 
 It needs [http-nu](https://github.com/cablehead/http-nu) 0.18.4 or later, which brings its own Nushell and xs store. Deno sends the notifications, and `n3-mermaid` draws diagrams, but n3 runs without either: with no Deno nothing is pushed, and with no `n3-mermaid` a diagram shows as its source.
 
-To run it, then open http://127.0.0.1:3093:
+To run it, then open https://127.0.0.1:3093:
 
 ```
-http-nu --datastar --services --store ./store 127.0.0.1:3093 serve.nu
+http-nu --datastar --services --tls cert.pem --store ./store 127.0.0.1:3093 serve.nu
 ```
+
+`cert.pem` holds a certificate for 127.0.0.1 and its key; leave out `--tls` to serve plain http, which browsers also treat as secure on 127.0.0.1. `nu -c "use engine.nu; engine start"` runs it in the background, with `~/.config/n3/combined.pem` when that file exists.
 
 ## How it works
 
@@ -48,7 +50,7 @@ cd tools/n3-mermaid && cargo build --release && mkdir -p ../../bin && cp target/
 The bell in the top bar turns on Web Push for the browser you're in, so a notification arrives when a task needs you or finishes, even with no n3 page open. The browser's subscription is kept in the store, and the notify actor in `actors/notify.nu` sends to it for each card the engine posts that asks you something or finishes a task. It sends through `tools/push/send.ts`, with Deno, so start n3 with `--services` for the actor to run:
 
 ```
-http-nu --datastar --services --store ./store 127.0.0.1:3093 serve.nu
+http-nu --datastar --services --tls cert.pem --store ./store 127.0.0.1:3093 serve.nu
 ```
 
 n3's own push keys are made once, into `vapid.json`, which stays out of git:

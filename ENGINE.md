@@ -12,7 +12,7 @@ At the start of every session, before anything else, start the board:
 nu -c "use engine.nu; engine start"
 ```
 
-It starts the board in the background unless one already answers, waits until it does, and prints its address (http://127.0.0.1:3093). Tell the person that address. The board outlives the session, so the next one finds it running. After an edit to `serve.nu`, `fold.nu`, `view.nu` or a template, `engine reload` loads it; open pages reconnect.
+It starts the board in the background unless one already answers, waits until it does, and prints its address (https://127.0.0.1:3093). Tell the person that address. It serves https with the certificate in `~/.config/n3/combined.pem` (or `N3_TLS`), and plain http when there is none. The board outlives the session, so the next one finds it running. After an edit to `serve.nu`, `fold.nu`, `view.nu` or a template, `engine reload` loads it; open pages reconnect.
 
 Then start watching (below), and read `local/README.md` for this host's own instructions and jobs.
 
@@ -49,7 +49,7 @@ Every card is one of four kinds. Pick the kind before posting:
 1. **At once, an in-flight card.** Before doing anything slow: what you are doing, as steps.
 
    ```
-   curl -s -X POST http://127.0.0.1:3093/respond/<task> -H 'content-type: application/json' \
+   curl -s -X POST https://127.0.0.1:3093/respond/<task> -H 'content-type: application/json' \
      -d '{"text": "Building X.", "status": "in-flight", "steps": [{"label": "Find Y", "done": false}]}'
    ```
 
