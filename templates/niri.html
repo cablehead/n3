@@ -382,7 +382,7 @@
       // Open stack… lists the closed stacks, newest first, and what you type
       // narrows them by name (n2 #14296)
       const shut = [...document.querySelectorAll('#niri-closed > li')].map((li) => ({label: li.textContent, run: () => openStack(li.dataset.id)}));
-      if (opening) { rows = t ? shut.filter((r) => hit(r.label)) : shut; sel = 0; const head = menuEl.querySelector(':scope > p'); head.hidden = false; head.textContent = 'Reopen a stack'; draw(); return; }
+      if (opening) { rows = t ? shut.filter((r) => hit(r.label)) : shut; sel = 0; const head = menuEl.querySelector(':scope > p'); head.hidden = false; head.textContent = 'Closed stacks'; draw(); return; }
       // Find thread… lists the open columns as they sit; what you type ranks
       // them by how many of its words each holds anywhere in its cards, so a
       // question finds the thread that talked about it; Enter slides there
@@ -409,8 +409,10 @@
       if (c?.dataset.lane === 'stack') acts.push({label: 'Close stack', run: () => closeStack(c.dataset.thread.slice(1))});
       // a task's stacks, each a row that goes to it (n3 #389)
       for (const l of c?.querySelectorAll(':scope > .thread-stacks a') || []) acts.push({label: `Go to stack ${l.textContent}`, run: () => go(`s${l.pathname.match(/\d+/)[0]}`)});
-      // it reopens a closed stack: "Open stack" read as opening the one you're on (n3 #447)
-      if (shut.length) acts.push({label: 'Reopen a stack\u2026', keep: true, found: true, run: () => { opening = true; mIn.value = ''; build(); }});
+      // the closed stacks, to reopen one: named for what it lists, as "Open
+      // stack" and "Reopen a stack" both read as about the one you're on
+      // (n3 #447, #476)
+      if (shut.length) acts.push({label: 'Closed stacks\u2026', keep: true, found: true, run: () => { opening = true; mIn.value = ''; build(); }});
       acts.push({label: 'Find thread\u2026', keep: true, found: true, run: () => { finding = true; mIn.value = ''; build(); }});
       acts.push({label: 'New task', run: () => newTask()});
       acts.push({label: 'Keyboard shortcuts', key: '?', run: () => keysShow()});
