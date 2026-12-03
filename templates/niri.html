@@ -121,23 +121,13 @@
   (() => {
     const box = document.getElementById('niri');
     let here = sessionStorage.getItem('niri-here') || '';
-    // The primary focus (n2 #13135): F makes the picked column it, and the
-    // row is then that column and its associates, most recently changed
-    // nearest: for a stack, the tasks started from it; for a task started
-    // from a stack, the stack and its other tasks. Esc leaves it.
-    let primary = (() => { try { return sessionStorage.getItem('niri-primary') || ''; } catch { return ''; } })();
     // a column's stack: itself if it is one, else the stack it was started from
     const colOf = (id) => id && box.querySelector(`.niri-col[data-thread="${id}"]:not(.gone)`);
     // the stacks a column is in: a stack is its own; a thread can be in
     // several (n3 #235), space apart in data-stack
     const stackOf = (c) => !c ? [] : c.dataset.lane === 'stack' ? [c.dataset.thread] : (c.dataset.stack || '').split(' ').filter(Boolean);
-    const related = (c) => {
-      const p = colOf(primary); if (!p || c === p) return true;
-      const sk = stackOf(p);
-      return stackOf(c).some((s) => sk.includes(s));
-    };
     // the row's own order, the focus where it falls among its neighbours
-    const cols = () => [...box.querySelectorAll('.niri-col:not(.gone)')].filter(related);
+    const cols = () => [...box.querySelectorAll('.niri-col:not(.gone)')];
     const seen = {};
     let place = -1;
     // Where each column sits on screen, kept as the row scrolls: after a
@@ -239,8 +229,6 @@
       if (on && (on.offsetLeft < tabsEl.scrollLeft || on.offsetLeft + on.offsetWidth > tabsEl.scrollLeft + tabsEl.clientWidth)) tabsEl.scrollLeft = on.offsetLeft - (tabsEl.clientWidth - on.offsetWidth) / 2;
     };
     const mark = (scroll, slide, near) => {
-      // the focus and its neighbours shown, the rest put away
-      for (const c of box.querySelectorAll('.niri-col:not(.gone)')) { c.classList.toggle('off', !related(c)); }
       const all = cols();
       // the column you were in has gone (cleared): the one now in its place
       // takes over, so you stay where you were (n2 #11782)
@@ -282,7 +270,6 @@
       // with its status, in the counts' words: a snoozed column looks like
       // any other otherwise (n2 #12250)
       const said = {needs: 'needs you', finished: 'finished', moving: 'moving', snoozed: 'snoozed'};
-      if (primary) { const pc = box.querySelector(`.niri-col[data-thread="${primary}"]`); placeEl.append(`Focus: ${pc?.querySelector('.stack-head b')?.textContent || '#' + primary}, `); }
       if (c) { const a = document.createElement('a'); a.href = `/requests/#t-${c.dataset.thread}`; a.textContent = `#${c.dataset.thread}`; placeEl.append(`${i + 1} of ${all.length} `, a, said[c.dataset.lane] ? `, ${said[c.dataset.lane]}` : ''); }
     };
     // The menu (Cmd+K, or Actions in the footer; n2 #11996). Everything in it
@@ -563,16 +550,24 @@
     };
     // New with a stack picked (n2 #13155): the request's page is the stack's,
     // /stacks/<id>/, so the task belongs to it; with a task picked, this page
-    const focusOn = (id) => { primary = primary === id ? '' : id; try { sessionStorage.setItem('niri-primary', primary); } catch {} place = -1; mark(true, true); };
+    // Focus is the filter with a document's id in it (n3 #633): the document
+    // and its threads, as the filter already narrows them. F adds the picked
+    // column's document; Esc, or focusing again, takes it off.
+    const terms = () => (document.getElementById('filter-chips')?.dataset.f || '').split(',').filter(Boolean);
+    const focused = () => terms().find((x) => /^s\d+$/.test(x)) || '';
+    const focusOn = (id) => {
+      const s = id ? stackOf(colOf(id))[0] || '' : '', rest = terms().filter((x) => !/^s\d+$/.test(x));
+      location.href = '/?f=' + encodeURIComponent((s && s !== focused() ? [...rest, s] : rest).join(','));
+    };
     const newTask = (show = true) => {
       const f = document.querySelector('.request-area form.send-box'), a = f?.getAttribute('data-on:submit');
       // the stack a new task belongs to: the picked stack, else the stack of
       // the picked task, else the focus's stack (n2 #13415), so a task made
       // inside a focus stays in it
-      const sk = stackOf(colOf(here))[0] || stackOf(colOf(primary))[0];
+      const sk = stackOf(colOf(here))[0] || focused();
       // and where you were: the focus, the picked column and its picked
       // card, as /stacks/13201/?focus=s13201&column=13234#c-13404 (n2 #13723)
-      const q = new URLSearchParams(Object.entries({focus: primary, column: here}).filter(([, v]) => v)), k = pickedCard();
+      const q = new URLSearchParams(Object.entries({column: here}).filter(([, v]) => v)), k = pickedCard();
       const pg = (sk ? `/stacks/${sk.slice(1)}/` : '/prototypes/niri/') + (q.size ? `?${q}` : '') + (k?.classList.contains('card') ? `#${k.id}` : '');
       if (a) f.setAttribute('data-on:submit', a.replace(/\/request\?page=[^']*/, `/request?page=${encodeURIComponent(pg)}`));
       if (show) window.n2New?.();
@@ -622,7 +617,7 @@
       const k = e.key === '?' ? '?' : (e.shiftKey && /^[A-Z]$/.test(e.key) ? '\u21e7' : '') + e.key.toUpperCase();
       if (k === '?') { e.preventDefault(); keysEl.hidden ? keysShow() : (keysEl.hidden = true); return; }
       if (k === 'S') { if (act('sleep')) { e.preventDefault(); open('sleep'); } return; }
-      if (e.key === 'Escape') { if (primary && keysEl.hidden && menuEl.hidden) { e.preventDefault(); focusOn(''); } return; }
+      if (e.key === 'Escape') { if (focused() && keysEl.hidden && menuEl.hidden) { e.preventDefault(); focusOn(''); } return; }
       const r = KEYS.find((x) => x.key === k && !x.keep); if (!r) return;
       e.preventDefault(); r.run();
     });

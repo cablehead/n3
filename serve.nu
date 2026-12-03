@@ -57,7 +57,9 @@ def thread-tags [b: record, t: record]: nothing -> list {
   let docs = $t.stacks | each {|s| own-tags $b $s }
   let any = $docs | flatten | where $it not-in [stashed cleared]
   let every = if ($docs | is-empty) { [] } else { [stashed cleared] | where {|x| $docs | all {|d| $x in $d } } }
-  $own | append $any | append $every | uniq
+  # and the documents themselves: a document's id is a tag its threads
+  # hold, so focus is the filter with that id in it (n3 #633)
+  $own | append $any | append $every | append $t.stacks | uniq
 }
 # The board is a filter of tags, from the address: ?f=nushell,-cleared,-stashed
 # (a leading - is "not"); with none given, not cleared and not stashed
@@ -71,7 +73,7 @@ def fits [tags: list, f: list]: nothing -> bool { $f | all {|x| ($x.tag in $tags
 def cols [b: record, f: list]: nothing -> string {
   let ss = $b | view stacks {|c| {c: $c} | .mj render $doc_card_tpl } | each {|s| $s | insert tags (own-tags $b $"s($s.id)") }
   let ts = $b | view threads --all | each {|t| $t | insert tags (own-tags $b ($t.request.id | into string)) | insert reach (thread-tags $b $t) }
-  let cs = $ss | where {|s| fits $s.tags $f } | each {|s| {kind: stack ms: $s.ms s: $s} } | append ($ts | where {|t| fits $t.reach $f } | each {|t| {kind: task ms: $t.since_ms t: $t} })
+  let cs = $ss | where {|s| fits ($s.tags | append $"s($s.id)") $f } | each {|s| {kind: stack ms: $s.ms s: $s} } | append ($ts | where {|t| fits $t.reach $f } | each {|t| {kind: task ms: $t.since_ms t: $t} })
   {cols: ($cs | sort-by ms --reverse) closed: ($ss | where closed | sort-by ms --reverse | select id name)} | .mj render $live_tpl
 }
 # Find thread's search (n3 #505, #518): every card's and clip's text in an
@@ -121,9 +123,9 @@ def search [b: record, q: string]: nothing -> list {
 def glance [b: record]: nothing -> string { {counts: (view counts ($b | view threads)) home: "/"} | .mj render $glance_tpl }
 # the filter's chips at the top (n3 #541): each a link to the board without
 # it; with the + you add one
-def chips [f: list]: nothing -> string {
+def chips [f: list, b: record]: nothing -> string {
   let q = {|terms| $terms | each {|x| if $x.not { $"-($x.tag)" } else { $x.tag } } | str join "," }
-  let cs = $f | enumerate | each {|e| let rest = $f | enumerate | where index != $e.index | get item; $'<a class="chip(if $e.item.not { " not" } else { "" })" href="/?f=(do $q $rest | url encode)" title="take this off the filter">(if $e.item.not { "not " } else { "" })($e.item.tag | view esc-html)<span aria-hidden="true">×</span></a>' } | str join ""
+  let cs = $f | enumerate | each {|e| let rest = $f | enumerate | where index != $e.index | get item; $'<a class="chip(if $e.item.not { " not" } else { "" })" href="/?f=(do $q $rest | url encode)" title="take this off the filter">(if $e.item.not { "not " } else { "" })($e.item.tag | each {|g| if $g =~ '^s\d+$' { $b.stacks | get -o ($g | str substring 1..) | get -o name | default $g } else { $g } } | view esc-html)<span aria-hidden="true">×</span></a>' } | str join ""
   $'<span id="filter-chips" class="filter-chips" data-f="(do $q $f | view esc-html)">($cs)<button type="button" class="chip add" id="filter-add" title="add a tag to the filter">+ tag</button></span>'
 }
 # /design (n3 #635): a component's stories, each a made-up board drawn by
@@ -134,7 +136,7 @@ def design-page [b: record, slug: string]: nothing -> string {
   let entry = $design.CATALOG | where slug == $slug | first
   let sink = {|h| $h | str replace -a -r `(['"])/(answer|followup|clear|sleep|wake|clips|request|tag)\b` '${1}/design/sink/${2}' }
   let stories = if $slug == "filter" {
-    $design.FILTERS | each {|x| {label: $"($x.label): `/?f=($x.q)`" html: $'<div class="bar">(chips (filter-of $x.q))</div>'} }
+    $design.FILTERS | each {|x| {label: $"($x.label): `/?f=($x.q)`" html: $'<div class="bar">(chips (filter-of $x.q) $b)</div>'} }
   } else {
     design stories $slug | enumerate | each {|e|
       let d = design board (900000 + ($e.index + 1) * 1000) (do $e.item.frames (900000 + ($e.index + 1) * 1000))
@@ -158,7 +160,7 @@ def page [b: record, fq: any = null]: nothing -> string {
     brand_css: ($b.brand.css? | default "") brand_pick: ($b.brand | if $in == null { null } else { select hue chroma } | to json -r) own_stream: false datastar: $DATASTAR_JS_PATH icons: (view icons) sid: "" page_script: "/static/push.js"
     glance: (glance $b) request_area: (view busy-area input) request_box: (view send-box input "/request?page=%2F" "New request")
     brand_link: "<a id=\"brand-name\" href=\"/\" class=\"brand\">n3</a>" disk: "" rename_area: "" rename_box: ""
-    live: (cols $b $f) sse: $"/prototypes/niri/sse?f=(filter-of $fq | each {|x| if $x.not { $'-($x.tag)' } else { $x.tag } } | str join ',' | url encode)" filter_html: (chips $f)
+    live: (cols $b $f) sse: $"/prototypes/niri/sse?f=(filter-of $fq | each {|x| if $x.not { $'-($x.tag)' } else { $x.tag } } | str join ',' | url encode)" filter_html: (chips $f $b)
   } | .mj render $page_tpl
 }
 # the brand's style element, as every page's stream patches it in (n2's

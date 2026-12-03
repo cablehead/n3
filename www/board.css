@@ -565,7 +565,6 @@ figure.diff pre code > span.file { color: var(--neutral-1-dim); font-weight: 600
 /* a column is narrow: its replies and follow-ups run its full width, not
    indented under the request as on the wide requests page (n2 #12209) */
 .niri-col .card:is(.response, .request.followup) { margin-left: 0; }
-.niri-col.off { display: none; }
 .niri-col.gone { position: absolute; z-index: 0; top: 0; bottom: var(--size--1); width: var(--col); pointer-events: none; }
 .niri-col.here { margin-bottom: 0; border-radius: 0; background: var(--primary-4); box-shadow: var(--shadow-3); clip-path: inset(0 -2rem); }
 /* the picked column's picked card, as a stack page picks a clip: the
