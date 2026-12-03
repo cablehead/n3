@@ -19,6 +19,7 @@
     {"id": "doc.title", "says": "a document's title stays in view while its clips scroll"},
     {"id": "live.column", "says": "a change reaches an open page within a second, as the changed column alone, not the whole board"},
     {"id": "live.move", "says": "a thread that gets a new card moves to the front of an open page, once, with no copy of it left behind"},
+    {"id": "rec.keys", "says": "a screen recording goes into New with a list of the keys pressed on the page while it ran, each with its time from the start"},
     {"id": "design.draws", "says": "every /design page draws"},
     {"id": "real.store", "says": "the board draws from a copy of the real store, and a new /sse connection gets its columns"}
   ]

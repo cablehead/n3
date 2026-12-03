@@ -987,14 +987,21 @@
       let stream; try { stream = await navigator.mediaDevices.getDisplayMedia({video: {frameRate: 15}, audio: false}); } catch { return; }
       const type = ['video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find((t) => MediaRecorder.isTypeSupported(t)) || '';
       const r = rec = new MediaRecorder(stream, type ? {mimeType: type} : {}), chunks = [];
+      // the keys pressed on this page while it records, each with its time in
+      // ms from the recording's start, sent beside the video (n3 #977)
+      const keys = []; let t0 = 0;
+      const onKey = (e) => { if (['Control', 'Shift', 'Alt', 'Meta'].includes(e.key)) return; const mods = ['ctrl', 'alt', 'shift', 'meta'].filter((m) => e[m + 'Key']); keys.push({t: Math.round(performance.now() - t0), key: e.key, ...(mods.length ? {mods} : {}), ...(e.repeat ? {repeat: true} : {})}); };
       r.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
       r.onstop = () => {
         stream.getTracks().forEach((t) => t.stop()); rec = null; btn.setAttribute('aria-pressed', 'false');
+        document.removeEventListener('keydown', onKey, true);
         const blob = new Blob(chunks, {type: r.mimeType || 'video/webm'});
         const name = `screen-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.${blob.type.includes('mp4') ? 'mp4' : 'webm'}`;
         if (blob.size) window.n3Attach?.(new File([blob], name, {type: blob.type}));
+        if (blob.size && keys.length) window.n3Attach?.(new File([JSON.stringify({video: name, keys})], name.replace(/\.\w+$/, '.keys.json'), {type: 'application/json'}));
       };
       stream.getVideoTracks()[0]?.addEventListener('ended', () => { if (r.state === 'recording') r.stop(); });
+      t0 = performance.now(); document.addEventListener('keydown', onKey, true);
       r.start(1000); btn.setAttribute('aria-pressed', 'true');
     });
   })();

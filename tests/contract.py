@@ -280,6 +280,21 @@ def live_move(b, port):
     pg.close()
 
 
+def rec_keys(b, port):
+    pg = page(b, port)
+    # the test browser can't share a screen: a drawn canvas stands in for it
+    pg.evaluate("""() => { const c = document.createElement('canvas'); c.width = 160; c.height = 100; const g = c.getContext('2d'); let i = 0; setInterval(() => { g.fillStyle = `hsl(${i++ * 10 % 360} 60% 50%)`; g.fillRect(0, 0, 160, 100); }, 50); navigator.mediaDevices.getDisplayMedia = async () => c.captureStream(15); }""")
+    pg.click("#rec-btn"); pg.wait_for_timeout(800)
+    for k in ["j", "k", "Control+n"]: pg.keyboard.press(k); pg.wait_for_timeout(200)
+    pg.wait_for_timeout(400); pg.click("#rec-btn")
+    held = lambda: pg.evaluate("document.querySelector('.request-area form.send-box input[type=hidden]')?.value || ''")
+    url = until(lambda: next((u for u in held().split() if u.endswith(".keys.json")), None), "no key list went into New")
+    got = json.loads(http(port, url))["keys"]
+    assert [k["key"] for k in got] == ["j", "k", "n"], f"the keys were {got}"
+    assert got[2].get("mods") == ["ctrl"] and got[0]["t"] < got[1]["t"] < got[2]["t"], f"the keys were {got}"
+    pg.close()
+
+
 def design_draws(b, port):
     slugs = re.findall(r'slug: "([^"]+)"', open(os.path.join(N3, "design.nu")).read())
     assert slugs, "no /design pages listed"
@@ -303,7 +318,7 @@ def real_store(b, port):
 CHECKS = {"board.draws": board_draws, "send.new": send_new, "respond.inflight": respond_inflight, "ask.pick": ask_pick,
           "followup.menu": followup_menu, "clear.leaves": clear_leaves, "stash.returns": stash_returns, "tag.filter": tag_filter,
           "focus.document": focus_document, "takeout.menu": takeout_menu, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.jlast": keys_jlast, "find.fts": find_fts,
-          "doc.title": doc_title, "live.column": live_column, "live.move": live_move, "design.draws": design_draws, "real.store": real_store}
+          "doc.title": doc_title, "live.column": live_column, "live.move": live_move, "rec.keys": rec_keys, "design.draws": design_draws, "real.store": real_store}
 
 
 def main():
