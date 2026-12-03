@@ -5,7 +5,7 @@ n3 is a board you share with an engine, an LLM harness running on the same machi
 To run it, then open http://127.0.0.1:3093:
 
 ```
-http-nu --datastar --store ./store 127.0.0.1:3093 serve.nu
+http-nu --datastar --services --store ./store 127.0.0.1:3093 serve.nu
 ```
 
 ## How it works
@@ -37,4 +37,18 @@ n3 draws a card's Mermaid diagrams as SVG on the server, with `n3-mermaid`, a sm
 
 ```
 cd tools/n3-mermaid && cargo build --release && mkdir -p ../../bin && cp target/release/n3-mermaid ../../bin/
+```
+
+## Notifications
+
+The bell in the top bar turns on Web Push for the browser you're in, so a notification arrives when a task needs you or finishes, even with no n3 page open. The browser's subscription is kept in the store, and the notify actor in `actors/notify.nu` sends to it for each card the engine posts that asks you something or finishes a task. It sends through `tools/push/send.ts`, with Deno, so start n3 with `--services` for the actor to run:
+
+```
+http-nu --datastar --services --store ./store 127.0.0.1:3093 serve.nu
+```
+
+n3's own push keys are made once, into `vapid.json`, which stays out of git:
+
+```
+deno run -A tools/push/keys.ts
 ```

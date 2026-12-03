@@ -15,6 +15,13 @@ let live_tpl = .mj compile ($TPL | path join niri_live.html)
 let glance_tpl = .mj compile ($TPL | path join stacks_glance.html)
 let doc_card_tpl = .mj compile ($TPL | path join doc_card.html)
 
+# The notify actor (actors/notify.nu), registered with the store when its
+# script changes, with this machine's deno and n3's push sender filled in;
+# http-nu runs it when started with --services
+let notify = open --raw ($DIR | path join actors notify.nu) | str replace -a "DENO" (which deno | get 0?.path | default "deno") | str replace -a "SEND" ($DIR | path join tools push send.ts)
+let registered = .cat -T xs.actor.n3notify.create | last | if $in == null { "" } else { .cas $in.hash | into string }
+if $registered != $notify { $notify | .append xs.actor.n3notify.create | ignore }
+
 def now [] { date now | date to-timezone UTC | format date "%Y-%m-%dT%H:%M:%S%.3fZ" }
 # a new id each start, as n2's boot id: a page on an old stream reopens it
 let BOOT = random chars --length 8
@@ -40,7 +47,7 @@ def glance [b: record]: nothing -> string { {counts: (view counts ($b | view thr
 def page [b: record]: nothing -> string {
   {
     title: "n3" description: "" current: "/" rev: "1" pages: [] nav_rev: "" brand: "n3"
-    brand_css: ($b.brand.css? | default "") brand_pick: ($b.brand | if $in == null { null } else { select hue chroma } | to json -r) own_stream: false datastar: $DATASTAR_JS_PATH icons: (view icons) sid: ""
+    brand_css: ($b.brand.css? | default "") brand_pick: ($b.brand | if $in == null { null } else { select hue chroma } | to json -r) own_stream: false datastar: $DATASTAR_JS_PATH icons: (view icons) sid: "" page_script: "/static/push.js"
     glance: (glance $b) request_area: (view busy-area input) request_box: (view send-box input "/request?page=%2F" "New request")
     brand_link: "<a id=\"brand-name\" href=\"/\" class=\"brand\">n3</a>" disk: "" rename_area: "" rename_box: ""
     live: (cols $b)
@@ -163,6 +170,21 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
         return ("Not a brand: hue 0..360, chroma 0..0.06, and the control's own CSS" | metadata set { merge {'http.response': {status: 400}} })
       }
       .append n3.brand --meta ($b | select hue chroma css) | ignore
+      ok
+    }
+    # Web Push: the service worker at the top, so it covers the whole page;
+    # n3's public key for subscribing; and each browser's subscription,
+    # kept as a frame for the notify actor
+    ["GET" "/sw.js"] => { open --raw ($DIR | path join www sw.js) | metadata set { merge {'http.response': {headers: {content-type: "text/javascript" cache-control: "no-cache"}}} } }
+    ["GET" "/push/key"] => { open ($DIR | path join vapid.json) | get publicKey }
+    ["POST" "/push/subscribe"] => {
+      let s = try { $raw | from json } catch { {} }
+      if ($s.endpoint? | default "" | str starts-with "https://") and ($s.keys?.p256dh? != null) and ($s.keys?.auth? != null) { .append n3.push.subscribe --meta {endpoint: $s.endpoint keys: ($s.keys | select p256dh auth)} | ignore }
+      ok
+    }
+    ["POST" "/push/unsubscribe"] => {
+      let s = try { $raw | from json } catch { {} }
+      if ($s.endpoint? | default "") != "" { .append n3.push.unsubscribe --meta {endpoint: $s.endpoint} | ignore }
       ok
     }
     ["GET" "/stacks.json"] => { (board).stacks | values | sort-by id | to json }

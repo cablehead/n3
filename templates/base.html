@@ -1691,5 +1691,7 @@
     });
   })();
 </script>
+{#- a page's own module, after the rest (n3's push.js) #}
+{%- if page_script %}<script type="module" src="{{ page_script }}"></script>{% endif %}
 </body>
 </html>
