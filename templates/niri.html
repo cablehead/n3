@@ -253,7 +253,7 @@
       tabsEl.replaceChildren(...all.filter((c) => c.dataset.lane === 'stack').map((c) => {
         const id = c.dataset.thread, name = c.querySelector('.stack-head b')?.textContent || id;
         const n = all.filter((x) => (x.dataset.stack || '').split(' ').includes(id)).length;
-        const b = document.createElement('button'); b.type = 'button'; b.className = 'stack-tab'; b.title = name;
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'stack-tab'; b.title = n ? `${name}: ${n} open task${n === 1 ? '' : 's'}` : name;
         b.append(name.match(/^\S+ #\d+(?=\s)/)?.[0] || name);
         if (n) { const k = document.createElement('span'); k.className = 'n'; k.textContent = n; b.append(k); }
         if (lit.includes(id)) b.setAttribute('aria-current', 'true');
