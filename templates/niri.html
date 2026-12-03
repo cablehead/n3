@@ -580,9 +580,15 @@
       const card = t ? [...document.querySelectorAll(`.niri-col #c-${t[1]}`)].find((k) => k.closest('.niri-col').dataset.thread === t[1]) || document.querySelector(`.niri-col #c-${t[1]}`) : null;
       const id = card ? card.closest('.niri-col').dataset.thread : t ? t[1] : s ? `s${s[1]}` : null;
       if (!id) return;
+      // The move is a step in the browser's own history (n3 #451): where
+      // you are goes into this entry's address first, then the link's place
+      // becomes a new one through the hash, so Back returns you here and
+      // Forward goes again. #k-N is a card, #col-X a column: neither is an
+      // element's id, so the browser doesn't jump on its own.
       if (cols().some((c) => c.dataset.thread === id)) {
-        e.preventDefault(); e.stopPropagation(); go(id);
-        if (card) { cardPick = card.id; markCard(); const c = colOf(id); c.scrollBy({top: topOf(c).top(card), behavior: 'smooth'}); }
+        e.preventDefault(); e.stopPropagation();
+        history.replaceState(history.state, '', location.pathname + location.search + spot());
+        location.hash = card ? `#k-${card.id.slice(2)}` : `#col-${id}`;
       }
       else if (s && document.querySelector(`#niri-closed > li[data-id="${s[1]}"]`)) { e.preventDefault(); e.stopPropagation(); openStack(s[1]); }
     }, true);
@@ -592,11 +598,23 @@
     // a link to a task, #t-N (an old /#t-N link lands here when this is
     // home), picks its column (n2 #12485)
     const toTask = (hash) => { const m = hash.match(/^#t-(\d+)$/); if (m && cols().some((c) => c.dataset.thread === m[1])) go(m[1]); };
+    // where you are, as an address: the picked card, else the picked column
+    const spot = () => { const k = pickedCard(); return k?.classList.contains('card') ? `#k-${k.id.slice(2)}` : `#col-${here}`; };
+    // an address's place: its card, slid to, or its column
+    const toSpot = (hash) => {
+      const k = hash.match(/^#k-(\d+)$/), c = hash.match(/^#col-(s?\d+)$/);
+      if (c && cols().some((x) => x.dataset.thread === c[1])) { go(c[1]); return; }
+      const card = k && document.querySelector(`.niri-col #c-${k[1]}`); if (!card) return;
+      const id = card.closest('.niri-col').dataset.thread; go(id);
+      cardPick = card.id; markCard(); const col = colOf(id); col.scrollBy({top: topOf(col).top(card), behavior: 'smooth'});
+    };
+    addEventListener('hashchange', () => toSpot(location.hash));
     // each redraw from the stream: keep the view on the thread you are in
     new MutationObserver((records) => { under(records); mark(true); }).observe(box, {childList: true, subtree: true});
     mark(true);
     toStatus(location.hash);
     toTask(location.hash);
+    toSpot(location.hash);
   })();
 </script>
 {% endblock %}
