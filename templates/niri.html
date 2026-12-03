@@ -402,7 +402,7 @@
       // which PR, and where it stands, in data-pr, data-state, data-checks.
       // While its checks are still running it offers the same, done once they
       // pass (n3 #405); with a check failed, neither.
-      const pr = c?.dataset.lane === 'stack' ? c.querySelector('[data-pr][data-state=open]:is([data-checks=green], [data-checks=running])') : null;
+      const pr = c?.dataset.lane === 'stack' ? c.querySelector('[data-pr][data-state=open]:not([data-scheduled]):is([data-checks=green], [data-checks=running])') : null;
       // What you type goes with it, as a note on a choice does: typed, the row
       // comes first, ahead of Ask about (n3 #411).
       if (pr) { const m = pr.dataset.checks === 'green' ? `Squash merge ${pr.dataset.pr}` : `Squash merge ${pr.dataset.pr} when its checks pass`; if (t) rows.unshift({label: `${m} + \u201c${cut(t)}\u201d`, run: () => askNew(`${m}, ${t}`)}); else acts.unshift({label: m, run: () => askNew(m)}); }
