@@ -151,11 +151,13 @@
     const at = (c) => { const row = c.parentElement; return row.getBoundingClientRect().left + row.clientLeft + c.offsetLeft - row.scrollLeft; };
     // a column's cards, and the one whose top is at the column's top edge, or
     // the first below it (n2 #13723)
+    // the box that scrolls in a column: a document's clips, or the column (n3 #778)
+    const scroller = (c) => c.querySelector(':scope > .stack-clips') || c;
     const topOf = (c) => {
-      const edge = c.getBoundingClientRect().top + parseFloat(getComputedStyle(c).paddingTop);
+      const sc = scroller(c), edge = sc.getBoundingClientRect().top + parseFloat(getComputedStyle(sc).paddingTop);
       // a stack's head comes first: picked, a request is about the whole
       // stack rather than one clip (n2 #13971)
-      const cards = [...c.querySelectorAll(':scope > .stack-head, :scope > .card, :scope > .doc-card > .card')], top = (x) => x.getBoundingClientRect().top - edge;
+      const cards = [...c.querySelectorAll(':scope > .stack-head, :scope > .card, :scope > .stack-clips > .doc-card > .card')], top = (x) => x.getBoundingClientRect().top - edge;
       let at = cards.findIndex((x) => top(x) >= -2); if (at === -1) at = cards.length;
       return {cards, at, top};
     };
@@ -230,7 +232,7 @@
       all.forEach((c) => c.classList.toggle('here', c.dataset.thread === here));
       drawTabs();
       // a column opens at its newest card, and follows new ones
-      all.forEach((c) => { const n = +c.dataset.n, list = c; if (seen[c.dataset.thread] !== n) { seen[c.dataset.thread] = n; list.scrollTop = list.scrollHeight; } });
+      all.forEach((c) => { const n = +c.dataset.n, list = scroller(c); if (seen[c.dataset.thread] !== n) { seen[c.dataset.thread] = n; list.scrollTop = list.scrollHeight; } });
       // the view follows the thread only when it changed place, so a
       // redraw never pulls you away from a column you are reading
       const i = all.findIndex((c) => c.dataset.thread === here);
@@ -538,8 +540,8 @@
       cardPick = to.id; markCard();
       // the stack's head is sticky, so it always measures as in view: picking
       // it goes to the column's top (n3 #431)
-      if (to.classList.contains('stack-head')) c.scrollTo({top: 0, behavior: 'smooth'});
-      else c.scrollBy({top: top(to), behavior: 'smooth'});
+      if (to.classList.contains('stack-head')) scroller(c).scrollTo({top: 0, behavior: 'smooth'});
+      else scroller(c).scrollBy({top: top(to), behavior: 'smooth'});
     };
     // New with a stack picked (n2 #13155): the request's page is the stack's,
     // /stacks/<id>/, so the task belongs to it; with a task picked, this page
@@ -669,7 +671,7 @@
       // page opened at a card (a notification's link) stayed at the column's
       // newest (n3 #661). A page just loaded jumps too.
       const id = card.closest('.niri-col').dataset.thread, moved = id !== here; go(id);
-      cardPick = card.id; markCard(); const col = colOf(id); col.scrollBy({top: topOf(col).top(card), behavior: jump || moved ? 'auto' : 'smooth'});
+      cardPick = card.id; markCard(); const col = colOf(id); scroller(col).scrollBy({top: topOf(col).top(card), behavior: jump || moved ? 'auto' : 'smooth'});
     };
     addEventListener('hashchange', () => toSpot(location.hash));
     // each redraw from the stream: keep the view on the thread you are in

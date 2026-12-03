@@ -375,7 +375,8 @@ figure.diff pre code > span.file { color: var(--neutral-1-dim); font-weight: 600
 /* the picked column's picked card, as a stack page picks a clip: the
    others dimmed, it raised (n2 #13723) */
 .niri-col.here .card:not(.picked) { opacity: 0.6; }
-/* a stack's name stays at the top of its column, so the whole stack can be
-   picked without scrolling up to it (n2 #14048) */
-.niri-col > .stack-head { position: sticky; top: calc(-1 * var(--size--1)); z-index: 1; margin-top: calc(-1 * var(--size--1)); padding-top: var(--size--1); background: inherit; }
+/* a document's column is two rows: its title, then its clips scrolling
+   under it, so the title stays in view without being pinned (n3 #778) */
+.niri-col.stack-col { display: flex; flex-direction: column; overflow: hidden; }
+.niri-col.stack-col > .stack-clips { flex: 1; min-height: 0; overflow-y: auto; }
 .niri-col.here :is(.card, .stack-head).picked { box-shadow: var(--shadow-2); }
