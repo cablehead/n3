@@ -12,7 +12,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>{{ title }}</title>
 {{ icons.script | safe }}
-<link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" id="favicon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23263238'/><text x='16' y='21.5' font-size='15' font-family='sans-serif' font-weight='700' text-anchor='middle' fill='%23e8f0ee'>n2</text></svg>">
 {%- if description %}
 <meta name="description" content="{{ description }}">
@@ -66,7 +65,6 @@
     itself: no flash of stellar's colours. Every page's stream sends it
     again when it changes, so open tabs follow. -#}
 <style id="brand-css">{{ brand_css | safe }}</style>
-<link rel="stylesheet" href="/code.css?v={{ rev }}">
 <style>
 {% include "shared_css.html" %}
   /* The request box, at the top of every page: the shared send-box, a

@@ -61,60 +61,6 @@
     row of thumbnails, each opening the full image; any other file as a name
     plate (its name and size) that downloads it. -#}
 {%- macro uploads(us) %}<div class="card-images">{% for u in us %}{% if u.kind == "image" %}<a href="{{ u.url }}" target="_blank" rel="noopener"><img src="{{ u.url }}" alt="an image you sent" loading="lazy"></a>{% else %}<a class="file-plate" href="{{ u.url }}" download="{{ u.name }}" title="download {{ u.name }}"><span class="file-name">{{ u.name }}</span><span class="file-size">{{ u.size }}</span><span class="file-act">download</span></a>{% endif %}{% endfor %}</div>{%- endmacro %}
-{#- A task summary: one boundary object standing for a whole thread (a task:
-    its request and every card after it), built only from library pieces. Its
-    header row says which task, its status and how long ago; the request is
-    its title; one block shows where the task stands (the open question and
-    its choices when it needs you, the steps when in flight, what it waits
-    for when in Snoozed, the outcome
-    transcluded from the final answer when finished); the foot says how many
-    cards and its forks. The design page's "task summary" shows each status. -#}
-{#- A task's state word, as a badge in its state's colour: needs you, in
-    flight, finished, cleared, or waiting (moving, with nothing in flight).
-    The task summary's header and a task's row in Tasks both say it
-    (stacks_board.html). -#}
-{%- macro state_badge(t) %}
-{%- set flying = t.responses | selectattr("status", "equalto", "in-flight") | list | last %}
-{%- set word = "needs you" if t.lane == "needs" else ("in flight" if flying else ("finished" if t.lane == "finished" else ("cleared" if t.lane == "cleared" else ("snoozed" if t.lane == "snoozed" else "waiting")))) %}
-<span class="badge ts-{{ word | replace(' ', '-') }}">{{ word }}</span>
-{%- endmacro %}
-{%- macro task_summary(t) %}
-{%- set last = t.responses | last %}
-{%- set flying = t.responses | selectattr("status", "equalto", "in-flight") | list | last %}
-{%- set fin = t.responses | selectattr("status", "equalto", "done") | rejectattr("choices") | list | last %}
-{%- set open_ask = last and last.choices and not last.answer %}
-<article class="task-summary" id="ts-{{ t.request.id }}" data-thread="{{ t.request.id }}">
-<div class="card-head"><span class="who">{{ t.noun or "thread" }} <a href="{{ t.request.href or ("/cards/" ~ t.request.id ~ "/") }}">{{ t.request.label or ("#" ~ t.request.id) }}</a> {{ state_badge(t) }}</span><span class="head-right"><time class="ago" datetime="{{ t.since }}" title="{{ t.since }}" data-ms="{{ t.since_ms }}">{{ t.since_ago }}</time></span></div>
-{#- t.qa: the prototype requests page (n2 #7109) leads with your latest
-    question, and the first sentence of the answer to it (serve.nu proto-qa). -#}
-{%- if t.qa %}
-{%- if t.qa.id != t.request.id %}<p class="ts-note">started as "{{ t.qa.started }}"</p>{% endif %}
-<p class="ts-note"><span class="ts-label">{{ t.qa.who }}</span> {{ t.qa.asked }}</p>
-{%- else %}<p class="ts-title">{{ t.request.text }}</p>{% endif %}
-{%- if open_ask %}
-<div class="ts-block"><span class="ts-label">the question</span><div class="text md ts-clamp">{{ last.html | safe }}</div><ol class="ts-choices">{% for ch in last.choices %}<li>{{ ch }}</li>{% endfor %}</ol></div>
-{%- elif flying %}
-<div class="ts-block"><span class="ts-label">{{ flying.text }}</span>{{ steps(flying) }}</div>
-{%- elif t.lane == "snoozed" %}
-<div class="ts-block"><span class="ts-label">waiting for</span><div class="text md ts-clamp">{{ last.html | safe }}</div></div>
-{%- elif fin and t.qa and t.qa.lead %}
-<p class="ts-title">{{ t.qa.lead }}</p>
-<p class="ts-note">The rest of the answer{% if t.qa.rest > 1 %}, {{ t.qa.rest }} cards{% endif %}: open the task.</p>
-{%- elif fin and t.full %}
-{#- A task of one or two items (t.full: a document's section) shows them
-    whole, rather than a clipped transclusion of the last. -#}
-{%- for r in t.responses %}<div class="text md">{{ r.html | safe }}</div>{% endfor %}
-{%- elif fin %}
-<div class="transclusion"><div class="transclusion-head">outcome, from <a href="{{ fin.href or ("/cards/" ~ fin.id ~ "/") }}">response {{ fin.label or ("#" ~ fin.id) }}</a></div><div class="text md">{{ fin.html | safe }}</div></div>
-{%- elif t.lane == "cleared" %}
-<p class="ts-note">Cleared: put away, nothing deleted. Its cards are on its own page.</p>
-{%- else %}
-<p class="ts-note">{{ t.note }}</p>
-{%- endif %}
-{%- if t.docs %}<p class="ts-docs">documents: {% for d in t.docs %}<a href="{{ d.href }}">{{ d.label }}</a>{% if not loop.last %} · {% endif %}{% endfor %}</p>{% endif %}
-<p class="ts-foot">{% set n = (t.responses | length) + 1 %}{{ n }} card{% if n != 1 %}s{% endif %}{% if t.request.from %} · forked from <a href="/cards/{{ t.request.from }}/">#{{ t.request.from }}</a>{% endif %}{% for f in t.request.forks %} · forked: <a href="/cards/{{ f }}/">#{{ f }}</a>{% endfor %}</p>
-</article>
-{%- endmacro %}
 {%- macro card(c) %}
 {%- set flight = c.status == "in-flight" %}
 <div id="c-{{ c.id }}" class="card {{ c.kind }}{% if flight %} in-flight{% endif %}{% if c.choices %} ask{% endif %}{% if c.kind == "request" and c.re %} followup{% endif %}"{% if c.area %} {{ c.area | safe }}{% endif %}>
