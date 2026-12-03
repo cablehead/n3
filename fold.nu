@@ -132,7 +132,7 @@ export def step [f: record]: record -> record {
       let s = $b.stacks | get -o ($m.id | into string)
       if $s == null { return $b }
       let b = if $m.closed? == null { $b } else { $b | step {topic: "n3.tag" meta: {target: $"s($m.id)" tag: stashed on: $m.closed}} }
-      let s = $s | merge ($m | select -o name clips | transpose k v | where v != null | transpose -rd | default {}) | update at ($m.at? | default $s.at)
+      let s = $s | merge ([name clips] | where {|k| ($m | get -o $k) != null } | reduce --fold {} {|k, acc| $acc | insert $k ($m | get $k) }) | update at ($m.at? | default $s.at)
       let names = $b.names | transpose k v | where v != $s.id | reduce --fold {} {|r, acc| $acc | insert $r.k $r.v }
       $b | update names $names | put-stack ($s | update clips { each { into int } })
     }
