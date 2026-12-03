@@ -91,7 +91,7 @@ def sent-from [page: string]: nothing -> record {
   let col = if $col == null and $stack != null { $"s($stack)" } else { $col }
   if $col == null { return {page: ""} }
   let is_stack = $col | str starts-with "s"
-  let what = if $is_stack { $"stack #($col)" } else { $"#($col)" }
+  let what = if $is_stack { $"document #($col)" } else { $"#($col)" }
   {
     page: $page
     page_href: (if $is_stack { $"/stacks/($col | str substring 1..)/" } else { $"/requests/#t-($col)" })
@@ -132,9 +132,9 @@ def card-view [c: record, edit?: record]: nothing -> record {
 }
 
 # The open tasks as n2's threads gives them to the columns page.
-export def threads []: record -> list {
+export def threads [--all]: record -> list {
   let b = $in
-  $b | fold tasks | where not $it.request.cleared | each {|t|
+  $b | fold tasks | where {|t| $all or not $t.request.cleared } | each {|t|
     let id = $t.request.id
     # a fork shows the thread it came from inline, up to the card it was
     # forked from, read from that thread as it is now; its own request says

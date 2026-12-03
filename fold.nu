@@ -28,7 +28,7 @@
 #   n3.brand        {hue, chroma, css} the colours picked with the page's
 #                   brand control, or {reset: true} for stellar's own
 
-export def empty [] { {n: 0 cards: {} sleeps: {} clips: {} stacks: {} names: {} brand: null} }
+export def empty [] { {n: 0 cards: {} sleeps: {} clips: {} stacks: {} names: {} brand: null tags: {}} }
 
 def named [name: string]: record -> any {
   let b = $in
@@ -98,6 +98,15 @@ export def step [f: record]: record -> record {
       if $t == null { $b } else { $b | put ($t | upsert stacks (($t.stacks? | default []) | append ($id | into string) | uniq)) }
     }
     "n3.brand" => { $b | update brand (if ($m.reset? | default false) { null } else { $m | select hue chroma css }) }
+    # a tag put on or taken off a thread ("411") or a document ("s334")
+    # (n3 #541); stashed and cleared are tags like any other
+    "n3.tag" => {
+      let k = $m.target? | default "" | into string
+      let tag = $m.tag? | default "" | str trim | str downcase
+      if $k == "" or $tag == "" { return $b }
+      let now = $b.tags? | default {} | get -o $k | default [] | where $it != $tag
+      $b | upsert tags {|x| $x.tags? | default {} | upsert $k (if ($m.on? | default true) { $now | append $tag } else { $now }) }
+    }
     "n3.stack.update" => {
       let s = $b.stacks | get -o ($m.id | into string)
       if $s == null { return $b }

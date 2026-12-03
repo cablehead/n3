@@ -10,14 +10,14 @@
 {%- if col.kind == "stack" %}{% set s = col.s %}
 {#- a stack (n2 #13155): its clips in order, a document; each clip edits in
     place (Cmd+Enter), saved over it -#}
-<section class="niri-col stack-col" id="nc-s{{ s.id }}" data-thread="s{{ s.id }}" data-lane="stack" data-n="{{ s.n }}">
-<p class="stack-head" id="sh-{{ s.id }}"><b>{{ s.name }}</b> <span>document #s{{ s.id }}, {{ s.n }} clip{{ "" if s.n == 1 else "s" }}</span></p>
+<section class="niri-col stack-col" id="nc-s{{ s.id }}" data-thread="s{{ s.id }}" data-lane="stack" data-n="{{ s.n }}" data-tags="{{ s.tags | join(' ') }}">
+<p class="stack-head" id="sh-{{ s.id }}"><b>{{ s.name }}</b> <span>document #s{{ s.id }}, {{ s.n }} clip{{ "" if s.n == 1 else "s" }}</span>{% for g in s.tags %} <a class="badge tag" href="/?f={{ g }}" title="every thread and document tagged {{ g }}">{{ g }}</a>{% endfor %}</p>
 {%- for h in s.clips %}{{ h | safe }}{% endfor %}
 </section>
 {%- else %}{% set t = col.t %}
-<section class="thread niri-col" id="nc-{{ t.request.id }}" data-thread="{{ t.request.id }}" data-lane="{{ t.lane }}" data-n="{{ t.responses | length }}"{% if t.stack %} data-stack="{{ t.stack }}"{% endif %}>
+<section class="thread niri-col" id="nc-{{ t.request.id }}" data-thread="{{ t.request.id }}" data-lane="{{ t.lane }}" data-n="{{ t.responses | length }}"{% if t.stack %} data-stack="{{ t.stack }}"{% endif %} data-tags="{{ t.tags | join(' ') }}">
 {#- the stacks this task is in, each a link that slides to it (n3 #389) #}
-{%- if t.stack_links %}<p class="thread-stacks">{% for k in t.stack_links %}<span class="badge fork">in document <a href="/stacks/{{ k.id }}/">{{ k.name }}</a></span> {% endfor %}</p>{% endif %}
+{%- if t.stack_links or t.tags %}<p class="thread-stacks">{% for k in t.stack_links %}<span class="badge fork">in document <a href="/stacks/{{ k.id }}/">{{ k.name }}</a></span> {% endfor %}{% for g in t.tags %}<a class="badge tag" href="/?f={{ g }}" title="every thread and document tagged {{ g }}">{{ g }}</a> {% endfor %}</p>{% endif %}
 {%- for c in (t.before or []) + [t.request] + t.responses %}{{ card(c) }}{% endfor %}
 {{ thread_acts(t) }}</section>
 {%- endif %}

@@ -28,7 +28,7 @@ let BOOT = random chars --length 8
 def board []: nothing -> record { .cat | reduce --fold (fold empty) {|f, b| $b | fold step $f } }
 # the board once the store's history is read (xs.threshold), then after each new frame
 def live [each_board: closure] {
-  .cat --follow | generate {|f, s = {b: {n: 0 cards: {} sleeps: {} clips: {} stacks: {} names: {} brand: null} live: false}|
+  .cat --follow | generate {|f, s = {b: {n: 0 cards: {} sleeps: {} clips: {} stacks: {} names: {} brand: null tags: {}} live: false}|
     if $f.topic == "xs.threshold" { return {out: $s.b next: ($s | update live true)} }
     let s = $s | update b {|x| $x.b | fold step $f }
     if $s.live { {out: $s.b next: $s} } else { {next: $s} }
@@ -36,11 +36,40 @@ def live [each_board: closure] {
 }
 # the open stacks and tasks as columns, newest first; a closed stack's
 # tasks go with it, and the closed stacks are listed for Open stack
-def cols [b: record]: nothing -> string {
-  let ss = $b | view stacks {|c| {c: $c} | .mj render $doc_card_tpl }
-  let shut = $ss | where closed | each {|s| $"s($s.id)" }
-  let ts = $b | view threads | where {|t| ($t.stacks | is-empty) or ($t.stacks | any {|s| $s not-in $shut }) }
-  let cs = $ss | where not $it.closed | each {|s| {kind: stack ms: $s.ms s: $s} } | append ($ts | each {|t| {kind: task ms: $t.since_ms t: $t} })
+# Tags (n3 #541): a thread's or document's own, plus stashed for a closed
+# document and cleared for a cleared thread, which were there before tags
+def own-tags [b: record, k: string]: nothing -> list {
+  let own = $b.tags? | default {} | get -o $k | default []
+  let was = if ($k | str starts-with "s") {
+    if ($b.stacks | get -o ($k | str substring 1..) | get -o closed | default false) { ["stashed"] } else { [] }
+  } else {
+    if ($b.cards | get -o $k | get -o cleared | default false) { ["cleared"] } else { [] }
+  }
+  $own | append $was | uniq
+}
+# a thread also carries its documents' tags: any document's, but stashed and
+# cleared only once every document it's in has them, as a closed document
+# took its threads with it
+def thread-tags [b: record, t: record]: nothing -> list {
+  let own = own-tags $b ($t.request.id | into string)
+  let docs = $t.stacks | each {|s| own-tags $b $s }
+  let any = $docs | flatten | where $it not-in [stashed cleared]
+  let every = if ($docs | is-empty) { [] } else { [stashed cleared] | where {|x| $docs | all {|d| $x in $d } } }
+  $own | append $any | append $every | uniq
+}
+# The board is a filter of tags, from the address: ?f=nushell,-cleared,-stashed
+# (a leading - is "not"); with none given, not cleared and not stashed
+def filter-of [q: any]: nothing -> list {
+  let q = $q | default "-cleared,-stashed" | into string
+  $q | split row "," | each { str trim | str downcase } | where $it not-in ["" "-"] | each {|x| if ($x | str starts-with "-") { {tag: ($x | str substring 1..) not: true} } else { {tag: $x not: false} } }
+}
+def fits [tags: list, f: list]: nothing -> bool { $f | all {|x| ($x.tag in $tags) != $x.not } }
+# the threads and documents the filter lets through, most recently changed
+# first; a thread shows its own tags, a document its own
+def cols [b: record, f: list]: nothing -> string {
+  let ss = $b | view stacks {|c| {c: $c} | .mj render $doc_card_tpl } | each {|s| $s | insert tags (own-tags $b $"s($s.id)") }
+  let ts = $b | view threads --all | each {|t| $t | insert tags (own-tags $b ($t.request.id | into string)) | insert reach (thread-tags $b $t) }
+  let cs = $ss | where {|s| fits $s.tags $f } | each {|s| {kind: stack ms: $s.ms s: $s} } | append ($ts | where {|t| fits $t.reach $f } | each {|t| {kind: task ms: $t.since_ms t: $t} })
   {cols: ($cs | sort-by ms --reverse) closed: ($ss | where closed | sort-by ms --reverse | select id name)} | .mj render $live_tpl
 }
 # Find thread's search (n3 #505, #518): every card's and clip's text in an
@@ -88,13 +117,21 @@ def search [b: record, q: string]: nothing -> list {
   }
 }
 def glance [b: record]: nothing -> string { {counts: (view counts ($b | view threads)) home: "/"} | .mj render $glance_tpl }
-def page [b: record]: nothing -> string {
+# the filter's chips at the top (n3 #541): each a link to the board without
+# it; with the + you add one
+def chips [f: list]: nothing -> string {
+  let q = {|terms| $terms | each {|x| if $x.not { $"-($x.tag)" } else { $x.tag } } | str join "," }
+  let cs = $f | enumerate | each {|e| let rest = $f | enumerate | where index != $e.index | get item; $'<a class="chip(if $e.item.not { " not" } else { "" })" href="/?f=(do $q $rest | url encode)" title="take this off the filter">(if $e.item.not { "not " } else { "" })($e.item.tag | view esc-html)<span aria-hidden="true">×</span></a>' } | str join ""
+  $'<span id="filter-chips" class="filter-chips" data-f="(do $q $f | view esc-html)">($cs)<button type="button" class="chip add" id="filter-add" title="add a tag to the filter">+ tag</button></span>'
+}
+def page [b: record, fq: any = null]: nothing -> string {
+  let f = filter-of $fq
   {
     title: "n3" description: "" current: "/" rev: "1" pages: [] nav_rev: "" brand: "n3"
     brand_css: ($b.brand.css? | default "") brand_pick: ($b.brand | if $in == null { null } else { select hue chroma } | to json -r) own_stream: false datastar: $DATASTAR_JS_PATH icons: (view icons) sid: "" page_script: "/static/push.js"
     glance: (glance $b) request_area: (view busy-area input) request_box: (view send-box input "/request?page=%2F" "New request")
     brand_link: "<a id=\"brand-name\" href=\"/\" class=\"brand\">n3</a>" disk: "" rename_area: "" rename_box: ""
-    live: (cols $b)
+    live: (cols $b $f) sse: $"/prototypes/niri/sse?f=(filter-of $fq | each {|x| if $x.not { $'-($x.tag)' } else { $x.tag } } | str join ',' | url encode)" filter_html: (chips $f)
   } | .mj render $page_tpl
 }
 # the brand's style element, as every page's stream patches it in (n2's
@@ -112,12 +149,13 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
   let raw = try { $body | default "" | if ($in | describe) == binary { decode utf-8 } else { into string } } catch { "" }
   let id = $req.path | parse -r '^/[a-z]+/(?<id>\d+)$' | get 0?.id
   match [$req.method ($req.path | str replace -r '/\d+$' '/:id')] {
-    ["GET" "/"] | ["GET" "/prototypes/niri/"] => { page (board) }
+    ["GET" "/"] | ["GET" "/prototypes/niri/"] => { page (board) ($req.query | get -o f) }
     # the columns and the counts on each change, and the heartbeat's echo
     # (base.html: the page POSTs /heartbeat and reads it back here), first
     # a beat of its own the moment the stream opens
     ["GET" "/prototypes/niri/sse"] => {
-      null | interleave { live {|b| [(cols $b | to datastar-patch-elements) (glance $b | to datastar-patch-elements) (brand-style $b | to datastar-patch-elements)] } | flatten } { .bus sub "n3.beat" | each {|e| {n2beat: ($e.value.n? | default "")} | to datastar-patch-signals } }
+      let f = filter-of ($req.query | get -o f)
+      null | interleave { live {|b| [(cols $b $f | to datastar-patch-elements) (glance $b | to datastar-patch-elements) (brand-style $b | to datastar-patch-elements)] } | flatten } { .bus sub "n3.beat" | each {|e| {n2beat: ($e.value.n? | default "")} | to datastar-patch-signals } }
       | prepend ({n2beat: $"open:($BOOT)"} | to datastar-patch-signals) | to sse
     }
     ["POST" "/heartbeat"] => { {n: ($raw | from json | get -o n | default "" | into string)} | .bus pub "n3.beat"; null | metadata set { merge {'http.response': {status: 204 headers: {'x-n2-boot': $BOOT}}} } }
@@ -275,6 +313,15 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
       let shut = $b.stacks | values | where closed | each {|s| $"s($s.id)" }
       {thread: ($root.id | into string) card: ($c.id | into string) cleared: $root.cleared closed: (view stacks-of $b $root | where {|s| $s in $shut })} | to json -r
     }
+    # tags (n3 #541): put one on or take it off a thread or document,
+    # POST /tag {target: "411" or "s334", tag, on}; and every tag in use
+    ["POST" "/tag"] => {
+      let m = $raw | from json
+      if ($m.target? | default "" | into string) == "" or ($m.tag? | default "" | str trim) == "" { return ("A tag needs a target and a tag" | metadata set { merge {'http.response': {status: 400}} }) }
+      .append n3.tag --meta {target: ($m.target | into string) tag: ($m.tag | str trim | str downcase) on: ($m.on? | default true) at: (now)} | ignore
+      ok
+    }
+    ["GET" "/tags.json"] => { let b = board; $b.tags? | default {} | values | flatten | append [stashed cleared] | uniq | sort | to json -r }
     ["GET" "/search"] => { search (board) ($req.query.q? | default "") | to json -r | metadata set { merge {'http.response': {headers: {content-type: "application/json"}}} } }
     ["GET" "/stacks.json"] => { (board).stacks | values | sort-by id | to json }
     ["GET" "/clips.json"] => {

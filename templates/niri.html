@@ -132,10 +132,10 @@
 </style>
 {% endblock %}
 {#- the open stacks as tabs across the top bar (n3 #426), drawn by the script #}
-{% block brand_tail %}<span id="stack-tabs" class="stack-tabs" aria-label="open stacks"></span>{% endblock %}
+{% block brand_tail %}{{ filter_html | safe }}<span id="stack-tabs" class="stack-tabs" aria-label="open stacks"></span>{% endblock %}
 {% block body_attrs %} data-fold data-fold-knobs="disk engine-now-btn rec-btn"{% endblock %}
 {% block main %}
-<div id="niri" data-init="@get('/prototypes/niri/sse', {retry: 'always', openWhenHidden: true})">{{ live | safe }}</div>
+<div id="niri" data-init="@get('{{ sse }}', {retry: 'always', openWhenHidden: true})">{{ live | safe }}</div>
 <div id="niri-keys" hidden role="dialog" aria-label="keyboard shortcuts"></div>
 <footer id="niri-foot"><div id="niri-menu" hidden><form class="send-box" onsubmit="return false"><div class="send-chips"></div><input type="hidden"><input placeholder="Type a follow-up, a note, or search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="the menu: a note, or a search"></form><p hidden></p><div class="choices" role="listbox"></div></div><span class="nf-here"><button type="button" class="act nf-menu">Actions <kbd>⌘</kbd><kbd>K</kbd></button><span class="nf-place"></span></span></footer>
 {% endblock %}
@@ -330,7 +330,7 @@
       // its chips are that box's: none carried over from another (n2 #12848)
       window.n2ChipsDraw?.(menuEl.querySelector('form'));
     };
-    let rows = [], sel = 0, sleeping = false, opening = false, finding = false;
+    let rows = [], sel = 0, sleeping = false, opening = false, finding = false, tagging = false, filtering = false, known = [];
     const put = (i, t) => { i.value = t; i.dispatchEvent(new Event('input', {bubbles: true})); };
     const build = () => {
       const c = cols().find((x) => x.dataset.thread === here), t = mIn.value.trim();
@@ -382,6 +382,22 @@
       // Open stack… lists the closed stacks, newest first, and what you type
       // narrows them by name (n2 #14296)
       const shut = [...document.querySelectorAll('#niri-closed > li')].map((li) => ({label: li.textContent, run: () => openStack(li.dataset.id)}));
+      // Tag… lists the tags in use, and what you type as a new one; the
+      // column's own tags come first, to take off (n3 #541)
+      if (tagging && c) {
+        const own = (c.dataset.tags || '').split(' ').filter(Boolean);
+        const fresh = t && !known.includes(t.toLowerCase()) && !own.includes(t.toLowerCase()) ? [{label: `Tag \u201c${cut(t)}\u201d`, run: () => tag(c, t, true)}] : [];
+        rows = [...fresh, ...own.filter((g) => !t || hit(g)).map((g) => ({label: `Remove ${g}`, run: () => untag(c, g)})), ...known.filter((g) => !own.includes(g) && (!t || hit(g))).map((g) => ({label: `Tag ${g}`, run: () => tag(c, g, true)}))];
+        sel = 0; const head = menuEl.querySelector(':scope > p'); head.hidden = false; head.textContent = `Tag ${c.dataset.lane === 'stack' ? 'document' : 'thread #' + c.dataset.thread}`; draw(); return;
+      }
+      // Filter… adds a tag to the board's filter, shown or hidden; the
+      // address carries it, so Back takes it off again (n3 #541)
+      if (filtering) {
+        const now = document.getElementById('filter-chips')?.dataset.f || '';
+        const add = (term) => { location.href = '/?f=' + encodeURIComponent([now, term].filter(Boolean).join(',')); };
+        rows = known.filter((g) => !t || hit(g)).flatMap((g) => [{label: `Only tagged ${g}`, run: () => add(g)}, {label: `Hide ${g}`, run: () => add('-' + g)}]);
+        sel = 0; const head = menuEl.querySelector(':scope > p'); head.hidden = false; head.textContent = 'Filter'; draw(); return;
+      }
       if (opening) { rows = t ? shut.filter((r) => hit(r.label)) : shut; sel = 0; const head = menuEl.querySelector(':scope > p'); head.hidden = false; head.textContent = 'Closed documents'; draw(); return; }
       // Find thread… lists the open columns as they sit; what you type ranks
       // them by how many of its words each holds anywhere in its cards, so a
@@ -419,16 +435,25 @@
       // What you type goes with it, as a note on a choice does: typed, the row
       // comes first, ahead of Ask about (n3 #411).
       if (pr) { const m = pr.dataset.checks === 'green' ? `Squash merge ${pr.dataset.pr}` : `Squash merge ${pr.dataset.pr} when its checks pass`; if (t) rows.unshift({label: `${m} + \u201c${cut(t)}\u201d`, run: () => askNew(`${m}, ${t}`)}); else acts.unshift({label: m, run: () => askNew(m)}); }
-      if (c?.dataset.lane === 'stack') acts.push({label: 'Close document', run: () => closeStack(c.dataset.thread.slice(1))});
+      // Stash and clear, for a thread or a document, are tags (n3 #541):
+      // stash for what you'll come back to, clear for what's done; each
+      // undoes itself when the column already has it
+      const own = (c?.dataset.tags || '').split(' ').filter(Boolean), ckind = c?.dataset.lane === 'stack' ? 'document' : 'thread';
+      if (c) {
+        acts.push(own.includes('stashed') ? {label: `Unstash ${ckind}`, run: () => untag(c, 'stashed')} : {label: `Stash ${ckind}`, run: () => tag(c, 'stashed', true)});
+        if (ckind === 'document') acts.push(own.includes('cleared') ? {label: 'Bring the document back', run: () => untag(c, 'cleared')} : {label: 'Clear document', run: () => tag(c, 'cleared', true)});
+        else if (own.includes('cleared')) acts.push({label: 'Bring the thread back', run: () => untag(c, 'cleared')});
+        acts.push({label: 'Tag\u2026', keep: true, found: true, run: () => { tagging = true; mIn.value = ''; build(); }});
+      }
       // a task's stacks, each a row that goes to it (n3 #389)
-      for (const l of c?.querySelectorAll(':scope > .thread-stacks a') || []) acts.push({label: `Go to document ${l.textContent}`, run: () => go(`s${l.pathname.match(/\d+/)[0]}`)});
+      for (const l of c?.querySelectorAll(':scope > .thread-stacks .badge.fork a') || []) acts.push({label: `Go to document ${l.textContent}`, run: () => go(`s${l.pathname.match(/\d+/)[0]}`)});
       // the closed stacks, to reopen one: named for what it lists, as "Open
       // stack" and "Reopen a stack" both read as about the one you're on
       // (n3 #447, #476)
       // New task belongs with a stack (it makes a task in it); for a task it
       // is one of the rows that act on no one thing (rest)
       acts.push({label: 'New thread', rest: c?.dataset.lane !== 'stack', run: () => newTask()});
-      if (shut.length) acts.push({label: 'Closed documents\u2026', rest: true, keep: true, found: true, run: () => { opening = true; mIn.value = ''; build(); }});
+      acts.push({label: 'Filter\u2026', rest: true, keep: true, found: true, run: () => { filtering = true; mIn.value = ''; build(); }});
       acts.push({label: 'Find thread\u2026', rest: true, keep: true, found: true, run: () => { finding = true; mIn.value = ''; build(); }});
       acts.push({label: 'Keyboard shortcuts', rest: true, key: '?', run: () => keysShow()});
       // each row's key, as the list ? shows has it
@@ -486,10 +511,20 @@
     // what you typed stays in the box when the menu closes (a click on the
     // page, the record button), and goes once a row has used it (n2 #12800)
     const run = (n) => { const r = rows[n]; if (!r?.run) return; if (!r.keep) close(); r?.run(); if (!r?.keep) mIn.value = ''; };
-    const open = (mode) => { menuEl.hidden = false; sleeping = mode === 'sleep'; opening = false; finding = mode === 'find'; build(); mIn.focus({preventScroll: true}); };
+    const open = (mode) => { menuEl.hidden = false; sleeping = mode === 'sleep'; opening = false; finding = mode === 'find'; tagging = false; filtering = mode === 'filter'; build(); mIn.focus({preventScroll: true}); fetch('/tags.json').then((r) => r.json()).then((g) => { known = g; if (tagging || filtering) build(); }).catch(() => {}); };
+    document.getElementById('filter-add')?.addEventListener('click', () => open('filter'));
     // Close stack takes the stack and its tasks off the page, and the column
     // next to it is picked; Open stack brings it back, picked, once the page
     // has drawn it (n2 #14296)
+    // a tag on or off a column: its thread's id, or s<id> for a document;
+    // taking stashed off a document opens it too, as stashed was closed
+    const target = (c) => c.dataset.thread;
+    const tag = (c, g, on) => fetch('/tag', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({target: target(c), tag: g.trim().toLowerCase(), on})});
+    const untag = (c, g) => {
+      if (g === 'cleared' && c.dataset.lane !== 'stack') { fetch(`/clear/${c.dataset.thread}?undo=1`, {method: 'POST'}); }
+      if (g === 'stashed' && c.dataset.lane === 'stack') setStack(c.dataset.thread.slice(1), false);
+      return tag(c, g, false);
+    };
     const setStack = (id, closed) => fetch(`/stacks/${id}`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({closed})});
     const closeStack = (id) => { const n = col(1)?.dataset.thread !== here ? col(1) : col(-1); if (n && n.dataset.thread !== here) go(n.dataset.thread); setStack(id, true); };
     const openStack = (id) => {
@@ -512,7 +547,7 @@
       // headers and the line between groups are passed over
       if (down || up) { e.preventDefault(); if (!rows.some((r) => r.run)) return; do { sel = (sel + (down ? 1 : -1) + rows.length) % rows.length; } while (!rows[sel].run); draw(); }
       else if (e.key === 'Enter') { e.preventDefault(); run(sel); }
-      else if (e.key === 'Escape') { e.preventDefault(); if (sleeping || opening || finding) { sleeping = opening = finding = false; mIn.value = ''; build(); } else close(); }
+      else if (e.key === 'Escape') { e.preventDefault(); if (sleeping || opening || finding || tagging || filtering) { sleeping = opening = finding = tagging = filtering = false; mIn.value = ''; build(); } else close(); }
     });
     mIn.addEventListener('blur', () => setTimeout(() => { if (!menuEl.contains(document.activeElement)) close(); }));
     const go = (id, near) => { here = id; cardPick = ''; sessionStorage.setItem('niri-here', id); place = -1; mark(true, true, near); };
