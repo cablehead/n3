@@ -40,6 +40,4 @@
 {%- else %}
 <p class="sv-help">No open threads.</p>
 {%- endfor %}
-{#- the closed stacks, newest first, for the menu's Open stack (n2 #14296) #}
-<ul id="niri-closed" hidden>{% for s in closed %}<li data-id="{{ s.id }}">{{ s.name }}</li>{% endfor %}</ul>
 </div>

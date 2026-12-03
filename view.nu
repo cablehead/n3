@@ -190,7 +190,7 @@ export def stacks [doc_card: closure]: record -> list {
   let b = $in
   $b.stacks | values | each {|s|
     let cs = $s.clips | each {|i| $b.clips | get -o ($i | into string) } | compact
-    {id: ($s.id | into string) name: $s.name n: ($cs | length) ms: (ms-of $s.at) closed: $s.closed clips: ($cs | each {|c| do $doc_card (clip-card $c) })}
+    {id: ($s.id | into string) name: $s.name n: ($cs | length) ms: (ms-of $s.at) clips: ($cs | each {|c| do $doc_card (clip-card $c) })}
   }
 }
 

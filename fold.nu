@@ -26,7 +26,8 @@
 #   n3.stack        {name, clips, task?, at}  task: the thread that made it,
 #                                       which is in it; a stack named as one already is,
 #                                       that one (Stacks2: one name, one stack)
-#   n3.stack.update {id, name?, clips?, closed?, at}
+#   n3.stack.update {id, name?, clips?, at}; closed?, from before tags, is
+#                   read as stashing the document (n3 #808)
 #   n3.brand        {hue, chroma, css} the colours picked with the page's
 #                   brand control, or {reset: true} for stellar's own
 
@@ -97,7 +98,7 @@ export def step [f: record]: record -> record {
       let same = $b | named $name
       if $same != null { return ($b | put-stack ($same | update clips { append $clips | uniq } | update at ($m.at? | default $same.at))) }
       let id = $b.n + 1
-      let b = $b | update n $id | put-stack {id: $id name: $name clips: $clips closed: false at: ($m.at? | default "")}
+      let b = $b | update n $id | put-stack {id: $id name: $name clips: $clips at: ($m.at? | default "")}
       # the thread it was made in is in it from the start
       let t = if $m.task? == null { null } else { $b | card $m.task }
       if $t == null { $b } else { $b | put ($t | upsert stacks (($t.stacks? | default []) | append ($id | into string) | uniq)) }
@@ -130,7 +131,8 @@ export def step [f: record]: record -> record {
     "n3.stack.update" => {
       let s = $b.stacks | get -o ($m.id | into string)
       if $s == null { return $b }
-      let s = $s | merge ($m | select -o name clips closed | transpose k v | where v != null | transpose -rd | default {}) | update at ($m.at? | default $s.at)
+      let b = if $m.closed? == null { $b } else { $b | step {topic: "n3.tag" meta: {target: $"s($m.id)" tag: stashed on: $m.closed}} }
+      let s = $s | merge ($m | select -o name clips | transpose k v | where v != null | transpose -rd | default {}) | update at ($m.at? | default $s.at)
       let names = $b.names | transpose k v | where v != $s.id | reduce --fold {} {|r, acc| $acc | insert $r.k $r.v }
       $b | update names $names | put-stack ($s | update clips { each { into int } })
     }

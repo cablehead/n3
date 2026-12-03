@@ -41,17 +41,11 @@ def live [each_board: closure] {
     if $s.live { {out: $s.b next: $s} } else { {next: $s} }
   } | each $each_board
 }
-# the open stacks and tasks as columns, newest first; a closed stack's
-# tasks go with it, and the closed stacks are listed for Open stack
-# Tags (n3 #541): a thread's or document's own, plus stashed for a closed
-# document and cleared for a cleared thread, which were there before tags
+# Tags (n3 #541): a thread's or document's own, plus cleared for a cleared
+# thread, which was there before tags
 def own-tags [b: record, k: string]: nothing -> list {
   let own = $b.tags? | default {} | get -o $k | default []
-  let was = if ($k | str starts-with "s") {
-    if ($b.stacks | get -o ($k | str substring 1..) | get -o closed | default false) { ["stashed"] } else { [] }
-  } else {
-    if ($b.cards | get -o $k | get -o cleared | default false) { ["cleared"] } else { [] }
-  }
+  let was = if ($b.cards | get -o $k | get -o cleared | default false) { ["cleared"] } else { [] }
   $own | append $was | uniq
 }
 # what ends a stash that has a condition, in words (n3 #531)
@@ -61,8 +55,7 @@ def hold-note [b: record, k: string]: nothing -> string {
   $h.note
 }
 # a thread also carries its documents' tags: any document's, but stashed and
-# cleared only once every document it's in has them, as a closed document
-# took its threads with it
+# cleared only once every document it's in has them
 def thread-tags [b: record, t: record]: nothing -> list {
   let own = own-tags $b ($t.request.id | into string)
   let docs = $t.stacks | each {|s| own-tags $b $s }
@@ -95,7 +88,7 @@ def cols [b: record, f: list]: nothing -> record {
   }
   {
     counts: (view counts ($ts | where {|t| not $t.request.cleared }))
-    cols: ({cols: $cs closed: ($ss | where closed | sort-by ms --reverse | select id name)} | .mj render $live_tpl)
+    cols: ({cols: $cs} | .mj render $live_tpl)
     tabs: ({tabs: $tabs} | .mj render $tabs_tpl)
   }
 }
@@ -136,7 +129,7 @@ def search [b: record, q: string]: nothing -> list {
   | each {|r|
     if ($r.target | str starts-with "s") {
       let st = $b.stacks | get -o ($r.target | str substring 1..)
-      {target: $r.target title: $"Document ($st.name? | default '')" snippet: ($r.snip | str replace -a "\n" " ") gone: ($st.closed? | default false)}
+      {target: $r.target title: $"Document ($st.name? | default '')" snippet: ($r.snip | str replace -a "\n" " ") gone: ("stashed" in (own-tags $b $r.target))}
     } else {
       let c = $b.cards | get -o $r.target
       {target: $r.target title: $"#($r.target) ($c.text? | default '' | lines | get 0? | default '' | str substring 0..<80)" snippet: ($r.snip | str replace -a "\n" " ") gone: ($c.cleared? | default false)}
@@ -293,7 +286,7 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
     # clip and answers its id; POST /clips/<id> {clip_text} saves its text
     # over (the stack's edit) and answers it drawn; POST /stacks {name,
     # clips} makes a stack (or adds to the one with that name); POST
-    # /stacks/<id> {name?, clips?, closed?} changes one
+    # /stacks/<id> {name?, clips?} changes one
     ["POST" "/clips"] => {
       let b = $raw | from json
       let text = $b.text? | default ""
@@ -338,7 +331,7 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
     ["POST" "/stacks/:id"] => {
       let b = $raw | from json
       if ((board).stacks | get -o $id) == null { return ("No such stack" | metadata set { merge {'http.response': {status: 404}} }) }
-      .append n3.stack.update --meta ($b | select -o name clips closed | merge {id: ($id | into int) at: (now)}) | ignore
+      .append n3.stack.update --meta ($b | select -o name clips | merge {id: ($id | into int) at: (now)}) | ignore
       {id: $id} | to json
     }
     # the brand control's save (n2's POST /brand): kept as a frame
@@ -368,14 +361,13 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
       ok
     }
     # what keeps a thread off the page (n3 #531): cleared, or every stack it's
-    # in closed; a link to it brings it back by undoing that
+    # stashed; a link to it brings it back by undoing that
     ["GET" "/reach/:id"] => {
       let b = board
       let c = $b.cards | get -o $id
       if $c == null { return ({} | to json -r) }
       let root = if $c.re == "" { $c } else { $b.cards | get -o $c.re }
-      let shut = $b.stacks | values | where closed | each {|s| $"s($s.id)" }
-      {thread: ($root.id | into string) card: ($c.id | into string) cleared: $root.cleared closed: (view stacks-of $b $root | where {|s| $s in $shut })} | to json -r
+      {thread: ($root.id | into string) card: ($c.id | into string) cleared: $root.cleared stashed: (view stacks-of $b $root | where {|s| "stashed" in (own-tags $b $s) })} | to json -r
     }
     # tags (n3 #541): put one on or take it off a thread or document,
     # POST /tag {target: "411" or "s334", tag, on}; and every tag in use
