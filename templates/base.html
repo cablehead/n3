@@ -666,6 +666,8 @@
     btn.addEventListener('click', () => {
       const list = unsent(); if (!list.length) return;
       const form = list[next++ % list.length];
+      // text left in the Cmd+K menu's box: the click opens the menu on it (n3 #349)
+      if (form.closest('#niri-menu')) { if (form.closest('#niri-menu').hidden) window.n2CmdK?.(); return; }
       for (let d = form.closest('details'); d; d = d.parentElement.closest('details')) d.open = true;
       form.scrollIntoView({block: 'center', behavior: 'smooth'});
       form.querySelector('input:not([type=hidden])').focus({preventScroll: true});
