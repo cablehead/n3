@@ -2,3 +2,5 @@ store/
 bin/
 tools/*/target/
 vapid.json
+local/
+.claude/settings.local.json

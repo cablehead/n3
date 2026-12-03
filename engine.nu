@@ -1,0 +1,355 @@
+# The engine's commands for n3: run the board, wait on it, read a thread,
+# check and post a card, and keep a list of the processes it starts.
+# Ported from n2.nu, for n3's routes.
+#
+#   use engine.nu
+#   engine start          the board in the background, unless one answers
+#   engine stop           stop what engine start started
+#   engine reload         stop, then start: loads an edit to serve.nu
+#   engine wait [skip..]  the first thing waiting for the engine, with its thread
+#   engine thread <id>    a card's thread and the reminder, before writing a card
+#   engine check <f..>    the card check on card files, one line per break
+#   engine answer <id> f  post a finished card once it passes the card check
+#   engine spawn          start a long-running process on the engine's list
+#   engine stop <pid>     stop a process on that list, if the pid still runs it
+#   engine procs          the list, and whether each is still running
+#
+# Settings come from the environment:
+#
+#   N3_PORT   the port (3093)
+#   N3_STORE  the xs store (./store, beside this file)
+#   N3_URL    where the board is reached from here (from the port)
+
+const here = path self .
+
+export def settings []: nothing -> record {
+  let port = $env.N3_PORT? | default 3093 | into int
+  {
+    here: $here
+    port: $port
+    store: ($env.N3_STORE? | default ($here | path join store))
+    url: ($env.N3_URL? | default $"http://127.0.0.1:($port)")
+    local: ($here | path join local)
+  }
+}
+
+# Start a command detached from this shell, so it outlives the session that
+# started it, output to a log. Its pid. macOS has no setsid command: perl's
+# POSIX::setsid does the same there.
+def --wrapped detach [log: string, ...cmd: string]: nothing -> int {
+  with-env {N3_LOG: $log} { ^sh -c 'if command -v setsid > /dev/null; then set -- setsid "$@"; else set -- perl -MPOSIX -e "POSIX::setsid(); exec @ARGV or die" "$@"; fi; "$@" > "$N3_LOG" 2>&1 < /dev/null & echo $!' sh ...$cmd } | str trim | into int
+}
+
+def alive [pid: int]: nothing -> bool { ps | where pid == $pid | is-not-empty }
+
+def answering [s: record]: nothing -> bool {
+  try { http head --max-time 2sec $"($s.url)/ping" | ignore; true } catch { false }
+}
+
+# The board in the background, with its services (the notify actor). The
+# log and the pid live in local/. A board that already answers is left
+# alone; a new one is waited for until it answers.
+export def start [] {
+  let s = settings
+  if (answering $s) { print $"n3 already on ($s.url)"; return }
+  mkdir $s.local
+  let log = $s.local | path join server.log
+  cd $s.here
+  let http_nu = which http-nu | get 0?.path | default http-nu
+  let pid = detach $log $http_nu --datastar --services --store $s.store $"127.0.0.1:($s.port)" serve.nu
+  $pid | into string | save -f ($s.local | path join server.pid)
+  for _ in 1..60 {
+    if (answering $s) { print $"n3 on ($s.url), pid ($pid), log ($log)"; return }
+    if not (alive $pid) { break }
+    sleep 250ms
+  }
+  let tail = if ($log | path exists) { open --raw $log | lines | last 20 | str join "\n" } else { '' }
+  error make {msg: $"n3 did not come up on ($s.url); the end of ($log):\n($tail)"}
+}
+
+export def reload [] { stop; start }
+
+# Stop what engine start started, by its saved pid. With a pid: stop that
+# process from the engine's list instead (engine spawn).
+export def stop [
+  pid?: int  # a process engine procs lists; without one, the board
+] {
+  let s = settings
+  if $pid != null { stop-listed $s $pid; return }
+  let file = $s.local | path join server.pid
+  if not ($file | path exists) { print "no pid file: the board was not started by engine start"; return }
+  let pid = open --raw $file | str trim | into int
+  if not (alive $pid) { print $"pid ($pid) not running"; return }
+  ^kill $pid
+  for _ in 1..40 { if not (alive $pid) { break }; sleep 250ms }
+  if (alive $pid) { error make {msg: $"still running after 10s: ($pid)"} }
+  rm -f $file
+  print $"stopped ($pid)"
+}
+
+# ---------------------------------------------------------------- the list
+
+def procs-dir [s: record]: nothing -> string { $s.local | path join procs }
+
+# A process's command line; null once the pid is gone.
+def command-of [pid: int]: nothing -> any {
+  let r = do { ^ps -ww -o args= -p $pid } | complete
+  if $r.exit_code != 0 { return null }
+  let line = $r.stdout | str trim
+  if ($line | is-empty) { null } else { $line }
+}
+
+def group-pids [pgid: int]: nothing -> list<int> {
+  ^ps -A -o pid= -o pgid= | lines | each {|l| $l | str trim | split row -r '\s+' } | where {|r| ($r | length) == 2 and ($r.1 | into int) == $pgid } | each {|r| $r.0 | into int }
+}
+
+# Start a long-running process for a task (a preview, a scratch server),
+# detached, and put it on the engine's list:
+#   engine spawn <task> --why "preview of xs #213 on :3068" -- <command...>
+# Its output goes to local/procs/<pid>.log. Returns the pid.
+export def --wrapped spawn [
+  task: string    # the task it is for
+  --why: string   # what it is for, in a few words
+  ...cmd         # the command, after --
+]: nothing -> int {
+  let cmd = $cmd | each {|a| $a | into string } | if ($in | first) == '--' { skip 1 } else { $in }
+  if ($cmd | is-empty) { error make --unspanned {msg: "engine spawn <task> --why \"...\" -- <command>: no command given"} }
+  if ($why | is-empty) { error make --unspanned {msg: "engine spawn needs --why: what the process is for, so the next run knows"} }
+  let dir = procs-dir (settings)
+  mkdir $dir
+  let tmp = $dir | path join $".spawn-(random chars --length 8).log"
+  let pid = detach $tmp ...$cmd
+  let log = $dir | path join $"($pid).log"
+  mv $tmp $log
+  mut line = command-of $pid
+  for _ in 1..20 {
+    if $line == null or not ($line =~ '^(sh -c if command -v setsid|setsid |perl -MPOSIX)') { break }
+    sleep 100ms
+    $line = command-of $pid
+  }
+  if $line == null { error make --unspanned {msg: $"($cmd | str join ' ') exited at once, so it is not on the list; its log: ($log)"} }
+  {pid: $pid, cmd: $line, task: $task, why: $why, started: (date now | date to-timezone UTC | format date "%Y-%m-%dT%H:%M:%SZ")} | to json | save -f ($dir | path join $"($pid).json")
+  print -e $"pid ($pid), log ($log)"
+  $pid
+}
+
+# Stop a process on the list, only if the pid still runs the command it was
+# listed with: SIGTERM to it and the group it leads, SIGKILL after 5s.
+def stop-listed [s: record, pid: int] {
+  let file = procs-dir $s | path join $"($pid).json"
+  if not ($file | path exists) { error make --unspanned {msg: $"pid ($pid) is not on the engine's list \(no local/procs/($pid).json\), so it is not the engine's to stop: nothing was signalled. engine procs lists what is."} }
+  let p = open $file
+  let now = command-of $pid
+  if $now == null { rm -f $file; print $"pid ($pid) \(($p.why)\) had already exited: taken off the list"; return }
+  if $now != $p.cmd { error make --unspanned {msg: $"pid ($pid) now runs `($now)`, not `($p.cmd)` as listed: another process has that pid, so nothing was signalled."} }
+  let pgid = do { ^ps -o pgid= -p $pid } | complete | get stdout | str trim | into int
+  let target = if $pgid == $pid { $"-($pid)" } else { $"($pid)" }
+  let left = {|| if $pgid == $pid { group-pids $pid } else { if (command-of $pid) == null { [] } else { [$pid] } } }
+  try { ^kill -s TERM -- $target } catch { null }
+  for _ in 1..20 { if (do $left | is-empty) { break }; sleep 250ms }
+  let killed = do $left
+  if ($killed | is-not-empty) {
+    try { ^kill -s KILL -- $target } catch { null }
+    for _ in 1..20 { if (do $left | is-empty) { break }; sleep 100ms }
+  }
+  let still = do $left
+  if ($still | is-not-empty) { error make --unspanned {msg: $"still running after SIGKILL: ($still | str join ' ')"} }
+  rm -f $file
+  print $"stopped ($pid) \(($p.why)\)(if ($killed | is-empty) { '' } else { ', with SIGKILL after 5s' }); its log stays at local/procs/($pid).log"
+}
+
+export def procs []: nothing -> table {
+  let dir = procs-dir (settings)
+  if not ($dir | path exists) { return [] }
+  ls $dir | where name =~ '\.json$' | get name | each {|f|
+    let p = open $f
+    let now = command-of $p.pid
+    let state = if $now == null { 'gone' } else if $now == $p.cmd { 'running' } else { 'runs something else' }
+    {pid: $p.pid, state: $state, task: $p.task, why: $p.why, started: $p.started, cmd: $p.cmd}
+  } | sort-by started
+}
+
+# ------------------------------------------------------------- the waiting
+
+# The first item on GET /pending whose id is not in skip, as a record. The
+# stream is opened again whenever it closes (the board restarted).
+def first-pending [s: record, skip: list<string>]: nothing -> record {
+  ^python3 -I -c '
+import json, sys, time, urllib.request
+url, skip = sys.argv[1], set(sys.argv[2:])
+while True:
+    try:
+        for line in urllib.request.urlopen(url + "/pending", timeout=3600):
+            line = line.decode().strip()
+            if not line.startswith("data:"): continue
+            for i in json.loads(line[5:].strip() or "[]"):
+                if str(i.get("id")) not in skip:
+                    print(json.dumps(i), flush=True); sys.exit(0)
+    except Exception:
+        time.sleep(3)
+' $s.url ...$skip | from json
+}
+
+# Wait for the board: the first thing waiting for the engine, as one JSON
+# line, then its thread and the reminder. Run it in the background, and
+# start it again after each. Ids given are skipped: the items already being
+# worked on, whose in-flight card isn't posted yet.
+export def wait [...skip: string] {
+  let s = settings
+  let item = first-pending $s $skip
+  print ($item | select -o type id re text answer images page from diff at | to json -r)
+  if ($item.id? | default "" | into string) =~ '^\d+$' {
+    print ""
+    thread ($item.id | into int)
+  }
+}
+
+# ------------------------------------------------------------- the thread
+
+const REMINDER = "
+----------------------------------------------------------------------
+The card you are about to write is read by the person with only this
+thread in front of them. It must be understandable when this is all
+they are able to see: every name, file, function, permission, ticket,
+term and \"it/this/either\" explained or pointing at something above;
+say plainly what was done and what is only a possibility; answer what
+they last asked, near the top.
+----------------------------------------------------------------------"
+
+# A card's thread, then the reminder: the request and every card after it,
+# oldest first, each in full. A task forked from a card (from) names it.
+export def thread [
+  task: int
+] {
+  let s = settings
+  let cards = http get $"($s.url)/cards.json"
+  let re = $cards | where id == $task | get 0?.re? | default "" | into string
+  let root = if $re =~ '^\d+$' { $re | into int } else { $task }
+  let thread = $cards | where {|c| $c.id == $root or ($c.re? | default "" | into string) == ($root | into string) } | sort-by id
+  print $"THREAD #($root) \(($thread | length) cards\)"
+  for c in $thread {
+    print $"\n[(if $c.kind == request { 'PERSON' } else { 'ENGINE' }) #($c.id)](if ($c.status? | default '') != '' { $' ($c.status)' } else { '' })"
+    if ($c.from? | default null) != null and $c.id == $root { print $"\(forked from card #($c.from)\)" }
+    if ($c.page? | default "") != "" { print $"\(sent from ($c.page)\)" }
+    print ($c.text? | default "" | str trim)
+    if ($c.diff? | default "") != "" { print $"```diff\n($c.diff)\n```" }
+    if ($c.images? | default [] | is-not-empty) { print $"\(attached: ($c.images | str join ' ')\)" }
+    if ($c.choices? | default [] | is-not-empty) { print $"\(choices: ($c.choices | str join ' | ')\)" }
+    if ($c.answer? | default "" | is-not-empty) { print $"\(the person picked: ($c.answer)\)" }
+  }
+  print $REMINDER
+}
+
+# ------------------------------------------------------------ the card check
+
+const COUNT_WORD = '(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|several|a few)'
+
+def card-lines []: string -> list<record<n: int, text: string, fenced: bool>> {
+  split row "\n" | enumerate | reduce --fold {fence: false, rows: []} {|l, acc|
+    let mark = $l.item | str trim | str starts-with '```'
+    {fence: ($acc.fence != $mark), rows: ($acc.rows | append {n: ($l.index + 1), text: $l.item, fenced: ($acc.fence or $mark)})}
+  } | get rows
+}
+
+def plain []: string -> string {
+  str replace --all --regex '\[([^\]]*)\]\([^)]*\)' '$1' | str replace --all --regex '[*_`]' ''
+}
+
+# A bare ticket or PR number in prose, not a link.
+def bare-codes []: string -> list<record<n: int, code: string>> {
+  card-lines
+  | where {|l| not $l.fenced and not ($l.text | str starts-with '# ') }
+  | each {|l|
+    $l.text | str replace --all --regex '\[[^\]]*\]\([^)]*\)' '' | str replace --all --regex '`[^`]*`' ''
+    | parse --regex '(?<code>\bHER-\d{3,5}\b|\bPR #?\d{3,5}\b|(?<![\w/&])#\d{3,5}\b)'
+    | each {|m| {n: $l.n, code: $m.code} }
+  }
+  | flatten
+}
+
+def first-sentence []: string -> string {
+  split row "\n" | where {|l| $l !~ '^\s*(?:```|\||>|!|#)' } | str join "\n" | plain | str trim
+  | split row --regex '(?<=[.!?:])\s' | first
+}
+
+def prose []: string -> list<record<n: int, text: string>> {
+  card-lines | each {|l|
+    let s = $l.text | str trim --left
+    let text = if $l.fenced or ($s | str starts-with '|') or ($s | str starts-with '>') { '' } else {
+      $l.text | plain | str replace --regex '^\s*(?:#+|[-+]|\d+\.)\s+' ''
+    }
+    {n: $l.n, text: $text}
+  }
+}
+
+def wh-fragments []: string -> list<record<n: int, frag: string>> {
+  split row "\n" | enumerate | each {|l|
+    let cells = if ($l.item | str trim --left | str starts-with '|') { $l.item | split row '|' } else { [$l.item] }
+    $cells | each {|cell|
+      $cell | str replace --regex '^\s*(?:#+|///?!?|//|[-*+>|]|\d+\.)?\s*(?:\*\*|__)?' '' | str replace --all --regex '[*_`]' '' | str trim
+      | parse --regex '(?:^|(?<=[.!:]\s))(?<frag>(?:What|Where|How|Why|Which|Who)\b[^.?!:\n]*)(?=[.:!\n]|$)'
+      | where {|m| ($m.frag | split row --regex '\s+' | where $it != '' | length) >= 2 }
+      | each {|m| {n: ($l.index + 1), frag: ($m.frag | str substring 0..<60)} }
+    } | flatten
+  } | flatten
+}
+
+def phrase-cells []: string -> list<record<n: int, cell: string>> {
+  card-lines
+  | where {|l| not $l.fenced and ($l.text | str trim --left | str starts-with '|') and $l.text !~ '^\s*\|[\s:|-]+$' }
+  | each {|l|
+    $l.text | str trim | str replace --regex '^\|' '' | str replace --regex '\|$' '' | split row '|'
+    | each {|c| $c | str replace --all --regex '`[^`]*`' 'X' | plain | str trim }
+    | where {|c| ($c | split row --regex '\s+' | where $it != '' | length) > 4 }
+    | each {|c| {n: $l.n, cell: ($c | str substring 0..<50)} }
+  } | flatten
+}
+
+def card-breaks []: string -> list<string> {
+  let text = $in
+  let opener = $text | first-sentence
+  let word = {|re| $re | str replace --all 'WORD' $COUNT_WORD }
+  let counted = ($opener =~ (do $word r#'(?i)^(?:WORD|\d+)\b\s+\w'#)) or ($opener =~ (do $word r#'(?i)\bWORD(?:\s+(?:more|other|smaller|bigger|main|real|new|big|key))?\s+(?:things|findings|obstacles|details|points|issues|problems|reasons|gaps|catches|caveats|lessons|takeaways|observations)\b'#))
+  let lead_re = do $word r#'(?im)(?:^|(?<=[.!?]\s))(?<lead>WORD\b(?:\s+[\w,'-]+){0,5}?:|WORD\b(?:\s+[\w,'-]+){0,2}?\.)(?=\s|$)'#
+  let leads = $text | prose | each {|l|
+    $l.text | parse --regex $lead_re | each {|m| {n: $l.n, lead: $m.lead} }
+  } | flatten
+  [
+    (if ($text | str trim | is-empty) { ["empty: a card needs text"] } else { [] })
+    (if $counted { [$"counted-opener: the first sentence counts what follows \(\"($opener | str substring 0..<60)\"\); say the thing instead"] } else { [] })
+    (if $text =~ '[\x{2013}\x{2014}]' { ["ascii: an em or en dash"] } else { [] })
+    ($text | bare-codes | each {|c| $"linked-code: line ($c.n): ($c.code) is not a link; link it and say what, whose, when" })
+    ($leads | where {|l| not ($counted and ($opener | str contains ($l.lead | str replace --regex '[.:]+$' ''))) }
+      | each {|l| $"counted-lead: line ($l.n): \"($l.lead | str substring 0..<60)\" is only a count; name the items instead" })
+    ($text | wh-fragments | each {|w| $"wh-fragment: line ($w.n): \"($w.frag)\" stands in for a noun; name the thing, or ask it as a question" })
+    ($text | phrase-cells | each {|c| $"table-prose: line ($c.n): \"($c.cell)\" is a phrase; a table is for tabular data, every cell a value, so say it in sentences" })
+  ] | flatten
+}
+
+export def check [...cards: path] {
+  let found = $cards | each {|f|
+    let breaks = try { open --raw $f | card-breaks } catch {|e| [$"unreadable: ($e.msg)"] }
+    $breaks | each {|b| print $"($f) ($b)" }
+    $breaks | length
+  } | math sum
+  print $"($cards | length) cards, ($found) breaks"
+  if $found > 0 { error make --unspanned {msg: "the card check found breaks"} }
+}
+
+# Post a card that isn't in-flight: a done card, an ask (--choices) or a
+# snooze (--snooze). It runs the card check first and posts nothing while
+# the check names a break. n3 itself checks nothing, so this is the check.
+export def answer [
+  task: string
+  file: path
+  --choices: list<string> = []   # an ask: these are its choices
+  --snooze                       # a wait on something outside: the task goes to Snoozed
+] {
+  let s = settings
+  let text = open --raw $file
+  let breaks = $text | card-breaks
+  $breaks | each {|b| print $"($file) ($b)" }
+  if ($breaks | is-not-empty) { error make {msg: "the card check found breaks; nothing was posted"} }
+  let body = if ($choices | is-not-empty) { {text: $text, status: "", choices: $choices} } else if $snooze { {text: $text, status: snoozed} } else { {text: $text, status: done} }
+  http post --content-type application/json $"($s.url)/respond/($task)" $body
+}
