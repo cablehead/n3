@@ -336,7 +336,8 @@
       // moment, for Datastar to take the box's new page (newTask)
       // the request carries the picked clip (n2 #13723), so the row names it
       const about = (k) => !k ? 'this stack' : k.classList.contains('stack-head') ? `the stack ${k.querySelector('b')?.textContent}` : k.querySelector('h1, h2, h3')?.textContent.trim() || `clip #${k.id.slice(2)}`;
-      if (c?.dataset.lane === 'stack' && t) rows.push({label: `Ask about ${about(pickedCard())} \u201c${cut(t)}\u201d`, run: () => { newTask(); const f = document.querySelector('.request-area form.send-box'), i = f?.querySelector('input:not([type=hidden])'); if (i) { put(i, t); setTimeout(() => f.requestSubmit(), 50); } }});
+      const askNew = (x) => { newTask(); const f = document.querySelector('.request-area form.send-box'), i = f?.querySelector('input:not([type=hidden])'); if (i) { put(i, x); setTimeout(() => f.requestSubmit(), 50); } };
+      if (c?.dataset.lane === 'stack' && t) rows.push({label: `Ask about ${about(pickedCard())} \u201c${cut(t)}\u201d`, run: () => askNew(t)});
       const btns = acts0 ? [...acts0.querySelectorAll('button.act')].filter((b) => !/_open = !/.test(b.getAttribute('data-on:click__prevent') || '')) : [];
       const times = btns.filter((b) => /_open/.test(b.getAttribute('data-show') || '')).map((b) => ({label: 'Sleep ' + b.textContent.trim(), run: () => b.click()}));
       // Sleep… opens its times as a menu of their own (n2 #12530); Esc goes back
@@ -358,6 +359,12 @@
       }
       let acts = btns.filter((b) => !/_open/.test(b.getAttribute('data-show') || '')).map((b) => ({label: b.textContent.trim().replace(/^./, (x) => x.toUpperCase()), run: () => b.click()}));
       if (times.length) acts.unshift({label: 'Sleep\u2026', keep: true, run: () => { sleeping = true; mIn.value = ''; build(); }});
+      // A PR's stack, once all its checks have passed, offers its squash
+      // merge first, from any of its clips: sent to the engine as a task of
+      // the stack, the same as Ask about (n3 #343). Its status clip says
+      // which PR, and where it stands, in data-pr, data-state, data-checks.
+      const pr = c?.dataset.lane === 'stack' ? c.querySelector('[data-pr][data-state=open][data-checks=green]') : null;
+      if (pr) acts.unshift({label: `Squash merge ${pr.dataset.pr}`, run: () => askNew(`Squash merge ${pr.dataset.pr}`)});
       if (c?.dataset.lane === 'stack') acts.push({label: 'Close stack', run: () => closeStack(c.dataset.thread.slice(1))});
       if (shut.length) acts.push({label: 'Open stack\u2026', keep: true, found: true, run: () => { opening = true; mIn.value = ''; build(); }});
       acts.push({label: 'Find thread\u2026', keep: true, found: true, run: () => { finding = true; mIn.value = ''; build(); }});
