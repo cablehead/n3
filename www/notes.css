@@ -123,13 +123,7 @@ nav a[aria-current="page"] {
   @view-transition {
     navigation: auto;
   }
-}
-/* The list labels slide with the entries above them. A thread's label is
-   named in the template, like the entries. */
-nav #releases {
-  view-transition-name: releases;
-}
-/* An entry's before and after keep their own height, pinned to the top, so
+}/* An entry's before and after keep their own height, pinned to the top, so
    clipping them to the entry's changing height reveals or hides its
    sections instead of stretching them. */
 ::view-transition-group(*) {
@@ -336,15 +330,7 @@ th, td {
 }
 th:first-child, td:first-child {
   text-align: left;
-}
-/* Every header is a button that sorts its column (base.html): it looks
-   like the header it replaces, with an arrow for where the rows stand. */
-th .sort-head { all: unset; cursor: pointer; white-space: nowrap; }
-th .sort-head:focus-visible { outline: 2px solid var(--neutral-8); outline-offset: 2px; }
-th .sort-head::after { content: ' \2195'; color: var(--neutral-1-dim); }
-th[aria-sort=ascending] .sort-head::after { content: ' \2191'; color: inherit; }
-th[aria-sort=descending] .sort-head::after { content: ' \2193'; color: inherit; }
-/* A column marked left in the markdown holds words, not numbers: they wrap,
+}/* A column marked left in the markdown holds words, not numbers: they wrap,
    at the body's line height, no narrower than 16ch (a narrow screen scrolls
    the table instead). */
 td[style*="left"] {
