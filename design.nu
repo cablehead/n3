@@ -44,6 +44,7 @@ export const CATALOG = [
   {slug: "ask" title: "ask" desc: "a decision only you can make: its choices, the recommended one first; and once picked, your pick."}
   {slug: "finished" title: "finished" desc: "a task with nothing left: the answer, and the task's follow up, clear and sleep."}
   {slug: "snoozed" title: "snoozed" desc: "a task waiting on something outside (CI, a release, a time), quiet until it moves."}
+  {slug: "stashed" title: "stashed" desc: "a thread put away until something ends it: a time (Sleep), or another thread finishing; its column says which."}
   {slug: "markdown" title: "markdown" desc: "everything a card can say: headings, lists, links, code, a table, a quote and a diagram."}
   {slug: "document" title: "document" desc: "a stack: a column of clips, each edited in place, with its tags."}
   {slug: "clip-edit" title: "clip edit" desc: "your edit of a clip, filed as a task in the clip's document, with what changed."}
@@ -104,6 +105,19 @@ export def stories [slug: string]: nothing -> list {
       {label: "waiting on the world: says what it waits for, and when the engine will look" frames: {|b| [
         (req "Squash merge xs #214 when its checks pass." 90)
         (resp ($b + 1) "**Waiting on xs #214's release builds, about 25 minutes. I'll merge and deploy when they pass.**" 80 --status snoozed)
+      ] }}
+    ]
+    "stashed" => [
+      {label: "stashed until a time (Sleep): back on the board when it comes, or when a card arrives" frames: {|b| [
+        (req "Check whether the release went out." 120)
+        (resp ($b + 1) "**Not yet: the release is due Monday morning.**" 110)
+        {topic: "n3.tag" meta: {target: ($"($b + 1)") tag: stashed on: true until: ((date now) + 3day | into int | $in // 1_000_000 | into string) note: "until Mon 9:00"}}
+      ] }}
+      {label: "stashed until another thread finishes: back when that thread gets its finished card" frames: {|b| [
+        (req "Move the docs to the new layout." 60)
+        (resp ($b + 1) "Moving the docs." 55 --status in-flight --steps (step-list ["Move the pages" "Fix the links"] 1))
+        (req "Then announce the new docs." 50)
+        {topic: "n3.tag" meta: {target: ($"($b + 3)") tag: stashed on: true after: ($"($b + 1)") note: $"until #($b + 1) finishes"}}
       ] }}
     ]
     "markdown" => [

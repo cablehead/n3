@@ -340,7 +340,10 @@
       const btns = acts0 ? [...acts0.querySelectorAll('button.act')].filter((b) => !/_open = !/.test(b.getAttribute('data-on:click__prevent') || '')) : [];
       const times = btns.filter((b) => /_open/.test(b.getAttribute('data-show') || '')).map((b) => ({label: 'Sleep ' + b.textContent.trim(), run: () => b.click()}));
       // Sleep… opens its times as a menu of their own (n2 #12530); Esc goes back
-      if (sleeping) { rows = times; sel = 0; const head = menuEl.querySelector(':scope > p'); head.hidden = false; head.textContent = `Sleep #${c.dataset.thread}`; draw(); return; }
+      // Sleep is a stash with an end (n3 #531): a time, or another thread
+      // still moving finishing; that thread's finished card ends it
+      const after = (x) => ({label: `Until #${x.dataset.thread} finishes: ${cut(x.querySelector('.card .text')?.textContent.trim() || '')}`, run: () => fetch('/tag', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({target: c.dataset.thread, tag: 'stashed', on: true, after: x.dataset.thread, note: `until #${x.dataset.thread} finishes`})})});
+      if (sleeping) { rows = [...times, ...cols().filter((x) => x !== c && x.dataset.lane !== 'stack' && ['moving', 'needs'].includes(x.dataset.lane)).map(after)]; sel = 0; const head = menuEl.querySelector(':scope > p'); head.hidden = false; head.textContent = `Sleep #${c.dataset.thread}`; draw(); return; }
       // Open stack… lists the closed stacks, newest first, and what you type
       // narrows them by name (n2 #14296)
       const shut = [...document.querySelectorAll('#niri-closed > li')].map((li) => ({label: li.textContent, run: () => openStack(li.dataset.id)}));

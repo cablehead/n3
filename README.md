@@ -23,7 +23,8 @@ The page is drawn from n2's templates, which sit unchanged in `templates/`. Ever
 | `n3.card` | `{id, text?, status?, steps?}` |
 | `n3.answer` | `{card, answer}` |
 | `n3.clear` | `{task, undo?}` |
-| `n3.sleep`, `n3.wake` | `{task, until?}` |
+| `n3.tag` | `{target, tag, on?, until?, after?, note?}`; stashed with `until` (a time) or `after` (a task finishing) ends on its own |
+| `n3.sleep`, `n3.wake` | `{task, until?}`, from before Sleep was a stash: read as stashing until a time, and unstashing |
 | `n3.clip` | `{type, stack?, at}`, the text as the frame's content |
 | `n3.clip.update` | `{id, at}`, the new text as the frame's content |
 | `n3.stack` | `{name, clips, at}`; a name already used adds to that stack |
