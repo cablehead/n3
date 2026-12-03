@@ -542,9 +542,7 @@ figure.diff pre code > span.file { color: var(--neutral-1-dim); font-weight: 600
    filter; and a thread's or document's own tags, each a link to its filter */
 .filter-chips { display: flex; gap: 4px; flex: none; align-items: center; margin-left: var(--size-1); }
 .filter-chips .chip { font: inherit; font-size: var(--font-size--1); padding: 1px 9px; border-radius: 999px; border: var(--border-width-1) solid var(--neutral-4); background: var(--neutral-3); color: var(--neutral-1-on); text-decoration: none; cursor: pointer; white-space: nowrap; }
-.filter-chips .chip.not { background: none; border-style: dashed; color: var(--neutral-1-dim); }
 .filter-chips .chip > span { margin-left: 5px; opacity: 0.6; }
-.filter-chips .chip.add { background: none; border-color: transparent; color: var(--neutral-1-dim); }
 .badge.tag { background: var(--neutral-3); color: var(--neutral-1-on); text-decoration: none; }
 
 /* A column of the board: a thread or a document, as the board page and

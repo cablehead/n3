@@ -131,12 +131,17 @@ def search [b: record, q: string]: nothing -> list {
   }
 }
 def glance [b: record]: nothing -> string { {counts: (view counts ($b | view threads)) home: "/"} | .mj render $glance_tpl }
-# the filter's chips at the top (n3 #541): each a link to the board without
-# it; with the + you add one
+# the filter, as one chip in the top bar (n3 #631): named for how it differs
+# from the usual board (not cleared, not stashed), "Open" when it doesn't;
+# clicking it opens the Actions menu's Filter mode, which changes it
 def chips [f: list, b: record]: nothing -> string {
-  let q = {|terms| $terms | each {|x| if $x.not { $"-($x.tag)" } else { $x.tag } } | str join "," }
-  let cs = $f | enumerate | each {|e| let rest = $f | enumerate | where index != $e.index | get item; $'<a class="chip(if $e.item.not { " not" } else { "" })" href="/?f=(do $q $rest | url encode)" title="take this off the filter">(if $e.item.not { "not " } else { "" })($e.item.tag | each {|g| if $g =~ '^s\d+$' { $b.stacks | get -o ($g | str substring 1..) | get -o name | default $g } else { $g } } | view esc-html)<span aria-hidden="true">×</span></a>' } | str join ""
-  $'<span id="filter-chips" class="filter-chips" data-f="(do $q $f | view esc-html)">($cs)<button type="button" class="chip add" id="filter-add" title="add a tag to the filter">+ tag</button></span>'
+  let terms = $f | each {|x| if $x.not { $"-($x.tag)" } else { $x.tag } }
+  let say = {|g| if $g =~ '^s\d+$' { $b.stacks | get -o ($g | str substring 1..) | get -o name | default $g } else { $g } }
+  # what differs: each term beyond the usual, and each usual one left out
+  let extra = $terms | where $it not-in [-cleared -stashed] | each {|x| if ($x | str starts-with "-") { $"not (do $say ($x | str substring 1..))" } else { do $say $x } }
+  let dropped = [cleared stashed] | where {|g| $"-($g)" not-in $terms and $g not-in $terms }
+  let label = if ($terms | is-empty) { "All" } else { $extra | append $dropped | if ($in | is-empty) { "Open" } else { str join ", " } }
+  $'<span id="filter-chips" class="filter-chips" data-f="($terms | str join "," | view esc-html)"><button type="button" class="chip" id="filter-add" title="the filter: change it">($label | view esc-html)<span aria-hidden="true">▾</span></button></span>'
 }
 # /design (n3 #635): a component's stories, each a made-up board drawn by
 # the code that draws the live one. A story's ids start far past any real

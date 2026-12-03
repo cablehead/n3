@@ -355,13 +355,20 @@
         rows = [...fresh, ...own.filter((g) => !t || hit(g)).map((g) => ({label: `Remove ${g}`, run: () => untag(c, g)})), ...known.filter((g) => !own.includes(g) && (!t || hit(g))).map((g) => ({label: `Tag ${g}`, run: () => tag(c, g, true)}))];
         sel = 0; const head = menuEl.querySelector(':scope > p'); head.hidden = false; head.textContent = `Tag ${c.dataset.lane === 'stack' ? 'document' : 'thread #' + c.dataset.thread}`; draw(); return;
       }
-      // Filter… adds a tag to the board's filter, shown or hidden; the
-      // address carries it, so Back takes it off again (n3 #541)
+      // Filter… changes the board's filter; the address carries it, so Back
+      // undoes a change (n3 #541). What's applied comes first, each to take
+      // off, then the way back to the usual board, then tags to add (n3 #631).
       if (filtering) {
-        const now = document.getElementById('filter-chips')?.dataset.f || '';
-        const add = (term) => { location.href = '/?f=' + encodeURIComponent([now, term].filter(Boolean).join(',')); };
-        rows = known.filter((g) => !t || hit(g)).flatMap((g) => [{label: `Only tagged ${g}`, run: () => add(g)}, {label: `Hide ${g}`, run: () => add('-' + g)}]);
-        sel = 0; const head = menuEl.querySelector(':scope > p'); head.hidden = false; head.textContent = 'Filter'; draw(); return;
+        const chip = document.getElementById('filter-chips'), now = (chip?.dataset.f || '').split(',').filter(Boolean);
+        const to = (ts) => { location.href = '/?f=' + encodeURIComponent(ts.join(',')); };
+        const say = (x) => { const g = x.replace(/^-/, ''), d = /^s\d+$/.test(g) ? colOf(g)?.querySelector('.stack-head b')?.textContent || `document ${g.slice(1)}` : g; return x.startsWith('-') ? `not ${d}` : d; };
+        const usual = now.length === 2 && now.includes('-cleared') && now.includes('-stashed');
+        rows = [
+          ...now.filter((x) => !t || hit(say(x))).map((x) => ({label: `Take off: ${say(x)}`, run: () => to(now.filter((y) => y !== x))})),
+          ...(usual ? [] : [{label: 'Back to the usual board', run: () => { location.href = '/'; }}]),
+          ...known.filter((g) => !now.includes(g) && !now.includes('-' + g) && (!t || hit(g))).flatMap((g) => [{label: `Only tagged ${g}`, run: () => to([...now, g])}, {label: `Hide ${g}`, run: () => to([...now, '-' + g])}]),
+        ];
+        sel = 0; const head = menuEl.querySelector(':scope > p'); head.hidden = false; head.textContent = `Filter: ${chip?.textContent.replace(/\u25be/, '').trim() || 'Open'}`; draw(); return;
       }
       if (opening) { rows = t ? shut.filter((r) => hit(r.label)) : shut; sel = 0; const head = menuEl.querySelector(':scope > p'); head.hidden = false; head.textContent = 'Closed documents'; draw(); return; }
       // Find thread… lists the open columns as they sit; what you type ranks
