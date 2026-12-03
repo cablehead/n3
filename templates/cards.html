@@ -84,7 +84,7 @@
 {%- set fin = t.responses | selectattr("status", "equalto", "done") | rejectattr("choices") | list | last %}
 {%- set open_ask = last and last.choices and not last.answer %}
 <article class="task-summary" id="ts-{{ t.request.id }}" data-thread="{{ t.request.id }}">
-<div class="card-head"><span class="who">{{ t.noun or "task" }} <a href="{{ t.request.href or ("/cards/" ~ t.request.id ~ "/") }}">{{ t.request.label or ("#" ~ t.request.id) }}</a> {{ state_badge(t) }}</span><span class="head-right"><time class="ago" datetime="{{ t.since }}" title="{{ t.since }}" data-ms="{{ t.since_ms }}">{{ t.since_ago }}</time></span></div>
+<div class="card-head"><span class="who">{{ t.noun or "thread" }} <a href="{{ t.request.href or ("/cards/" ~ t.request.id ~ "/") }}">{{ t.request.label or ("#" ~ t.request.id) }}</a> {{ state_badge(t) }}</span><span class="head-right"><time class="ago" datetime="{{ t.since }}" title="{{ t.since }}" data-ms="{{ t.since_ms }}">{{ t.since_ago }}</time></span></div>
 {#- t.qa: the prototype requests page (n2 #7109) leads with your latest
     question, and the first sentence of the answer to it (serve.nu proto-qa). -#}
 {%- if t.qa %}
