@@ -191,7 +191,7 @@ figure.diagram :is(.bar-plot-11, .line-plot-11) { --xy: var(--chart-qualitative-
 .card-images img { display: block; height: 72px; width: auto; max-width: 160px; object-fit: cover; border-radius: 4px; border: var(--border-width-1) solid var(--neutral-4); background: var(--neutral-2); }
 .card a > img, .md a > img { cursor: zoom-in; }
 /* a diagram or a picture, zoomed (n3 #311): one container for both */
-:is(.card, .md) :is(figure.diagram, img) { cursor: zoom-in; }
+:is(.card, .md) :is(figure.diagram, figure.diff, img) { cursor: zoom-in; }
 .zoom { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 56px 24px 24px; background: color-mix(in oklab, var(--neutral-1) 72%, transparent); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); cursor: zoom-out; }
 .zoom > figure { margin: 0; overflow: hidden; width: min(100%, calc((100dvh - 80px) * var(--ar, 1))); aspect-ratio: var(--ar, 1); max-height: 100%; background: var(--neutral-1); border: var(--border-width-1) solid var(--neutral-4); border-radius: 6px; box-shadow: 0 8px 32px color-mix(in oklab, var(--neutral-12) 25%, transparent); }
 .zoom > figure > :is(img, svg) { display: block; width: 100%; height: 100%; max-width: none !important; object-fit: contain; }
@@ -513,3 +513,5 @@ figure.diff pre code > span.file { color: var(--neutral-1-dim); font-weight: 600
 
 /* the stacks a task is in, above its first card (n3 #389) */
 .thread-stacks { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 var(--size--1, 6px); }
+.zoom > figure.diff { aspect-ratio: auto; width: auto; max-width: 100%; max-height: 100%; overflow: auto; padding: var(--size--1, 6px) var(--size-0, 12px); }
+.zoom > figure.diff pre { margin: 0; }
