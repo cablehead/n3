@@ -366,7 +366,9 @@
       // While its checks are still running it offers the same, done once they
       // pass (n3 #405); with a check failed, neither.
       const pr = c?.dataset.lane === 'stack' ? c.querySelector('[data-pr][data-state=open]:is([data-checks=green], [data-checks=running])') : null;
-      if (pr) { const m = pr.dataset.checks === 'green' ? `Squash merge ${pr.dataset.pr}` : `Squash merge ${pr.dataset.pr} when its checks pass`; acts.unshift({label: m, run: () => askNew(m)}); }
+      // What you type goes with it, as a note on a choice does: typed, the row
+      // comes first, ahead of Ask about (n3 #411).
+      if (pr) { const m = pr.dataset.checks === 'green' ? `Squash merge ${pr.dataset.pr}` : `Squash merge ${pr.dataset.pr} when its checks pass`; if (t) rows.unshift({label: `${m} + \u201c${cut(t)}\u201d`, run: () => askNew(`${m}, ${t}`)}); else acts.unshift({label: m, run: () => askNew(m)}); }
       if (c?.dataset.lane === 'stack') acts.push({label: 'Close stack', run: () => closeStack(c.dataset.thread.slice(1))});
       // a task's stacks, each a row that goes to it (n3 #389)
       for (const l of c?.querySelectorAll(':scope > .thread-stacks a') || []) acts.push({label: `Go to stack ${l.textContent}`, run: () => go(`s${l.pathname.match(/\d+/)[0]}`)});
