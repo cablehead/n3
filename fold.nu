@@ -104,7 +104,8 @@ export def step [f: record]: record -> record {
     # a tag put on or taken off a thread ("411") or a document ("s334")
     # (n3 #541); stashed and cleared are tags like any other. A stash can say
     # what ends it (n3 #531): until, a time in ms; after, a task finishing;
-    # note, those in words. Without either, it lasts until taken off.
+    # note, those in words. The stash actor (actors/stash.nu) ends it, with a
+    # "stashed off" frame; the board only keeps what to say about it.
     "n3.tag" => {
       let k = $m.target? | default "" | into string
       let tag = $m.tag? | default "" | str trim | str downcase
@@ -116,9 +117,7 @@ export def step [f: record]: record -> record {
       let until = $m.until? | default "" | into string
       let after = $m.after? | default "" | into string
       if $on and ($until != "" or $after != "") {
-        # last: the thread's newest card, so a newer one ends the stash too
-        let last = $b.cards | values | where {|c| $c.re == $k or ($c.id | into string) == $k } | get id | append 0 | math max
-        $b | upsert holds {|x| $x.holds? | default {} | upsert $k {until: $until after: $after note: ($m.note? | default "") last: $last} }
+        $b | upsert holds {|x| $x.holds? | default {} | upsert $k {until: $until after: $after note: ($m.note? | default "")} }
       } else {
         $b | upsert holds {|x| $x.holds? | default {} | reject -o $k }
       }
@@ -136,26 +135,6 @@ export def step [f: record]: record -> record {
 
 # The tasks, each with its cards, and where each stands (n2's lanes):
 # needs (an ask not answered), finished, snoozed, moving.
-# Whether a stash with a condition still holds (n3 #531): its time hasn't
-# come, the task it waits on hasn't finished, and its thread has no newer
-# card. A stash without a condition is no hold: false.
-export def held [k: string]: record -> bool {
-  let b = $in
-  let h = $b.holds? | default {} | get -o $k
-  if $h == null { return false }
-  let now = date now | into int | $in // 1_000_000
-  if $h.until != "" and ($h.until | into int) <= $now { return false }
-  let newest = $b.cards | values | where {|c| $c.re == $k or ($c.id | into string) == $k } | get id | append 0 | math max
-  if $newest > $h.last { return false }
-  if $h.after != "" {
-    let w = $b.cards | get -o $h.after
-    let last = $b.cards | values | where re == $h.after | sort-by id | last
-    let done = $w == null or $w.cleared or ($last != null and $last.kind == response and $last.status in ["done" ""] and ($last.choices | is-empty))
-    if $done { return false }
-  }
-  true
-}
-
 export def tasks []: record -> list {
   let b = $in
   let all = $b.cards | values
@@ -163,7 +142,8 @@ export def tasks []: record -> list {
   $all | where kind == request and re == "" | each {|q|
     let rs = $by | get -o ($q.id | into string) | default [] | sort-by id
     let last = $rs | last
-    let asleep = $b | held ($q.id | into string)
+    # stashed until something: the snoozed lane, and not the engine's yet
+    let asleep = ($q.id | into string) in ($b.holds? | default {})
     let lane = if $last == null { "moving" } else if ($last.choices | is-not-empty) and $last.answer == "" { "needs" } else if $last.kind == response and $last.status in ["done" ""] and ($last.choices | is-empty) { "finished" } else if $last.kind == response and $last.status == snoozed { "snoozed" } else { "moving" }
     {request: $q responses: $rs lane: (if $asleep { "snoozed" } else { $lane }) ask_lane: $lane asleep: $asleep}
   }

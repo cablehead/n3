@@ -23,6 +23,10 @@ let design_tpl = .mj compile ($TPL | path join design.html)
 let notify = open --raw ($DIR | path join actors notify.nu) | str replace -a "DENO" (which deno | get 0?.path | default "deno") | str replace -a "SEND" ($DIR | path join tools push send.ts)
 let registered = .cat -T xs.actor.n3notify.create | last | if $in == null { "" } else { .cas $in.hash | into string }
 if $registered != $notify { $notify | .append xs.actor.n3notify.create | ignore }
+# the stash actor (actors/stash.nu): ends a stash when its condition is met
+let stash = open --raw ($DIR | path join actors stash.nu)
+let stash_registered = .cat -T xs.actor.n3stash.create | last | if $in == null { "" } else { .cas $in.hash | into string }
+if $stash_registered != $stash { $stash | .append xs.actor.n3stash.create | ignore }
 
 def now [] { date now | date to-timezone UTC | format date "%Y-%m-%dT%H:%M:%S%.3fZ" }
 # a new id each start, as n2's boot id: a page on an old stream reopens it
@@ -30,9 +34,7 @@ let BOOT = random chars --length 8
 def board []: nothing -> record { .cat | reduce --fold (fold empty) {|f, b| $b | fold step $f } }
 # the board once the store's history is read (xs.threshold), then after each new frame
 def live [each_board: closure] {
-  # a pulse each minute draws the board again, so a stash whose time has
-  # come ends on its own (n3 #531)
-  .cat --follow --pulse 60000 | generate {|f, s = {b: {n: 0 cards: {} clips: {} stacks: {} names: {} brand: null tags: {} holds: {}} live: false}|
+  .cat --follow | generate {|f, s = {b: {n: 0 cards: {} clips: {} stacks: {} names: {} brand: null tags: {} holds: {}} live: false}|
     if $f.topic == "xs.threshold" { return {out: $s.b next: ($s | update live true)} }
     let s = $s | update b {|x| $x.b | fold step $f }
     if $s.live { {out: $s.b next: $s} } else { {next: $s} }
@@ -49,14 +51,12 @@ def own-tags [b: record, k: string]: nothing -> list {
   } else {
     if ($b.cards | get -o $k | get -o cleared | default false) { ["cleared"] } else { [] }
   }
-  # a stash with a condition counts only while it holds (n3 #531)
-  let held = ($b.holds? | default {} | get -o $k) == null or ($b | fold held $k)
-  $own | append $was | uniq | where {|g| $g != "stashed" or $held }
+  $own | append $was | uniq
 }
-# what ends a stash that has a condition, while it holds, in words (n3 #531)
+# what ends a stash that has a condition, in words (n3 #531)
 def hold-note [b: record, k: string]: nothing -> string {
   let h = $b.holds? | default {} | get -o $k
-  if $h == null or not ($b | fold held $k) { return "" }
+  if $h == null { return "" }
   if $h.note != "" { $h.note } else if $h.until != "" { $"until (($h.until | into int) * 1_000_000 | into datetime | date to-timezone local | format date '%a %-H:%M')" } else { $"until #($h.after) finishes" }
 }
 # a thread also carries its documents' tags: any document's, but stashed and
