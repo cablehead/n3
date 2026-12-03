@@ -491,3 +491,22 @@ body:has(#sf-row) .doc-version :is(h2, h3) { scroll-margin-top: calc(46px + var(
 .doc .spectrum li.line.ok > b { color: var(--ok-8); }
 @media (max-width: 40rem) { .doc .spectrum > ol { grid-template-columns: 1fr; } .doc .spectrum li.note { grid-column: 1; } }
 
+
+/* A diff, drawn (n3 #340): each line added or removed in its colour, the
+   count of each above it. And a PR's status in a clip: its state and its
+   checks as badges in the state colours, blue in flight, green done, red
+   failed. */
+figure.diff { margin: var(--size-0, 0.6em) 0; }
+figure.diff figcaption { font: var(--font-size--1)/1.4 var(--font-mono, ui-monospace, monospace); margin-bottom: 4px; }
+.added { color: var(--ok-8); } .removed { color: var(--error-8); }
+figure.diff pre code { display: inline-block; min-width: 100%; }
+figure.diff pre code > span { display: block; color: inherit; }
+figure.diff pre code > span:empty::before { content: " "; }
+figure.diff pre code > span.added { background: var(--ok-3); }
+figure.diff pre code > span.removed { background: var(--error-3); }
+figure.diff pre code > span.hunk { color: var(--info-8); }
+figure.diff pre code > span.file { color: var(--neutral-1-dim); font-weight: 600; }
+.badge.st-info { background: var(--info-7); color: var(--info-7-on); }
+.badge.st-ok { background: var(--ok-7); color: var(--ok-7-on); }
+.badge.st-error { background: var(--error-7); color: var(--error-7-on); }
+.badge.st-none { background: var(--neutral-3); color: var(--neutral-1-dim); }

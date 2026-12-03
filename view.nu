@@ -41,13 +41,37 @@ def ago-text [ms: int]: nothing -> string {
 # A card's Markdown as n2 draws it: a ```mermaid fence becomes an SVG,
 # drawn on the server by n3-mermaid (tools/n3-mermaid, built to bin/), or
 # the program N3_MERMAID names.
-def md-html []: string -> string {
+# A ```diff fence, drawn: each line marked as added, removed, a hunk's
+# head or a file's, and the lines added and removed counted above it
+# (n3 #340).
+def diff-html [d: string]: nothing -> string {
+  let lines = $d | lines
+  let kind = {|l|
+    if ($l | str starts-with "+++") or ($l | str starts-with "---") or ($l | str starts-with "diff ") or ($l | str starts-with "index ") { "file" } else if ($l | str starts-with "@@") { "hunk" } else if ($l | str starts-with "+") { "added" } else if ($l | str starts-with "-") { "removed" } else { "" }
+  }
+  let ks = $lines | each {|l| do $kind $l }
+  let body = $lines | zip $ks | each {|p| $"<span class=\"($p.1)\">($p.0 | esc-html)</span>" } | str join ""
+  $"<figure class=\"diff\"><figcaption><span class=\"added\">+($ks | where $it == added | length)</span> <span class=\"removed\">&minus;($ks | where $it == removed | length)</span></figcaption><pre><code>($body)</code></pre></figure>"
+}
+
+# A card's or clip's Markdown, drawn. A clip's may hold HTML of its own
+# (--trusted): only the person and the engine write clips (n3 #340).
+def md-html [--trusted]: string -> string {
+  let src = $in
+  let diffs = $src | parse --regex '(?s)```diff\n(?<d>.*?)```' | get d
+  let src = $diffs | enumerate | reduce --fold $src {|d, acc| $acc | str replace $"```diff\n($d.item)```" $"N3DIFF($d.index)" }
+  let html = $src | md-mermaid $trusted
+  $diffs | enumerate | reduce --fold $html {|d, acc| $acc | str replace $"<p>N3DIFF($d.index)</p>" (diff-html $d.item) }
+}
+
+def md-mermaid [trusted: bool]: string -> string {
   let chunks = $in | split row "```mermaid"
   let diagrams = $chunks | skip 1 | each {|c| $c | split row "```" | first | str trim }
   let rests = $chunks | skip 1 | each {|c| $c | split row "```" | skip 1 | str join "```" }
   let md = $rests | enumerate | reduce --fold ($chunks | first) {|r, acc| $"($acc)\n\nN3DIAGRAM($r.index)\n\n($r.item)" }
   let mermaid = $env.N3_MERMAID? | default ($HERE | path join bin n3-mermaid)
-  $diagrams | enumerate | reduce --fold ($md | .md | get __html) {|d, html|
+  let drawn = if $trusted { {__html: $md} | .md } else { $md | .md }
+  $diagrams | enumerate | reduce --fold ($drawn | get __html) {|d, html|
     # no drawer installed: the diagram shows as its source
     let run = if ($mermaid | path exists) { do { $d.item | ^$mermaid $"d-($d.item | hash md5 | str substring 0..<10)" } | complete } else { {exit_code: 1 stdout: ""} }
     let out = if $run.exit_code == 0 and ($run.stdout | str starts-with "<svg") { $"<figure class=\"diagram\">($run.stdout)</figure>" } else { $"<pre>($d.item | esc-html)</pre>" }
@@ -149,7 +173,7 @@ def clip-card [c: record]: nothing -> record {
     page: (if $c.source? == null { "" } else { $"/requests/#t-($c.source)" })
     page_href: (if $c.source? == null { "" } else { $"/requests/#t-($c.source)" })
     page_label: (if $c.source? == null { "" } else { $"#($c.source)" })
-    html: ($text | md-html) raw: ($text | esc-html | str replace -a "\n" "&#10;")
+    html: ($text | md-html --trusted) raw: ($text | esc-html | str replace -a "\n" "&#10;")
     quote: ($text | str replace -a -r '(?s)```.*?```' ' ' | str replace -a -r '[*`#>"]' '' | str replace -a -r '\s+' ' ' | str trim | if ($in | str length) > 80 { ($in | str substring 0..<80) + "..." } else { $in })
   }
 }
@@ -164,7 +188,7 @@ export def stacks [doc_card: closure]: record -> list {
 }
 
 # A clip's text, drawn, as POST /clips/<id> answers it.
-export def clip-html []: string -> string { md-html }
+export def clip-html []: string -> string { md-html --trusted }
 
 export def counts [ts: list]: nothing -> record {
   {needs: ($ts | where lane == needs | length) finished: ($ts | where lane == finished | length) moving: ($ts | where lane == moving | length) snoozed: ($ts | where lane == snoozed | length)}
