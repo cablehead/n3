@@ -93,7 +93,10 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
       let s = $raw | signals $req
       let text = $s | get -o $"fu($id)" | default "" | str trim
       if $text != "" { .append n3.request --meta {text: $text re: ($id | into int) images: (images $s $"fu($id)") at: (now)} | ignore }
-      ok
+      # the box empties once its text is taken, as the request box does: left
+      # in it, the text came back with the box after the answer, the pencil
+      # counted it unsent, and it could be sent twice (n3 #394)
+      {$"fu($id)": "" $"fu($id)_images": ""} | to datastar-patch-signals | to sse
     }
     ["POST" "/answer/:id"] => {
       let s = $raw | signals $req
