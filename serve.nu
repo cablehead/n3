@@ -212,7 +212,8 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
     ["POST" "/respond/:id"] => {
       let b = $raw | from json
       let before = (board).n
-      .append n3.respond --meta ($b | select -o text status steps choices | merge {task: ($id | into int) at: (now)}) | ignore
+      # card: the id this card gets, so a push can open it (n3 #661)
+      .append n3.respond --meta ($b | select -o text status steps choices | merge {task: ($id | into int) card: ($before + 1) at: (now)}) | ignore
       {id: ($before + 1)} | to json
     }
     # a task joined to a stack, {stack}, or taken out of one, {stack, out:

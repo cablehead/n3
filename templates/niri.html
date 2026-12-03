@@ -697,12 +697,16 @@
     // where you are, as an address: the picked card, else the picked column
     const spot = () => { const k = pickedCard(); return k?.classList.contains('card') ? `#k-${k.id.slice(2)}` : `#col-${here}`; };
     // an address's place: its card, slid to, or its column
-    const toSpot = (hash) => {
+    const toSpot = (hash, jump) => {
       const k = hash.match(/^#k-(\d+)$/), c = hash.match(/^#col-(s?\d+)$/);
       if (c && cols().some((x) => x.dataset.thread === c[1])) { go(c[1]); return; }
       const card = k && document.querySelector(`.niri-col #c-${k[1]}`); if (!card) return;
-      const id = card.closest('.niri-col').dataset.thread; go(id);
-      cardPick = card.id; markCard(); const col = colOf(id); col.scrollBy({top: topOf(col).top(card), behavior: 'smooth'});
+      // into another column, the card is jumped to, not slid to: the row's
+      // own slide to that column cancelled a slide inside it in WebKit, so a
+      // page opened at a card (a notification's link) stayed at the column's
+      // newest (n3 #661). A page just loaded jumps too.
+      const id = card.closest('.niri-col').dataset.thread, moved = id !== here; go(id);
+      cardPick = card.id; markCard(); const col = colOf(id); col.scrollBy({top: topOf(col).top(card), behavior: jump || moved ? 'auto' : 'smooth'});
     };
     addEventListener('hashchange', () => toSpot(location.hash));
     // each redraw from the stream: keep the view on the thread you are in
@@ -710,7 +714,7 @@
     mark(true);
     toStatus(location.hash);
     toTask(location.hash);
-    toSpot(location.hash);
+    toSpot(location.hash, true);
   })();
 </script>
 {% endblock %}

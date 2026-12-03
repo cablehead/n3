@@ -1,5 +1,5 @@
 // n3's service worker: a push shows as a notification, and clicking it
-// opens n3 at the task's column (or brings an open n3 tab there).
+// opens n3 at the card that sent it (or brings an open n3 tab there).
 self.addEventListener("push", (e) => {
   const n = e.data ? e.data.json() : { title: "n3", body: "" };
   e.waitUntil(self.registration.showNotification(n.title, { body: n.body, tag: n.tag, data: { url: n.url } }));

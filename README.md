@@ -17,7 +17,7 @@ The page is drawn from n2's templates, which sit unchanged in `templates/`. Ever
 | topic | meta |
 |---|---|
 | `n3.request` | `{text, re?, page?, at}` |
-| `n3.respond` | `{task, text, status?, steps?, choices?, at}` |
+| `n3.respond` | `{task, text, status?, steps?, choices?, card, at}` |
 | `n3.card` | `{id, text?, status?, steps?}` |
 | `n3.answer` | `{card, answer}` |
 | `n3.clear` | `{task, undo?}` |

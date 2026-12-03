@@ -19,7 +19,9 @@
         # no Deno on this machine (serve.nu found none): nothing to send with
         if not $state.live or $what == null or ($state.subs | is-empty) or not ("DENO" | path exists) { return {next: $state} }
         let body = $m.text? | default "" | lines | where {|l| $l | str trim | is-not-empty } | first | default "" | str replace -a -r '[*`#>]' '' | str trim
-        let note = {title: $"n3: #($m.task) ($what)" body: ($body | str substring 0..<160) url: $"/#t-($m.task)" tag: $"n3-($m.task)"}
+        # a click opens the card itself (#k-N, the page's address for a
+        # card); a frame from before cards carried their id, its task (n3 #661)
+        let note = {title: $"n3: #($m.task) ($what)" body: ($body | str substring 0..<160) url: (if $m.card? != null { $"/#k-($m.card)" } else { $"/#t-($m.task)" }) tag: $"n3-($m.task)"}
         let sent = {notification: $note subscriptions: $state.subs} | to json -r | ^DENO run --quiet --allow-read --allow-net --allow-env SEND | lines | each { from json }
         # a browser that dropped its subscription answers 404 or 410: forget it
         let gone = $sent | where status in [404 410] | get endpoint

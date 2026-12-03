@@ -5,7 +5,8 @@
 #
 #   n3.request  {text, re?, page?, from?, at}  a new task, or a follow-up
 #               (re); from: the card a new task was forked from
-#   n3.respond  {task, text, status?, steps?, choices?, at}
+#   n3.respond  {task, text, status?, steps?, choices?, card, at}  card:
+#               the id the response gets as a card (n3 #661)
 #   n3.card     {id, text?, status?, steps?}   the engine updates its card
 #   n3.answer   {card, answer}
 #   n3.clear    {task, undo?}
