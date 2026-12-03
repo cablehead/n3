@@ -529,3 +529,7 @@ figure.diff pre code > span.file { color: var(--neutral-1-dim); font-weight: 600
    its stack's or task's, each under its name, then the rest under a line */
 #niri-menu .choices > .menu-head { margin: 0; padding: 8px 12px 2px; font-size: var(--font-size--2); font-weight: 600; color: var(--neutral-1-dim); }
 #niri-menu .choices > hr { border: 0; border-top: var(--border-width-1) solid var(--neutral-4); margin: 4px 0; }
+
+/* a Find thread hit's matching passage, under its title (n3 #518) */
+#niri-menu .choices > .choice > .lbl { display: flex; flex-direction: column; flex: 1; min-width: 0; text-align: left; }
+#niri-menu .choices > .choice > .lbl > small { font-size: var(--font-size--2); color: var(--neutral-1-dim); font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

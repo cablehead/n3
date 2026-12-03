@@ -392,7 +392,20 @@
         const name = (x) => x.dataset.lane === 'stack' ? `Stack ${x.querySelector('.stack-head b')?.textContent || ''}` : `#${x.dataset.thread} ${cut(x.querySelector('.card .text')?.textContent.trim() || '')}`;
         const found = cols().map((x) => { const all = x.textContent.toLowerCase(); return {x, n: words.filter((w) => all.includes(w)).length}; });
         rows = (words.length ? found.filter((f) => f.n).sort((a, b) => b.n - a.n) : found).map(({x}) => ({label: name(x), run: () => go(x.dataset.thread)}));
-        sel = 0; const head = menuEl.querySelector(':scope > p'); head.hidden = false; head.textContent = 'Find thread'; draw(); return;
+        sel = 0; const head = menuEl.querySelector(':scope > p'); head.hidden = false; head.textContent = 'Find thread'; draw();
+        // then the server's full-text search, over cleared threads and closed
+        // stacks too, ranked, each with the passage that matched (n3 #518);
+        // it takes the list over when it answers, if you're still on the
+        // same words
+        if (words.length) {
+          const asked = t;
+          fetch(`/search?q=${encodeURIComponent(t)}`).then((r) => r.json()).then((hits) => {
+            if (!finding || mIn.value.trim() !== asked) return;
+            rows = hits.map((h) => ({label: (h.gone ? (h.target.startsWith('s') ? 'closed: ' : 'cleared: ') : '') + h.title, note: h.snippet, run: () => reach(h)}));
+            sel = 0; draw();
+          }).catch(() => {});
+        }
+        return;
       }
       let acts = btns.filter((b) => !/_open/.test(b.getAttribute('data-show') || '')).map((b) => ({label: b.textContent.trim().replace(/^./, (x) => x.toUpperCase()), run: () => b.click()}));
       if (times.length) acts.unshift({label: 'Sleep\u2026', keep: true, run: () => { sleeping = true; mIn.value = ''; build(); }});
@@ -446,13 +459,23 @@
       draw();
     };
     let lastXY = '';
+    // a search hit, wherever it is: on the page, slid to; a closed stack,
+    // opened; a cleared thread, brought back, then slid to (n3 #518)
+    const reach = (h) => {
+      if (cols().some((c) => c.dataset.thread === h.target)) { go(h.target); return; }
+      if (h.target.startsWith('s')) { openStack(h.target.slice(1)); return; }
+      const o = new MutationObserver(() => { if (cols().some((c) => c.dataset.thread === h.target)) { o.disconnect(); go(h.target); } });
+      o.observe(box, {childList: true, subtree: true});
+      fetch(`/clear/${h.target}?undo=1`, {method: 'POST'});
+    };
     const draw = () => mList.replaceChildren(...rows.map((r, n) => {
       if (r.head) { const h = document.createElement('p'); h.className = 'menu-head'; h.textContent = r.head; return h; }
       if (r.line) return document.createElement('hr');
       const b = document.createElement('button'); b.type = 'button'; b.className = n === sel ? 'choice picked' : 'choice'; b.setAttribute('role', 'option');
       // a row's key shows at its right, as Figma's menu does: the key to
       // use with the menu closed (n2 #12875); the picked row adds Enter
-      b.append(r.label);
+      if (r.note) { const l = document.createElement('span'); l.className = 'lbl'; const nt = document.createElement('small'); nt.textContent = r.note; l.append(r.label, nt); b.append(l); }
+      else b.append(r.label);
       const ks = [r.key, n === sel ? '\u21b5' : null].filter(Boolean);
       if (ks.length) { const k = document.createElement('span'); for (const x of ks) { const kb = document.createElement('kbd'); kb.textContent = x; k.append(kb); } b.append(k); }
       // the pointer picks a row only when it moves: a redraw under a still

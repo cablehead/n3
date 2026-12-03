@@ -43,6 +43,50 @@ def cols [b: record]: nothing -> string {
   let cs = $ss | where not $it.closed | each {|s| {kind: stack ms: $s.ms s: $s} } | append ($ts | each {|t| {kind: task ms: $t.since_ms t: $t} })
   {cols: ($cs | sort-by ms --reverse) closed: ($ss | where closed | sort-by ms --reverse | select id name)} | .mj render $live_tpl
 }
+# Find thread's search (n3 #505, #518): every card's and clip's text in an
+# in-memory FTS5 table in stor, rebuilt whenever the board has changed since
+# (about 16 ms for n3's ~500 cards). A thread's row is its root's id; a
+# clip's is its stack's, as s<id>.
+def search-index [b: record] {
+  let key = [($b.cards | values | select id text cleared) ($b.clips | values | select id hash) ($b.stacks | values | select id name clips)] | to json -r | hash md5
+  let have = try { stor open | query db "SELECT v FROM search_key" | get 0?.v } catch { null }
+  if $have == $key { return }
+  stor open | query db "DROP TABLE IF EXISTS search" | ignore
+  stor open | query db "DROP TABLE IF EXISTS search_key" | ignore
+  stor open | query db "CREATE VIRTUAL TABLE search USING fts5(target UNINDEXED, body)" | ignore
+  stor open | query db "CREATE TABLE search_key (v TEXT)" | ignore
+  for c in ($b.cards | values) {
+    let t = if $c.re == "" { $c.id } else { $c.re }
+    stor open | query db "INSERT INTO search VALUES (?, ?)" -p [($t | into string) $c.text] | ignore
+  }
+  for st in ($b.stacks | values) {
+    stor open | query db "INSERT INTO search VALUES (?, ?)" -p [$"s($st.id)" $st.name] | ignore
+    for i in $st.clips {
+      let c = $b.clips | get -o ($i | into string)
+      if $c != null { stor open | query db "INSERT INTO search VALUES (?, ?)" -p [$"s($st.id)" (.cas $c.hash | into string)] | ignore }
+    }
+  }
+  stor open | query db "INSERT INTO search_key VALUES (?)" -p [$key] | ignore
+}
+# a search: each word, at least two letters, matched as a word's start, all
+# of them needed; the best-ranked passage per thread or stack, best first
+def search [b: record, q: string]: nothing -> list {
+  let words = $q | parse -r '(?<w>[\p{L}\p{N}]{2,})' | get w
+  if ($words | is-empty) { return [] }
+  search-index $b
+  let fts = $words | each {|w| $'"($w)"*' } | str join " "
+  stor open | query db "SELECT target, snippet(search, 1, '', '', '...', 12) AS snip, bm25(search) AS rank FROM search WHERE search MATCH ? ORDER BY rank LIMIT 300" -p [$fts]
+  | uniq-by target | first 20
+  | each {|r|
+    if ($r.target | str starts-with "s") {
+      let st = $b.stacks | get -o ($r.target | str substring 1..)
+      {target: $r.target title: $"Stack ($st.name? | default '')" snippet: ($r.snip | str replace -a "\n" " ") gone: ($st.closed? | default false)}
+    } else {
+      let c = $b.cards | get -o $r.target
+      {target: $r.target title: $"#($r.target) ($c.text? | default '' | lines | get 0? | default '' | str substring 0..<80)" snippet: ($r.snip | str replace -a "\n" " ") gone: ($c.cleared? | default false)}
+    }
+  }
+}
 def glance [b: record]: nothing -> string { {counts: (view counts ($b | view threads)) home: "/"} | .mj render $glance_tpl }
 def page [b: record]: nothing -> string {
   {
@@ -221,6 +265,7 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
       if ($s.endpoint? | default "") != "" { .append n3.push.unsubscribe --meta {endpoint: $s.endpoint} | ignore }
       ok
     }
+    ["GET" "/search"] => { search (board) ($req.query.q? | default "") | to json -r | metadata set { merge {'http.response': {headers: {content-type: "application/json"}}} } }
     ["GET" "/stacks.json"] => { (board).stacks | values | sort-by id | to json }
     ["GET" "/clips.json"] => {
       let only = $req.query.only? | default "" | split row "," | where $it != ""
