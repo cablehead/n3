@@ -54,6 +54,24 @@ def md-html []: string -> string {
   }
 }
 
+# Where a request was sent from, as the badge says it: the column and
+# card picked then (?column=<task or s<stack>>#c-<card>), linked to that
+# column; nothing for a request sent with none picked.
+def sent-from [page: string]: nothing -> record {
+  let col = $page | parse -r '[?&]column=(?<c>s?\d+)' | get 0?.c
+  let card = $page | parse -r '#c-(?<n>\d+)$' | get 0?.n
+  let stack = $page | parse -r '^/stacks/(?<n>\d+)/' | get 0?.n
+  let col = if $col == null and $stack != null { $"s($stack)" } else { $col }
+  if $col == null { return {page: ""} }
+  let is_stack = $col | str starts-with "s"
+  let what = if $is_stack { $"stack #($col)" } else { $"#($col)" }
+  {
+    page: $page
+    page_href: (if $is_stack { $"/stacks/($col | str substring 1..)/" } else { $"/requests/#t-($col)" })
+    page_label: (if $card == null or $card == ($col | str replace "s" "") { $what } else { $"($what), (if $is_stack { 'clip' } else { 'card' }) #($card)" })
+  }
+}
+
 # A card as cards.html draws it.
 def card-view [c: record, edit?: record]: nothing -> record {
   let ms = ms-of $c.at
@@ -64,10 +82,10 @@ def card-view [c: record, edit?: record]: nothing -> record {
     raw: ($c.text | esc-html | str replace -a "\n" "&#10;")
     quote: ($c.text | str replace -a -r '(?s)```.*?```' ' ' | str replace -a -r '[*`#>"]' '' | str replace -a -r '\s+' ' ' | str trim | if ($in | str length) > 80 { ($in | str substring 0..<80) + "..." } else { $in })
     picked: ($c.answer | split row "\n" | first) note: ($c.answer | split row "\n" | skip 1 | str join "\n" | str trim)
-    # n2's "sent from <page>" badge: n3 is one page, so it says nothing
-    # here (the page stays in the store, for the engine and for stacks)
-    page: ""
   }
+  # n2's "sent from <page>" badge says what you had picked when you sent
+  # it: the column, and the card or clip in it (n3 #122)
+  | merge (sent-from $c.page)
   # an ask waiting on you carries its box; an answered one resets its signals
   | if ($c.choices | is-not-empty) and $c.answer == "" { merge {area: (busy-area $"ans($c.id)") reply_box: (send-box $"ans($c.id)" $"/answer/($c.id)" "Add a note, or say something else")} } else if ($c.choices | is-not-empty) { merge {area: (reset-signals {$"ans($c.id)": "" $"ans($c.id)_images": "" $"ans($c.id)_busy": false $"pick($c.id)": -1})} } else { $in }
   | if $edit != null { insert edit $edit } else { $in }
