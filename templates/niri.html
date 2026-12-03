@@ -25,6 +25,10 @@
      over the middle of the window (n3 #774); it stays while it has focus or
      holds unsent text. */
   html.fold .sf-row .request-area:not(:focus-within):not(.sf-open):not(.new-open) { display: none; }
+  /* a picture pasted into the Cmd+K menu waits in the New box's place (a
+     document's request goes through it), but the box stays out of sight
+     while the menu is open (n3 #983) */
+  html.fold body:has(#niri-menu:not([hidden])) .sf-row .request-area:not(:focus-within):not(.new-open) { display: none; }
   html.fold .sf-row .request-area:is(:focus-within, .sf-open, .new-open) { position: fixed; inset: auto; top: 30dvh; left: 50%; transform: translateX(-50%); width: min(100ch, calc(100vw - 2 * var(--gutter))); margin: 0; z-index: 10; }
   /* the footer (a trial, n2 #12020): where you are, what the picked task
      offers, and the keys; quiet, and the floor the columns stop on */
@@ -333,7 +337,7 @@
         const pg = newTask(false), held = document.querySelector('.request-area form.send-box input[type=hidden]');
         const images = held?.value || '';
         fetch(`/request?page=${encodeURIComponent(pg)}`, {method: 'POST', headers: {'Content-Type': 'application/json', 'datastar-request': 'true'}, body: JSON.stringify({input: x, input_images: images})});
-        if (images) put(held, '');
+        if (images) { window.n3ChipsSent?.(held.form); put(held, ''); }
       };
       if (c?.dataset.lane === 'stack' && t) rows.push({label: `Ask about ${about(pickedCard())} \u201c${cut(t)}\u201d`, run: () => askNew(t)});
       const btns = acts0 ? [...acts0.querySelectorAll('button.act')].filter((b) => !/_open = !/.test(b.getAttribute('data-on:click__prevent') || '')) : [];

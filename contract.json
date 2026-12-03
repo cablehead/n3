@@ -13,6 +13,7 @@
     {"id": "takeout.menu", "says": "\"Take out of\" in a thread's menu takes it out of the document it was sent from"},
     {"id": "keys.jlast", "says": "J on a column's last card, cut off at the bottom, scrolls it back into full view"},
     {"id": "add.menu", "says": "\"Add to document\u2026\" in a thread's menu, then typing a document's name and picking it, adds the thread to that document"},
+    {"id": "paste.menu", "says": "a picture pasted into a document's Cmd+K menu goes with what you send from it, and the New box doesn't open, before or after"},
     {"id": "keys.jk", "says": "K picks the card before, J the next one"},
     {"id": "find.fts", "says": "Find thread (/) lists a thread whose card holds the words typed"},
     {"id": "doc.title", "says": "a document's title stays in view while its clips scroll"},

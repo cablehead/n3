@@ -180,6 +180,23 @@ def add_menu(b, port):
     pg.close()
 
 
+def paste_menu(b, port):
+    s = document(port, "A document to paste into")
+    pg = page(b, port, f"#col-s{s}")
+    shown = lambda: pg.evaluate("(() => { const a = document.querySelector('.sf-row .request-area'); return getComputedStyle(a).display !== 'none' && a.getBoundingClientRect().width > 200; })()")
+    pg.keyboard.press("Meta+k"); pg.wait_for_timeout(500)
+    pg.evaluate("""() => { const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='), c => c.charCodeAt(0)); const dt = new DataTransfer(); dt.items.add(new File([png], 'image.png', {type: 'image/png'})); document.querySelector('#niri-menu input:not([type=hidden])').dispatchEvent(new ClipboardEvent('paste', {clipboardData: dt, bubbles: true, cancelable: true})); }""")
+    pg.wait_for_timeout(1500)
+    assert not shown(), "the New box opened when the picture was pasted"
+    text = f"a picture from the menu {time.time()}"
+    pg.keyboard.type(text); pg.wait_for_timeout(300); pg.keyboard.press("Enter")
+    sent = until(lambda: next((c for c in cards(port) if c["text"] == text), None), "nothing was sent")
+    assert sent.get("images"), "the picture didn't go with it"
+    pg.wait_for_timeout(1000)
+    assert not shown(), "the New box opened after sending"
+    pg.close()
+
+
 def keys_jk(b, port):
     t = request(port, "a task with cards to step through")
     for i in range(3): respond(port, t, {"text": f"Card {i}.", "status": "done"})
@@ -285,7 +302,7 @@ def real_store(b, port):
 
 CHECKS = {"board.draws": board_draws, "send.new": send_new, "respond.inflight": respond_inflight, "ask.pick": ask_pick,
           "followup.menu": followup_menu, "clear.leaves": clear_leaves, "stash.returns": stash_returns, "tag.filter": tag_filter,
-          "focus.document": focus_document, "takeout.menu": takeout_menu, "add.menu": add_menu, "keys.jk": keys_jk, "keys.jlast": keys_jlast, "find.fts": find_fts,
+          "focus.document": focus_document, "takeout.menu": takeout_menu, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.jlast": keys_jlast, "find.fts": find_fts,
           "doc.title": doc_title, "live.column": live_column, "live.move": live_move, "design.draws": design_draws, "real.store": real_store}
 
 
