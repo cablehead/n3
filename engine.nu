@@ -190,14 +190,17 @@ def next-event [s: record]: nothing -> record {
     ^curl -s --max-time 5 --unix-socket $sock "http://localhost/?last=1" | from json | get id
   }
   let ev = ^python3 -I -c '
-import json, subprocess, sys
+import json, subprocess, sys, time
 sock, cursor = sys.argv[1], sys.argv[2]
-p = subprocess.Popen(["curl", "-sN", "--unix-socket", sock, f"http://localhost/?follow=true&after={cursor}"], stdout=subprocess.PIPE)
-for line in p.stdout:
-    try: f = json.loads(line)
-    except Exception: continue
-    if f.get("topic") in ("n3.request", "n3.answer"):
-        print(json.dumps(f), flush=True); p.kill(); sys.exit(0)
+# the stream ends when the board restarts (engine reload): follow it again
+while True:
+    p = subprocess.Popen(["curl", "-sN", "--unix-socket", sock, f"http://localhost/?follow=true&after={cursor}"], stdout=subprocess.PIPE)
+    for line in p.stdout:
+        try: f = json.loads(line)
+        except Exception: continue
+        if f.get("topic") in ("n3.request", "n3.answer"):
+            print(json.dumps(f), flush=True); p.kill(); sys.exit(0)
+    time.sleep(1)
 ' $sock $cursor | from json
   $ev.id | save -f $file
   $ev
