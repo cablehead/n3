@@ -64,6 +64,9 @@ def card-view [c: record, edit?: record]: nothing -> record {
     raw: ($c.text | esc-html | str replace -a "\n" "&#10;")
     quote: ($c.text | str replace -a -r '(?s)```.*?```' ' ' | str replace -a -r '[*`#>"]' '' | str replace -a -r '\s+' ' ' | str trim | if ($in | str length) > 80 { ($in | str substring 0..<80) + "..." } else { $in })
     picked: ($c.answer | split row "\n" | first) note: ($c.answer | split row "\n" | skip 1 | str join "\n" | str trim)
+    # n2's "sent from <page>" badge: n3 is one page, so it says nothing
+    # here (the page stays in the store, for the engine and for stacks)
+    page: ""
   }
   # an ask waiting on you carries its box; an answered one resets its signals
   | if ($c.choices | is-not-empty) and $c.answer == "" { merge {area: (busy-area $"ans($c.id)") reply_box: (send-box $"ans($c.id)" $"/answer/($c.id)" "Add a note, or say something else")} } else if ($c.choices | is-not-empty) { merge {area: (reset-signals {$"ans($c.id)": "" $"ans($c.id)_images": "" $"ans($c.id)_busy": false $"pick($c.id)": -1})} } else { $in }

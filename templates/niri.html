@@ -64,6 +64,8 @@
   /* No counts here: A goes to the nearest column that could use you
      instead (n2 #14845). */
   #sv-glance { display: none; }
+  /* the top bar's sides line up with the columns' (n3 #104) */
+  html.fold .sf-row { padding-inline: var(--size-1); }
   /* Narrow, the row keeps what you glance at: the board's name, the
      connection's dot (its round trip on hover) and the menu;
      the disk, the pulse and record go into the menu (data-fold-knobs,
