@@ -516,9 +516,15 @@
     document.addEventListener('click', (e) => {
       const a = e.target.closest?.('a[href]'); if (!a || a.origin !== location.origin || e.metaKey || e.ctrlKey || e.shiftKey) return;
       const t = a.pathname === '/requests/' && a.hash.match(/^#t-(\d+)$/), s = a.pathname.match(/^\/stacks\/(\d+)\/$/);
-      const id = t ? t[1] : s ? `s${s[1]}` : null;
+      // #N can be any card: its column is the one it's in, and the card is
+      // where the column slides to, up or down (n3 #243)
+      const card = t ? [...document.querySelectorAll(`.niri-col #c-${t[1]}`)].find((k) => k.closest('.niri-col').dataset.thread === t[1]) || document.querySelector(`.niri-col #c-${t[1]}`) : null;
+      const id = card ? card.closest('.niri-col').dataset.thread : t ? t[1] : s ? `s${s[1]}` : null;
       if (!id) return;
-      if (cols().some((c) => c.dataset.thread === id)) { e.preventDefault(); e.stopPropagation(); go(id); }
+      if (cols().some((c) => c.dataset.thread === id)) {
+        e.preventDefault(); e.stopPropagation(); go(id);
+        if (card) { cardPick = card.id; markCard(); const c = colOf(id); c.scrollBy({top: topOf(c).top(card), behavior: 'smooth'}); }
+      }
       else if (s && document.querySelector(`#niri-closed > li[data-id="${s[1]}"]`)) { e.preventDefault(); e.stopPropagation(); openStack(s[1]); }
     }, true);
     // the counts at the top (needs you, finished, moving) link here as
