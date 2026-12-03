@@ -363,7 +363,17 @@
       // moment, for Datastar to take the box's new page (newTask)
       // the request carries the picked clip (n2 #13723), so the row names it
       const about = (k) => !k ? 'this stack' : k.classList.contains('stack-head') ? `the stack ${k.querySelector('b')?.textContent}` : k.querySelector('h1, h2, h3')?.textContent.trim() || `clip #${k.id.slice(2)}`;
-      const askNew = (x) => { newTask(); const f = document.querySelector('.request-area form.send-box'), i = f?.querySelector('input:not([type=hidden])'); if (i) { put(i, x); setTimeout(() => f.requestSubmit(), 50); } };
+      // sent at once, without opening the request box in the middle of the
+      // screen, which flashed for a moment (n3 #434)
+      // (n3 #434): posted straight to /request, as the box would send it, with
+      // any pictures pasted into the menu, rather than through the request
+      // box, which opens while it holds text
+      const askNew = (x) => {
+        const pg = newTask(false), held = document.querySelector('.request-area form.send-box input[type=hidden]');
+        const images = held?.value || '';
+        fetch(`/request?page=${encodeURIComponent(pg)}`, {method: 'POST', headers: {'Content-Type': 'application/json', 'datastar-request': 'true'}, body: JSON.stringify({input: x, input_images: images})});
+        if (images) put(held, '');
+      };
       if (c?.dataset.lane === 'stack' && t) rows.push({label: `Ask about ${about(pickedCard())} \u201c${cut(t)}\u201d`, run: () => askNew(t)});
       const btns = acts0 ? [...acts0.querySelectorAll('button.act')].filter((b) => !/_open = !/.test(b.getAttribute('data-on:click__prevent') || '')) : [];
       const times = btns.filter((b) => /_open/.test(b.getAttribute('data-show') || '')).map((b) => ({label: 'Sleep ' + b.textContent.trim(), run: () => b.click()}));
@@ -372,7 +382,7 @@
       // Open stack… lists the closed stacks, newest first, and what you type
       // narrows them by name (n2 #14296)
       const shut = [...document.querySelectorAll('#niri-closed > li')].map((li) => ({label: li.textContent, run: () => openStack(li.dataset.id)}));
-      if (opening) { rows = t ? shut.filter((r) => hit(r.label)) : shut; sel = 0; const head = menuEl.querySelector(':scope > p'); head.hidden = false; head.textContent = 'Open stack'; draw(); return; }
+      if (opening) { rows = t ? shut.filter((r) => hit(r.label)) : shut; sel = 0; const head = menuEl.querySelector(':scope > p'); head.hidden = false; head.textContent = 'Reopen a stack'; draw(); return; }
       // Find thread… lists the open columns as they sit; what you type ranks
       // them by how many of its words each holds anywhere in its cards, so a
       // question finds the thread that talked about it; Enter slides there
@@ -399,7 +409,8 @@
       if (c?.dataset.lane === 'stack') acts.push({label: 'Close stack', run: () => closeStack(c.dataset.thread.slice(1))});
       // a task's stacks, each a row that goes to it (n3 #389)
       for (const l of c?.querySelectorAll(':scope > .thread-stacks a') || []) acts.push({label: `Go to stack ${l.textContent}`, run: () => go(`s${l.pathname.match(/\d+/)[0]}`)});
-      if (shut.length) acts.push({label: 'Open stack\u2026', keep: true, found: true, run: () => { opening = true; mIn.value = ''; build(); }});
+      // it reopens a closed stack: "Open stack" read as opening the one you're on (n3 #447)
+      if (shut.length) acts.push({label: 'Reopen a stack\u2026', keep: true, found: true, run: () => { opening = true; mIn.value = ''; build(); }});
       acts.push({label: 'Find thread\u2026', keep: true, found: true, run: () => { finding = true; mIn.value = ''; build(); }});
       acts.push({label: 'New task', run: () => newTask()});
       acts.push({label: 'Keyboard shortcuts', key: '?', run: () => keysShow()});
@@ -488,12 +499,15 @@
       if (d === -1 && to?.classList.contains('stack-head') && from !== to) to = from;
       if (!to || to === from) return;
       cardPick = to.id; markCard();
-      c.scrollBy({top: top(to), behavior: 'smooth'});
+      // the stack's head is sticky, so it always measures as in view: picking
+      // it goes to the column's top (n3 #431)
+      if (to.classList.contains('stack-head')) c.scrollTo({top: 0, behavior: 'smooth'});
+      else c.scrollBy({top: top(to), behavior: 'smooth'});
     };
     // New with a stack picked (n2 #13155): the request's page is the stack's,
     // /stacks/<id>/, so the task belongs to it; with a task picked, this page
     const focusOn = (id) => { primary = primary === id ? '' : id; try { sessionStorage.setItem('niri-primary', primary); } catch {} place = -1; mark(true, true); };
-    const newTask = () => {
+    const newTask = (show = true) => {
       const f = document.querySelector('.request-area form.send-box'), a = f?.getAttribute('data-on:submit');
       // the stack a new task belongs to: the picked stack, else the stack of
       // the picked task, else the focus's stack (n2 #13415), so a task made
@@ -504,7 +518,8 @@
       const q = new URLSearchParams(Object.entries({focus: primary, column: here}).filter(([, v]) => v)), k = pickedCard();
       const pg = (sk ? `/stacks/${sk.slice(1)}/` : '/prototypes/niri/') + (q.size ? `?${q}` : '') + (k?.classList.contains('card') ? `#${k.id}` : '');
       if (a) f.setAttribute('data-on:submit', a.replace(/\/request\?page=[^']*/, `/request?page=${encodeURIComponent(pg)}`));
-      window.n2New?.();
+      if (show) window.n2New?.();
+      return pg;
     };
     const act = (word) => [...(cols().find((x) => x.dataset.thread === here)?.querySelectorAll('.sv-thread-acts button.act') || [])].find((b) => b.textContent.trim().toLowerCase() === word);
     const KEYS = [
