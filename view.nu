@@ -94,8 +94,16 @@ def card-view [c: record, edit?: record]: nothing -> record {
 
 # The open tasks as n2's threads gives them to the columns page.
 export def threads []: record -> list {
-  $in | fold tasks | where not $it.request.cleared | each {|t|
+  let b = $in
+  $b | fold tasks | where not $it.request.cleared | each {|t|
     let id = $t.request.id
+    # a fork shows the thread it came from inline, up to the card it was
+    # forked from, read from that thread as it is now; its own request says
+    # where it forked, linked to that thread
+    let src = if $t.request.from? == null { null } else { $b.cards | get -o ($t.request.from | into string) }
+    let root = if $src == null { null } else if $src.re == "" { $src.id } else { $src.re | into int }
+    let before = if $src == null { [] } else { $b.cards | values | where {|c| ($c.id == $root or $c.re == ($root | into string)) and $c.id <= $src.id } | sort-by id | each {|c| card-view $c } }
+    let fork = if $src == null { {} } else { {from: $src.id from_href: $"/requests/#t-($root)" from_label: $"#($root), card #($src.id)"} }
     let finished = $t.lane in [finished snoozed] and not ($t.asleep and $t.ask_lane == needs)
     let asking = $t.ask_lane == needs
     let edit = if $finished or $asking { {url: $"/followup/($id)" sig: $"fu($id)"} } else { null }
@@ -104,7 +112,7 @@ export def threads []: record -> list {
     let clear = $"$clear($id)_gone = true; $clear($id)_busy = true; @post\('/clear/($id)'\)"
     let at = {|k, label| act $label --show $"$sleep($id)_open && !$sleep($id)_busy" --on $"$sleep($id)_busy = true; @post\('/sleep/($id)?' + window.n2Sleep.query\('($k)'\)\)" --prevent }
     {
-      request: (card-view $t.request $edit) responses: ($t.responses | each {|c| card-view $c $edit })
+      request: (card-view $t.request $edit | merge $fork) responses: ($t.responses | each {|c| card-view $c $edit }) before: $before
       lane: $t.lane asleep: $t.asleep asleep_ask: ($t.asleep and $t.ask_lane == needs) class: "" class_line: "" stack: ($t.request.page | parse -r '^/stacks/(?<n>\d+)/' | get 0?.n | if $in == null { "" } else { $"s($in)" })
       since_ms: $ms since_ago: (ago-text $ms)
       area: (if $finished or $asking { [(busy-area $"fu($id)" $"clear($id)" $"sleep($id)" $"wake($id)") (leaving-area $"clear($id)") (reset-signals {$"wake($id)_busy": false $"sleep($id)_open": false})] | str join " " } else { reset-signals {$"fu($id)": "" $"fu($id)_images": "" $"fu($id)_busy": false $"clear($id)_busy": false $"clear($id)_gone": false} })

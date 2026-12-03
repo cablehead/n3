@@ -3,7 +3,8 @@
 # card gets the next number, as n2's cards do, so the page's ids and
 # signal names stay as n2's are.
 #
-#   n3.request  {text, re?, page?, at}    a new task, or a follow-up (re)
+#   n3.request  {text, re?, page?, from?, at}  a new task, or a follow-up
+#               (re); from: the card a new task was forked from
 #   n3.respond  {task, text, status?, steps?, choices?, at}
 #   n3.card     {id, text?, status?, steps?}   the engine updates its card
 #   n3.answer   {card, answer}
@@ -38,10 +39,18 @@ def card [id]: record -> any { $in.cards | get -o ($id | into string) }
 export def step [f: record]: record -> record {
   let b = $in
   let m = $f.meta? | default {}
-  let new = {|kind, re| {id: ($b.n + 1) kind: $kind re: ($re | default "" | into string) text: ($m.text? | default "") at: ($m.at? | default "") status: ($m.status? | default "") steps: ($m.steps? | default []) choices: ($m.choices? | default []) answer: "" cleared: false page: ($m.page? | default "") images: ($m.images? | default [])} }
+  let new = {|kind, re| {id: ($b.n + 1) kind: $kind re: ($re | default "" | into string) text: ($m.text? | default "") at: ($m.at? | default "") status: ($m.status? | default "") steps: ($m.steps? | default []) choices: ($m.choices? | default []) answer: "" cleared: false page: ($m.page? | default "") images: ($m.images? | default []) from: ($m.from? | default null)} }
   match $f.topic {
     "n3.request" => { $b | update n { $in + 1 } | put (do $new request $m.re?) }
-    "n3.respond" => { if ($b | card $m.task) == null { return $b }; $b | update n { $in + 1 } | put (do $new response $m.task) }
+    "n3.respond" => {
+      if ($b | card $m.task) == null { return $b }
+      # an answer, an ask or a snooze closes the task's cards still in flight,
+      # as on n2
+      let b = if ($m.status? | default "") == "in-flight" { $b } else {
+        $b.cards | values | where {|c| $c.re == ($m.task | into string) and $c.status == "in-flight" } | reduce --fold $b {|c, acc| $acc | put ($c | update status done) }
+      }
+      $b | update n { $in + 1 } | put (do $new response $m.task)
+    }
     "n3.card" => {
       let c = $b | card $m.id
       if $c == null { return $b }
@@ -106,6 +115,6 @@ export def tasks []: record -> list {
 export def pending []: record -> list {
   $in | tasks | where not $it.request.cleared and not $it.asleep | each {|t|
     let last = $t.responses | last
-    if $last == null { {type: request id: ($t.request.id | into string) text: $t.request.text at: $t.request.at images: ($t.request.images? | default [])} } else if $last.kind == request { {type: followup id: ($last.id | into string) re: ($t.request.id | into string) text: $last.text at: $last.at images: ($last.images? | default [])} } else if ($last.choices | is-not-empty) and $last.answer != "" { {type: answer id: ($last.id | into string) re: ($t.request.id | into string) answer: $last.answer at: $last.at images: ($last.answer_images? | default [])} }
+    if $last == null { {type: request id: ($t.request.id | into string) text: $t.request.text at: $t.request.at images: ($t.request.images? | default [])} | if $t.request.from != null { insert from ($t.request.from | into string) } else { $in } } else if $last.kind == request { {type: followup id: ($last.id | into string) re: ($t.request.id | into string) text: $last.text at: $last.at images: ($last.images? | default [])} } else if ($last.choices | is-not-empty) and $last.answer != "" { {type: answer id: ($last.id | into string) re: ($t.request.id | into string) answer: $last.answer at: $last.at images: ($last.answer_images? | default [])} }
   } | compact
 }

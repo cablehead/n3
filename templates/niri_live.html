@@ -16,7 +16,7 @@
 </section>
 {%- else %}{% set t = col.t %}
 <section class="thread niri-col" id="nc-{{ t.request.id }}" data-thread="{{ t.request.id }}" data-lane="{{ t.lane }}" data-n="{{ t.responses | length }}"{% if t.stack %} data-stack="{{ t.stack }}"{% endif %}>
-{%- for c in [t.request] + t.responses %}{{ card(c) }}{% endfor %}
+{%- for c in (t.before or []) + [t.request] + t.responses %}{{ card(c) }}{% endfor %}
 {{ thread_acts(t) }}</section>
 {%- endif %}
 {%- else %}

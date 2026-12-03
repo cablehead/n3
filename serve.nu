@@ -81,8 +81,12 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
     ["GET" $f] if ($f | str starts-with "/static/") => { .static ($DIR | path join www) ($req.path | str replace "/static/" "/") }
     ["POST" "/request"] => {
       let s = $raw | signals $req
-      let text = $s.input? | default "" | str trim
-      if $text != "" { .append n3.request --meta {text: $text page: ($req.query.page? | default "") images: (images $s input) at: (now)} | ignore }
+      # a fork (the card's fork button sets input_from) keeps only the card
+      # it came from; the quote the button puts in the box is left out, as
+      # the page shows the thread it came from instead
+      let from = $s.input_from? | default "" | into string | parse -r '^(?<n>\d+)$' | get 0?.n | if $in == null { null } else { into int }
+      let text = $s.input? | default "" | str trim | if $from != null { str replace -r '^"[^"]*"\s*' '' } else { $in }
+      if $text != "" { .append n3.request --meta ({text: $text page: ($req.query.page? | default "") images: (images $s input) at: (now)} | if $from != null { insert from $from } else { $in }) | ignore }
       {input: "" input_images: "" input_busy: false input_from: ""} | to datastar-patch-signals | to sse
     }
     ["POST" "/followup/:id"] => {

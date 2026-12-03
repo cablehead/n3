@@ -123,7 +123,7 @@
 <div class="card-head">
 <span class="who">{{ c.noun or ("ask" if c.choices else c.kind) }} <a href="{{ c.href or ("/cards/" ~ c.id ~ "/") }}" title="{{ "where this card lives" if c.href else "this card's own page" }}">{{ c.label or ("#" ~ c.id) }}</a>
 {%- if c.kind == "request" and c.re %} <span class="badge followup">follow-up</span>{% endif %}
-{%- if c.from %} <span class="badge fork">{{ "edited from" if c.kind == "request" and c.re else "forked from" }} <a href="/cards/{{ c.from }}/">#{{ c.from }}</a></span>{% endif %}
+{%- if c.from %} <span class="badge fork">{{ "edited from" if c.kind == "request" and c.re else "forked from" }} <a href="{{ c.from_href or ('/cards/' ~ c.from ~ '/') }}">{{ c.from_label or ('#' ~ c.from) }}</a></span>{% endif %}
 {%- if c.page and c.page not in ["/", "/requests/"] %} <span class="badge fork">sent from <a href="{{ c.page_href or c.page }}">{{ c.page_label or c.page }}</a></span>{% endif %}
 {%- for f in c.forks %} <span class="badge fork">forked: <a href="/cards/{{ f }}/">#{{ f }}</a></span>{% endfor %}
 {%- if flight %} <span class="badge flight">in flight</span>{% elif c.choices and not c.answer %} <span class="badge needs">waiting on you</span>{% elif c.choices %} <span class="badge closed">answer submitted</span>{% endif %}</span>
