@@ -47,7 +47,9 @@ export def step [f: record]: record -> record {
   let m = $f.meta? | default {}
   let new = {|kind, re| {id: ($b.n + 1) kind: $kind re: ($re | default "" | into string) text: ($m.text? | default "") at: ($m.at? | default "") status: ($m.status? | default "") steps: ($m.steps? | default []) choices: ($m.choices? | default []) answer: "" cleared: false page: ($m.page? | default "") images: ($m.images? | default []) from: ($m.from? | default null) diff: ($m.diff? | default "")} }
   match $f.topic {
-    "n3.request" => { $b | update n { $in + 1 } | put (do $new request $m.re?) }
+    # a follow-up to a task that doesn't exist is ignored, as /design's made-up
+    # cards send (n3 #806)
+    "n3.request" => { if $m.re? != null and ($b | card $m.re) == null { return $b }; $b | update n { $in + 1 } | put (do $new request $m.re?) }
     "n3.respond" => {
       if ($b | card $m.task) == null { return $b }
       # an answer, an ask or a snooze closes the task's cards still in flight,
@@ -110,6 +112,8 @@ export def step [f: record]: record -> record {
       let k = $m.target? | default "" | into string
       let tag = $m.tag? | default "" | str trim | str downcase
       if $k == "" or $tag == "" { return $b }
+      # a tag on a thread or document that doesn't exist is ignored (n3 #806)
+      if ($k | str starts-with "s") { if ($b.stacks | get -o ($k | str substring 1..)) == null { return $b } } else if ($b | card $k) == null { return $b }
       let on = $m.on? | default true
       let now = $b.tags? | default {} | get -o $k | default [] | where $it != $tag
       let b = $b | upsert tags {|x| $x.tags? | default {} | upsert $k (if $on { $now | append $tag } else { $now }) }

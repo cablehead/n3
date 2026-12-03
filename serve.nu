@@ -159,11 +159,10 @@ def chips [f: list, b: record]: nothing -> string {
 }
 # /design (n3 #635): a component's stories, each a made-up board drawn by
 # the code that draws the live one. A story's ids start far past any real
-# card's, and what it would write goes to /design/sink, so trying a
-# component never touches the board.
+# card's, so what one of its buttons sends is about no card, and the board
+# ignores it (n3 #806).
 def design-page [b: record, slug: string]: nothing -> string {
   let entry = $design.CATALOG | where slug == $slug | first
-  let sink = {|h| $h | str replace -a -r `(['"])/(answer|followup|clear|sleep|wake|clips|request|tag)\b` '${1}/design/sink/${2}' }
   let stories = if $slug == "filter" {
     $design.FILTERS | each {|x| {label: $"($x.label): `/?f=($x.q)`" html: $'<div class="bar">(chips (filter-of $x.q) $b)</div>'} }
   } else {
@@ -171,7 +170,7 @@ def design-page [b: record, slug: string]: nothing -> string {
       if ($e.item.html? != null) { {label: $e.item.label html: $e.item.html} } else {
         let d = design board (900000 + ($e.index + 1) * 1000) (do $e.item.frames (900000 + ($e.index + 1) * 1000))
         let v = cols $d []
-        {label: $e.item.label html: (if ($e.item.part? | default "") == "tabs" { $'<div class="bar">($v.tabs)</div>' } else { do $sink $v.cols })}
+        {label: $e.item.label html: (if ($e.item.part? | default "") == "tabs" { $'<div class="bar">($v.tabs)</div>' } else { $v.cols })}
       }
     }
   }
@@ -216,7 +215,6 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
       if $slug not-in ($design.CATALOG | get slug) { return ("No such component" | metadata set { merge {'http.response': {status: 404}} }) }
       design-page (board) $slug
     }
-    ["POST" $d] if ($req.path | str starts-with "/design/sink/") => { ok }
     # the columns and the counts on each change, and the heartbeat's echo
     # (base.html: the page POSTs /heartbeat and reads it back here), first
     # a beat of its own the moment the stream opens

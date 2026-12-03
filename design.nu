@@ -174,8 +174,8 @@ export def stories [slug: string]: nothing -> list {
     ]
     # the box itself, drawn by view.nu's send-box, posting nowhere
     "send-box" => [
-      {label: "a new request: what New (N) opens" html: $'<div class="request-area" (view busy-area designnew)>(view send-box designnew "/design/sink/request" "New request")</div>'}
-      {label: "a follow-up, under a finished thread" html: (view send-box designfu "/design/sink/followup/1" "Follow up on this")}
+      {label: "a new request: what New (N) opens" html: $'<div class="request-area" (view busy-area designnew)>(view send-box designnew "/followup/900000" "New request")</div>'}
+      {label: "a follow-up, under a finished thread" html: (view send-box designfu "/followup/900000" "Follow up on this")}
     ]
     "tabs" => [
       {label: "documents shown, newest first, each counting its open threads; an xs PR's tab is cut to its number" part: "tabs" frames: {|b| [
