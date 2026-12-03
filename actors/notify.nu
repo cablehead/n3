@@ -16,7 +16,8 @@
       "n3.push.unsubscribe" => { {next: ($state | update subs { where endpoint != $m.endpoint })} }
       "n3.respond" => {
         let what = if ($m.choices? | default [] | is-not-empty) { "waiting on you" } else if ($m.status? | default "") in ["done" ""] { "finished" } else { null }
-        if not $state.live or $what == null or ($state.subs | is-empty) { return {next: $state} }
+        # no Deno on this machine (serve.nu found none): nothing to send with
+        if not $state.live or $what == null or ($state.subs | is-empty) or not ("DENO" | path exists) { return {next: $state} }
         let body = $m.text? | default "" | lines | where {|l| $l | str trim | is-not-empty } | first | default "" | str replace -a -r '[*`#>]' '' | str trim
         let note = {title: $"n3: #($m.task) ($what)" body: ($body | str substring 0..<160) url: $"/#t-($m.task)" tag: $"n3-($m.task)"}
         let sent = {notification: $note subscriptions: $state.subs} | to json -r | ^DENO run --quiet --allow-read --allow-net --allow-env SEND | lines | each { from json }

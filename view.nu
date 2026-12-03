@@ -48,7 +48,8 @@ def md-html []: string -> string {
   let md = $rests | enumerate | reduce --fold ($chunks | first) {|r, acc| $"($acc)\n\nN3DIAGRAM($r.index)\n\n($r.item)" }
   let mermaid = $env.N3_MERMAID? | default ($HERE | path join bin n3-mermaid)
   $diagrams | enumerate | reduce --fold ($md | .md | get __html) {|d, html|
-    let run = do { $d.item | ^$mermaid $"d-($d.item | hash md5 | str substring 0..<10)" } | complete
+    # no drawer installed: the diagram shows as its source
+    let run = if ($mermaid | path exists) { do { $d.item | ^$mermaid $"d-($d.item | hash md5 | str substring 0..<10)" } | complete } else { {exit_code: 1 stdout: ""} }
     let out = if $run.exit_code == 0 and ($run.stdout | str starts-with "<svg") { $"<figure class=\"diagram\">($run.stdout)</figure>" } else { $"<pre>($d.item | esc-html)</pre>" }
     $html | str replace $"<p>N3DIAGRAM($d.index)</p>" $out
   }
