@@ -408,6 +408,8 @@
       o.observe(box, {childList: true, subtree: true}); setStack(id, false);
     };
     window.n2CmdK = () => (menuEl.hidden ? open() : close());
+    // the unsent-text pencil's way in (base.html): to a column, with text in the menu
+    window.n2MenuWith = (id, t) => { go(id); open(); put(mIn, t); };
     footEl.querySelector('.nf-menu').addEventListener('click', () => window.n2CmdK());
     // a press anywhere in the menu but its box (a row, a picture's x) keeps
     // the cursor in the box, so the menu stays open (n2 #12631)

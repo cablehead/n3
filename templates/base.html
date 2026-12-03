@@ -668,6 +668,14 @@
       const form = list[next++ % list.length];
       // text left in the Cmd+K menu's box: the click opens the menu on it (n3 #349)
       if (form.closest('#niri-menu')) { if (form.closest('#niri-menu').hidden) window.n2CmdK?.(); return; }
+      // a box the columns page keeps hidden (a task's follow-up, an ask's
+      // note): the click goes to its column and opens the menu with the
+      // text in it, where the menu's rows send it (n3 #353)
+      const inp = form.querySelector('input:not([type=hidden])'), col = form.closest('.niri-col');
+      if (!inp.getClientRects().length && col && window.n2MenuWith) {
+        const t = inp.value; inp.value = ''; inp.dispatchEvent(new Event('input', {bubbles: true}));
+        window.n2MenuWith(col.dataset.thread, t); return;
+      }
       for (let d = form.closest('details'); d; d = d.parentElement.closest('details')) d.open = true;
       form.scrollIntoView({block: 'center', behavior: 'smooth'});
       form.querySelector('input:not([type=hidden])').focus({preventScroll: true});
