@@ -153,21 +153,16 @@
     // the first below it (n2 #13723)
     // the box that scrolls in a column: a document's clips, or the column (n3 #778)
     const scroller = (c) => c.querySelector(':scope > .stack-clips') || c;
-    const topOf = (c) => {
-      const sc = scroller(c), edge = sc.getBoundingClientRect().top + parseFloat(getComputedStyle(sc).paddingTop);
-      // a stack's head comes first: picked, a request is about the whole
-      // stack rather than one clip (n2 #13971)
-      const cards = [...c.querySelectorAll(':scope > .stack-head, :scope > .card, :scope > .stack-clips > .doc-card > .card')], top = (x) => x.getBoundingClientRect().top - edge;
-      let at = cards.findIndex((x) => top(x) >= -2); if (at === -1) at = cards.length;
-      return {cards, at, top};
-    };
+    // a column's cards, in order; a stack's head comes first: picked, a
+    // request is about the whole stack rather than one clip (n2 #13971)
+    const cardsOf = (c) => [...c.querySelectorAll(':scope > .stack-head, :scope > .card, :scope > .stack-clips > .doc-card > .card')];
     // the picked card: the column's last, newest card until a click, J or K
     // picks another; scrolling doesn't (n2 #13893, #13929, #14033)
     let cardPick = '';
     const pickedCard = () => {
       const c = colOf(here); if (!c) return null;
       const k = cardPick && c.querySelector(`#${cardPick}`); if (k) return k;
-      const {cards} = topOf(c), last = cards[cards.length - 1] || null;
+      const cards = cardsOf(c), last = cards[cards.length - 1] || null;
       cardPick = last?.id || ''; return last;
     };
     const markCard = () => { const k = pickedCard(); for (const x of box.querySelectorAll(':is(.card, .stack-head).picked')) if (x !== k) x.classList.remove('picked'); k?.classList.add('picked'); };
@@ -552,17 +547,19 @@
     const col = (d) => { const all = cols(), i = all.findIndex((c) => c.dataset.thread === here); return all[Math.max(0, Math.min(all.length - 1, i + d))]; };
     const step = (d) => {
       const c = colOf(here); if (!c) return;
-      const {cards, top} = topOf(c), from = pickedCard();
+      const cards = cardsOf(c), from = pickedCard();
       let to = cards[Math.max(0, Math.min(cards.length - 1, cards.indexOf(from) + d))];
       // k stops at a stack's first clip: one step up doesn't leave the clips
       // for the stack's head (Shift+K still goes there) (n3 #195)
       if (d === -1 && to?.classList.contains('stack-head') && from !== to) to = from;
-      if (!to || to === from) return;
+      if (!to) return;
       cardPick = to.id; markCard();
-      // the stack's head is sticky, so it always measures as in view: picking
-      // it goes to the column's top (n3 #431)
+      // the picked card comes fully into view, as far as it fits, even when
+      // the pick didn't change (J at the last card): the browser scrolls as
+      // little as it needs to, leaving the card's scroll-margin (n3 #945).
+      // A stack's head sits above its clips: picking it goes to their top.
       if (to.classList.contains('stack-head')) scroller(c).scrollTo({top: 0, behavior: 'smooth'});
-      else scroller(c).scrollBy({top: top(to), behavior: 'smooth'});
+      else to.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'smooth'});
     };
     // New with a stack picked (n2 #13155): the request's page is the stack's,
     // /stacks/<id>/, so the task belongs to it; with a task picked, this page
@@ -692,7 +689,7 @@
       // page opened at a card (a notification's link) stayed at the column's
       // newest (n3 #661). A page just loaded jumps too.
       const id = card.closest('.niri-col').dataset.thread, moved = id !== here; go(id);
-      cardPick = card.id; markCard(); const col = colOf(id); scroller(col).scrollBy({top: topOf(col).top(card), behavior: jump || moved ? 'auto' : 'smooth'});
+      cardPick = card.id; markCard(); card.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: jump || moved ? 'auto' : 'smooth'});
     };
     addEventListener('hashchange', () => toSpot(location.hash));
     // each redraw from the stream: keep the view on the thread you are in

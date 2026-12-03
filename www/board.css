@@ -380,3 +380,5 @@ figure.diff pre code > span.file { color: var(--neutral-1-dim); font-weight: 600
 .niri-col.stack-col { display: flex; flex-direction: column; overflow: hidden; }
 .niri-col.stack-col > .stack-clips { flex: 1; min-height: 0; overflow-y: auto; }
 .niri-col.here :is(.card, .stack-head).picked { box-shadow: var(--shadow-2); }
+/* room left around a card the movement keys bring into view (n3 #945) */
+.niri-col .card { scroll-margin-block: var(--size-1); }

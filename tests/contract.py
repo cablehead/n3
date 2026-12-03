@@ -192,6 +192,18 @@ def keys_jk(b, port):
     pg.close()
 
 
+def keys_jlast(b, port):
+    t = request(port, "a thread whose last card gets cut off")
+    for i in range(6): respond(port, t, {"text": "A long card.\n\n" + "A line of the card. " * 60, "status": "done"})
+    pg = page(b, port, f"#col-{t}")
+    gap = lambda: pg.evaluate(f"(() => {{ const c = document.getElementById('nc-{t}'), k = c.querySelector('.card.picked'); return Math.round(c.getBoundingClientRect().bottom - k.getBoundingClientRect().bottom); }})()")
+    pg.evaluate(f"document.getElementById('nc-{t}').scrollTop -= 200"); pg.wait_for_timeout(300)
+    assert gap() < 0, "the last card wasn't cut off to start with"
+    pg.keyboard.press("j")
+    until(lambda: gap() >= 0, "J didn't bring the last card into view")
+    pg.close()
+
+
 def find_fts(b, port):
     t = request(port, "zebracontract is the word to find")
     pg = page(b, port)
@@ -273,7 +285,7 @@ def real_store(b, port):
 
 CHECKS = {"board.draws": board_draws, "send.new": send_new, "respond.inflight": respond_inflight, "ask.pick": ask_pick,
           "followup.menu": followup_menu, "clear.leaves": clear_leaves, "stash.returns": stash_returns, "tag.filter": tag_filter,
-          "focus.document": focus_document, "takeout.menu": takeout_menu, "add.menu": add_menu, "keys.jk": keys_jk, "find.fts": find_fts,
+          "focus.document": focus_document, "takeout.menu": takeout_menu, "add.menu": add_menu, "keys.jk": keys_jk, "keys.jlast": keys_jlast, "find.fts": find_fts,
           "doc.title": doc_title, "live.column": live_column, "live.move": live_move, "design.draws": design_draws, "real.store": real_store}
 
 
