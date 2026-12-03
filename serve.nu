@@ -261,7 +261,7 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
         .append n3.request --meta {text: $"Edited clip #($id)($where)." diff: $d page: (if ($ss | is-empty) { "" } else { $"/stacks/($ss.0.id)/" }) images: [] at: (now)} | ignore
         for s in $ss { .append n3.task --meta {task: $tid stack: ($s.id | into string) out: false} | ignore }
       }
-      $text | view clip-html
+      $text | view clip-html ($clip.type? | default '')
     }
     ["POST" "/stacks"] => {
       let b = $raw | from json

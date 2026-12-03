@@ -177,7 +177,9 @@ def clip-card [c: record]: nothing -> record {
     page: (if $c.source? == null { "" } else { $"/requests/#t-($c.source)" })
     page_href: (if $c.source? == null { "" } else { $"/requests/#t-($c.source)" })
     page_label: (if $c.source? == null { "" } else { $"#($c.source)" })
-    html: ($text | md-html --trusted) raw: ($text | esc-html | str replace -a "\n" "&#10;")
+    # only a clip made as html (a PR's status) draws its HTML; any other
+    # shows it as text, as examples in a clip must (n3 #15110)
+    html: ($text | clip-html ($c.type? | default '')) raw: ($text | esc-html | str replace -a "\n" "&#10;")
     quote: ($text | str replace -a -r '(?s)```.*?```' ' ' | str replace -a -r '[*`#>"]' '' | str replace -a -r '\s+' ' ' | str trim | if ($in | str length) > 80 { ($in | str substring 0..<80) + "..." } else { $in })
   }
 }
@@ -192,7 +194,7 @@ export def stacks [doc_card: closure]: record -> list {
 }
 
 # A clip's text, drawn, as POST /clips/<id> answers it.
-export def clip-html []: string -> string { md-html --trusted }
+export def clip-html [type: string = '']: string -> string { if $type == 'html' { md-html --trusted } else { md-html } }
 
 export def counts [ts: list]: nothing -> record {
   {needs: ($ts | where lane == needs | length) finished: ($ts | where lane == finished | length) moving: ($ts | where lane == moving | length) snoozed: ($ts | where lane == snoozed | length)}
