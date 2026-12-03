@@ -1,16 +1,16 @@
 # n3
 
-n2's columns page on plain [http-nu](https://github.com/cablehead/http-nu),
-its state in the [xs](https://github.com/cablehead/xs) store http-nu opens.
-No Stardust.
+n3 is a board you share with an engine, an LLM harness running on the same machine. You send it requests, and its answers come back as cards, one column per task. It's the columns page from n2, rebuilt on vanilla [http-nu](https://github.com/cablehead/http-nu), with everything kept in an [xs](https://github.com/cablehead/xs) store.
+
+To run it, then open http://127.0.0.1:3093:
 
 ```
 http-nu --datastar --store ./store 127.0.0.1:3093 serve.nu
 ```
 
-The page is n2's own templates, in `templates/`, unchanged. Every write is a
-frame on an `n3.*` topic. `fold.nu` folds the frames into the board, and
-`view.nu` turns the board into what n2's server gives those templates.
+## How it works
+
+The page is drawn from n2's templates, which sit unchanged in `templates/`. Everything you or the engine do appends a frame to the store. `fold.nu` reads the frames into the board as it stands, and `view.nu` turns the board into what the templates expect.
 
 | topic | meta |
 |---|---|
@@ -25,20 +25,15 @@ frame on an `n3.*` topic. `fold.nu` folds the frames into the board, and
 | `n3.stack` | `{name, clips, at}`; a name already used adds to that stack |
 | `n3.stack.update` | `{id, name?, clips?, closed?, at}` |
 
-Clips and stacks are kept the way Stacks2 keeps them in xs: a clip's text
-lives in the CAS, a change to it is a new frame with the new text, and a
-stack's changes are frames merged over it.
+A clip's text is the content of its frame, in the store's CAS. Editing a clip appends a new frame with the new text, so earlier versions stay. Stacks2 keeps its clips the same way.
 
-The engine reads `GET /pending` and answers with `POST /respond/<task>` and
-`POST /cards/<id>`, as on n2. It makes and changes clips and stacks as on
-n2 too: `POST /clips {type?, text, stack?}`, `POST /clips/<id> {clip_text}`,
-`POST /stacks {name, clips}`, `POST /stacks/<id> {name?, clips?, closed?}`,
-and reads them at `/clips.json?only=<ids>` and `/stacks.json`.
+## The engine
 
-Mermaid diagrams in a card are drawn to SVG on the server by `n3-mermaid`, a
-small command on [merman](https://crates.io/crates/merman) in
-`tools/n3-mermaid`, which n3 runs from `bin/`. Build it once on each machine
-(Rust 1.95 or later):
+The engine waits on `GET /pending`, a stream of what needs it, and answers with `POST /respond/<task>` and `POST /cards/<id>`. It makes clips with `POST /clips {type?, text, stack?}` and stacks with `POST /stacks {name, clips}`, changes them with `POST /clips/<id> {clip_text}` and `POST /stacks/<id> {name?, clips?, closed?}`, and reads them at `/clips.json?only=<ids>` and `/stacks.json`.
+
+## Diagrams
+
+n3 draws a card's Mermaid diagrams as SVG on the server, with `n3-mermaid`, a small command built on [merman](https://crates.io/crates/merman) in `tools/n3-mermaid`. Build it once on each machine, with Rust 1.95 or later:
 
 ```
 cd tools/n3-mermaid && cargo build --release && mkdir -p ../../bin && cp target/release/n3-mermaid ../../bin/
