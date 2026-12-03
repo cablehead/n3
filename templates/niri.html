@@ -299,7 +299,7 @@
       // its chips are that box's: none carried over from another (n2 #12848)
       window.n2ChipsDraw?.(menuEl.querySelector('form'));
     };
-    let rows = [], sel = 0, sleeping = false, opening = false;
+    let rows = [], sel = 0, sleeping = false, opening = false, finding = false;
     const put = (i, t) => { i.value = t; i.dispatchEvent(new Event('input', {bubbles: true})); };
     const build = () => {
       const c = cols().find((x) => x.dataset.thread === here), t = mIn.value.trim();
@@ -341,10 +341,22 @@
       // narrows them by name (n2 #14296)
       const shut = [...document.querySelectorAll('#niri-closed > li')].map((li) => ({label: li.textContent, run: () => openStack(li.dataset.id)}));
       if (opening) { rows = t ? shut.filter((r) => hit(r.label)) : shut; sel = 0; const head = menuEl.querySelector(':scope > p'); head.hidden = false; head.textContent = 'Open stack'; draw(); return; }
+      // Find thread… lists the open columns as they sit; what you type ranks
+      // them by how many of its words each holds anywhere in its cards, so a
+      // question finds the thread that talked about it; Enter slides there
+      // (n3 #197). A long word matches by its start: "zooming" finds "zoom".
+      if (finding) {
+        const words = (t.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) || []).map((w) => w.slice(0, Math.max(4, w.length - 3)));
+        const name = (x) => x.dataset.lane === 'stack' ? `Stack ${x.querySelector('.stack-head b')?.textContent || ''}` : `#${x.dataset.thread} ${cut(x.querySelector('.card .text')?.textContent.trim() || '')}`;
+        const found = cols().map((x) => { const all = x.textContent.toLowerCase(); return {x, n: words.filter((w) => all.includes(w)).length}; });
+        rows = (words.length ? found.filter((f) => f.n).sort((a, b) => b.n - a.n) : found).map(({x}) => ({label: name(x), run: () => go(x.dataset.thread)}));
+        sel = 0; const head = menuEl.querySelector(':scope > p'); head.hidden = false; head.textContent = 'Find thread'; draw(); return;
+      }
       let acts = btns.filter((b) => !/_open/.test(b.getAttribute('data-show') || '')).map((b) => ({label: b.textContent.trim().replace(/^./, (x) => x.toUpperCase()), run: () => b.click()}));
       if (times.length) acts.unshift({label: 'Sleep\u2026', keep: true, run: () => { sleeping = true; mIn.value = ''; build(); }});
       if (c?.dataset.lane === 'stack') acts.push({label: 'Close stack', run: () => closeStack(c.dataset.thread.slice(1))});
       if (shut.length) acts.push({label: 'Open stack\u2026', keep: true, found: true, run: () => { opening = true; mIn.value = ''; build(); }});
+      acts.push({label: 'Find thread\u2026', keep: true, found: true, run: () => { finding = true; mIn.value = ''; build(); }});
       acts.push({label: 'New task', run: () => newTask()});
       acts.push({label: 'Keyboard shortcuts', key: '?', run: () => keysShow()});
       // each row's key, as the list ? shows has it
@@ -373,7 +385,7 @@
     // what you typed stays in the box when the menu closes (a click on the
     // page, the record button), and goes once a row has used it (n2 #12800)
     const run = (n) => { const r = rows[n]; if (!r?.keep) close(); r?.run(); if (!r?.keep) mIn.value = ''; };
-    const open = (mode) => { menuEl.hidden = false; sleeping = mode === 'sleep'; opening = false; build(); mIn.focus({preventScroll: true}); };
+    const open = (mode) => { menuEl.hidden = false; sleeping = mode === 'sleep'; opening = false; finding = mode === 'find'; build(); mIn.focus({preventScroll: true}); };
     // Close stack takes the stack and its tasks off the page, and the column
     // next to it is picked; Open stack brings it back, picked, once the page
     // has drawn it (n2 #14296)
@@ -396,7 +408,7 @@
       const down = e.key === 'ArrowDown' || (e.ctrlKey && e.key === 'n'), up = e.key === 'ArrowUp' || (e.ctrlKey && e.key === 'p');
       if (down || up) { e.preventDefault(); sel = (sel + (down ? 1 : -1) + rows.length) % rows.length; draw(); }
       else if (e.key === 'Enter') { e.preventDefault(); run(sel); }
-      else if (e.key === 'Escape') { e.preventDefault(); if (sleeping || opening) { sleeping = opening = false; mIn.value = ''; build(); } else close(); }
+      else if (e.key === 'Escape') { e.preventDefault(); if (sleeping || opening || finding) { sleeping = opening = finding = false; mIn.value = ''; build(); } else close(); }
     });
     mIn.addEventListener('blur', () => setTimeout(() => { if (!menuEl.contains(document.activeElement)) close(); }));
     const go = (id, near) => { here = id; cardPick = ''; sessionStorage.setItem('niri-here', id); place = -1; mark(true, true, near); };
@@ -423,13 +435,14 @@
     const col = (d) => { const all = cols(), i = all.findIndex((c) => c.dataset.thread === here); return all[Math.max(0, Math.min(all.length - 1, i + d))]; };
     const step = (d) => {
       const c = colOf(here); if (!c) return;
-      const {cards, top} = topOf(c), to = cards[Math.max(0, Math.min(cards.length - 1, cards.indexOf(pickedCard()) + d))];
-      if (!to) return;
+      const {cards, top} = topOf(c), from = pickedCard();
+      let to = cards[Math.max(0, Math.min(cards.length - 1, cards.indexOf(from) + d))];
+      // k stops at a stack's first clip: one step up doesn't leave the clips
+      // for the stack's head (Shift+K still goes there) (n3 #195)
+      if (d === -1 && to?.classList.contains('stack-head') && from !== to) to = from;
+      if (!to || to === from) return;
       cardPick = to.id; markCard();
-      // the stack's head sticks to the top, so it is always "there": picking
-      // it goes to the stack's start instead (n3 #195)
-      if (to.classList.contains('stack-head')) c.scrollTo({top: 0, behavior: 'smooth'});
-      else c.scrollBy({top: top(to), behavior: 'smooth'});
+      c.scrollBy({top: top(to), behavior: 'smooth'});
     };
     // New with a stack picked (n2 #13155): the request's page is the stack's,
     // /stacks/<id>/, so the task belongs to it; with a task picked, this page
@@ -467,6 +480,7 @@
       {label: 'Last card', key: '\u21e7J', run: () => step(Infinity)},
       {label: 'First card', key: '\u21e7K', run: () => step(-Infinity)},
       {label: 'New task', key: 'N', run: () => newTask()},
+      {label: 'Find thread\u2026', key: '/', run: () => open('find')},
       {label: 'Clear', key: 'C', run: () => act('clear')?.click()},
       {label: 'Sleep\u2026', key: 'S', run: () => open('sleep')},
       {label: 'Wake', key: 'W', run: () => act('wake')?.click()},
