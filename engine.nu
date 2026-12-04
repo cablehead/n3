@@ -334,7 +334,17 @@ def phrase-cells []: string -> list<record<n: int, cell: string>> {
   } | flatten
 }
 
+# A card is made of boundary objects (n3 #1272): its prose, its tables, its
+# diagrams. Each kind may have a lint, and the card check runs it on every
+# object of that kind in the card; a break names the line it is on.
 def card-breaks []: string -> list<string> {
+  let text = $in
+  if ($text | str trim | is-empty) { return ["empty: a card needs text"] }
+  [($text | lint-prose) ($text | lint-tables) ($text | diagrams | each {|d| $d | lint-diagram } | flatten)] | flatten
+}
+
+# prose: whole sentences that say the thing, in plain ASCII
+def lint-prose []: string -> list<string> {
   let text = $in
   let opener = $text | first-sentence
   let word = {|re| $re | str replace --all 'WORD' $COUNT_WORD }
@@ -344,15 +354,49 @@ def card-breaks []: string -> list<string> {
     $l.text | parse --regex $lead_re | each {|m| {n: $l.n, lead: $m.lead} }
   } | flatten
   [
-    (if ($text | str trim | is-empty) { ["empty: a card needs text"] } else { [] })
     (if $counted { [$"counted-opener: the first sentence counts what follows \(\"($opener | str substring 0..<60)\"\); say the thing instead"] } else { [] })
     (if $text =~ '[\x{2013}\x{2014}]' { ["ascii: an em or en dash"] } else { [] })
     ($text | bare-codes | each {|c| $"linked-code: line ($c.n): ($c.code) is not a link; link it and say what, whose, when" })
     ($leads | where {|l| not ($counted and ($opener | str contains ($l.lead | str replace --regex '[.:]+$' ''))) }
       | each {|l| $"counted-lead: line ($l.n): \"($l.lead | str substring 0..<60)\" is only a count; name the items instead" })
     ($text | wh-fragments | each {|w| $"wh-fragment: line ($w.n): \"($w.frag)\" stands in for a noun; name the thing, or ask it as a question" })
-    ($text | phrase-cells | each {|c| $"table-prose: line ($c.n): \"($c.cell)\" is a phrase; a table is for tabular data, every cell a value, so say it in sentences" })
   ] | flatten
+}
+
+# a table: tabular data, every cell a value
+def lint-tables []: string -> list<string> {
+  phrase-cells | each {|c| $"table-prose: line ($c.n): \"($c.cell)\" is a phrase; a table is for tabular data, every cell a value, so say it in sentences" }
+}
+
+# a card's mermaid diagrams, each with the line its fence opens on
+def diagrams []: string -> list<record<n: int, src: string>> {
+  let lines = $in | card-lines
+  mut rows = []
+  mut at = 0  # the line the open diagram's fence is on; 0: none open
+  mut src = []
+  for l in $lines {
+    let t = $l.text | str trim
+    if $at == 0 {
+      if $t == '```mermaid' { $at = $l.n; $src = [] }
+    } else if $t == '```' {
+      $rows = ($rows | append {n: $at, src: ($src | str join "\n")})
+      $at = 0
+    } else {
+      $src = ($src | append $l.text)
+    }
+  }
+  $rows
+}
+
+# a diagram: one the board's drawer can draw, as the board would draw it
+def lint-diagram []: record<n: int, src: string> -> list<string> {
+  let d = $in
+  let drawer = $env.N3_MERMAID? | default ($here | path join bin n3-mermaid)
+  if not ($drawer | path exists) { return [] }
+  let run = do { $d.src | ^$drawer check } | complete
+  if $run.exit_code == 0 and ($run.stdout | str starts-with "<svg") { return [] }
+  let why = $run.stdout + $run.stderr | lines | where {|l| $l | str trim | is-not-empty } | first | default "no picture"
+  [$"diagram: line ($d.n): the board can't draw it: ($why | str substring 0..<120)"]
 }
 
 export def check [...cards: path] {
