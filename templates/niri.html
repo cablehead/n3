@@ -169,7 +169,14 @@
       const cards = cardsOf(c), last = cards[cards.length - 1] || null;
       cardPick = last?.id || ''; return last;
     };
-    const markCard = () => { const k = pickedCard(); for (const x of box.querySelectorAll(':is(.card, .stack-head).picked')) if (x !== k) x.classList.remove('picked'); k?.classList.add('picked'); };
+    // where you are is kept in the address as you move, so a refresh comes
+    // back to it (n3 #1457); before, only following a link wrote it
+    // It waits for your first key or click, so the address the page was
+    // opened with is read before anything is written over it.
+    let moved = false;
+    addEventListener('keydown', () => { moved = true; }, true); addEventListener('pointerdown', () => { moved = true; }, true);
+    const keepSpot = () => { if (!moved || !here) return; const a = location.pathname + location.search + spot(); if (a !== location.pathname + location.search + location.hash) history.replaceState(history.state, '', a); };
+    const markCard = () => { const k = pickedCard(); for (const x of box.querySelectorAll(':is(.card, .stack-head).picked')) if (x !== k) x.classList.remove('picked'); k?.classList.add('picked'); keepSpot(); };
     const remember = () => { seenAt = {}; for (const c of cols()) seenAt[c.dataset.thread] = at(c); markCard(); };
     // the footer's Actions and place, and the menu, follow the picked column
     const still = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -238,6 +245,7 @@
       if (!all.some((c) => c.dataset.thread === here)) { here = (landOn && all.some((c) => c.dataset.thread === landOn) ? landOn : all[Math.min(Math.max(place, 0), all.length - 1)]?.dataset.thread) || ''; landOn = ''; sessionStorage.setItem('niri-here', here); place = -1; }
       all.forEach((c) => c.classList.toggle('here', c.dataset.thread === here));
       drawTabs();
+      keepSpot();
       // a column opens at its newest card, and follows new ones
       all.forEach((c) => { const n = +c.dataset.n, list = scroller(c); if (seen[c.dataset.thread] !== n) { seen[c.dataset.thread] = n; list.scrollTop = list.scrollHeight; } });
       // the view follows the thread only when it changed place, so a

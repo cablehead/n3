@@ -332,6 +332,18 @@ def settled(b, port):
     assert f'id="nc-{t}"' in html() and 'data-lane="finished"' in html().split(f'id="nc-{t}"')[1][:300], "a settled thread isn't in the finished lane"
 
 
+def spot_reload(b, port):
+    one = request(port, "quokka contract: the first thread")
+    two = request(port, "quokka contract: the second thread")
+    pg = page(b, port, f"#col-{one}")
+    until(lambda: pg.evaluate("document.querySelector('.niri-col.here')?.dataset.thread") == one, "the page didn't open at the first thread")
+    pg.click(f"#nc-{two} .card .card-head"); pg.wait_for_timeout(500)
+    until(lambda: pg.evaluate("document.querySelector('.niri-col.here')?.dataset.thread") == two, "a click didn't move to the second thread")
+    pg.reload(); pg.wait_for_timeout(1500)
+    until(lambda: pg.evaluate("document.querySelector('.niri-col.here')?.dataset.thread") == two, "a refresh didn't come back to where you were")
+    pg.close()
+
+
 def menu_scroll(b, port):
     for i in range(30): request(port, f"yakcontract number {i}")
     pg = page(b, port)
@@ -539,7 +551,7 @@ def real_store(b, port):
 
 CHECKS = {"board.draws": board_draws, "send.new": send_new, "respond.inflight": respond_inflight, "ask.pick": ask_pick,
           "followup.menu": followup_menu, "clear.leaves": clear_leaves, "stash.returns": stash_returns, "tag.filter": tag_filter,
-          "focus.document": focus_document, "takeout.menu": takeout_menu, "clear.any": clear_any, "clear.doc": clear_doc, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "menu.scroll": menu_scroll, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "annotate": annotate, "thread.tab": thread_tab,
+          "focus.document": focus_document, "takeout.menu": takeout_menu, "clear.any": clear_any, "clear.doc": clear_doc, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "menu.scroll": menu_scroll, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "annotate": annotate, "thread.tab": thread_tab,
           "doc.title": doc_title, "live.column": live_column, "live.move": live_move, "rec.keys": rec_keys, "video.inline": video_inline, "clip.versions": clip_versions, "design.draws": design_draws, "real.store": real_store}
 
 

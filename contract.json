@@ -25,6 +25,7 @@
     {"id": "followup.moving", "says": "a follow-up can be sent from the Actions menu while the engine has a card in flight, queued for it"},
     {"id": "tab.order", "says": "the tabs run newest first, a document as new as the newest of its own column and its threads' columns"},
     {"id": "card.settled", "says": "a settled card closes its thread: drawn on a calm background of its own, with the thread finished"},
+    {"id": "spot.reload", "says": "a refresh comes back to the column and card you were on, however you got there"},
     {"id": "menu.scroll", "says": "Ctrl+N down a long list in the Actions menu, Find stack's results among them, keeps the picked row in view"},
     {"id": "thread.tab", "says": "A thread in no document has a tab of its own, named from all its cards by this host's namer, renamed as the thread moves on"},
     {"id": "drop.clip", "says": "Drop clip, in the Actions menu on a picked clip, takes it out of its document"},
