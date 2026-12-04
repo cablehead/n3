@@ -141,6 +141,17 @@ def clear_any(b, port):
     pg.close()
 
 
+def clear_doc(b, port):
+    t = request(port, "a thread in a document, to clear")
+    s = document(port, "Clear lands here", task=t)
+    respond(port, t, {"text": "Done.", "status": "done"})
+    until(lambda: on_board(port, t, f"s{s}"), "the thread isn't in its document")
+    pg = page(b, port, f"#col-{t}")
+    pg.keyboard.press("c")
+    until(lambda: pg.evaluate("document.querySelector('.niri-col.here')?.dataset.thread") == f"s{s}", "clearing the thread didn't land on its document")
+    pg.close()
+
+
 def keys_wide(b, port):
     t = request(port, "a column to widen")
     pg = page(b, port, f"#col-{t}")
@@ -410,7 +421,7 @@ def real_store(b, port):
 
 CHECKS = {"board.draws": board_draws, "send.new": send_new, "respond.inflight": respond_inflight, "ask.pick": ask_pick,
           "followup.menu": followup_menu, "clear.leaves": clear_leaves, "stash.returns": stash_returns, "tag.filter": tag_filter,
-          "focus.document": focus_document, "takeout.menu": takeout_menu, "clear.any": clear_any, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.gone": find_gone,
+          "focus.document": focus_document, "takeout.menu": takeout_menu, "clear.any": clear_any, "clear.doc": clear_doc, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.gone": find_gone,
           "doc.title": doc_title, "live.column": live_column, "live.move": live_move, "rec.keys": rec_keys, "video.inline": video_inline, "clip.versions": clip_versions, "design.draws": design_draws, "real.store": real_store}
 
 

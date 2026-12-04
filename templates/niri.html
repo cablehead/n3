@@ -235,7 +235,7 @@
       const all = cols();
       // the column you were in has gone (cleared): the one now in its place
       // takes over, so you stay where you were (n2 #11782)
-      if (!all.some((c) => c.dataset.thread === here)) { here = all[Math.min(Math.max(place, 0), all.length - 1)]?.dataset.thread || ''; sessionStorage.setItem('niri-here', here); place = -1; }
+      if (!all.some((c) => c.dataset.thread === here)) { here = (landOn && all.some((c) => c.dataset.thread === landOn) ? landOn : all[Math.min(Math.max(place, 0), all.length - 1)]?.dataset.thread) || ''; landOn = ''; sessionStorage.setItem('niri-here', here); place = -1; }
       all.forEach((c) => c.classList.toggle('here', c.dataset.thread === here));
       drawTabs();
       // a column opens at its newest card, and follows new ones
@@ -515,7 +515,11 @@
     // Clear, on any column, whatever its state (n3 #974): a thread with its
     // own clear button goes as that button sends it; any other thread, or a
     // document, is cleared straight away
+    // clearing the column you're on, in a document, lands you on the
+    // document, rather than on the column that slides into its place (n3 #1167)
+    let landOn = '';
     const clearCol = (c) => {
+      landOn = c.dataset.thread === here ? (c.dataset.stack || '').split(' ')[0] : '';
       if (c.dataset.lane === 'stack') return tag(c, 'cleared', true);
       const b = [...c.querySelectorAll('.sv-thread-acts button.act')].find((x) => x.textContent.trim().toLowerCase() === 'clear');
       return b ? b.click() : fetch(`/clear/${c.dataset.thread}`, {method: 'POST'});
