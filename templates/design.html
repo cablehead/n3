@@ -23,7 +23,8 @@
   .story #niri-cols { --col: min(36rem, 100%); display: grid; grid-auto-flow: column; grid-auto-columns: var(--col); gap: var(--size-1); }
   .story .niri-col { overflow: visible; }
   /* a story with controls above its columns: narrower columns, side by side */
-  .clear-demo { gap: var(--size-1); margin-bottom: var(--size--1); }
+  .clear-demo { gap: var(--size-1); margin-bottom: var(--size--1); flex-wrap: wrap; }
+  .clear-demo > * { white-space: nowrap; }
   .clear-demo ~ #niri-cols { --col: 26rem; overflow-x: auto; }
   .story .bar { display: flex; align-items: center; min-height: 46px; padding-inline: var(--size-1); background: var(--neutral-3); border-radius: 8px; }
   /* ?bare: only the stories, for a clip's frame */
