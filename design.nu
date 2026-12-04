@@ -64,7 +64,7 @@ export const CATALOG = [
   {slug: "snoozed" title: "snoozed" desc: "a task waiting on something outside (CI, a release, a time), quiet until it moves."}
   {slug: "stashed" title: "stashed" desc: "a thread put away until something ends it: a time (Sleep), or another thread finishing; its column says which."}
   {slug: "markdown" title: "markdown" desc: "everything a card can say: headings, lists, links, code, a table, a quote and a diagram."}
-  {slug: "pr-card" title: "pr card" desc: "a pull request's state: one badge, the first state in the list that holds."}
+  {slug: "pr-card" title: "pr card" desc: "a pull request: one badge for its state, then lines removed and added for each kind of file."}
   {slug: "document" title: "document" desc: "a stack: a column of clips, each edited in place, with its tags."}
   {slug: "clip-edit" title: "clip edit" desc: "your edit of a clip, filed as a task in the clip's document, with what changed."}
   {slug: "in-a-document" title: "in a document" desc: "a thread that belongs to a document, and carries tags: links to each."}
@@ -174,6 +174,19 @@ export def stories [slug: string]: nothing -> list {
     ]
     # the PR states clip, moved here from the pr card document (n3 #1331)
     "pr-card" => [
+      {label: "a PR card: its state badge, then lines removed and added for each kind of file" frames: {|b| [
+        {topic: "n3.clip" meta: {type: "html" text: r#'<p data-pr="yoke #6" data-state="merged" data-checks="green"><a href="https://github.com/cablehead/yoke/pull/6"><strong>yoke #6</strong></a> <span class="badge st-info">merged</span></p>
+<svg viewBox="0 0 400 66" width="100%" role="img" aria-label="dependencies 17 removed, 17 added; CI 1 removed, 3 added">
+<text x="0" y="15" font-size="12" fill="currentColor">dependencies</text>
+<rect x="155" y="4" width="85" height="14" fill="var(--error-7)"/><rect x="240" y="4" width="85" height="14" fill="var(--ok-7)"/>
+<text x="0" y="37" font-size="12" fill="currentColor">CI</text>
+<rect x="235" y="26" width="5" height="14" fill="var(--error-7)"/><rect x="240" y="26" width="15" height="14" fill="var(--ok-7)"/>
+<line x1="240" y1="0" x2="240" y2="44" stroke="currentColor" stroke-width="1"/>
+<text x="155" y="60" font-size="12" fill="currentColor">&#8722;18</text><text x="325" y="60" font-size="12" fill="currentColor" text-anchor="end">+20</text>
+</svg>
+<p>Fixes 10 of 30 security alerts.</p>'# at: (ago 10)}}
+        {topic: "n3.stack" meta: {name: "the pr card" clips: [($b + 1)] at: (ago 10)}}
+      ] }}
       {label: "a PR's states, each with its badge" frames: {|b| [
         {topic: "n3.clip" meta: {type: "html" text: r#'<h2>PR states</h2>
 <p>One badge per PR, for the first state in this list that holds: the one thing standing between it and merged.</p>
