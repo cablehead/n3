@@ -150,6 +150,14 @@ def clear_doc(b, port):
     pg.keyboard.press("c")
     until(lambda: pg.evaluate("document.querySelector('.niri-col.here')?.dataset.thread") == f"s{s}", "clearing the thread didn't land on its document")
     pg.close()
+    # the same from the thread's own Clear button
+    u = request(port, "another thread in the document, to clear")
+    http(port, f"/tasks/{u}", {"stack": int(s)})
+    respond(port, u, {"text": "Done.", "status": "done"})
+    pg = page(b, port, f"#col-{u}")
+    pg.evaluate(f"[...document.querySelectorAll('#nc-{u} .sv-thread-acts button.act')].find((x) => x.textContent.trim().toLowerCase() === 'clear').click()")
+    until(lambda: pg.evaluate("document.querySelector('.niri-col.here')?.dataset.thread") == f"s{s}", "the thread's Clear button didn't land on its document")
+    pg.close()
 
 
 def keys_wide(b, port):

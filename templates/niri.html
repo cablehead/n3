@@ -518,6 +518,11 @@
     // clearing the column you're on, in a document, lands you on the
     // document, rather than on the column that slides into its place (n3 #1167)
     let landOn = '';
+    // the thread's own Clear button too, wherever it is pressed
+    document.addEventListener('click', (e) => {
+      const b = e.target.closest?.('.sv-thread-acts button.act'), c = b?.closest('.niri-col');
+      if (c && b.textContent.trim().toLowerCase() === 'clear') landOn = c.dataset.thread === here ? (c.dataset.stack || '').split(' ')[0] : '';
+    }, true);
     const clearCol = (c) => {
       landOn = c.dataset.thread === here ? (c.dataset.stack || '').split(' ')[0] : '';
       if (c.dataset.lane === 'stack') return tag(c, 'cleared', true);
