@@ -153,9 +153,9 @@ export def stories [slug: string]: nothing -> list {
     ]
     "in-a-document" => [
       {label: "a thread in a document, tagged: the document's link and each tag's" frames: {|b| [
-        {topic: "n3.clip" meta: {type: "Markdown" text: "## How Find thread searches\n\nNo index: each keystroke reads the text of every open column." at: (ago 50)}}
-        {topic: "n3.stack" meta: {name: "Find thread" clips: [($b + 1)] at: (ago 50)}}
-        (req "Should Find thread search cleared threads too?" 40 --page $"/stacks/($b + 2)/")
+        {topic: "n3.clip" meta: {type: "Markdown" text: "## How Find stack searches\n\nNo index: each keystroke reads the text of every open column." at: (ago 50)}}
+        {topic: "n3.stack" meta: {name: "Find stack" clips: [($b + 1)] at: (ago 50)}}
+        (req "Should Find stack search cleared threads too?" 40 --page $"/stacks/($b + 2)/")
         (resp ($b + 3) "**Yes: it now searches every card and clip, cleared and closed too.**" 30)
         {topic: "n3.tag" meta: {target: $"($b + 3)" tag: "n3" on: true}}
       ] }}

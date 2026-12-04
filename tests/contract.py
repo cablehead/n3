@@ -255,7 +255,7 @@ def find_fts(b, port):
     t = request(port, "zebracontract is the word to find")
     pg = page(b, port)
     pg.keyboard.press("/"); pg.wait_for_timeout(300); pg.keyboard.type("zebracontract")
-    until(lambda: pg.evaluate(f"[...document.querySelectorAll('#niri-menu .choice')].some((e) => e.textContent.includes('#{t} '))"), "Find thread didn't list the thread")
+    until(lambda: pg.evaluate(f"[...document.querySelectorAll('#niri-menu .choice')].some((e) => e.textContent.includes('#{t} '))"), "Find stack didn't list the thread")
     pg.close()
 
 

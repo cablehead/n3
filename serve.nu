@@ -90,7 +90,7 @@ def patches [rows: list, was: list, ids: list]: nothing -> list {
   }
   $gone | append $placed
 }
-# Find thread's search (n3 #505, #518): every card's and clip's text in an
+# Find stack's search (n3 #505, #518): every card's and clip's text in an
 # in-memory FTS5 table in stor, rebuilt whenever the board has changed since
 # (about 16 ms for n3's ~500 cards). A thread's row is its root's id; a
 # clip's is its stack's, as s<id>.

@@ -17,7 +17,7 @@
     {"id": "add.menu", "says": "\"Add to document\u2026\" in a thread's menu, then typing a document's name and picking it, adds the thread to that document"},
     {"id": "paste.menu", "says": "a picture pasted into a document's Cmd+K menu goes with what you send from it, and the New box doesn't open, before or after"},
     {"id": "keys.jk", "says": "K picks the card before, J the next one"},
-    {"id": "find.fts", "says": "Find thread (/) lists a thread whose card holds the words typed"},
+    {"id": "find.fts", "says": "Find stack (/) lists a thread whose card holds the words typed"},
     {"id": "doc.title", "says": "a document's title stays in view while its clips scroll"},
     {"id": "live.column", "says": "a change reaches an open page within a second, as the changed column alone, not the whole board"},
     {"id": "live.move", "says": "a thread that gets a new card moves to the front of an open page, once, with no copy of it left behind"},

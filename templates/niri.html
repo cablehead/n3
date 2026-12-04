@@ -377,19 +377,19 @@
         ];
         sel = 0; const head = menuEl.querySelector(':scope > p'); head.hidden = false; head.textContent = `Filter: ${chip?.textContent.replace(/\u25be/, '').trim() || 'Open'}`; draw(); return;
       }
-      // Find thread… lists the open columns as they sit; what you type ranks
+      // Find stack… lists the open columns as they sit; what you type ranks
       // them by how many of its words each holds anywhere in its cards, so a
       // question finds the thread that talked about it; Enter slides there
       // (n3 #197). A long word matches by its start: "zooming" finds "zoom".
       if (finding) {
-        // Find thread: with nothing typed, the columns as they sit; typed,
+        // Find stack: with nothing typed, the columns as they sit; typed,
         // the full-text search over every card and clip, cleared threads and
         // stashed documents too, ranked, each with the passage that matched
         // (n3 #518, #822)
         const words = t.match(/[\p{L}\p{N}]{2,}/gu) || [];
         const name = (x) => x.dataset.lane === 'stack' ? `Document ${x.querySelector('.stack-head b')?.textContent || ''}` : `#${x.dataset.thread} ${cut(x.querySelector('.card .text')?.textContent.trim() || '')}`;
         rows = words.length ? [] : cols().map((x) => ({label: name(x), run: () => go(x.dataset.thread)}));
-        sel = 0; const head = menuEl.querySelector(':scope > p'); head.hidden = false; head.textContent = 'Find thread'; draw();
+        sel = 0; const head = menuEl.querySelector(':scope > p'); head.hidden = false; head.textContent = 'Find stack'; draw();
         if (words.length) {
           const asked = t;
           fetch(`/search?q=${encodeURIComponent(t)}`).then((r) => r.json()).then((hits) => {
@@ -434,7 +434,7 @@
       // is one of the rows that act on no one thing (rest)
       acts.push({label: 'New thread', rest: c?.dataset.lane !== 'stack', run: () => newTask()});
       acts.push({label: 'Filter\u2026', rest: true, keep: true, found: true, run: () => { filtering = true; mIn.value = ''; build(); }});
-      acts.push({label: 'Find thread\u2026', rest: true, keep: true, found: true, run: () => { finding = true; mIn.value = ''; build(); }});
+      acts.push({label: 'Find stack\u2026', rest: true, keep: true, found: true, run: () => { finding = true; mIn.value = ''; build(); }});
       acts.push({label: 'Keyboard shortcuts', rest: true, key: '?', run: () => keysShow()});
       // each row's key, as the list ? shows has it
       for (const r of acts) r.key = KEYS.find((k) => k.label === r.label)?.key || r.key;
@@ -633,7 +633,7 @@
       {label: 'Last card', key: '\u21e7J', run: () => step(Infinity)},
       {label: 'First card', key: '\u21e7K', run: () => step(-Infinity)},
       {label: 'New thread', key: 'N', run: () => newTask()},
-      {label: 'Find thread\u2026', key: '/', run: () => open('find')},
+      {label: 'Find stack\u2026', key: '/', run: () => open('find')},
       {label: 'Clear', key: 'C', run: () => { const c = cols().find((x) => x.dataset.thread === here); if (c) clearCol(c); }},
       {label: 'Sleep\u2026', key: 'S', run: () => open('sleep')},
       {label: 'Wake', key: 'W', run: () => act('wake')?.click()},
