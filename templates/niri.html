@@ -175,7 +175,7 @@
     // opened with is read before anything is written over it.
     let moved = false;
     addEventListener('keydown', () => { moved = true; }, true); addEventListener('pointerdown', () => { moved = true; }, true);
-    const keepSpot = () => { if (!moved || !here) return; const a = location.pathname + location.search + spot(); if (a !== location.pathname + location.search + location.hash) history.replaceState(history.state, '', a); };
+    const keepSpot = () => { if (!moved || !here) return; const a = addr(spotAt()); if (a !== location.pathname + location.search + location.hash) history.replaceState(history.state, '', a); };
     const markCard = () => { const k = pickedCard(); for (const x of box.querySelectorAll(':is(.card, .stack-head).picked')) if (x !== k) x.classList.remove('picked'); k?.classList.add('picked'); keepSpot(); };
     const remember = () => { seenAt = {}; for (const c of cols()) seenAt[c.dataset.thread] = at(c); markCard(); };
     // the footer's Actions and place, and the menu, follow the picked column
@@ -730,8 +730,7 @@
       // element's id, so the browser doesn't jump on its own.
       if (cols().some((c) => c.dataset.thread === id)) {
         e.preventDefault(); e.stopPropagation();
-        history.replaceState(history.state, '', location.pathname + location.search + spot());
-        location.hash = card ? `#k-${card.id.slice(2)}` : `#col-${id}`;
+        follow(card ? `k${card.id.slice(2)}` : id);
       }
       else if (s) { e.preventDefault(); e.stopPropagation(); openStack(s[1]); }
       // a thread kept off the page, cleared or in stashed documents only: it
@@ -741,7 +740,7 @@
         e.preventDefault(); e.stopPropagation();
         fetch(`/reach/${t[1]}`).then((r) => r.json()).then((w) => {
           if (!w.thread) return;
-          const there = () => { history.replaceState(history.state, '', location.pathname + location.search + spot()); location.hash = w.card !== w.thread ? `#k-${w.card}` : `#col-${w.thread}`; };
+          const there = () => follow(w.card !== w.thread ? `k${w.card}` : w.thread);
           const o = new MutationObserver(() => { if (cols().some((c) => c.dataset.thread === w.thread)) { o.disconnect(); there(); } });
           o.observe(box, {childList: true, subtree: true});
           if (w.cleared) fetch(`/clear/${w.thread}?undo=1`, {method: 'POST'});
@@ -755,11 +754,19 @@
     // a link to a task, #t-N (an old /#t-N link lands here when this is
     // home), picks its column (n2 #12485)
     const toTask = (hash) => { const m = hash.match(/^#t-(\d+)$/); if (m && cols().some((c) => c.dataset.thread === m[1])) go(m[1]); };
-    // where you are, as an address: the picked card, else the picked column
-    const spot = () => { const k = pickedCard(); return k?.classList.contains('card') ? `#k-${k.id.slice(2)}` : `#col-${here}`; };
+    // Where you are, kept in the address's query string as at= (n3 #1457):
+    // kN for a card, else the column (N, or sN for a document). The server
+    // receives it, so a reload or a bookmark opens there. An old link's
+    // #k-N or #col-X still works, and becomes at= once you move.
+    const spotAt = () => { const k = pickedCard(); return k?.classList.contains('card') ? `k${k.id.slice(2)}` : here; };
+    const addr = (at) => { const q = new URLSearchParams(location.search); q.set('at', at); return `${location.pathname}?${q}`.replace(/%2C/g, ','); };
+    const fromHash = (h) => { const k = h.match(/^#k-(\d+)$/), c = h.match(/^#col-(s?\d+)$/); return k ? `k${k[1]}` : c ? c[1] : ''; };
+    // following a link is a step: where you are now stays in this entry,
+    // and the link's place is a new one, so Back returns here (n3 #451)
+    const follow = (at) => { history.replaceState(history.state, '', addr(spotAt())); history.pushState(null, '', addr(at)); toSpot(at); };
     // an address's place: its card, slid to, or its column
-    const toSpot = (hash, jump) => {
-      const k = hash.match(/^#k-(\d+)$/), c = hash.match(/^#col-(s?\d+)$/);
+    const toSpot = (at, jump) => {
+      const k = at.match(/^k(\d+)$/), c = at.match(/^(s?\d+)$/);
       if (c && cols().some((x) => x.dataset.thread === c[1])) { go(c[1]); return; }
       const card = k && document.querySelector(`.niri-col #c-${k[1]}`); if (!card) return;
       // into another column, the card is jumped to, not slid to: the row's
@@ -769,7 +776,8 @@
       const id = card.closest('.niri-col').dataset.thread, moved = id !== here; go(id);
       cardPick = card.id; markCard(); card.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: jump || moved ? 'auto' : 'smooth'});
     };
-    addEventListener('hashchange', () => toSpot(location.hash));
+    addEventListener('hashchange', () => toSpot(fromHash(location.hash)));
+    addEventListener('popstate', () => toSpot(new URLSearchParams(location.search).get('at') || fromHash(location.hash)));
     // each redraw from the stream: keep the view on the thread you are in
     // The columns in order, newest first, by data-ms: a column the server
     // morphed in place with a new time moves to its place here (n3 #933).
@@ -785,7 +793,7 @@
     mark(true);
     toStatus(location.hash);
     toTask(location.hash);
-    toSpot(location.hash, true);
+    toSpot(new URLSearchParams(location.search).get('at') || fromHash(location.hash), true);
   })();
 </script>
 {% endblock %}

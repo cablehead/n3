@@ -355,6 +355,21 @@ def answer_card(b, port):
     pg.close()
 
 
+def place_query(b, port):
+    there = request(port, "ibex contract: the thread a link goes to")
+    here = request(port, "ibex contract: the thread with the link")
+    k = respond(port, here, {"text": f"See [#{there}](/requests/#t-{there}).", "status": "done"})
+    pg = page(b, port, f"#col-{here}")
+    until(lambda: pg.evaluate("document.querySelector('.niri-col.here')?.dataset.thread") == here, "the page didn't open at the thread with the link")
+    pg.click(f'#c-{k} a[href="/requests/#t-{there}"]'); pg.wait_for_timeout(800)
+    until(lambda: pg.evaluate("document.querySelector('.niri-col.here')?.dataset.thread") == there, "the link didn't go to its thread")
+    url = pg.evaluate("location.href")
+    assert "at=" in url and "#" not in url, f"the place isn't in the query string: {url}"
+    pg.go_back(); pg.wait_for_timeout(800)
+    until(lambda: pg.evaluate("document.querySelector('.niri-col.here')?.dataset.thread") == here, "Back didn't return to the card the link was on")
+    pg.close()
+
+
 def menu_scroll(b, port):
     for i in range(30): request(port, f"yakcontract number {i}")
     pg = page(b, port)
@@ -562,7 +577,7 @@ def real_store(b, port):
 
 CHECKS = {"board.draws": board_draws, "send.new": send_new, "respond.inflight": respond_inflight, "ask.pick": ask_pick,
           "followup.menu": followup_menu, "clear.leaves": clear_leaves, "stash.returns": stash_returns, "tag.filter": tag_filter,
-          "focus.document": focus_document, "takeout.menu": takeout_menu, "clear.any": clear_any, "clear.doc": clear_doc, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "menu.scroll": menu_scroll, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "annotate": annotate, "thread.tab": thread_tab,
+          "focus.document": focus_document, "takeout.menu": takeout_menu, "clear.any": clear_any, "clear.doc": clear_doc, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "menu.scroll": menu_scroll, "place.query": place_query, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "annotate": annotate, "thread.tab": thread_tab,
           "doc.title": doc_title, "live.column": live_column, "live.move": live_move, "rec.keys": rec_keys, "video.inline": video_inline, "clip.versions": clip_versions, "design.draws": design_draws, "real.store": real_store}
 
 
