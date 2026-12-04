@@ -270,6 +270,18 @@ def keys_jlast(b, port):
     pg.close()
 
 
+def menu_scroll(b, port):
+    for i in range(30): request(port, f"yakcontract number {i}")
+    pg = page(b, port)
+    pg.keyboard.press("/"); pg.wait_for_timeout(300); pg.keyboard.type("yakcontract")
+    until(lambda: pg.evaluate("document.querySelectorAll('#niri-menu .choice').length") >= 20, "Find stack didn't list the threads")
+    for _ in range(25): pg.keyboard.press("Control+n")
+    pg.wait_for_timeout(300)
+    seen = pg.evaluate("""(() => { const m = document.getElementById('niri-menu').getBoundingClientRect(), r = document.querySelector('#niri-menu .choice.picked').getBoundingClientRect(); return r.top >= m.top - 1 && r.bottom <= m.bottom + 1; })()""")
+    assert seen, "the picked row went out of view"
+    pg.close()
+
+
 def find_fts(b, port):
     t = request(port, "zebracontract is the word to find")
     pg = page(b, port)
@@ -453,7 +465,7 @@ def real_store(b, port):
 
 CHECKS = {"board.draws": board_draws, "send.new": send_new, "respond.inflight": respond_inflight, "ask.pick": ask_pick,
           "followup.menu": followup_menu, "clear.leaves": clear_leaves, "stash.returns": stash_returns, "tag.filter": tag_filter,
-          "focus.document": focus_document, "takeout.menu": takeout_menu, "clear.any": clear_any, "clear.doc": clear_doc, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip,
+          "focus.document": focus_document, "takeout.menu": takeout_menu, "clear.any": clear_any, "clear.doc": clear_doc, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "menu.scroll": menu_scroll,
           "doc.title": doc_title, "live.column": live_column, "live.move": live_move, "rec.keys": rec_keys, "video.inline": video_inline, "clip.versions": clip_versions, "design.draws": design_draws, "real.store": real_store}
 
 

@@ -468,7 +468,8 @@
       o.observe(box, {childList: true, subtree: true});
       fetch(`/clear/${h.target}?undo=1`, {method: 'POST'});
     };
-    const draw = () => mList.replaceChildren(...rows.map((r, n) => {
+    // the picked row stays in view as Ctrl+N and Ctrl+P move it (n3 #1370)
+    const draw = () => { mList.replaceChildren(...rows.map((r, n) => {
       if (r.head) { const h = document.createElement('p'); h.className = 'menu-head'; h.textContent = r.head; return h; }
       if (r.line) return document.createElement('hr');
       const b = document.createElement('button'); b.type = 'button'; b.className = n === sel ? 'choice picked' : 'choice'; b.setAttribute('role', 'option');
@@ -481,7 +482,7 @@
       // the pointer picks a row only when it moves: a redraw under a still
       // pointer would otherwise take the pick back from the keys (n2 #12800)
       b.addEventListener('click', () => run(n)); b.addEventListener('mousemove', (e) => { const xy = `${e.screenX},${e.screenY}`; if (xy === lastXY) return; lastXY = xy; if (sel !== n) { sel = n; draw(); } }); return b;
-    }));
+    })); mList.querySelector('.picked')?.scrollIntoView({block: 'nearest'}); };
     const close = () => { menuEl.hidden = true; menuEl.classList.remove('from-chip'); };
     // what you typed stays in the box when the menu closes (a click on the
     // page, the record button), and goes once a row has used it (n2 #12800)
