@@ -3,11 +3,19 @@
     with col, it draws that one column, as the columns actor stores it;
     serve.nu joins the rows into the board. -#}
 {%- from "cards.html" import card %}
-{#- a finished or waiting thread's follow up, sleep and clear, under its last card -#}
+{#- a finished or waiting thread's follow up, sleep and clear, under its last card;
+    a moving one's follow up, queued for the engine -#}
 {%- macro thread_acts(t) %}
 {%- if t.lane in ["finished", "snoozed"] and not t.asleep_ask %}
 <div class="sv-thread-acts" id="sv-acts-{{ t.request.id }}" data-thread="{{ t.request.id }}" {{ t.area | safe }}>
 <details class="followup-box" id="fu-{{ t.request.id }}" data-preserve-attr="open"><summary>{{ t.acts.foot_follow | safe }}{{ t.acts.foot_sleep | default("") | safe }}{{ t.acts.foot_clear | safe }}</summary>
+{{ t.followup_box | safe }}
+</details>
+{{- t.class_line | default("") | safe }}
+</div>
+{%- elif t.lane == "moving" %}
+<div class="sv-thread-acts" id="sv-acts-{{ t.request.id }}" data-thread="{{ t.request.id }}" {{ t.area | safe }}>
+<details class="followup-box" id="fu-{{ t.request.id }}" data-preserve-attr="open"><summary>{{ t.acts.foot_follow | safe }}</summary>
 {{ t.followup_box | safe }}
 </details>
 {{- t.class_line | default("") | safe }}

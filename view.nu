@@ -117,7 +117,12 @@ def focus-from [c: record]: nothing -> record {
 # the ones it was joined to or made, and, for a fork, those of the thread it
 # was forked from.
 export def stacks-of [b: record, q: record, --depth: int = 0]: nothing -> list {
-  let page = $q.page? | default "" | parse -r '^/stacks/(?<n>\d+)/' | get 0?.n
+  # an old request's page: its document counts only when it was sent from
+  # that document's own column; from a thread's column it was N, which joins
+  # no document (n3 #1404)
+  let col = $q.page? | default "" | parse -r '[?&]column=(?<c>s?\d+)' | get 0?.c
+  let sn = $q.page? | default "" | parse -r '^/stacks/(?<n>\d+)/' | get 0?.n
+  let page = if $sn != null and ($col == null or $col == $"s($sn)") { $sn } else { null }
   # a new thread joins the document it was asked about (Ask about); one
   # started with N only notes what had focus (n3 #1392)
   let about = if ($q.about? | default false) and $q.focus_doc? != null { [$q.focus_doc] } else { [] }
@@ -163,6 +168,9 @@ export def threads [--all, --only: list<string>]: record -> list {
     let fork = if $src == null { {} } else { {from: $src.id from_href: $"/requests/#t-($root)" from_label: $"#($root), card #($src.id)"} }
     let finished = $t.lane in [finished snoozed] and not ($t.asleep and $t.ask_lane == needs)
     let asking = $t.ask_lane == needs
+    # a follow-up can be sent while a card is in flight, queued for the
+    # engine (n3 #1404)
+    let moving = $t.lane == "moving"
     let edit = if $finished or $asking { {url: $"/followup/($id)" sig: $"fu($id)"} } else { null }
     let latest = $t.responses | last | default $t.request
     let ms = ms-of $latest.at
@@ -172,14 +180,14 @@ export def threads [--all, --only: list<string>]: record -> list {
       lane: $t.lane asleep: $t.asleep asleep_ask: ($t.asleep and $t.ask_lane == needs) class: "" class_line: "" stacks: (stacks-of $b $t.request) stack: (stacks-of $b $t.request | str join " ")
       stack_links: (stacks-of $b $t.request | each {|k| let n = $k | str substring 1..; {id: $n name: ($b.stacks | get -o $n | get -o name | default $k)} })
       since_ms: $ms since_ago: (ago-text $ms)
-      area: (if $finished or $asking { [(busy-area $"fu($id)" $"sleep($id)" $"wake($id)") (reset-signals {$"wake($id)_busy": false $"sleep($id)_open": false})] | str join " " } else { reset-signals {$"fu($id)": "" $"fu($id)_images": "" $"fu($id)_busy": false} })
-      followup_box: (if $finished { send-box $"fu($id)" $"/followup/($id)" "Follow up on this" } else { "" })
+      area: (if $finished or $asking or $moving { [(busy-area $"fu($id)" $"sleep($id)" $"wake($id)") (reset-signals {$"wake($id)_busy": false $"sleep($id)_open": false})] | str join " " } else { reset-signals {$"fu($id)": "" $"fu($id)_images": "" $"fu($id)_busy": false} })
+      followup_box: (if $finished or $moving { send-box $"fu($id)" $"/followup/($id)" "Follow up on this" } else { "" })
       acts: (if $finished or $asking { {
         foot_follow: (if $finished { act "follow up" } else { "" })
         # it names its action; the page's one list of actions runs it (n3 #1167)
         foot_clear: "<button type=\"button\" class=\"act\" data-action=\"clear\">clear</button>"
         foot_sleep: (if $t.asleep { act "wake" --show $"!$wake($id)_busy" --on $"$wake($id)_busy = true; @post\('/tag?target=($id)&tag=stashed&on=false'\)" --prevent } else { [(act "sleep" --on $"$sleep($id)_open = !$sleep($id)_open" --prevent) (do $at morning "until morning") (do $at monday "until Monday") (do $at hours "for 2 hours")] | str join "" })
-      } } else { {} })
+      } } else if $moving { {foot_follow: (act "follow up")} } else { {} })
     }
   }
 }
