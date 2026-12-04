@@ -93,7 +93,13 @@ export def step [f: record]: record -> record {
       let id = $b.n + 1
       let b = $b | update n $id | update clips { upsert ($id | into string) {id: $id type: ($m.type? | default "Markdown") hash: $f.hash at: ($m.at? | default "") source: ($m.source? | default null) versions: [{hash: $f.hash at: ($m.at? | default "") source: ($m.source? | default null)}]} }
       let s = $b.stacks | get -o ($m.stack? | default "" | into string)
-      if $s == null { $b } else { $b | put-stack ($s | update clips { append $id } | update at ($m.at? | default $s.at)) }
+      if $s == null { return $b }
+      let b = $b | put-stack ($s | update clips { append $id } | update at ($m.at? | default $s.at))
+      # the thread the clip was made from joins its document (n3 #1538),
+      # unless it was taken out of it
+      let t = if $m.source? == null { null } else { $b | card $m.source }
+      let k = $s.id | into string
+      if $t == null or $k in ($t.out? | default []) { $b } else { $b | put ($t | upsert stacks ($t.stacks? | default [] | append $k | uniq)) }
     }
     "n3.clip.update" => {
       let k = $m.id | into string
