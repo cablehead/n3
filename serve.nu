@@ -282,7 +282,16 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
       let fid = $u | split row "/" | get 2
       let f = .cat -T n3.upload | where id == $fid | get 0?
       if $f == null { return ("no such upload" | metadata set { merge {'http.response': {status: 404}} }) }
-      .cas $f.hash | metadata set { merge {'http.response': {headers: {content-type: $f.meta.type cache-control: "max-age=31536000, immutable"}}} }
+      let head = {content-type: $f.meta.type cache-control: "max-age=31536000, immutable" accept-ranges: bytes}
+      # a byte range, as Safari asks before it plays a video (n3 #1113)
+      let range = $req.headers | get -o range | default "" | parse -r '^bytes=(?<a>\d*)-(?<b>\d*)$' | get 0?
+      if $range == null { return (.cas $f.hash | metadata set { merge {'http.response': {headers: $head}} }) }
+      let data = .cas $f.hash | into binary
+      let size = $data | bytes length
+      let a = if $range.a == "" { [($size - ($range.b | into int)) 0] | math max } else { $range.a | into int }
+      let b = if $range.a == "" or $range.b == "" { $size - 1 } else { [($range.b | into int) ($size - 1)] | math min }
+      if $a >= $size or $a > $b { return ("" | metadata set { merge {'http.response': {status: 416 headers: {content-range: $"bytes */($size)"}}} }) }
+      $data | bytes at $a..$b | metadata set { merge {'http.response': {status: 206 headers: ($head | insert content-range $"bytes ($a)-($b)/($size)")}} }
     }
     # the engine's side: its answers, and its cards' changes
     ["POST" "/respond/:id"] => {

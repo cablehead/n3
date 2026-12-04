@@ -325,6 +325,21 @@ def rec_keys(b, port):
     pg.close()
 
 
+def video_inline(b, port):
+    data = open(os.path.join(N3, "www", "design-sample.mp4"), "rb").read()
+    req = urllib.request.Request(f"http://127.0.0.1:{port}/upload?name=clip.mp4", data=data, method="POST", headers={"Content-Type": "video/mp4"})
+    url = json.loads(urllib.request.urlopen(req, timeout=30).read())["url"]
+    text = "Watch this recording."
+    http(port, "/request", {"input": text, "input_images": url})
+    t = until(lambda: next((str(c["id"]) for c in cards(port) if c["text"] == text), None), "request not stored")
+    pg = page(b, port, f"#col-{t}")
+    sel = f'.niri-col[data-thread="{t}"] video'
+    until(lambda: pg.evaluate(f"!!document.querySelector('{sel}')"), "the video isn't drawn as a player")
+    played = pg.evaluate("""async (s) => { const v = document.querySelector(s); v.muted = true; await v.play(); await new Promise((r) => setTimeout(r, 800)); return v.currentTime; }""", sel)
+    assert played > 0.2, f"the video didn't play: it reached {played}s"
+    pg.close()
+
+
 def design_draws(b, port):
     slugs = re.findall(r'slug: "([^"]+)"', open(os.path.join(N3, "design.nu")).read())
     assert slugs, "no /design pages listed"
@@ -348,7 +363,7 @@ def real_store(b, port):
 CHECKS = {"board.draws": board_draws, "send.new": send_new, "respond.inflight": respond_inflight, "ask.pick": ask_pick,
           "followup.menu": followup_menu, "clear.leaves": clear_leaves, "stash.returns": stash_returns, "tag.filter": tag_filter,
           "focus.document": focus_document, "takeout.menu": takeout_menu, "clear.any": clear_any, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.jlast": keys_jlast, "find.fts": find_fts,
-          "doc.title": doc_title, "live.column": live_column, "live.move": live_move, "rec.keys": rec_keys, "design.draws": design_draws, "real.store": real_store}
+          "doc.title": doc_title, "live.column": live_column, "live.move": live_move, "rec.keys": rec_keys, "video.inline": video_inline, "design.draws": design_draws, "real.store": real_store}
 
 
 def main():

@@ -119,7 +119,7 @@ def card-view [c: record, edit?: record]: nothing -> record {
   let body = if $c.kind == response { {html: ($c.text | md-html)} } else if ($c.diff? | default "") != "" { {html: $"<p>($c.text | esc-html)</p>(diff-html $c.diff)"} } else { {text_html: ($c.text | esc-html)} }
   $c | merge $body | merge {
     ms: $ms ago: (ago-text $ms) forks: [] steps_done: ($c.steps | where done | length)
-    uploads: ($c.images? | default [] | append ($c.answer_images? | default []) | each {|u| let name = $u | path basename; {url: $u name: $name size: "" kind: (if ($name | str downcase) =~ '\.(png|jpe?g|gif|webp)$' { "image" } else { "file" })} })
+    uploads: ($c.images? | default [] | append ($c.answer_images? | default []) | each {|u| let name = $u | path basename; {url: $u name: $name size: "" kind: (if ($name | str downcase) =~ '\.(png|jpe?g|gif|webp)$' { "image" } else if ($name | str downcase) =~ '\.(mp4|webm|mov)$' { "video" } else { "file" })} })
     raw: ($c.text | esc-html | str replace -a "\n" "&#10;")
     quote: ($c.text | str replace -a -r '(?s)```.*?```' ' ' | str replace -a -r '[*`#>"]' '' | str replace -a -r '\s+' ' ' | str trim | if ($in | str length) > 80 { ($in | str substring 0..<80) + "..." } else { $in })
     picked: ($c.answer | split row "\n" | first) note: ($c.answer | split row "\n" | skip 1 | str join "\n" | str trim)

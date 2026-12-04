@@ -60,7 +60,7 @@
 {#- What came with a card (pasted or dropped into its box): pictures as a
     row of thumbnails, each opening the full image; any other file as a name
     plate (its name and size) that downloads it. -#}
-{%- macro uploads(us) %}<div class="card-images">{% for u in us %}{% if u.kind == "image" %}<a href="{{ u.url }}" target="_blank" rel="noopener"><img src="{{ u.url }}" alt="an image you sent" loading="lazy"></a>{% else %}<a class="file-plate" href="{{ u.url }}" download="{{ u.name }}" title="download {{ u.name }}"><span class="file-name">{{ u.name }}</span><span class="file-size">{{ u.size }}</span><span class="file-act">download</span></a>{% endif %}{% endfor %}</div>{%- endmacro %}
+{%- macro uploads(us) %}<div class="card-images">{% for u in us %}{% if u.kind == "image" %}<a href="{{ u.url }}" target="_blank" rel="noopener"><img src="{{ u.url }}" alt="an image you sent" loading="lazy"></a>{% elif u.kind == "video" %}<video src="{{ u.url }}#t=0.1" controls playsinline preload="metadata" title="{{ u.name }}"></video>{% else %}<a class="file-plate" href="{{ u.url }}" download="{{ u.name }}" title="download {{ u.name }}"><span class="file-name">{{ u.name }}</span><span class="file-size">{{ u.size }}</span><span class="file-act">download</span></a>{% endif %}{% endfor %}</div>{%- endmacro %}
 {%- macro card(c) %}
 {%- set flight = c.status == "in-flight" %}
 <div id="c-{{ c.id }}" class="card {{ c.kind }}{% if flight %} in-flight{% endif %}{% if c.choices %} ask{% endif %}{% if c.kind == "request" and c.re %} followup{% endif %}"{% if c.area %} {{ c.area | safe }}{% endif %}>
