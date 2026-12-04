@@ -677,7 +677,7 @@
       // it is one of the rows that act on no one thing (rest)
       {label: 'New thread', key: 'N', rest: (c) => c?.dataset.lane !== 'stack', run: () => newTask()},
       {label: 'Filter\u2026', rest: true, keep: true, found: true, run: () => { filtering = true; mIn.value = ''; build(); }},
-      {label: 'Find stack\u2026', key: '/', rest: true, keep: true, found: true, run: () => { finding = true; mIn.value = ''; build(); }},
+      {label: 'Find stack\u2026', key: '/', rest: true, keep: true, found: true, run: () => open('find')},
       {label: 'Keyboard shortcuts', key: '?', rest: true, run: () => keysShow()},
       {label: 'Actions', key: '\u2318K', menu: false, run: () => open()},
     ];
