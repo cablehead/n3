@@ -99,6 +99,11 @@
 .card.old-version > .text { background: var(--neutral-2); }
 .card.old-version > .text .ver-note { color: var(--neutral-1-dim); font-size: var(--font-size--1); }
 .card.old-version > .text .ver-changes { margin-top: var(--size-0); }
+/* a document's dropped clips, folded at its end (n3 #1172) */
+.stack-dropped { margin-top: var(--size-0); }
+.stack-dropped summary { cursor: pointer; padding: var(--size--1) 0; color: var(--neutral-1-dim); font-size: var(--font-size--1); }
+.dropped-clip { margin-top: var(--size--1); }
+.dropped-clip .put-back { display: block; margin-left: auto; }
 .card.old-version > .text .ver-changes summary { cursor: pointer; color: var(--neutral-1-dim); font-size: var(--font-size--1); }
 .followup-box { margin: 6px 0 0 var(--size-3); font-size: var(--font-size--1); }
 /* An ask's row of actions (sleep, clear): placed as a finished task's
@@ -114,7 +119,7 @@
 /* clear and bring back: plain links that post. */
 .head-right { display: inline-flex; gap: 10px; align-items: baseline; }
 .thread { scroll-margin-top: var(--size-2); }
-.thread:target > .card.request { outline: 2px solid var(--neutral-8); }
+.thread:target > .thread-cards > .card.request { outline: 2px solid var(--neutral-8); }
 .card:target { outline: 2px solid var(--neutral-8); }
 
 /* A response's text is Markdown (serve.nu, response-html): its own
@@ -391,10 +396,11 @@ figure.diff pre code > span.file { color: var(--neutral-1-dim); font-weight: 600
 /* the picked column's picked card, as a stack page picks a clip: the
    others dimmed, it raised (n2 #13723) */
 .niri-col.here .card:not(.picked) { opacity: 0.6; }
-/* a document's column is two rows: its title, then its clips scrolling
-   under it, so the title stays in view without being pinned (n3 #778) */
-.niri-col.stack-col { display: flex; flex-direction: column; overflow: hidden; }
-.niri-col.stack-col > .stack-clips { flex: 1; min-height: 0; overflow-y: auto; }
+/* a column is two rows: a document's title, or a thread's documents and
+   tags, then its clips or cards scrolling under it, so the first row stays
+   in view without being pinned (n3 #778, #964) */
+.niri-col:is(.stack-col, .thread) { display: flex; flex-direction: column; overflow: hidden; }
+.niri-col:is(.stack-col, .thread) > :is(.stack-clips, .thread-cards) { flex: 1; min-height: 0; overflow-y: auto; }
 .niri-col.here :is(.card, .stack-head).picked { box-shadow: var(--shadow-2); }
 /* room left around a card the movement keys bring into view (n3 #945) */
 .niri-col .card { scroll-margin-block: var(--size-1); }

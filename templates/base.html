@@ -665,7 +665,15 @@
       await verGet.get(card.id);
       verShow(document.getElementById(card.id));
     };
+    // straight to one version, as a search hit for words since removed opens it
+    window.n3ShowVersion = (card, n) => { const v = card?.querySelector(':scope > .card-head .ver'); if (v) window.n3StepVersion(card, n - (verAt.get(card.id) ?? +v.dataset.verOf)); };
     new MutationObserver(() => { for (const id of verAt.keys()) { const c = document.getElementById(id); if (c && c.querySelector(':scope > .card-head .ver')?.dataset.verN !== String(verAt.get(id))) verShow(c); } }).observe(document.body, {subtree: true, childList: true, attributes: true, attributeFilter: ['data-ver-n']});
+    // put a dropped clip back, at the end of its document (n3 #1172)
+    document.addEventListener('click', (e) => {
+      const b = e.target.closest('.put-back'); if (!b) return;
+      const col = b.closest('.stack-col'), ids = [...(col?.querySelectorAll(':scope > .stack-clips > .doc-card > .card') || [])].map((c) => +c.id.slice(2));
+      fetch(`/stacks/${b.dataset.stack}`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({clips: [...ids, +b.dataset.clip]})});
+    });
     document.addEventListener('click', (e) => { const b = e.target.closest('.ver-step'); if (b) { e.preventDefault(); window.n3StepVersion(b.closest('.card'), +b.dataset.d); } });
     // Capture: before the page's own keys (Ctrl+Enter goes into a task).
     document.addEventListener('keydown', (e) => {

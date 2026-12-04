@@ -95,7 +95,7 @@ def patches [rows: list, was: list, ids: list]: nothing -> list {
 # (about 16 ms for n3's ~500 cards). A thread's row is its root's id; a
 # clip's is its stack's, as s<id>.
 def search-index [b: record] {
-  let key = [($b.cards | values | select id text cleared) ($b.clips | values | select id hash) ($b.stacks | values | select id name clips)] | to json -r | hash md5
+  let key = [($b.cards | values | select id text cleared) ($b.clips | values | select id hash) ($b.stacks | values | select -o id name clips dropped)] | to json -r | hash md5
   let have = try { stor open | query db "SELECT v FROM search_key" | get 0?.v } catch { null }
   if $have == $key { return }
   stor open | query db "DROP TABLE IF EXISTS search" | ignore
@@ -112,6 +112,17 @@ def search-index [b: record] {
       let c = $b.clips | get -o ($i | into string)
       if $c != null { stor open | query db "INSERT INTO search VALUES (?, ?)" -p [$"s($st.id)" (.cas $c.hash | into string)] | ignore }
     }
+    # every older version of its clips, and every version of the clips it
+    # dropped (n3 #1173): s<doc>@<clip>.<version>, s<doc>!<clip>.<version>
+    let kept = $st.clips | each {|i| {i: $i mark: "@" old: true} }
+    let gone = $st.dropped? | default [] | each {|i| {i: $i mark: "!" old: false} }
+    for k in ($kept | append $gone) {
+      let c = $b.clips | get -o ($k.i | into string)
+      if $c == null { continue }
+      let vs = $c.versions? | default [] | enumerate
+      let vs = if $k.old { $vs | drop 1 } else { $vs }
+      for v in $vs { stor open | query db "INSERT INTO search VALUES (?, ?)" -p [$"s($st.id)($k.mark)($c.id).($v.index + 1)" (.cas $v.item.hash | into string)] | ignore }
+    }
   }
   stor open | query db "INSERT INTO search_key VALUES (?)" -p [$key] | ignore
 }
@@ -123,11 +134,28 @@ def search [b: record, q: string]: nothing -> list {
   search-index $b
   let fts = $words | each {|w| $'"($w)"*' } | str join " "
   stor open | query db "SELECT target, snippet(search, 1, '', '', '...', 12) AS snip, bm25(search) AS rank FROM search WHERE search MATCH ? ORDER BY rank LIMIT 300" -p [$fts]
-  | uniq-by target | first 20
+  # a document's rows (n3 #1177): one for its text, as it stands when the
+  # words are in it now, else at the newest older version that had them;
+  # and one more when a clip it dropped matches, the best such clip
+  | insert doc {|r| $r.target | parse -r '^(?<d>s\d+)[@!]' | get 0?.d | default $r.target }
+  | insert kind {|r| if ($r.target | str contains "!") { "!" } else { "" } }
+  | insert key {|r| $"($r.doc)($r.kind)" }
+  | group-by --to-table key | first 20
+  | each {|g|
+    let d = $g.items.0.doc
+    let now = $g.items | where target == $d | get 0?
+    if $now != null { $now | select target snip } else {
+      let old = $g.items | each {|r| $r.target | parse -r '^s\d+(?<m>[@!])(?<c>\d+)\.(?<v>\d+)$' | get 0 | merge {snip: $r.snip} }
+      # a version: the newest that matched; a dropped clip: the best match's newest
+      let pick = if $g.items.0.kind == "!" { let c = $old.0.c; $old | where c == $c | sort-by {|x| $x.v | into int } | last } else { $old | sort-by {|x| $x.v | into int } | last }
+      {target: $d snip: $pick.snip clip: ($pick.c | into int) version: ($pick.v | into int) dropped: ($pick.m == "!")}
+    }
+  }
   | each {|r|
     if ($r.target | str starts-with "s") {
       let st = $b.stacks | get -o ($r.target | str substring 1..)
-      {target: $r.target title: $"Document ($st.name? | default '')" snippet: ($r.snip | str replace -a "\n" " ") gone: ("stashed" in (columns own-tags $b $r.target))}
+      let was = if $r.clip? == null { "" } else if $r.dropped { ", in a dropped clip" } else { ", words since removed" }
+      {target: $r.target title: $"Document ($st.name? | default '')($was)" snippet: ($r.snip | str replace -a "\n" " ") gone: ("stashed" in (columns own-tags $b $r.target))} | merge (if $r.clip? == null { {} } else { $r | select clip version dropped })
     } else {
       let c = $b.cards | get -o $r.target
       {target: $r.target title: $"#($r.target) ($c.text? | default '' | lines | get 0? | default '' | str substring 0..<80)" snippet: ($r.snip | str replace -a "\n" " ") gone: ($c.cleared? | default false)}

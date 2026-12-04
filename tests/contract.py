@@ -244,7 +244,7 @@ def keys_jlast(b, port):
     for i in range(6): respond(port, t, {"text": "A long card.\n\n" + "A line of the card. " * 60, "status": "done"})
     pg = page(b, port, f"#col-{t}")
     gap = lambda: pg.evaluate(f"(() => {{ const c = document.getElementById('nc-{t}'), k = c.querySelector('.card.picked'); return Math.round(c.getBoundingClientRect().bottom - k.getBoundingClientRect().bottom); }})()")
-    pg.evaluate(f"document.getElementById('nc-{t}').scrollTop -= 200"); pg.wait_for_timeout(300)
+    pg.evaluate(f"document.querySelector('#nc-{t} > .thread-cards').scrollTop -= 200"); pg.wait_for_timeout(300)
     assert gap() < 0, "the last card wasn't cut off to start with"
     pg.keyboard.press("j")
     until(lambda: gap() >= 0, "J didn't bring the last card into view")
@@ -256,6 +256,30 @@ def find_fts(b, port):
     pg = page(b, port)
     pg.keyboard.press("/"); pg.wait_for_timeout(300); pg.keyboard.type("zebracontract")
     until(lambda: pg.evaluate(f"[...document.querySelectorAll('#niri-menu .choice')].some((e) => e.textContent.includes('#{t} '))"), "Find stack didn't list the thread")
+    pg.close()
+
+
+def find_gone(b, port):
+    keep = json.loads(http(port, "/clips", {"text": "## Kept\n\nThis clip once said okapicontract."}))["id"]
+    drop = json.loads(http(port, "/clips", {"text": "## Dropped\n\nThis clip says gnucontract."}))["id"]
+    s = str(json.loads(http(port, "/stacks", {"name": "Search history document", "clips": [int(keep), int(drop)]}))["id"])
+    http(port, f"/clips/{keep}", {"clip_text": "## Kept\n\nThis clip says something else now.", "quiet": True})
+    http(port, f"/stacks/{s}", {"clips": [int(keep)]})
+    hits = lambda q: json.loads(http(port, f"/search?q={q}"))
+    old = until(lambda: next((h for h in hits("okapicontract") if h["target"] == f"s{s}"), None), "an old version's words weren't found")
+    assert old.get("version") == 1 and not old.get("dropped") and "words since removed" in old["title"], f"the old version's row was {old}"
+    gone = until(lambda: next((h for h in hits("gnucontract") if h["target"] == f"s{s}"), None), "a dropped clip's words weren't found")
+    assert gone.get("dropped") and "in a dropped clip" in gone["title"], f"the dropped clip's row was {gone}"
+    pg = page(b, port, f"?f=s{s}")
+    pg.keyboard.press("/"); pg.wait_for_timeout(300); pg.keyboard.type("okapicontract")
+    until(lambda: pg.evaluate("[...document.querySelectorAll('#niri-menu .choice')].some((e) => e.textContent.includes('words since removed'))"), "Find stack didn't list the old version")
+    pg.keyboard.press("Enter")
+    until(lambda: "okapicontract" in (pg.evaluate(f"document.querySelector('#c-{keep} > .text')?.textContent") or ""), "the hit didn't open the clip at its old version")
+    pg.close()
+    pg = page(b, port, f"?f=s{s}")
+    pg.evaluate(f"document.querySelector('#nc-s{s} .stack-dropped').open = true")
+    pg.click(f'#nc-s{s} .put-back[data-clip="{drop}"]')
+    until(lambda: pg.evaluate(f"!!document.querySelector('#nc-s{s} > .stack-clips > .doc-card > #c-{drop}')"), "put back didn't return the clip to the document")
     pg.close()
 
 
@@ -386,7 +410,7 @@ def real_store(b, port):
 
 CHECKS = {"board.draws": board_draws, "send.new": send_new, "respond.inflight": respond_inflight, "ask.pick": ask_pick,
           "followup.menu": followup_menu, "clear.leaves": clear_leaves, "stash.returns": stash_returns, "tag.filter": tag_filter,
-          "focus.document": focus_document, "takeout.menu": takeout_menu, "clear.any": clear_any, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.jlast": keys_jlast, "find.fts": find_fts,
+          "focus.document": focus_document, "takeout.menu": takeout_menu, "clear.any": clear_any, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.gone": find_gone,
           "doc.title": doc_title, "live.column": live_column, "live.move": live_move, "rec.keys": rec_keys, "video.inline": video_inline, "clip.versions": clip_versions, "design.draws": design_draws, "real.store": real_store}
 
 
@@ -397,7 +421,10 @@ def main():
     os.makedirs(WORK, exist_ok=True)
     fresh, real = os.path.join(WORK, "fresh"), os.path.join(WORK, "real")
     for d in (fresh, real): shutil.rmtree(d, ignore_errors=True)
-    subprocess.run(["cp", "-R", os.path.join(N3, "store"), real], stderr=subprocess.DEVNULL)
+    # the live store to copy: this folder's, or N3_REAL_STORE's when the
+    # contract runs in a worktree, which has none (engine update)
+    live = os.environ.get("N3_REAL_STORE") or os.path.join(N3, "store")
+    subprocess.run(["cp", "-R", live, real], stderr=subprocess.DEVNULL)
     servers = [start(fresh, FRESH, os.path.join(WORK, "fresh.log")), start(real, REAL, os.path.join(WORK, "real.log"))]
     results = []
     try:

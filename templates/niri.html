@@ -156,10 +156,10 @@
     // a column's cards, and the one whose top is at the column's top edge, or
     // the first below it (n2 #13723)
     // the box that scrolls in a column: a document's clips, or the column (n3 #778)
-    const scroller = (c) => c.querySelector(':scope > .stack-clips') || c;
+    const scroller = (c) => c.querySelector(':scope > :is(.stack-clips, .thread-cards)') || c;
     // a column's cards, in order; a stack's head comes first: picked, a
     // request is about the whole stack rather than one clip (n2 #13971)
-    const cardsOf = (c) => [...c.querySelectorAll(':scope > .stack-head, :scope > .card, :scope > .stack-clips > .doc-card > .card')];
+    const cardsOf = (c) => [...c.querySelectorAll(':scope > .stack-head, :scope > .thread-cards > .card, :scope > .stack-clips > .doc-card > .card')];
     // the picked card: the column's last, newest card until a click, J or K
     // picks another; scrolling doesn't (n2 #13893, #13929, #14033)
     let cardPick = '';
@@ -466,9 +466,22 @@
     let lastXY = '';
     // a search hit, wherever it is: on the page, slid to; a stashed document,
     // unstashed; a cleared thread, brought back, then slid to (n3 #518)
+    // a hit on words since removed (n3 #1173): the clip at the version that
+    // had them, or the dropped clip, opened in its document's Dropped section
+    const land = (h) => {
+      if (h.clip == null) return;
+      const c = document.getElementById(`nc-${h.target}`); if (!c) return;
+      if (h.dropped) {
+        const d = c.querySelector('.stack-dropped'); if (d) d.open = true;
+        c.querySelector(`.dropped-clip[data-clip="${h.clip}"]`)?.scrollIntoView({block: 'nearest'});
+      } else {
+        const k = document.getElementById(`c-${h.clip}`); if (!k) return;
+        cardPick = k.id; markCard(); window.n3ShowVersion?.(k, h.version); k.scrollIntoView({block: 'nearest'});
+      }
+    };
     const reach = (h) => {
-      if (cols().some((c) => c.dataset.thread === h.target)) { go(h.target); return; }
-      if (h.target.startsWith('s')) { openStack(h.target.slice(1)); return; }
+      if (cols().some((c) => c.dataset.thread === h.target)) { go(h.target); land(h); return; }
+      if (h.target.startsWith('s')) { openStack(h.target.slice(1), () => land(h)); return; }
       const o = new MutationObserver(() => { if (cols().some((c) => c.dataset.thread === h.target)) { o.disconnect(); go(h.target); } });
       o.observe(box, {childList: true, subtree: true});
       fetch(`/clear/${h.target}?undo=1`, {method: 'POST'});
@@ -512,8 +525,8 @@
       return tag(c, g, false);
     };
     // a document off the page: unstashed, then gone to once it's drawn (n3 #808)
-    const openStack = (id) => {
-      const o = new MutationObserver(() => { if (document.getElementById(`nc-s${id}`)) { o.disconnect(); go(`s${id}`); } });
+    const openStack = (id, then) => {
+      const o = new MutationObserver(() => { if (document.getElementById(`nc-s${id}`)) { o.disconnect(); go(`s${id}`); then?.(); } });
       o.observe(box, {childList: true, subtree: true});
       fetch('/tag', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({target: `s${id}`, tag: 'stashed', on: false})});
     };

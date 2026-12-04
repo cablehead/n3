@@ -18,6 +18,7 @@
     {"id": "paste.menu", "says": "a picture pasted into a document's Cmd+K menu goes with what you send from it, and the New box doesn't open, before or after"},
     {"id": "keys.jk", "says": "K picks the card before, J the next one"},
     {"id": "find.fts", "says": "Find stack (/) lists a thread whose card holds the words typed"},
+    {"id": "find.gone", "says": "Find stack finds words a document no longer holds: in an older version of a clip, opened at that version, or in a clip taken out, shown in the document's Dropped section, where put back returns it"},
     {"id": "doc.title", "says": "a document's title stays in view while its clips scroll"},
     {"id": "live.column", "says": "a change reaches an open page within a second, as the changed column alone, not the whole board"},
     {"id": "live.move", "says": "a thread that gets a new card moves to the front of an open page, once, with no copy of it left behind"},

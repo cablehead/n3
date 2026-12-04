@@ -140,7 +140,12 @@ export def step [f: record]: record -> record {
       let b = if $m.closed? == null { $b } else { $b | step {topic: "n3.tag" meta: {target: $"s($m.id)" tag: stashed on: $m.closed}} }
       let s = $s | merge ([name clips] | where {|k| ($m | get -o $k) != null } | reduce --fold {} {|k, acc| $acc | insert $k ($m | get $k) }) | update at ($m.at? | default $s.at)
       let names = $b.names | transpose k v | where v != $s.id | reduce --fold {} {|r, acc| $acc | insert $r.k $r.v }
-      $b | update names $names | put-stack ($s | update clips { each { into int } })
+      # a clip taken out stays listed as dropped, so search can still find
+      # it and the document can put it back (n3 #1172); put back, it isn't
+      let was = $b.stacks | get ($m.id | into string) | get clips | each { into int }
+      let s = $s | update clips { each { into int } }
+      let dropped = $s.dropped? | default [] | append ($was | where $it not-in $s.clips) | uniq | where $it not-in $s.clips
+      $b | update names $names | put-stack ($s | upsert dropped $dropped)
     }
     _ => $b
   }
