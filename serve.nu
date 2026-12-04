@@ -213,7 +213,7 @@ def design-page [b: record, slug: string]: nothing -> string {
       if ($e.item.html? != null) { {label: $e.item.label html: $e.item.html} } else {
         let d = design board (900000 + ($e.index + 1) * 1000) (do $e.item.frames (900000 + ($e.index + 1) * 1000))
         let v = cols $d []
-        {label: $e.item.label html: (if ($e.item.part? | default "") == "tabs" { $'<div class="bar">($v.tabs)</div>' } else { $v.cols })}
+        {label: $e.item.label html: (if ($e.item.part? | default "") == "tabs" { $'<div class="bar">($v.tabs)</div>' } else { ($e.item.controls? | default "") + $v.cols })}
       }
     }
   }

@@ -25,6 +25,21 @@ def lint-code [kind: string]: nothing -> string {
   $"<figure class=\"lint\"><figcaption>its lint, run by the card check</figcaption><pre><code>($code | view esc-html)</code></pre></figure>"
 }
 
+# The controls on the clear story: a stand-in connection badge, Clear on
+# the middle column (the page's own leaving class, as on the board), and
+# whether the server's update arrives to remove it.
+const CLEAR_CONTROLS = '<div class="clear-demo bar"><span class="conn" id="demo-conn" data-state="live"><span class="dot"></span><span class="word">live</span></span><button type="button" class="act" id="demo-clear">clear the middle column</button><label><input type="checkbox" id="demo-down"> live stream down</label><button type="button" class="act" id="demo-reset">reset</button></div><script>(() => {
+  const cols = () => [...document.querySelectorAll(".clear-demo ~ #niri-cols > .niri-col")];
+  const conn = document.getElementById("demo-conn"), down = document.getElementById("demo-down");
+  down.addEventListener("change", () => { conn.dataset.state = down.checked ? "slow" : "live"; conn.querySelector(".word").textContent = down.checked ? "stream stuck" : "live"; });
+  document.getElementById("demo-clear").addEventListener("click", () => {
+    const c = cols()[1]; if (!c || c.classList.contains("leaving")) return;
+    c.classList.add("leaving");
+    if (!down.checked) setTimeout(() => c.remove(), 300);
+  });
+  document.getElementById("demo-reset").addEventListener("click", () => location.reload());
+})();</script>'
+
 # A card's text using every construct a card renders.
 const MD_SAMPLE = "## A heading
 
@@ -66,6 +81,7 @@ export const CATALOG = [
   {slug: "markdown" title: "markdown" desc: "everything a card can say: headings, lists, links, code, a table, a quote and a diagram."}
   {slug: "pr-card" title: "pr card" desc: "a pull request: one badge for its state, then lines removed and added for each kind of file."}
   {slug: "document" title: "document" desc: "a stack: a column of clips, each edited in place, with its tags."}
+  {slug: "clear" title: "clear" desc: "Clear on a column: it fades and lifts, then the server's update removes it and the row closes up. With the live stream down, no update comes, and its space stays."}
   {slug: "annotate" title: "annotate" desc: "your marked-up copy of a card, sent back as a follow-up and kept beside it as what changed; the card stays as it was."}
   {slug: "clip-edit" title: "clip edit" desc: "your edit of a clip, filed as a task in the clip's document, with what changed."}
   {slug: "in-a-document" title: "in a document" desc: "a thread that belongs to a document, and carries tags: links to each."}
@@ -213,6 +229,18 @@ export def stories [slug: string]: nothing -> list {
 </tbody></table>
 <p>Blue is done, to your satisfaction: merged. Green is ready for you to finish. Red stops a merge, amber waits on a person, grey waits on CI or is out of play. The badge names the cause, so "2 checks failing" rather than "unstable".</p>'# at: (ago 10)}}
         {topic: "n3.stack" meta: {name: "the pr card" clips: [($b + 1)] at: (ago 10)}}
+      ] }}
+    ]
+    # Clear's two outcomes (n3 #1498): the page's own leaving style, then the
+    # server's removal; the controls stand in for the stream and the server
+    "clear" => [
+      {label: "three threads: clear the middle one, with the live stream up, then down" controls: $CLEAR_CONTROLS frames: {|b| [
+        (req "Which browsers support anchor positioning?" 30)
+        (resp ($b + 1) "**All of them, for about a year.**" 28)
+        (req "Make the tabs scroll sideways." 20)
+        (resp ($b + 3) "**Done: the tab strip scrolls.**" 18)
+        (req "Why is the menu over my card?" 10)
+        (resp ($b + 5) "**It opens over the column you're in.**" 8)
       ] }}
     ]
     "annotate" => [
