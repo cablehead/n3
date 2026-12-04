@@ -14,7 +14,7 @@
 #   engine stop <pid>     stop a process on that list, if the pid still runs it
 #   engine procs          the list, and whether each is still running
 #   engine contract       check every promise in contract.json, before a commit
-#   engine update         take in what other hosts pushed, verified, then reload
+#   engine update [br]    land a branch, and what other hosts pushed: checked, then reload
 #
 # Settings come from the environment:
 #
@@ -396,28 +396,34 @@ export def contract [] {
   ^$py -I ($s.here | path join tests contract.py) $s.here $work
 }
 
-# Take in what other hosts pushed to GitHub (n3 #917). Every host commits
-# and pushes to the same main; this brings the others' commits here without
-# risking the running board: this host's commits are rebased onto GitHub's
-# main on the branch reconcile, in a worktree (local/reconcile), and the
-# contract runs there against a copy of the live store. Only when every
-# promise passes does main move to it, get pushed, and the board reload. A
-# conflict or a failed promise leaves main and the board as they were.
-export def update [] {
+# Land a change, this host's own or the others' (n3 #917, #1190). Every
+# host commits and pushes to the same main on GitHub; nothing reaches the
+# running board half done. This host's commits, and a branch's when given
+# (one made in a worktree off main), are rebased onto GitHub's main on the
+# branch reconcile, in a worktree (local/reconcile), and the contract runs
+# there against a copy of the live store. Only when every promise passes
+# does main move to it, get pushed, and the board reload. A conflict or a
+# failed promise leaves main and the board as they were.
+export def update [
+  branch?: string  # a branch of this host's change, made off main in a worktree
+] {
   let s = settings
   cd $s.here
   if (^git status --porcelain --untracked-files=no | str trim) != "" { error make {msg: "uncommitted changes here: commit them first"} }
+  if $branch != null and (do { ^git merge-base --is-ancestor HEAD $branch } | complete | get exit_code) != 0 { error make {msg: $"($branch) isn't built on this host's main: make it off main"} }
   ^git fetch -q origin main
   let behind = ^git rev-list --count HEAD..origin/main | into int
   let ahead = ^git rev-list --count origin/main..HEAD | into int
-  if $behind == 0 {
+  if $behind == 0 and $branch == null {
     if $ahead > 0 { ^git push -q origin HEAD:main }
     print $"up to date with GitHub; pushed ($ahead) commit\(s\) of this host's"
     return
   }
+  let from = $branch | default "HEAD"
+  let mine = ^git rev-list --count $"origin/main..($from)" | into int
   let wt = $s.local | path join reconcile
   if ($wt | path exists) { ^git worktree remove --force $wt }
-  ^git worktree add -q -B reconcile $wt HEAD
+  ^git worktree add -q -B reconcile $wt $from
   let rebase = do { cd $wt; ^git rebase -q origin/main } | complete
   if $rebase.exit_code != 0 {
     let files = do { cd $wt; ^git diff --name-only --diff-filter=U } | complete | get stdout | lines
@@ -425,18 +431,18 @@ export def update [] {
     ^git worktree remove --force $wt
     error make {msg: $"($behind) commit\(s\) on GitHub conflict with this host's, in: ($files | str join ', '). Nothing changed here."}
   }
-  print $"rebased ($ahead) commit\(s\) of this host's onto ($behind) from GitHub; checking the contract"
+  print $"rebased ($mine) commit\(s\) of this host's onto ($behind) from GitHub; checking the contract"
   let check = do { cd $wt; with-env {N3_REAL_STORE: $s.store} { ^nu -c "use engine.nu; engine contract" } } | complete
   print ($check.stdout | lines | where {|l| not ($l | str starts-with "ok ") } | str join "\n")
   if $check.exit_code != 0 {
     ^git worktree remove --force $wt
     error make {msg: "a promise failed on the reconciled code (above). Nothing changed here."}
   }
-  # main takes the verified branch: the same commits of this host's, now on
-  # top of GitHub's (main was checked clean above, so --keep loses nothing)
+  # main takes the verified branch: this host's commits, now on top of
+  # GitHub's (main was checked clean above, so --keep loses nothing)
   ^git reset -q --keep reconcile
   ^git worktree remove --force $wt
   ^git push -q origin HEAD:main
   reload
-  print $"updated: main is (^git rev-parse --short HEAD | str trim), pushed, and the board reloaded"
+  print $"landed: main is (^git rev-parse --short HEAD | str trim), pushed, and the board reloaded"
 }
