@@ -49,6 +49,11 @@ def text-diff [a: string, b: string]: nothing -> string {
   rm -f $fa $fb
   $d
 }
+# the stylesheet's version: a hash of board.css as this server started, so
+# a page asks for it again after a change lands; /sse sends the link, so an
+# open page takes up a new stylesheet when it reconnects (n3 #1454)
+let CSS_REV = open --raw ($DIR | path join www board.css) | hash md5 | str substring 0..<8
+def css-link []: nothing -> string { $'<link id="board-css" rel="stylesheet" href="/static/board.css?v=($CSS_REV)">' }
 # a new id each start, as n2's boot id: a page on an old stream reopens it
 let BOOT = random chars --length 8
 def board []: nothing -> record { .cat | reduce --fold (fold empty) {|f, b| $b | fold step $f } }
@@ -213,7 +218,7 @@ def design-page [b: record, slug: string]: nothing -> string {
     }
   }
   {
-    title: $"n3 design: ($entry.title)" description: $entry.desc current: "/design/" rev: "1" pages: [] nav_rev: "" brand: "n3"
+    title: $"n3 design: ($entry.title)" description: $entry.desc current: "/design/" rev: $CSS_REV pages: [] nav_rev: "" brand: "n3"
     brand_css: ($b.brand.css? | default "") brand_pick: (if $b.brand?.hue? == null { null } else { $b.brand | select hue chroma } | to json -r) own_stream: true datastar: $DATASTAR_JS_PATH icons: (view icons) sid: "" page_script: ""
     glance: "" brand_link: "<a id=\"brand-name\" href=\"/\" class=\"brand\">n3</a> <a href=\"/design/\">design</a>" disk: "" rename_area: "" rename_box: ""
     catalog: ($design.CATALOG) slug: $slug entry: $entry stories: $stories
@@ -227,7 +232,7 @@ def page [fq: any = null]: nothing -> string {
   let brand = $rows | where kind == brand | get 0? | default {html: "" meta: {}}
   let name = $brand.meta.name? | default "n3"
   {
-    title: $name description: "" current: "/" rev: "1" pages: [] nav_rev: "" brand: $name
+    title: $name description: "" current: "/" rev: $CSS_REV pages: [] nav_rev: "" brand: $name
     brand_css: $brand.html brand_pick: (if $brand.meta.hue? == null { null } else { $brand.meta | select hue chroma } | to json -r) own_stream: false datastar: $DATASTAR_JS_PATH icons: (view icons) sid: "" page_script: "/static/push.js"
     glance: (glance $v.counts) request_area: (view busy-area input) request_box: (view send-box input "/request?focus=" "New request")
     brand_link: $"<a id=\"brand-name\" href=\"/\" class=\"brand\">($name)</a>" disk: "" rename_area: "" rename_box: ""
@@ -267,7 +272,7 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
       let f = filter-of ($req.query | get -o f)
       let first = live-rows
       let v = board-view $first $f
-      let whole = {|v, rows| [($v.tabs | to datastar-patch-elements) ($v.cols | to datastar-patch-elements) (glance $v.counts | to datastar-patch-elements) (brand-style $rows | to datastar-patch-elements)] }
+      let whole = {|v, rows| [(css-link | to datastar-patch-elements) ($v.tabs | to datastar-patch-elements) ($v.cols | to datastar-patch-elements) (glance $v.counts | to datastar-patch-elements) (brand-style $rows | to datastar-patch-elements)] }
       # then, on each change the columns actor announces, only what changed
       let start = $v.rows | get id
       null | interleave {
