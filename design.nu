@@ -60,7 +60,7 @@ flowchart LR
 export const CATALOG = [
   {slug: "moving" title: "moving" desc: "a task the engine is working on: your request, then its in-flight card ticking off steps."}
   {slug: "ask" title: "ask" desc: "a decision only you can make: its choices, the recommended one first; and once picked, your pick."}
-  {slug: "finished" title: "finished" desc: "a task with nothing left: the answer, and the task's follow up, clear and sleep."}
+  {slug: "finished" title: "finished" desc: "a task with nothing left: the answer, and the task's follow up, clear and sleep; or settled, each tangent closed or open in a linked thread."}
   {slug: "snoozed" title: "snoozed" desc: "a task waiting on something outside (CI, a release, a time), quiet until it moves."}
   {slug: "stashed" title: "stashed" desc: "a thread put away until something ends it: a time (Sleep), or another thread finishing; its column says which."}
   {slug: "markdown" title: "markdown" desc: "everything a card can say: headings, lists, links, code, a table, a quote and a diagram."}
@@ -113,6 +113,11 @@ export def stories [slug: string]: nothing -> list {
       ] }}
     ]
     "finished" => [
+      {label: "settled: the thread closed, each tangent closed or open in a linked thread" frames: {|b| [
+        (req "Why are there From lines at the end of clips?" 40)
+        (resp ($b + 1) "**They repeat each clip's source, so they're gone; the header shows it.**" 30)
+        (resp ($b + 1) "**Settled.**\n\n- From lines out of clip text: closed\n- the rule for clip sources: closed\n- links a clip carries: open in [#1383](/requests/#t-1383)" 5 --status settled)
+      ] }}
       {label: "done: the answer leads with what changes for you" frames: {|b| [
         (req "How are Nushell's docs served?" 30)
         (resp ($b + 1) "Checking how the docs are built and served." 29 --status in-flight --steps (step-list ["Read the docs repo" "Check the live site"] 2))

@@ -15,7 +15,7 @@
       "n3.push.subscribe" => { {next: ($state | update subs { where endpoint != $m.endpoint | append ($m | select endpoint keys) })} }
       "n3.push.unsubscribe" => { {next: ($state | update subs { where endpoint != $m.endpoint })} }
       "n3.respond" => {
-        let what = if ($m.choices? | default [] | is-not-empty) { "waiting on you" } else if ($m.status? | default "") in ["done" ""] { "finished" } else { null }
+        let what = if ($m.choices? | default [] | is-not-empty) { "waiting on you" } else if ($m.status? | default "") in ["done" "" "settled"] { "finished" } else { null }
         # no Deno on this machine (serve.nu found none): nothing to send with
         if not $state.live or $what == null or ($state.subs | is-empty) or not ("DENO" | path exists) { return {next: $state} }
         let body = $m.text? | default "" | lines | where {|l| $l | str trim | is-not-empty } | first | default "" | str replace -a -r '[*`#>]' '' | str trim

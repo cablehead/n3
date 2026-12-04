@@ -36,7 +36,7 @@
       }
       "n3.respond" => {
         let k = $m.task | into string
-        let done = ($m.status? | default "") in ["done" ""] and ($m.choices? | default [] | is-empty)
+        let done = ($m.status? | default "") in ["done" "" "settled"] and ($m.choices? | default [] | is-empty)
         let s = if $k in $s.holds { do $end $s $k "a new card" } else { $s }
         if not $done { $s } else { $s.holds | transpose k h | where {|r| $r.h.after == $k } | reduce --fold $s {|r, acc| do $end $acc $r.k $"#($k) finished" } }
       }

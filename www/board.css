@@ -63,6 +63,10 @@
    the steps: done struck through, the current one in bold. */
 .card.in-flight { background: var(--info-2); }
 .card.in-flight .card-head { background: var(--info-3); }
+/* settled (n3 #1434): the thread closed, each tangent accounted for */
+.card.settled { background: var(--ok-2); }
+.card.settled .card-head { background: var(--ok-3); }
+.badge.settled { background: var(--ok-7); color: var(--ok-7-on); }
 .mission-line { display: flex; justify-content: space-between; font-size: var(--font-size--1); margin-top: var(--size--1); white-space: normal; }
 .status-word { font-weight: 600; }
 .count { color: var(--neutral-1-dim); }

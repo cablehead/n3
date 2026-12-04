@@ -410,21 +410,23 @@ export def check [...cards: path] {
   if $found > 0 { error make --unspanned {msg: "the card check found breaks"} }
 }
 
-# Post a card that isn't in-flight: a done card, an ask (--choices) or a
-# snooze (--snooze). It runs the card check first and posts nothing while
+# Post a card that isn't in-flight: a done card, an ask (--choices), a
+# snooze (--snooze), or a settled card (--settled), which closes a thread by
+# saying where each of its tangents went. It runs the card check first and posts nothing while
 # the check names a break. n3 itself checks nothing, so this is the check.
 export def answer [
   task: string
   file: path
   --choices: list<string> = []   # an ask: these are its choices
   --snooze                       # a wait on something outside: the task goes to Snoozed
+  --settled                      # the thread is closed: each tangent closed, or open in a linked thread
 ] {
   let s = settings
   let text = open --raw $file
   let breaks = $text | card-breaks
   $breaks | each {|b| print $"($file) ($b)" }
   if ($breaks | is-not-empty) { error make {msg: "the card check found breaks; nothing was posted"} }
-  let body = if ($choices | is-not-empty) { {text: $text, status: "", choices: $choices} } else if $snooze { {text: $text, status: snoozed} } else { {text: $text, status: done} }
+  let body = if ($choices | is-not-empty) { {text: $text, status: "", choices: $choices} } else if $snooze { {text: $text, status: snoozed} } else if $settled { {text: $text, status: settled} } else { {text: $text, status: done} }
   http post --insecure --content-type application/json $"($s.url)/respond/($task)" $body
 }
 

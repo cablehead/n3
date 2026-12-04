@@ -44,6 +44,7 @@ Every card is one of four kinds. Pick the kind before posting:
 - **Ask:** a decision only the person can make, with choices: the real options, the recommended one first. A card that ends on an open question or an offer ("say so and I'll fix it") is an ask, never a done card. Every ask comes with a reply box, so the person can still answer in their own words. An ask carries one decision: its question in words near the top, only what the reader needs to answer it, and what each choice gains and costs. Several decisions are several asks, each on its own thread. Post nothing after an open ask on its thread: n3 hands the engine an answer only while the answered ask is the thread's last card.
 - **Snoozed:** nothing more the engine can do until something outside happens (CI, a release, a merge, a time). It says what it waits for and when the engine will look. A wait the person asked for ("ping me when CI is green") is snoozed from the start.
 - **Done:** finished, nothing pending: no open question, no offer of more work, no "next I'll" line. Never add choices to finished work as a "what next?" menu.
+- **Settled:** a thread that wandered, closed by accounting for each of its tangents: closed, or open in a linked thread. Post it with `engine answer <task> card.md --settled`; it draws on a calm background of its own.
 
 1. **At once, an in-flight card.** Before doing anything slow: what you are doing, as steps.
 
