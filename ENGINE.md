@@ -82,7 +82,7 @@ A stack is a document: a column of clips, each a piece of Markdown (or `html`) t
 | `GET /stacks.json` | |
 
 - `source` is the task a clip was made from. When the engine makes a stack from a thread, that thread goes in the stack too (`task` on `POST /stacks`, or `POST /tasks/<id> {stack}`).
-- A clip made from something ends with where it came from: a link to the thread, or to the web page.
+- Where a clip came from is metadata, never its text: the thread goes in `source` (`POST /clips`, or `POST /clips/<id>` to change it), and the clip's header shows it. No "From #N" line, date or "as of" goes in a clip's text.
 - The person's own prose in a document is theirs: rewrite it only when asked.
 - The engine's own edits to a clip pass `quiet: true`. Without it, the edit files a task in each of the clip's stacks, as the person's edits do.
 - Everything decided goes into the document, not only into the cards: the document is what is understood; the cards are history. Change the document first, then answer the task with what changed in it.
