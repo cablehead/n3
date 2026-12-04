@@ -60,7 +60,8 @@ def board-view [rows: list, f: list]: nothing -> record {
   let shown = $cs | where kind == task
   let tabs = $cs | where kind == stack | each {|s| {id: $s.id name: $s.meta.name short: $s.meta.short n: ($shown | where {|t| $s.id in $t.meta.stacks } | length)} }
   # and a tab for each thread shown that is in no document, named (n3 #1365)
-  let tabs = $tabs | append ($shown | where {|t| ($t.meta.stacks? | default [] | is-empty) and ($t.meta.title? != null) } | each {|t| {id: $t.id name: $t.meta.title short: $t.meta.title n: 0} })
+  let titles = $rows | where id == titles | get 0?.meta | default {}
+  let tabs = $tabs | append ($shown | where {|t| $t.meta.stacks? | default [] | is-empty } | each {|t| let name = $titles | get -o $t.id | default ($t.meta.ask? | default $t.id); {id: $t.id name: $name short: $name n: 0} })
   {
     rows: $cs
     counts: (view counts ($rows | where kind == task | where {|t| not $t.meta.cleared } | each {|t| {lane: $t.meta.lane} }))
@@ -75,9 +76,9 @@ def live-rows []: nothing -> list {
   let rows = try { stor open | query db "select * from n3_cols" } catch { [] }
   if ($rows | is-not-empty) { return ($rows | each {|r| $r | update tags { from json } | update meta { from json } }) }
   let b = board
-  columns rows $b $column_tpl $doc_card_tpl | append (brand-row $b)
+  columns rows $b $column_tpl $doc_card_tpl | append (brand-row $b) | append (columns titles-row $b)
 }
-def cols [b: record, f: list]: nothing -> record { board-view (columns rows $b $column_tpl $doc_card_tpl) $f }
+def cols [b: record, f: list]: nothing -> record { board-view (columns rows $b $column_tpl $doc_card_tpl | append (columns titles-row $b)) $f }
 # a document's name for each s<n>, for the filter chip
 def names-of [rows: list]: nothing -> record { $rows | where kind == stack | reduce --fold {} {|r, acc| $acc | insert $r.id $r.meta.name } }
 # The patches that bring a page's columns from was (their ids) to rows

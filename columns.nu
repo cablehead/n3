@@ -58,19 +58,20 @@ export def rows [b: record, col_tpl: any, doc_tpl: any, --only: list<string>]: n
     let k = $t.request.id | into string
     let t = $t | insert tags (own-tags $b $k) | insert reach (thread-tags $b $t) | insert hold (hold-note $b $k)
     {id: $k kind: task ms: $t.since_ms tags: $t.reach html: ({col: {kind: task ms: $t.since_ms t: $t}} | .mj render $col_tpl)
-     meta: {lane: $t.lane cleared: $t.request.cleared stacks: $t.stacks title: (title-of $b $t.request)}}
+     meta: {lane: $t.lane cleared: $t.request.cleared stacks: $t.stacks ask: (first-line $t.request.text)}}
   }
   $stacks | append $threads
 }
 
-# A thread's name for its tab (n3 #1365): the namer's, else its request's
-# first line, cut short
-export def title-of [b: record, q: record]: nothing -> string {
-  let named = $b.titles? | default {} | get -o ($q.id | into string)
-  if $named != null { return $named }
-  let first = $q.text | lines | where {|l| $l | str trim | is-not-empty } | first | default "" | str trim
+# A request's first line, cut short: a thread's tab until it is named
+export def first-line [text: string]: nothing -> string {
+  let first = $text | lines | where {|l| $l | str trim | is-not-empty } | first | default "" | str trim
   if ($first | str length) > 40 { $"($first | str substring 0..<39)..." } else { $first }
 }
+
+# The threads' names (n3 #1365) as a row of their own, as the brand is, so a
+# new name redraws the tabs and no column
+export def titles-row [b: record]: nothing -> record { {id: titles kind: titles ms: 0 tags: [] html: "" meta: ($b.titles? | default {})} }
 
 # The thread a frame adds a settled card to (a request, a follow-up, an
 # answer, or a card that isn't in flight), or null
@@ -128,7 +129,7 @@ export def prints [b: record]: nothing -> record {
     let root = if $src == null { "" } else if $src.re == "" { $src.id | into string } else { $src.re }
     let from = if $root == "" { [] } else { $b.cards | values | where {|c| ($c.id | into string) == $root or $c.re == $root } }
     let names = $st | each {|s| $b.stacks | get -o ($s | str substring 1..) | get -o name }
-    let src_of = {t: $t st: $st names: $names own: (own-tags $b $k) docs: ($st | each {|s| own-tags $b $s }) hold: (hold-note $b $k) from: $from title: ($b.titles? | default {} | get -o $k)}
+    let src_of = {t: $t st: $st names: $names own: (own-tags $b $k) docs: ($st | each {|s| own-tags $b $s }) hold: (hold-note $b $k) from: $from}
     [$k ($src_of | to json -r | hash md5)]
   }
   let stacks = $b.stacks | values | each {|s|

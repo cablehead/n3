@@ -18,13 +18,13 @@ use N3_DIR/columns.nu
     # write rows: each replaces the row with its id; the brand is a row too
     let put = {|b, ids|
       let t = do $tpl
-      let rows = if $ids == null { columns rows $b $t.col $t.doc } else { columns rows $b $t.col $t.doc --only ($ids | where $it != "brand") }
-      let rows = $rows | append {id: brand kind: brand ms: 0 tags: [] html: ($b.brand.css? | default "") meta: ($b.brand | default {} | reject -o css)}
+      let rows = if $ids == null { columns rows $b $t.col $t.doc } else { columns rows $b $t.col $t.doc --only ($ids | where $it not-in [brand titles]) }
+      let rows = $rows | append {id: brand kind: brand ms: 0 tags: [] html: ($b.brand.css? | default "") meta: ($b.brand | default {} | reject -o css)} | append (columns titles-row $b)
       for id in ($rows | get id) { stor delete --table-name n3_cols --where-clause $"id = '($id)'" | ignore }
       if $ids != null { for id in ($ids | where $it not-in ($rows | get id)) { stor delete --table-name n3_cols --where-clause $"id = '($id)'" | ignore } }
       for r in $rows { stor insert --table-name n3_cols --data-record ($r | update tags { to json -r } | update meta { to json -r }) | ignore }
     }
-    let with_brand = {|b| columns prints $b | insert brand ($b.brand | to json -r | hash md5) }
+    let with_brand = {|b| columns prints $b | insert brand ($b.brand | to json -r | hash md5) | insert titles ($b.titles? | default {} | to json -r | hash md5) }
     if $frame.topic == "xs.threshold" {
       try { stor delete --table-name n3_cols | ignore } catch { null }
       stor create --table-name n3_cols --columns {id: str kind: str ms: int tags: str html: str meta: str} | ignore
