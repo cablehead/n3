@@ -10,6 +10,21 @@
 use fold.nu
 use view.nu
 
+const HERE = path self .
+
+# A boundary object's lint, as the card check runs it (engine.nu, n3 #1294):
+# its comment and its def, read from the file, so /design shows the code
+# that runs today.
+def lint-code [kind: string]: nothing -> string {
+  let src = open --raw ($HERE | path join engine.nu)
+  let at = $src | str index-of $"\ndef lint-($kind) "
+  if $at < 0 { return "" }
+  let before = $src | str substring 0..<$at | lines | reverse | take while {|l| $l | str starts-with "#" } | reverse
+  let body = $src | str substring ($at + 1).. | split row "\n}\n" | first
+  let code = $before | append $"($body)\n}" | str join "\n"
+  $"<figure class=\"lint\"><figcaption>its lint, run by the card check</figcaption><pre><code>($code | view esc-html)</code></pre></figure>"
+}
+
 # A card's text using every construct a card renders.
 const MD_SAMPLE = "## A heading
 
@@ -132,6 +147,11 @@ export def stories [slug: string]: nothing -> list {
         (req "Show me everything a card can say." 15)
         (resp ($b + 1) $MD_SAMPLE 10)
       ] }}
+      # each boundary object a card is made of, with the lint the card check
+      # runs on it before a card is posted (n3 #1272, #1294)
+      {label: "prose: whole sentences that say the thing" html: (lint-code prose)}
+      {label: "a table: every cell a value" html: (lint-code tables)}
+      {label: "a diagram: one the board can draw" html: (lint-code diagram)}
     ]
     "document" => [
       {label: "a document: its name, its clips in order, and its tags" frames: {|b| [
