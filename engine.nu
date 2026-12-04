@@ -477,10 +477,11 @@ export def update [
   }
   print $"rebased ($mine) commit\(s\) of this host's onto ($behind) from GitHub; checking the contract"
   let check = do { cd $wt; with-env {N3_REAL_STORE: $s.store} { ^nu -c "use engine.nu; engine contract" } } | complete
-  print ($check.stdout | lines | where {|l| not ($l | str starts-with "ok ") } | str join "\n")
   if $check.exit_code != 0 {
     ^git worktree remove --force $wt
-    error make {msg: "a promise failed on the reconciled code (above). Nothing changed here."}
+    # the failures go in the error itself: a print before an error can be lost
+    let failed = $check.stdout | lines | where {|l| $l | str starts-with "FAIL" } | str join "\n"
+    error make {msg: $"a promise failed on the reconciled code, so nothing changed here:\n($failed)"}
   }
   # main takes the verified branch: this host's commits, now on top of
   # GitHub's (main was checked clean above, so --keep loses nothing)
