@@ -25,7 +25,6 @@ def reset-signals [values: record]: nothing -> string {
   let pairs = $values | transpose k v | each {|r| $"($r.k): ($r.v | to json -r | str replace -a '"' "'")" } | str join ", "
   $"data-signals=\"{($pairs)}\""
 }
-def leaving-area [sig: string]: nothing -> string { $"data-signals:($sig)_gone=\"false\" data-class:leaving=\"$($sig)_gone\"" }
 def act [label: string, --on: string, --show: string, --prevent]: nothing -> string {
   let show_attr = if $show == null { "" } else { $" data-show=\"($show)\"" }
   if $on != null { $"<button type=\"button\" class=\"act\"($show_attr) data-on:click(if $prevent { '__prevent' } else { '' })=\"($on)\">($label)</button>" } else { $"<span class=\"act\">($label)</span>" }
@@ -157,18 +156,18 @@ export def threads [--all, --only: list<string>]: record -> list {
     let edit = if $finished or $asking { {url: $"/followup/($id)" sig: $"fu($id)"} } else { null }
     let latest = $t.responses | last | default $t.request
     let ms = ms-of $latest.at
-    let clear = $"$clear($id)_gone = true; $clear($id)_busy = true; @post\('/clear/($id)'\)"
     let at = {|k, label| act $label --show $"$sleep($id)_open && !$sleep($id)_busy" --on $"$sleep($id)_busy = true; @post\('/tag?target=($id)&tag=stashed&' + window.n3Sleep.query\('($k)'\)\)" --prevent }
     {
       request: (card-view $t.request $edit | merge $fork) responses: ($t.responses | each {|c| card-view $c $edit }) before: $before
       lane: $t.lane asleep: $t.asleep asleep_ask: ($t.asleep and $t.ask_lane == needs) class: "" class_line: "" stacks: (stacks-of $b $t.request) stack: (stacks-of $b $t.request | str join " ")
       stack_links: (stacks-of $b $t.request | each {|k| let n = $k | str substring 1..; {id: $n name: ($b.stacks | get -o $n | get -o name | default $k)} })
       since_ms: $ms since_ago: (ago-text $ms)
-      area: (if $finished or $asking { [(busy-area $"fu($id)" $"clear($id)" $"sleep($id)" $"wake($id)") (leaving-area $"clear($id)") (reset-signals {$"wake($id)_busy": false $"sleep($id)_open": false})] | str join " " } else { reset-signals {$"fu($id)": "" $"fu($id)_images": "" $"fu($id)_busy": false $"clear($id)_busy": false $"clear($id)_gone": false} })
+      area: (if $finished or $asking { [(busy-area $"fu($id)" $"sleep($id)" $"wake($id)") (reset-signals {$"wake($id)_busy": false $"sleep($id)_open": false})] | str join " " } else { reset-signals {$"fu($id)": "" $"fu($id)_images": "" $"fu($id)_busy": false} })
       followup_box: (if $finished { send-box $"fu($id)" $"/followup/($id)" "Follow up on this" } else { "" })
       acts: (if $finished or $asking { {
         foot_follow: (if $finished { act "follow up" } else { "" })
-        foot_clear: (act "clear" --show $"!$clear($id)_busy" --on $clear --prevent)
+        # it names its action; the page's one list of actions runs it (n3 #1167)
+        foot_clear: "<button type=\"button\" class=\"act\" data-action=\"clear\">clear</button>"
         foot_sleep: (if $t.asleep { act "wake" --show $"!$wake($id)_busy" --on $"$wake($id)_busy = true; @post\('/tag?target=($id)&tag=stashed&on=false'\)" --prevent } else { [(act "sleep" --on $"$sleep($id)_open = !$sleep($id)_open" --prevent) (do $at morning "until morning") (do $at monday "until Monday") (do $at hours "for 2 hours")] | str join "" })
       } } else { {} })
     }

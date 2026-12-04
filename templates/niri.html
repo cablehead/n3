@@ -400,7 +400,7 @@
         }
         return;
       }
-      let acts = btns.filter((b) => !/_open/.test(b.getAttribute('data-show') || '')).map((b) => ({label: b.textContent.trim().replace(/^./, (x) => x.toUpperCase()), run: () => b.click()}));
+      let acts = btns.filter((b) => !b.dataset.action && !/_open/.test(b.getAttribute('data-show') || '')).map((b) => ({label: b.textContent.trim().replace(/^./, (x) => x.toUpperCase()), run: () => b.click()}));
       if (times.length) acts.unshift({label: 'Sleep\u2026', keep: true, run: () => { sleeping = true; mIn.value = ''; build(); }});
       // A PR's stack, once all its checks have passed, offers its squash
       // merge first, from any of its clips: sent to the engine as a task of
@@ -412,39 +412,14 @@
       // What you type goes with it, as a note on a choice does: typed, the row
       // comes first, ahead of Ask about (n3 #411).
       if (pr) { const m = pr.dataset.checks === 'green' ? `Squash merge ${pr.dataset.pr}` : `Squash merge ${pr.dataset.pr} when its checks pass`; if (t) rows.unshift({label: `${m} + \u201c${cut(t)}\u201d`, run: () => askNew(`${m}, ${t}`)}); else acts.unshift({label: m, run: () => askNew(m)}); }
-      // Stash and clear, for a thread or a document, are tags (n3 #541):
-      // stash for what you'll come back to, clear for what's done; each
-      // undoes itself when the column already has it
-      const own = (c?.dataset.tags || '').split(' ').filter(Boolean), ckind = c?.dataset.lane === 'stack' ? 'document' : 'thread';
-      if (c) {
-        acts.push(own.includes('stashed') ? {label: `Unstash ${ckind}`, run: () => untag(c, 'stashed')} : {label: `Stash ${ckind}`, run: () => tag(c, 'stashed', true)});
-        if (ckind === 'document') acts.push(own.includes('cleared') ? {label: 'Bring the document back', run: () => untag(c, 'cleared')} : {label: 'Clear document', run: () => tag(c, 'cleared', true)});
-        else acts.push(own.includes('cleared') ? {label: 'Bring the thread back', run: () => untag(c, 'cleared')} : {label: 'Clear thread', run: () => clearCol(c)});
-        acts.push({label: 'Tag\u2026', keep: true, found: true, run: () => { tagging = true; mIn.value = ''; build(); }});
-        if (c.dataset.lane !== 'stack') acts.push({label: 'Add to document\u2026', keep: true, found: true, run: () => { adding = true; mIn.value = ''; build(); fetch('/stacks.json').then((r) => r.json()).then((d) => { docs = d; if (adding) build(); }).catch(() => {}); }});
+      // every action from the one list that applies to this column (n3 #1167)
+      for (const x of ACTIONS) {
+        if (x.menu === false || (x.applies && !x.applies(c))) continue;
+        if (x.rows) { acts.push(...x.rows(c)); continue; }
+        acts.push({label: labelOf(x, c), key: x.key, rest: typeof x.rest === 'function' ? x.rest(c) : !!x.rest, keep: x.keep, found: x.found, run: () => x.run(c)});
       }
-      // the picked clip, out of its document: kept in the store and listed in
-      // the document's Dropped section, where put back returns it (n3 #1151)
-      const clip = c?.dataset.lane === 'stack' ? pickedCard() : null;
-      if (clip?.closest('.stack-clips > .doc-card')) {
-        const ids = [...c.querySelectorAll(':scope > .stack-clips > .doc-card > .card')].map((k) => +k.id.slice(2));
-        acts.push({label: 'Drop clip', run: () => fetch(`/stacks/${c.dataset.thread.slice(1)}`, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({clips: ids.filter((i) => i !== +clip.id.slice(2))})})});
-      }
-      // a task's stacks, each a row that goes to it (n3 #389)
-      for (const l of c?.querySelectorAll(':scope > .thread-stacks .badge.fork a') || []) {
-        const s = l.pathname.match(/\d+/)[0];
-        acts.push({label: `Go to document ${l.textContent}`, run: () => go(`s${s}`)});
-        // n3 #843: out of the document, even the one it was sent from
-        acts.push({label: `Take out of ${l.textContent}`, run: () => fetch(`/tasks/${c.dataset.thread}`, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({stack: s, out: true})})});
-      }
-      // New task belongs with a stack (it makes a task in it); for a task it
-      // is one of the rows that act on no one thing (rest)
-      acts.push({label: 'New thread', rest: c?.dataset.lane !== 'stack', run: () => newTask()});
-      acts.push({label: 'Filter\u2026', rest: true, keep: true, found: true, run: () => { filtering = true; mIn.value = ''; build(); }});
-      acts.push({label: 'Find stack\u2026', rest: true, keep: true, found: true, run: () => { finding = true; mIn.value = ''; build(); }});
-      acts.push({label: 'Keyboard shortcuts', rest: true, key: '?', run: () => keysShow()});
-      // each row's key, as the list ? shows has it
-      for (const r of acts) r.key = KEYS.find((k) => k.label === r.label)?.key || r.key;
+      // a thread's own buttons (Wake) take their key from the list too
+      for (const r of acts) r.key ||= ACTIONS.find((x) => x.key && labelOf(x, c) === r.label)?.key;
       // a search reaches the sleep times too; what it names goes first
       if (t) { named.push(...[...acts, ...times].filter((r) => (!r.keep || r.found) && hit(r.label))); rows = [...named, ...rows]; }
       else {
@@ -524,17 +499,15 @@
     // document, is cleared straight away
     // clearing the column you're on, in a document, lands you on the
     // document, rather than on the column that slides into its place (n3 #1167)
+    // Clear (n3 #974, #1167): a document is tagged cleared; a thread is
+    // cleared on the server. Clearing the column you're on, in a document,
+    // lands you on the document, rather than the column sliding into its place.
     let landOn = '';
-    // the thread's own Clear button too, wherever it is pressed
-    document.addEventListener('click', (e) => {
-      const b = e.target.closest?.('.sv-thread-acts button.act'), c = b?.closest('.niri-col');
-      if (c && b.textContent.trim().toLowerCase() === 'clear') landOn = c.dataset.thread === here ? (c.dataset.stack || '').split(' ')[0] : '';
-    }, true);
-    const clearCol = (c) => {
+    const clear = (c) => {
       landOn = c.dataset.thread === here ? (c.dataset.stack || '').split(' ')[0] : '';
       if (c.dataset.lane === 'stack') return tag(c, 'cleared', true);
-      const b = [...c.querySelectorAll('.sv-thread-acts button.act')].find((x) => x.textContent.trim().toLowerCase() === 'clear');
-      return b ? b.click() : fetch(`/clear/${c.dataset.thread}`, {method: 'POST'});
+      c.classList.add('leaving');
+      return fetch(`/clear/${c.dataset.thread}`, {method: 'POST'});
     };
     const untag = (c, g) => {
       if (g === 'cleared' && c.dataset.lane !== 'stack') { fetch(`/clear/${c.dataset.thread}?undo=1`, {method: 'POST'}); }
@@ -643,42 +616,82 @@
       try { localStorage.setItem('n3-wide', JSON.stringify(wide)); } catch {}
       colOf(here)?.scrollIntoView({block: 'nearest', inline: 'nearest'});
     };
-    const KEYS = [
-      {label: 'Column before', key: 'H', run: () => { const n = col(-1); if (n) go(n.dataset.thread); }},
-      {label: 'Column after', key: 'L', run: () => { const n = col(1); if (n) go(n.dataset.thread); }},
-      {label: 'Next card', key: 'J', run: () => step(1)},
-      {label: 'Card before', key: 'K', run: () => step(-1)},
-      // with Shift, to the end: the first or last column, card (n2 #14197)
+    // Every action the board offers, in one list (n3 #1167): its label, its
+    // key, the columns it applies to, and what it does to one. The menu lists
+    // those that apply to the picked column; a key runs its action on it; a
+    // column's button runs the action it names (data-action). So an action
+    // does the same thing however it is triggered. rest: acts on no one
+    // column; menu: false keeps a movement key out of the menu.
+    const kindOf = (c) => c?.dataset.lane === 'stack' ? 'document' : 'thread';
+    const tagsOf = (c) => (c?.dataset.tags || '').split(' ').filter(Boolean);
+    const clipOf = (c) => { const k = c?.dataset.lane === 'stack' ? pickedCard() : null; return k?.closest('.stack-clips > .doc-card') ? k : null; };
+    const labelOf = (x, c) => typeof x.label === 'function' ? x.label(c) : x.label;
+    const ACTIONS = [
+      {label: 'Column before', key: 'H', menu: false, run: () => { const n = col(-1); if (n) go(n.dataset.thread); }},
+      {label: 'Column after', key: 'L', menu: false, run: () => { const n = col(1); if (n) go(n.dataset.thread); }},
+      {label: 'Next card', key: 'J', menu: false, run: () => step(1)},
+      {label: 'Card before', key: 'K', menu: false, run: () => step(-1)},
       // A: the nearest column that could use you (an ask waiting on you, or
       // a finished task), to the left first, where you worked last; then to
       // the right, older threads (n2 #14845)
-      {label: 'Could use you', key: 'A', run: () => {
+      {label: 'Could use you', key: 'A', menu: false, run: () => {
         const all = cols(), i = all.findIndex((c) => c.dataset.thread === here), want = (c) => ['needs', 'finished'].includes(c.dataset.lane);
         const n = all.slice(0, Math.max(i, 0)).reverse().find(want) || all.slice(i + 1).find(want);
         if (n) go(n.dataset.thread);
       }},
-      {label: 'First column', key: '\u21e7H', run: () => { const n = col(-Infinity); if (n) go(n.dataset.thread); }},
-      {label: 'Last column', key: '\u21e7L', run: () => { const n = col(Infinity); if (n) go(n.dataset.thread); }},
-      {label: 'Last card', key: '\u21e7J', run: () => step(Infinity)},
-      {label: 'First card', key: '\u21e7K', run: () => step(-Infinity)},
-      {label: 'New thread', key: 'N', run: () => newTask()},
-      {label: 'Find stack\u2026', key: '/', run: () => open('find')},
-      {label: 'Clear', key: 'C', run: () => { const c = cols().find((x) => x.dataset.thread === here); if (c) clearCol(c); }},
-      {label: 'Sleep\u2026', key: 'S', run: () => open('sleep')},
-      {label: 'Wake', key: 'W', run: () => act('wake')?.click()},
-      {label: 'Double the column\u2019s width, or undo it', key: 'D', run: () => toggleWide()},
-      {label: 'The clip\u2019s version before', key: '[', run: () => window.n3StepVersion?.(pickedCard(), -1)},
-      {label: 'The clip\u2019s version after', key: ']', run: () => window.n3StepVersion?.(pickedCard(), 1)},
-      {label: 'Focus on this column', key: 'F', run: () => focusOn(here)},
-      {label: 'Leave the focus', key: 'Esc', run: () => focusOn('')},
-      {label: 'Actions', key: '\u2318K', run: () => open()},
+      // with Shift, to the end: the first or last column, card (n2 #14197)
+      {label: 'First column', key: '\u21e7H', menu: false, run: () => { const n = col(-Infinity); if (n) go(n.dataset.thread); }},
+      {label: 'Last column', key: '\u21e7L', menu: false, run: () => { const n = col(Infinity); if (n) go(n.dataset.thread); }},
+      {label: 'Last card', key: '\u21e7J', menu: false, run: () => step(Infinity)},
+      {label: 'First card', key: '\u21e7K', menu: false, run: () => step(-Infinity)},
+      // Stash and clear, for a thread or a document, are tags (n3 #541):
+      // stash for what you'll come back to, clear for what's done; each
+      // undoes itself when the column already has it
+      {label: (c) => `Stash ${kindOf(c)}`, applies: (c) => c && !tagsOf(c).includes('stashed'), run: (c) => tag(c, 'stashed', true)},
+      {label: (c) => `Unstash ${kindOf(c)}`, applies: (c) => tagsOf(c).includes('stashed'), run: (c) => untag(c, 'stashed')},
+      {name: 'clear', say: 'Clear', key: 'C', label: (c) => `Clear ${kindOf(c)}`, applies: (c) => c && !tagsOf(c).includes('cleared'), run: (c) => clear(c)},
+      {label: (c) => `Bring the ${kindOf(c)} back`, applies: (c) => tagsOf(c).includes('cleared'), run: (c) => untag(c, 'cleared')},
+      {label: 'Tag\u2026', keep: true, found: true, applies: (c) => !!c, run: () => { tagging = true; mIn.value = ''; build(); }},
+      {label: 'Add to document\u2026', keep: true, found: true, applies: (c) => c && kindOf(c) === 'thread', run: () => { adding = true; mIn.value = ''; build(); fetch('/stacks.json').then((r) => r.json()).then((d) => { docs = d; if (adding) build(); }).catch(() => {}); }},
+      // the picked clip, out of its document: kept in the store and listed in
+      // the document's Dropped section, where put back returns it (n3 #1151)
+      {label: 'Drop clip', applies: (c) => !!clipOf(c), run: (c) => {
+        const ids = [...c.querySelectorAll(':scope > .stack-clips > .doc-card > .card')].map((k) => +k.id.slice(2)), k = +clipOf(c).id.slice(2);
+        fetch(`/stacks/${c.dataset.thread.slice(1)}`, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({clips: ids.filter((i) => i !== k)})});
+      }},
+      // a task's stacks, each a row that goes to it (n3 #389), and one that
+      // takes it out, even of the one it was sent from (n3 #843)
+      {rows: (c) => [...(c?.querySelectorAll(':scope > .thread-stacks .badge.fork a') || [])].flatMap((l) => {
+        const s = l.pathname.match(/\d+/)[0];
+        return [{label: `Go to document ${l.textContent}`, run: () => go(`s${s}`)},
+          {label: `Take out of ${l.textContent}`, run: () => fetch(`/tasks/${c.dataset.thread}`, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({stack: s, out: true})})}];
+      })},
+      {label: 'Sleep\u2026', key: 'S', menu: false, applies: () => !!act('sleep'), run: () => open('sleep')},
+      {label: 'Wake', key: 'W', menu: false, applies: () => !!act('wake'), run: () => act('wake').click()},
+      {label: 'Double the column\u2019s width, or undo it', key: 'D', menu: false, run: () => toggleWide()},
+      {label: 'The clip\u2019s version before', key: '[', menu: false, run: () => window.n3StepVersion?.(pickedCard(), -1)},
+      {label: 'The clip\u2019s version after', key: ']', menu: false, run: () => window.n3StepVersion?.(pickedCard(), 1)},
+      {label: 'Focus on this column', key: 'F', menu: false, run: () => focusOn(here)},
+      {label: 'Leave the focus', key: 'Esc', menu: false, run: () => focusOn('')},
+      // New thread belongs with a stack (it makes a task in it); for a task
+      // it is one of the rows that act on no one thing (rest)
+      {label: 'New thread', key: 'N', rest: (c) => c?.dataset.lane !== 'stack', run: () => newTask()},
+      {label: 'Filter\u2026', rest: true, keep: true, found: true, run: () => { filtering = true; mIn.value = ''; build(); }},
+      {label: 'Find stack\u2026', key: '/', rest: true, keep: true, found: true, run: () => { finding = true; mIn.value = ''; build(); }},
+      {label: 'Keyboard shortcuts', key: '?', rest: true, run: () => keysShow()},
+      {label: 'Actions', key: '\u2318K', menu: false, run: () => open()},
     ];
+    // a column's button that names its action runs it, as the menu and keys do
+    document.addEventListener('click', (e) => {
+      const b = e.target.closest?.('[data-action]'), x = b && ACTIONS.find((a) => a.name === b.dataset.action), c = b?.closest('.niri-col');
+      if (x && (!x.applies || x.applies(c))) { e.preventDefault(); x.run(c); }
+    });
     // ? shows them in an overlay of their own, apart from the menu (n2 #12995):
     // a table of each key and what it does; Esc, ? or a click outside closes it
     const keysEl = document.getElementById('niri-keys');
     const keysShow = () => {
       const tb = document.createElement('table');
-      tb.append(...KEYS.map((r) => { const tr = document.createElement('tr'), a = document.createElement('td'), b = document.createElement('td'), kb = document.createElement('kbd'); kb.textContent = r.key; b.append(kb); a.textContent = r.label; tr.append(a, b); return tr; }));
+      tb.append(...ACTIONS.filter((r) => r.key).map((r) => { const tr = document.createElement('tr'), a = document.createElement('td'), b = document.createElement('td'), kb = document.createElement('kbd'); kb.textContent = r.key; b.append(kb); a.textContent = r.say || r.label; tr.append(a, b); return tr; }));
       keysEl.replaceChildren(Object.assign(document.createElement('p'), {textContent: 'Keys, when you aren\u2019t typing in a box'}), tb);
       keysEl.hidden = false;
     };
@@ -688,10 +701,9 @@
       if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || e.target.closest?.('input, textarea, select, [contenteditable]')) return;
       const k = e.key === '?' ? '?' : (e.shiftKey && /^[A-Z]$/.test(e.key) ? '\u21e7' : '') + e.key.toUpperCase();
       if (k === '?') { e.preventDefault(); keysEl.hidden ? keysShow() : (keysEl.hidden = true); return; }
-      if (k === 'S') { if (act('sleep')) { e.preventDefault(); open('sleep'); } return; }
       if (e.key === 'Escape') { if (focused() && keysEl.hidden && menuEl.hidden) { e.preventDefault(); focusOn(''); } return; }
-      const r = KEYS.find((x) => x.key === k && !x.keep); if (!r) return;
-      e.preventDefault(); r.run();
+      const r = ACTIONS.find((x) => x.key === k), c = colOf(here); if (!r || (r.applies && !r.applies(c))) return;
+      e.preventDefault(); r.run(c);
     });
     // a link to a task (/requests/#t-N, as cards write them) or to a stack
     // (/stacks/N/) goes to its column here when it has one, rather than
