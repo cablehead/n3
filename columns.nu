@@ -101,7 +101,8 @@ export def title-ask [b: record, k: string]: nothing -> any {
   }
   let from = if $q.from? == null { "" } else { $b.cards | get -o ($q.from | into string) | get -o text | default "" | str substring 0..<300 }
   let page = $q.page? | default ""
-  let doc = $page | parse -r '^/stacks/(?<n>\d+)/' | get 0?.n | if $in == null { "" } else { $b.stacks | get -o $in | get -o name | default "" }
+  let sn = $page | parse -r '^/stacks/(?<n>\d+)/' | get 0?.n
+  let doc = if $sn == null { "" } else { $b.stacks | get -o $sn | get -o name | default "" }
   let old = $b.titles? | default {} | get -o $k | default ""
   [
     "Name this thread for a tab on a board of threads. Reply with the name only."

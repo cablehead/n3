@@ -469,8 +469,11 @@ def real_store(b, port):
     r = urllib.request.urlopen(f"http://127.0.0.1:{port}/sse", timeout=30); end = time.time() + 20
     while time.time() < end:
         line = r.readline().decode()
-        if "niri-col" in line: return
-    raise AssertionError("the /sse stream sent no columns")
+        if "niri-col" in line: break
+    else: raise AssertionError("the /sse stream sent no columns")
+    # the columns actor is still drawing once it has read the whole store
+    t = request(port, "okapi contract: a new thread on the real store")
+    until(lambda: on_board(port, t), "a new thread on the real store wasn't drawn: is the columns actor still running?")
 
 
 CHECKS = {"board.draws": board_draws, "send.new": send_new, "respond.inflight": respond_inflight, "ask.pick": ask_pick,

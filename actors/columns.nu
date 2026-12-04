@@ -33,7 +33,7 @@ use N3_DIR/columns.nu
       # and each thread in no document that has no name yet is named
       for q in ($s.b.cards | values | where re == "" | where {|q| ($s.b.titles? | default {} | get -o ($q.id | into string)) == null }) {
         let k = $q.id | into string
-        let ask = columns title-ask $s.b $k
+        let ask = try { columns title-ask $s.b $k } catch { null }
         if $ask != null { $ask | .append n3.title.want --ttl ephemeral --meta {task: $k old: ""} | ignore }
       }
       return {next: ($s | update live true | update prints (do $with_brand $s.b))}
@@ -49,8 +49,9 @@ use N3_DIR/columns.nu
     }
     # a thread in no document that got a settled card is named again, by
     # the namer actor (n3 #1365)
-    let k = columns settled $b $frame
-    let ask = if $k == null { null } else { columns title-ask $b $k }
+    # naming never stops the columns: an ask that fails is skipped
+    let k = try { columns settled $b $frame } catch { null }
+    let ask = if $k == null { null } else { try { columns title-ask $b $k } catch { null } }
     if $ask != null { $ask | .append n3.title.want --ttl ephemeral --meta {task: $k old: ($b.titles? | default {} | get -o $k | default "")} | ignore }
     {next: {b: $b live: true prints: $prints}}
   }
