@@ -334,7 +334,11 @@ figure.diff pre code > span.removed { background: var(--error-3); }
 figure.diff pre code > span.hunk { color: var(--info-8); }
 figure.diff pre code > span.file { color: var(--neutral-1-dim); font-weight: 600; }
 .badge.st-info { background: var(--info-7); color: var(--info-7-on); }
-.badge.st-ok { background: var(--ok-7); color: var(--ok-7-on); }/* the stacks a task is in, above its first card (n3 #389) */
+.badge.st-ok { background: var(--ok-7); color: var(--ok-7-on); }
+.badge.st-warn { background: var(--warn-7); color: var(--warn-7-on); }
+.badge.st-error { background: var(--error-7); color: var(--error-7-on); }
+.badge.st-neutral { background: var(--neutral-7); color: var(--neutral-7-on); }
+/* the stacks a task is in, above its first card (n3 #389) */
 .thread-stacks { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 var(--size--1, 6px); }
 .zoom > figure.diff { aspect-ratio: auto; width: auto; max-width: 100%; max-height: 100%; overflow: auto; padding: var(--size--1, 6px) var(--size-0, 12px); }
 .zoom > figure.diff pre { margin: 0; }

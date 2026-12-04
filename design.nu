@@ -64,6 +64,7 @@ export const CATALOG = [
   {slug: "snoozed" title: "snoozed" desc: "a task waiting on something outside (CI, a release, a time), quiet until it moves."}
   {slug: "stashed" title: "stashed" desc: "a thread put away until something ends it: a time (Sleep), or another thread finishing; its column says which."}
   {slug: "markdown" title: "markdown" desc: "everything a card can say: headings, lists, links, code, a table, a quote and a diagram."}
+  {slug: "pr-card" title: "pr card" desc: "a pull request's state: one badge, the first state in the list that holds."}
   {slug: "document" title: "document" desc: "a stack: a column of clips, each edited in place, with its tags."}
   {slug: "clip-edit" title: "clip edit" desc: "your edit of a clip, filed as a task in the clip's document, with what changed."}
   {slug: "in-a-document" title: "in a document" desc: "a thread that belongs to a document, and carries tags: links to each."}
@@ -169,6 +170,30 @@ export def stories [slug: string]: nothing -> list {
       {label: "a clip made as HTML: a pull request's status, its badges drawn" frames: {|b| [
         {topic: "n3.clip" meta: {type: "html" text: "**[xs PR #214](https://github.com/cablehead/xs/pull/214): docs: the page's contents on the right of a wide window**\n\nTry it: on a preview of its branch, in a window over 1300 px wide.\n\n<p data-pr=\"xs #214\" data-state=\"open\" data-checks=\"running\"><span class=\"badge st-info\">open</span> <span class=\"added\">+48</span> <span class=\"removed\">&minus;3</span></p>\n\n- Checks: <span class=\"badge st-ok\">5 passed</span> <span class=\"badge st-info\">2 running</span>\n- Branch: `docs-toc`, into `main`" at: (ago 10)}}
         {topic: "n3.stack" meta: {name: "xs #214 docs: the page's contents on the right" clips: [($b + 1)] at: (ago 10)}}
+      ] }}
+    ]
+    # the PR states clip, moved here from the pr card document (n3 #1331)
+    "pr-card" => [
+      {label: "a PR's states, each with its badge" frames: {|b| [
+        {topic: "n3.clip" meta: {type: "html" text: r#'<h2>PR states</h2>
+<p>One badge per PR, for the first state in this list that holds: the one thing standing between it and merged.</p>
+<table>
+<thead><tr><th>State</th><th>GitHub says</th><th>Badge</th></tr></thead>
+<tbody>
+<tr><td>merged</td><td><code>MERGED</code></td><td><span class="badge st-info">merged</span></td></tr>
+<tr><td>closed</td><td><code>CLOSED</code></td><td><span class="badge st-neutral">closed</span></td></tr>
+<tr><td>draft</td><td><code>isDraft</code></td><td><span class="badge st-neutral">draft</span></td></tr>
+<tr><td>conflicts</td><td><code>DIRTY</code></td><td><span class="badge st-error">conflicts</span></td></tr>
+<tr><td>checks failing</td><td><code>UNSTABLE</code></td><td><span class="badge st-error">2 checks failing</span></td></tr>
+<tr><td>checks running</td><td>pending checks</td><td><span class="badge st-neutral">checks running</span></td></tr>
+<tr><td>changes requested</td><td><code>CHANGES_REQUESTED</code></td><td><span class="badge st-warn">changes requested</span></td></tr>
+<tr><td>needs review</td><td><code>BLOCKED</code></td><td><span class="badge st-warn">needs review</span></td></tr>
+<tr><td>behind its base</td><td><code>BEHIND</code></td><td><span class="badge st-warn">behind main</span></td></tr>
+<tr><td>still working it out</td><td><code>UNKNOWN</code></td><td><span class="badge st-neutral">checking</span></td></tr>
+<tr><td>ready to merge</td><td><code>CLEAN</code></td><td><span class="badge st-ok">ready to merge</span></td></tr>
+</tbody></table>
+<p>Blue is done, to your satisfaction: merged. Green is ready for you to finish. Red stops a merge, amber waits on a person, grey waits on CI or is out of play. The badge names the cause, so "2 checks failing" rather than "unstable".</p>'# at: (ago 10)}}
+        {topic: "n3.stack" meta: {name: "the pr card" clips: [($b + 1)] at: (ago 10)}}
       ] }}
     ]
     "clip-edit" => [
