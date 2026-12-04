@@ -423,6 +423,13 @@
         acts.push({label: 'Tag\u2026', keep: true, found: true, run: () => { tagging = true; mIn.value = ''; build(); }});
         if (c.dataset.lane !== 'stack') acts.push({label: 'Add to document\u2026', keep: true, found: true, run: () => { adding = true; mIn.value = ''; build(); fetch('/stacks.json').then((r) => r.json()).then((d) => { docs = d; if (adding) build(); }).catch(() => {}); }});
       }
+      // the picked clip, out of its document: kept in the store and listed in
+      // the document's Dropped section, where put back returns it (n3 #1151)
+      const clip = c?.dataset.lane === 'stack' ? pickedCard() : null;
+      if (clip?.closest('.stack-clips > .doc-card')) {
+        const ids = [...c.querySelectorAll(':scope > .stack-clips > .doc-card > .card')].map((k) => +k.id.slice(2));
+        acts.push({label: 'Drop clip', run: () => fetch(`/stacks/${c.dataset.thread.slice(1)}`, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({clips: ids.filter((i) => i !== +clip.id.slice(2))})})});
+      }
       // a task's stacks, each a row that goes to it (n3 #389)
       for (const l of c?.querySelectorAll(':scope > .thread-stacks .badge.fork a') || []) {
         const s = l.pathname.match(/\d+/)[0];

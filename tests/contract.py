@@ -302,6 +302,18 @@ def find_gone(b, port):
     pg.close()
 
 
+def drop_clip(b, port):
+    keep = json.loads(http(port, "/clips", {"text": "## Kept clip"}))["id"]
+    drop = json.loads(http(port, "/clips", {"text": "## The clip to drop"}))["id"]
+    s = str(json.loads(http(port, "/stacks", {"name": "Drop a clip", "clips": [int(keep), int(drop)]}))["id"])
+    pg = page(b, port, f"?f=s{s}#col-s{s}")
+    pg.click(f"#c-{drop} .card-head .who"); pg.wait_for_timeout(300)
+    menu_click(pg, "Drop clip")
+    until(lambda: pg.evaluate(f"!!document.querySelector('#nc-s{s} .stack-dropped .dropped-clip[data-clip=\"{drop}\"]')"), "Drop clip didn't move the clip into the Dropped section")
+    assert pg.evaluate(f"!document.querySelector('#nc-s{s} > .stack-clips > .doc-card > #c-{drop}')"), "the dropped clip is still in the document"
+    pg.close()
+
+
 def doc_title(b, port):
     s = document(port, "A long document", clips=12)
     pg = page(b, port, f"#col-s{s}")
@@ -429,7 +441,7 @@ def real_store(b, port):
 
 CHECKS = {"board.draws": board_draws, "send.new": send_new, "respond.inflight": respond_inflight, "ask.pick": ask_pick,
           "followup.menu": followup_menu, "clear.leaves": clear_leaves, "stash.returns": stash_returns, "tag.filter": tag_filter,
-          "focus.document": focus_document, "takeout.menu": takeout_menu, "clear.any": clear_any, "clear.doc": clear_doc, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.gone": find_gone,
+          "focus.document": focus_document, "takeout.menu": takeout_menu, "clear.any": clear_any, "clear.doc": clear_doc, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.gone": find_gone, "drop.clip": drop_clip,
           "doc.title": doc_title, "live.column": live_column, "live.move": live_move, "rec.keys": rec_keys, "video.inline": video_inline, "clip.versions": clip_versions, "design.draws": design_draws, "real.store": real_store}
 
 
