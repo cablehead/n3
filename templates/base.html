@@ -1019,7 +1019,10 @@
     if (!navigator.mediaDevices?.getDisplayMedia || !window.MediaRecorder) { btn.remove(); return; }
     let rec = null;
     btn.addEventListener('click', async () => {
-      if (rec) { if (rec.state === 'recording') rec.stop(); return; }
+      // stop ends it whatever state the recorder is in: one that errored or
+      // paused (another app recording the screen too, n3 #1373) used to
+      // leave the button pressed and doing nothing
+      if (rec) { if (rec.state === 'inactive') rec.onstop(); else rec.stop(); return; }
       let stream; try { stream = await navigator.mediaDevices.getDisplayMedia({video: {frameRate: 15}, audio: false}); } catch { return; }
       const type = ['video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find((t) => MediaRecorder.isTypeSupported(t)) || '';
       const r = rec = new MediaRecorder(stream, type ? {mimeType: type} : {}), chunks = [];
@@ -1028,7 +1031,10 @@
       const keys = []; let t0 = 0;
       const onKey = (e) => { if (['Control', 'Shift', 'Alt', 'Meta'].includes(e.key)) return; const mods = ['ctrl', 'alt', 'shift', 'meta'].filter((m) => e[m + 'Key']); keys.push({t: Math.round(performance.now() - t0), key: e.key, ...(mods.length ? {mods} : {}), ...(e.repeat ? {repeat: true} : {})}); };
       r.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+      let done = false;
+      r.onerror = () => { if (r.state === 'inactive') r.onstop(); };
       r.onstop = () => {
+        if (done) return; done = true;
         stream.getTracks().forEach((t) => t.stop()); rec = null; btn.setAttribute('aria-pressed', 'false');
         document.removeEventListener('keydown', onKey, true);
         const blob = new Blob(chunks, {type: r.mimeType || 'video/webm'});
