@@ -20,7 +20,8 @@ FRESH, REAL = 3098, 3099
 
 def start(store, port, log):
     p = subprocess.Popen([HTTP_NU, "--datastar", "--services", "--store", store, f"127.0.0.1:{port}", "serve.nu"],
-                         cwd=N3, stdout=open(log, "w"), stderr=subprocess.STDOUT)
+                         cwd=N3, stdout=open(log, "w"), stderr=subprocess.STDOUT,
+                         env={**os.environ, "N3_NAMER": os.path.join(N3, "tests", "namer.sh")})
     for _ in range(240):
         try:
             urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=30).read(); return p
@@ -282,6 +283,15 @@ def menu_scroll(b, port):
     pg.close()
 
 
+def thread_tab(b, port):
+    t = request(port, "kudu contract: a thread in no document")
+    pg = page(b, port)
+    until(lambda: pg.evaluate(f"document.querySelector('#stack-tabs .stack-tab[data-id=\"{t}\"]')?.textContent") == "Named by the contract", "the thread in no document has no tab with the namer's name")
+    pg.click(f'#stack-tabs .stack-tab[data-id="{t}"]')
+    until(lambda: pg.evaluate(f"document.querySelector('#stack-tabs .stack-tab[data-id=\"{t}\"]')?.hasAttribute('aria-current')"), "the thread's tab isn't marked when you're in its column")
+    pg.close()
+
+
 def find_fts(b, port):
     t = request(port, "zebracontract is the word to find")
     pg = page(b, port)
@@ -465,7 +475,7 @@ def real_store(b, port):
 
 CHECKS = {"board.draws": board_draws, "send.new": send_new, "respond.inflight": respond_inflight, "ask.pick": ask_pick,
           "followup.menu": followup_menu, "clear.leaves": clear_leaves, "stash.returns": stash_returns, "tag.filter": tag_filter,
-          "focus.document": focus_document, "takeout.menu": takeout_menu, "clear.any": clear_any, "clear.doc": clear_doc, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "menu.scroll": menu_scroll,
+          "focus.document": focus_document, "takeout.menu": takeout_menu, "clear.any": clear_any, "clear.doc": clear_doc, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "menu.scroll": menu_scroll, "thread.tab": thread_tab,
           "doc.title": doc_title, "live.column": live_column, "live.move": live_move, "rec.keys": rec_keys, "video.inline": video_inline, "clip.versions": clip_versions, "design.draws": design_draws, "real.store": real_store}
 
 

@@ -34,6 +34,11 @@ if $stash_registered != $stash { $stash | .append xs.actor.n3stash.create | igno
 let columns_actor = open --raw ($DIR | path join actors columns.nu) | str replace -a "N3_DIR" $DIR
 let columns_registered = .cat -T xs.actor.n3cols.create | last | if $in == null { "" } else { .cas $in.hash | into string }
 if $columns_registered != $columns_actor { $columns_actor | .append xs.actor.n3cols.create | ignore }
+# the namer actor (actors/namer.nu, n3 #1365): names a thread in no
+# document, with this host's namer command
+let namer_actor = open --raw ($DIR | path join actors namer.nu) | str replace -a "NAMER" ($env.N3_NAMER? | default ($DIR | path join local bin n3-namer))
+let namer_registered = .cat -T xs.actor.n3namer.create | last | if $in == null { "" } else { .cas $in.hash | into string }
+if $namer_registered != $namer_actor { $namer_actor | .append xs.actor.n3namer.create | ignore }
 
 def now [] { date now | date to-timezone UTC | format date "%Y-%m-%dT%H:%M:%S%.3fZ" }
 # a new id each start, as n2's boot id: a page on an old stream reopens it
@@ -53,7 +58,9 @@ def fits [tags: list, f: list]: nothing -> bool { $f | all {|x| ($x.tag in $tags
 def board-view [rows: list, f: list]: nothing -> record {
   let cs = $rows | where kind in [task stack] | where {|r| fits $r.tags $f } | sort-by ms --reverse
   let shown = $cs | where kind == task
-  let tabs = $cs | where kind == stack | each {|s| {id: ($s.id | str substring 1..) name: $s.meta.name short: $s.meta.short n: ($shown | where {|t| $s.id in $t.meta.stacks } | length)} }
+  let tabs = $cs | where kind == stack | each {|s| {id: $s.id name: $s.meta.name short: $s.meta.short n: ($shown | where {|t| $s.id in $t.meta.stacks } | length)} }
+  # and a tab for each thread shown that is in no document, named (n3 #1365)
+  let tabs = $tabs | append ($shown | where {|t| ($t.meta.stacks? | default [] | is-empty) and ($t.meta.title? != null) } | each {|t| {id: $t.id name: $t.meta.title short: $t.meta.title n: 0} })
   {
     rows: $cs
     counts: (view counts ($rows | where kind == task | where {|t| not $t.meta.cleared } | each {|t| {lane: $t.meta.lane} }))

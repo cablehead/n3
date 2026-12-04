@@ -21,6 +21,7 @@
     {"id": "find.fts", "says": "Find stack (/) lists a thread whose card holds the words typed"},
     {"id": "find.gone", "says": "Find stack finds words a document no longer holds: in an older version of a clip, opened at that version, or in a clip taken out, put back at the end of its document when picked"},
     {"id": "menu.scroll", "says": "Ctrl+N down a long list in the Actions menu, Find stack's results among them, keeps the picked row in view"},
+    {"id": "thread.tab", "says": "A thread in no document has a tab of its own, named from all its cards by this host's namer, renamed as the thread moves on"},
     {"id": "drop.clip", "says": "Drop clip, in the Actions menu on a picked clip, takes it out of its document"},
     {"id": "board.name", "says": "an installation can be renamed: the name is kept on its stream and shows in the top bar and the tab title, through changes of colour"},
     {"id": "doc.title", "says": "a document's title stays in view while its clips scroll"},

@@ -32,7 +32,7 @@ use N3_DIR/columns.nu
       .append n3.cols --ttl ephemeral --meta {all: true} | ignore
       return {next: ($s | update live true | update prints (do $with_brand $s.b))}
     }
-    if not ($frame.topic | str starts-with "n3.") or $frame.topic in [n3.cols n3.upload] { return {next: $s} }
+    if not ($frame.topic | str starts-with "n3.") or $frame.topic in [n3.cols n3.upload n3.title.want] { return {next: $s} }
     let b = $s.b | fold step $frame
     if not $s.live { return {next: ($s | update b $b)} }
     let prints = do $with_brand $b
@@ -41,6 +41,11 @@ use N3_DIR/columns.nu
       do $put $b $ids
       .append n3.cols --ttl ephemeral --meta {ids: $ids} | ignore
     }
+    # a thread in no document that got a settled card is named again, by
+    # the namer actor (n3 #1365)
+    let k = columns settled $b $frame
+    let ask = if $k == null { null } else { columns title-ask $b $k }
+    if $ask != null { $ask | .append n3.title.want --ttl ephemeral --meta {task: $k old: ($b.titles? | default {} | get -o $k | default "")} | ignore }
     {next: {b: $b live: true prints: $prints}}
   }
 }

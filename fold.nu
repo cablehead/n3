@@ -31,7 +31,7 @@
 #   n3.brand        {hue, chroma, css} the colours picked with the page's
 #                   brand control, or {reset: true} for stellar's own
 
-export def empty [] { {n: 0 cards: {} clips: {} stacks: {} names: {} brand: null tags: {} holds: {}} }
+export def empty [] { {n: 0 cards: {} clips: {} stacks: {} names: {} brand: null tags: {} holds: {} titles: {}} }
 
 def named [name: string]: record -> any {
   let b = $in
@@ -122,6 +122,12 @@ export def step [f: record]: record -> record {
     # what ends it (n3 #531): until, a time in ms; after, a task finishing;
     # note, those in words. The stash actor (actors/stash.nu) ends it, with a
     # "stashed off" frame; the board only keeps what to say about it.
+    # a thread's name, for its tab when it is in no document (n3 #1365):
+    # the namer actor writes it from the thread's cards; the newest wins
+    "n3.title" => {
+      if ($b | card $m.task) == null or ($m.name? | default "" | str trim) == "" { return $b }
+      $b | upsert titles {|x| $x.titles? | default {} | upsert ($m.task | into string) ($m.name | str trim) }
+    }
     "n3.tag" => {
       let k = $m.target? | default "" | into string
       let tag = $m.tag? | default "" | str trim | str downcase

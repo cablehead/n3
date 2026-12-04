@@ -1,6 +1,7 @@
 {#- The tabs (n3 #635): one per document shown, in the columns' order, with
-    how many of the threads shown are in it. The board page marks the tab of
+    how many of the threads shown are in it, then one per thread shown that
+    is in no document, by its name (n3 #1365). The board page marks the tab of
     the column you're in. -#}
 <span id="stack-tabs" class="stack-tabs" aria-label="open documents">
-{%- for t in tabs %}<button type="button" class="stack-tab" data-id="s{{ t.id }}" title="{{ t.name }}{% if t.n %}: {{ t.n }} open thread{{ '' if t.n == 1 else 's' }}{% endif %}">{{ t.short }}{% if t.n %}<span class="n">{{ t.n }}</span>{% endif %}</button>{% endfor -%}
+{%- for t in tabs %}<button type="button" class="stack-tab" data-id="{{ t.id }}" title="{{ t.name }}{% if t.n %}: {{ t.n }} open thread{{ '' if t.n == 1 else 's' }}{% endif %}">{{ t.short }}{% if t.n %}<span class="n">{{ t.n }}</span>{% endif %}</button>{% endfor -%}
 </span>

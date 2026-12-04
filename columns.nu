@@ -58,9 +58,63 @@ export def rows [b: record, col_tpl: any, doc_tpl: any, --only: list<string>]: n
     let k = $t.request.id | into string
     let t = $t | insert tags (own-tags $b $k) | insert reach (thread-tags $b $t) | insert hold (hold-note $b $k)
     {id: $k kind: task ms: $t.since_ms tags: $t.reach html: ({col: {kind: task ms: $t.since_ms t: $t}} | .mj render $col_tpl)
-     meta: {lane: $t.lane cleared: $t.request.cleared stacks: $t.stacks}}
+     meta: {lane: $t.lane cleared: $t.request.cleared stacks: $t.stacks title: (title-of $b $t.request)}}
   }
   $stacks | append $threads
+}
+
+# A thread's name for its tab (n3 #1365): the namer's, else its request's
+# first line, cut short
+export def title-of [b: record, q: record]: nothing -> string {
+  let named = $b.titles? | default {} | get -o ($q.id | into string)
+  if $named != null { return $named }
+  let first = $q.text | lines | where {|l| $l | str trim | is-not-empty } | first | default "" | str trim
+  if ($first | str length) > 40 { $"($first | str substring 0..<39)..." } else { $first }
+}
+
+# The thread a frame adds a settled card to (a request, a follow-up, an
+# answer, or a card that isn't in flight), or null
+export def settled [b: record, f: record]: nothing -> any {
+  let m = $f.meta? | default {}
+  match $f.topic {
+    "n3.request" => { if $m.re? == null { $b.n | into string } else { $m.re | into string } }
+    "n3.respond" => { if ($m.status? | default "") == "in-flight" { null } else { $m.task | into string } }
+    "n3.answer" => { $b.cards | get -o ($m.card | into string) | if $in == null { null } else { $in.re } }
+    _ => null
+  }
+}
+
+# What the namer is asked, for a thread in no document and not cleared, or
+# null: what's around it, its cards with the newest given in full, its name
+# so far, and how to write one
+export def title-ask [b: record, k: string]: nothing -> any {
+  let q = $b.cards | get -o $k
+  if $q == null or $q.re != "" or $q.cleared or ((view stacks-of $b $q) | is-not-empty) { return null }
+  let cs = $b.cards | values | where {|c| ($c.id | into string) == $k or $c.re == $k } | where status != "in-flight" | sort-by id
+  let n = $cs | length
+  let lines = $cs | enumerate | each {|e|
+    let who = if $e.item.kind == "request" { "PERSON" } else { "ENGINE" }
+    let room = if $e.index >= $n - 4 { 1500 } else { 200 }
+    let t = $e.item.text | str trim
+    $"($who): (if ($t | str length) > $room { $"($t | str substring 0..<$room)..." } else { $t })"
+  }
+  let from = if $q.from? == null { "" } else { $b.cards | get -o ($q.from | into string) | get -o text | default "" | str substring 0..<300 }
+  let page = $q.page? | default ""
+  let doc = $page | parse -r '^/stacks/(?<n>\d+)/' | get 0?.n | if $in == null { "" } else { $b.stacks | get -o $in | get -o name | default "" }
+  let old = $b.titles? | default {} | get -o $k | default ""
+  [
+    "Name this thread for a tab on a board of threads. Reply with the name only."
+    "The name is 2 to 5 words, a plain noun phrase for what the thread is about now, in sentence case, with no quotes and no full stop."
+    "Weigh the latest cards most: when the thread has turned to something new, name that. When the current name still fits, reply with it unchanged."
+    ""
+    $"Current name: (if $old == '' { 'none yet' } else { $old })"
+    (if $doc == "" { "" } else { $"Asked from the document: ($doc)" })
+    (if $from == "" { "" } else { $"Forked from a card that said: ($from)" })
+    ""
+    "The thread, oldest card first:"
+    ...$lines
+  ] | str join "
+"
 }
 
 # Each column's fingerprint: a hash of everything its row is drawn from, so
@@ -74,7 +128,7 @@ export def prints [b: record]: nothing -> record {
     let root = if $src == null { "" } else if $src.re == "" { $src.id | into string } else { $src.re }
     let from = if $root == "" { [] } else { $b.cards | values | where {|c| ($c.id | into string) == $root or $c.re == $root } }
     let names = $st | each {|s| $b.stacks | get -o ($s | str substring 1..) | get -o name }
-    let src_of = {t: $t st: $st names: $names own: (own-tags $b $k) docs: ($st | each {|s| own-tags $b $s }) hold: (hold-note $b $k) from: $from}
+    let src_of = {t: $t st: $st names: $names own: (own-tags $b $k) docs: ($st | each {|s| own-tags $b $s }) hold: (hold-note $b $k) from: $from title: ($b.titles? | default {} | get -o $k)}
     [$k ($src_of | to json -r | hash md5)]
   }
   let stacks = $b.stacks | values | each {|s|
