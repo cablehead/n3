@@ -74,7 +74,7 @@ export def step [f: record]: record -> record {
       if $c == null { return $b }
       $b | put ($c | merge ($m | select -o text status steps | transpose k v | where v != null | transpose -rd | default {}))
     }
-    "n3.answer" => { let c = $b | card $m.card; if $c == null or $c.answer != "" { return $b }; $b | put ($c | update answer $m.answer | upsert answer_images ($m.images? | default [])) }
+    "n3.answer" => { let c = $b | card $m.card; if $c == null or $c.answer != "" { return $b }; $b | put ($c | update answer $m.answer | upsert answer_images ($m.images? | default []) | upsert answered_at ($m.at? | default $c.at)) }
     "n3.clear" => { let c = $b | card $m.task; if $c == null { return $b }; $b | put ($c | update cleared (not ($m.undo? | default false))) }
     # Sleep, before it was a stash with a time (n3 #531)
     "n3.sleep" => { $b | step {topic: "n3.tag" meta: {target: ($m.task | into string) tag: stashed on: true until: $m.until}} }

@@ -344,6 +344,17 @@ def spot_reload(b, port):
     pg.close()
 
 
+def answer_card(b, port):
+    t = request(port, "okapi contract: a thread that asks")
+    a = respond(port, t, {"text": "Which one?", "status": "", "choices": ["This", "That"]})
+    other = request(port, "okapi contract: a newer thread")
+    pg = page(b, port, f"#col-{t}")
+    menu_click(pg, "That")
+    until(lambda: pg.evaluate(f"document.querySelector('#c-a{a} .choices.closed li.chosen')?.textContent.includes('That')"), "the answer isn't a card of its own with the pick checked")
+    until(lambda: pg.evaluate("document.querySelector('.niri-col')?.dataset.thread") == t, "answering didn't bring the thread's column to the front")
+    pg.close()
+
+
 def menu_scroll(b, port):
     for i in range(30): request(port, f"yakcontract number {i}")
     pg = page(b, port)
@@ -551,7 +562,7 @@ def real_store(b, port):
 
 CHECKS = {"board.draws": board_draws, "send.new": send_new, "respond.inflight": respond_inflight, "ask.pick": ask_pick,
           "followup.menu": followup_menu, "clear.leaves": clear_leaves, "stash.returns": stash_returns, "tag.filter": tag_filter,
-          "focus.document": focus_document, "takeout.menu": takeout_menu, "clear.any": clear_any, "clear.doc": clear_doc, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "menu.scroll": menu_scroll, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "annotate": annotate, "thread.tab": thread_tab,
+          "focus.document": focus_document, "takeout.menu": takeout_menu, "clear.any": clear_any, "clear.doc": clear_doc, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "menu.scroll": menu_scroll, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "annotate": annotate, "thread.tab": thread_tab,
           "doc.title": doc_title, "live.column": live_column, "live.move": live_move, "rec.keys": rec_keys, "video.inline": video_inline, "clip.versions": clip_versions, "design.draws": design_draws, "real.store": real_store}
 
 

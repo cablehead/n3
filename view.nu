@@ -154,6 +154,22 @@ def card-view [c: record, edit?: record]: nothing -> record {
   | if $edit != null { insert edit $edit } else { $in }
 }
 
+# Your answer to an ask, as a card of its own right after it (n3 #1482): the
+# choices with yours checked, and what you typed. It is drawn from the ask,
+# so it takes no id of its own.
+def answer-view [c: record]: nothing -> record {
+  let at = $c.answered_at? | default $c.at
+  let ms = ms-of $at
+  let picked = $c.answer | split row "\n" | first
+  {
+    id: $"a($c.id)" kind: request re: $c.re noun: answer label: $"#($c.id)" href: $"#c-($c.id)" unstored: true
+    text: "" text_html: "" at: $at ms: $ms ago: (ago-text $ms) status: "" steps: [] steps_done: 0 forks: [] page: "" choices: []
+    raw: ($c.answer | esc-html | str replace -a "\n" "&#10;") quote: ""
+    answer_of: {choices: $c.choices picked: $picked note: ($c.answer | split row "\n" | skip 1 | str join "\n" | str trim) answer: $c.answer}
+    uploads: ($c.answer_images? | default [] | each {|u| let name = $u | path basename; {url: $u name: $name size: "" kind: (if ($name | str downcase) =~ '\.(png|jpe?g|gif|webp)$' { "image" } else { "file" })} })
+  }
+}
+
 # The open tasks as n2's threads gives them to the columns page.
 export def threads [--all, --only: list<string>]: record -> list {
   let b = $in
@@ -173,10 +189,13 @@ export def threads [--all, --only: list<string>]: record -> list {
     let moving = $t.lane == "moving"
     let edit = if $finished or $asking { {url: $"/followup/($id)" sig: $"fu($id)"} } else { null }
     let latest = $t.responses | last | default $t.request
-    let ms = ms-of $latest.at
+    # an answer is the thread's newest moment too, so the column comes to the
+    # front when you answer, as with a follow-up (n3 #1482)
+    let answered = $t.responses | where {|c| ($c.choices | is-not-empty) and $c.answer != "" } | get -o answered_at | compact | each {|a| ms-of $a }
+    let ms = [(ms-of $latest.at)] | append $answered | math max
     let at = {|k, label| act $label --show $"$sleep($id)_open && !$sleep($id)_busy" --on $"$sleep($id)_busy = true; @post\('/tag?target=($id)&tag=stashed&' + window.n3Sleep.query\('($k)'\)\)" --prevent }
     {
-      request: (card-view $t.request $edit | merge $fork) responses: ($t.responses | each {|c| card-view $c $edit }) before: $before
+      request: (card-view $t.request $edit | merge $fork) responses: ($t.responses | each {|c| let v = card-view $c $edit; if ($c.choices | is-not-empty) and $c.answer != "" { [$v (answer-view $c)] } else { [$v] } } | flatten) before: $before
       lane: $t.lane asleep: $t.asleep asleep_ask: ($t.asleep and $t.ask_lane == needs) class: "" class_line: "" stacks: (stacks-of $b $t.request) stack: (stacks-of $b $t.request | str join " ")
       stack_links: (stacks-of $b $t.request | each {|k| let n = $k | str substring 1..; {id: $n name: ($b.stacks | get -o $n | get -o name | default $k)} })
       since_ms: $ms since_ago: (ago-text $ms)

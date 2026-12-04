@@ -106,7 +106,7 @@ export def stories [slug: string]: nothing -> list {
         (req "Tag my open stacks." 20)
         (resp ($b + 1) "**Two kinds of tag: a project tag for work on a project, and one shared tag for the thinking you're fleshing out.** Thinking pieces get only that tag." 5 --status "" --choices ["Tag them like this, as garden" "Tag them like this, as ideas" "Let me adjust first"])
       ] }}
-      {label: "answered: your pick, under the question" frames: {|b| [
+      {label: "answered: your pick, a card of its own after the question" frames: {|b| [
         (req "It looks like there are uncommitted changes. Talk me through them." 40)
         (resp ($b + 1) "**The changes make the board run its own engine. They're waiting for your go to commit.**" 35 --status "" --choices ["Commit it" "Not yet"])
         {topic: "n3.answer" meta: {card: ($b + 2) answer: "Commit it" images: []}}

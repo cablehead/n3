@@ -324,7 +324,7 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
       let typed = $s | get -o $"ans($id)" | default "" | str trim
       if $c != null and $c.answer == "" {
         let pick = if $i == null { $typed } else if $typed == "" { $c.choices | get $i } else { $"($c.choices | get $i)\n($typed)" }
-        .append n3.answer --meta {card: ($id | into int) answer: $pick images: (images $s $"ans($id)")} | ignore
+        .append n3.answer --meta {card: ($id | into int) answer: $pick images: (images $s $"ans($id)") at: (now)} | ignore
       }
       ok
     }

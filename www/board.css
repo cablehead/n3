@@ -80,8 +80,8 @@
 
 /* An ask: choices as buttons, and always a reply box for anything else.
    Red edge until answered. */
-.card.ask:not(:has(.choices.closed)) { background: var(--warn-2); }
-.card.ask:not(:has(.choices.closed)) .card-head { background: var(--warn-3); }
+.card.ask:not(.answered) { background: var(--warn-2); }
+.card.ask:not(.answered) .card-head { background: var(--warn-3); }
 /* Closed: the same choices as a read-only list, your answer marked. */
 .choices.closed { list-style: none; padding: 0; margin: var(--size--1) 0 0; }
 .choices.closed li, .typed { font-size: var(--font-size--1); padding: 6px 10px; border-radius: 6px; border: var(--border-width-1) solid var(--neutral-4); }

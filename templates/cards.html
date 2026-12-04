@@ -44,18 +44,19 @@
 <div class="choice" role="button" tabindex="0" data-v="{{ ch }}" data-attr:aria-disabled="${{ sig }}_busy" data-class:picked="$pick{{ c.id }} == {{ loop.index0 }}" data-on:keydown="(evt.key == 'Enter' || evt.key == ' ') && (evt.preventDefault(), el.click())" data-on:click="if (!${{ sig }}_busy && getSelection().isCollapsed) { $pick{{ c.id }} = {{ loop.index0 }}; {% if c.answer_url %}${{ sig }} = ${{ sig }}.trim() ? el.dataset.v + '\n' + ${{ sig }}.trim() : el.dataset.v; {% endif %}${{ sig }}_busy = true; @post('{{ c.answer_url or ('/answer/' ~ c.id ~ '?c=' ~ loop.index0) }}') }">{{ ch }}</div>
 {%- endfor %}
 </div>
-{%- else %}
-<ol class="choices closed" aria-label="choices, closed">
-{%- set picked = c.picked %}
-{%- set note = c.note %}
-{%- for ch in c.choices %}
-<li class="{{ 'chosen' if picked == ch else 'other' }}">{% if picked == ch %}<span class="mark">your choice</span>{% endif %}{{ ch }}</li>
+{%- endif %}
+{%- endmacro %}
+{#- Your answer to an ask, a card of its own after it (n3 #1482): the
+    choices with yours checked, and what you typed. -#}
+{%- macro answered(a) %}
+{%- if a.picked in a.choices %}
+<ol class="choices closed" aria-label="your answer">
+{%- for ch in a.choices %}
+<li class="{{ 'chosen' if a.picked == ch else 'other' }}"><span class="check" aria-hidden="true">{{ "☑" if a.picked == ch else "☐" }}</span> {{ ch }}</li>
 {%- endfor %}
 </ol>
-{%- if picked in c.choices %}{% if note %}<div class="typed"><span class="mark">your note</span>{{ note }}</div>{% endif %}
-{%- else %}<div class="typed"><span class="mark">you wrote</span>{{ c.answer }}</div>{% endif %}
-{%- if c.uploads %}{{ uploads(c.uploads) }}{% endif %}
-{%- endif %}
+{%- if a.note %}<div class="typed">{{ a.note }}</div>{% endif %}
+{%- else %}<div class="typed">{{ a.answer }}</div>{% endif %}
 {%- endmacro %}
 {#- What came with a card (pasted or dropped into its box): pictures as a
     row of thumbnails, each opening the full image; any other file as a name
@@ -63,7 +64,7 @@
 {%- macro uploads(us) %}<div class="card-images">{% for u in us %}{% if u.kind == "image" %}<a href="{{ u.url }}" target="_blank" rel="noopener"><img src="{{ u.url }}" alt="an image you sent" loading="lazy"></a>{% elif u.kind == "video" %}<figure class="video"><video src="{{ u.url }}#t=0.1" controls playsinline preload="metadata" title="{{ u.name }}"></video><figcaption><a href="{{ u.url }}" download="{{ u.name }}">download</a></figcaption></figure>{% else %}<a class="file-plate" href="{{ u.url }}" download="{{ u.name }}" title="download {{ u.name }}"><span class="file-name">{{ u.name }}</span><span class="file-size">{{ u.size }}</span><span class="file-act">download</span></a>{% endif %}{% endfor %}</div>{%- endmacro %}
 {%- macro card(c) %}
 {%- set flight = c.status == "in-flight" %}
-<div id="c-{{ c.id }}" class="card {{ c.kind }}{% if flight %} in-flight{% endif %}{% if c.status == "settled" %} settled{% endif %}{% if c.choices %} ask{% endif %}{% if c.kind == "request" and c.re %} followup{% endif %}"{% if c.area %} {{ c.area | safe }}{% endif %}>
+<div id="c-{{ c.id }}" class="card {{ c.kind }}{% if flight %} in-flight{% endif %}{% if c.status == "settled" %} settled{% endif %}{% if c.choices %} ask{% if c.answer %} answered{% endif %}{% endif %}{% if c.answer_of %} answer{% endif %}{% if c.kind == "request" and c.re %} followup{% endif %}"{% if c.area %} {{ c.area | safe }}{% endif %}>
 {#- The same header on every card: what it is on the left, how long ago on
     the right. The time counts up in the browser (index.html's script). -#}
 <div class="card-head">
@@ -77,12 +78,13 @@
 <span class="head-right">{% if c.edit %}<button type="button" class="act" data-edit-url="{{ c.edit.url }}" data-edit-sig="{{ c.edit.sig }}"{% if c.edit.mode == "save" %} data-edit-mode="save" title="edit: this clip's text in place, saved over it (Cmd+Enter)"{% else %} title="annotate: mark up this card's text, to send back beside it as a follow-up (Cmd+Enter)"{% endif %}>{{ "edit" if c.edit.mode == "save" else "annotate" }}</button>{% endif %}{% if c.back_html %}<button type="button" class="act flip-act" title="flip: turn the card over to the engine's note on it, and back">flip</button>{% endif %}<button type="button" class="act copy-act" data-copy="{{ c.id }}" data-raw="{{ c.raw | safe }}" title="copy this card's raw text (Markdown and all)">copy</button>{% if not c.unstored %}<button type="button" class="act fork-act" data-quote="{{ c.quote }}" data-on:click="$input = '&quot;' + el.dataset.quote + '&quot; '; $input_from = '{{ c.id }}'; document.querySelector('.request-area input:not([type=hidden])')?.focus(); window.scrollTo({top: 0, behavior: 'smooth'})" title="fork: a new thread, starting with a quote of this card">fork</button>{% endif %}{% if c.at %}<time class="ago" datetime="{{ c.at }}" title="{{ c.at }}" data-ms="{{ c.ms }}">{{ c.ago }}</time>{% endif %}</span>
 </div>
 {%- if c.back_html %}<div class="text md back" hidden><p class="back-label">The back: the engine's note on this card</p>{{ c.back_html | safe }}</div>{% endif %}
-{%- if c.html %}<div class="text md">{{ c.html | safe }}</div>{% elif c.text_html %}<div class="text">{{ c.text_html | safe }}</div>{% else %}<div class="text">{{ c.text }}</div>{% endif %}
+{%- if c.answer_of %}{% elif c.html %}<div class="text md">{{ c.html | safe }}</div>{% elif c.text_html %}<div class="text">{{ c.text_html | safe }}</div>{% else %}<div class="text">{{ c.text }}</div>{% endif %}
 {#- Where the card's editor opens (n2 #1569): empty and hidden until "edit"
     or Cmd+Enter fills it (base.html); a live update leaves it as it is. -#}
 {%- if c.edit %}<form hidden data-ignore-morph aria-label="edit card {{ c.label or ("#" ~ c.id) }} as a follow-up"></form>{% endif %}
 {%- if c.uploads and not c.choices %}{{ uploads(c.uploads) }}{% endif %}
 {%- if c.steps %}{{ steps(c) }}{% endif %}
 {%- if c.choices %}{{ ask(c) }}{% endif %}
+{%- if c.answer_of %}{{ answered(c.answer_of) }}{% endif %}
 </div>
 {%- endmacro -%}
