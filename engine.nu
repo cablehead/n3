@@ -432,7 +432,9 @@ export def update [] {
     ^git worktree remove --force $wt
     error make {msg: "a promise failed on the reconciled code (above). Nothing changed here."}
   }
-  ^git merge -q --ff-only reconcile
+  # main takes the verified branch: the same commits of this host's, now on
+  # top of GitHub's (main was checked clean above, so --keep loses nothing)
+  ^git reset -q --keep reconcile
   ^git worktree remove --force $wt
   ^git push -q origin HEAD:main
   reload
