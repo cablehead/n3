@@ -147,6 +147,7 @@ The engine holds all of the board's state at once. The person sees one card, wit
   ```
 
 - `contract.json` lists what the board promises the person, and `engine contract` checks every promise in a browser, on a throwaway n3 and on a copy of the real store. Run it before each commit, and commit only when it passes. A new behaviour adds its promise and its check (`tests/contract.py`) in the same commit.
+- Every host's n3 shares one main, on GitHub: a fix made on any host is pushed there, and every host takes the others' in with `engine update`. It rebases this host's commits onto GitHub's main on a branch in a worktree, runs the contract there against a copy of the live store, and only when every promise passes moves main, pushes and reloads the board; a conflict or a failed promise changes nothing, and the engine asks the person about it. Run it when the engine starts, and before each change.
 - Commit and push each stable change, as `n3: <what you can now do>`, without asking. Before each push, check what goes out for anything sensitive: the repository is public. No commit, PR or file carries an AI attribution line, in any repository.
 - Wait on anything by following its stream, never by polling on a timer.
 - n2 is deprecated. Where n3 takes a part of it, the part is copied into n3 and changed here.

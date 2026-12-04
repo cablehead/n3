@@ -14,6 +14,7 @@
 #   engine stop <pid>     stop a process on that list, if the pid still runs it
 #   engine procs          the list, and whether each is still running
 #   engine contract       check every promise in contract.json, before a commit
+#   engine update         take in what other hosts pushed, verified, then reload
 #
 # Settings come from the environment:
 #
@@ -393,4 +394,47 @@ export def contract [] {
   let work = $s.local | path join contract
   mkdir $work
   ^$py -I ($s.here | path join tests contract.py) $s.here $work
+}
+
+# Take in what other hosts pushed to GitHub (n3 #917). Every host commits
+# and pushes to the same main; this brings the others' commits here without
+# risking the running board: this host's commits are rebased onto GitHub's
+# main on the branch reconcile, in a worktree (local/reconcile), and the
+# contract runs there against a copy of the live store. Only when every
+# promise passes does main move to it, get pushed, and the board reload. A
+# conflict or a failed promise leaves main and the board as they were.
+export def update [] {
+  let s = settings
+  cd $s.here
+  if (^git status --porcelain --untracked-files=no | str trim) != "" { error make {msg: "uncommitted changes here: commit them first"} }
+  ^git fetch -q origin main
+  let behind = ^git rev-list --count HEAD..origin/main | into int
+  let ahead = ^git rev-list --count origin/main..HEAD | into int
+  if $behind == 0 {
+    if $ahead > 0 { ^git push -q origin HEAD:main }
+    print $"up to date with GitHub; pushed ($ahead) commit\(s\) of this host's"
+    return
+  }
+  let wt = $s.local | path join reconcile
+  if ($wt | path exists) { ^git worktree remove --force $wt }
+  ^git worktree add -q -B reconcile $wt HEAD
+  let rebase = do { cd $wt; ^git rebase -q origin/main } | complete
+  if $rebase.exit_code != 0 {
+    let files = do { cd $wt; ^git diff --name-only --diff-filter=U } | complete | get stdout | lines
+    do { cd $wt; ^git rebase --abort } | complete | ignore
+    ^git worktree remove --force $wt
+    error make {msg: $"($behind) commit\(s\) on GitHub conflict with this host's, in: ($files | str join ', '). Nothing changed here."}
+  }
+  print $"rebased ($ahead) commit\(s\) of this host's onto ($behind) from GitHub; checking the contract"
+  let check = do { cd $wt; with-env {N3_REAL_STORE: $s.store} { ^nu -c "use engine.nu; engine contract" } } | complete
+  print ($check.stdout | lines | where {|l| not ($l | str starts-with "ok ") } | str join "\n")
+  if $check.exit_code != 0 {
+    ^git worktree remove --force $wt
+    error make {msg: "a promise failed on the reconciled code (above). Nothing changed here."}
+  }
+  ^git merge -q --ff-only reconcile
+  ^git worktree remove --force $wt
+  ^git push -q origin HEAD:main
+  reload
+  print $"updated: main is (^git rev-parse --short HEAD | str trim), pushed, and the board reloaded"
 }
