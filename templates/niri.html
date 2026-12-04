@@ -599,6 +599,21 @@
       return pg;
     };
     const act = (word) => [...(cols().find((x) => x.dataset.thread === here)?.querySelectorAll('.sv-thread-acts button.act') || [])].find((b) => b.textContent.trim().toLowerCase() === word);
+    // D doubles the width of the column you're on, and D again puts it back
+    // (n3 #1063). The wide columns are a style of their own, by id, so a
+    // redrawn column stays wide; this browser remembers them.
+    const wideEl = document.head.appendChild(document.createElement('style'));
+    let wide = [];
+    try { wide = JSON.parse(localStorage.getItem('n3-wide') || '[]'); } catch {}
+    const drawWide = () => { wideEl.textContent = wide.map((id) => `.niri-col[data-thread="${CSS.escape(id)}"] { grid-column: span 2; }`).join('\n'); };
+    drawWide();
+    const toggleWide = () => {
+      if (!here) return;
+      wide = wide.includes(here) ? wide.filter((x) => x !== here) : [...wide, here];
+      drawWide();
+      try { localStorage.setItem('n3-wide', JSON.stringify(wide)); } catch {}
+      colOf(here)?.scrollIntoView({block: 'nearest', inline: 'nearest'});
+    };
     const KEYS = [
       {label: 'Column before', key: 'H', run: () => { const n = col(-1); if (n) go(n.dataset.thread); }},
       {label: 'Column after', key: 'L', run: () => { const n = col(1); if (n) go(n.dataset.thread); }},
@@ -622,6 +637,7 @@
       {label: 'Clear', key: 'C', run: () => { const c = cols().find((x) => x.dataset.thread === here); if (c) clearCol(c); }},
       {label: 'Sleep\u2026', key: 'S', run: () => open('sleep')},
       {label: 'Wake', key: 'W', run: () => act('wake')?.click()},
+      {label: 'Double the column\u2019s width, or undo it', key: 'D', run: () => toggleWide()},
       {label: 'Focus on this column', key: 'F', run: () => focusOn(here)},
       {label: 'Leave the focus', key: 'Esc', run: () => focusOn('')},
       {label: 'Actions', key: '\u2318K', run: () => open()},

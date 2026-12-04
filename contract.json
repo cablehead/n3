@@ -7,6 +7,7 @@
     {"id": "ask.pick", "says": "picking an ask's choice in its thread's Cmd+K menu closes it, \"answer submitted\", and the store holds the answer"},
     {"id": "followup.menu", "says": "text typed in a thread's Cmd+K menu and sent becomes a follow-up in that thread"},
     {"id": "clear.leaves", "says": "C clears the thread: it leaves the board, and the cleared filter shows it"},
+    {"id": "keys.wide", "says": "D doubles the width of the column you're on, it stays wide when redrawn, and D again puts it back"},
     {"id": "clear.any", "says": "a thread still waiting on the engine has Clear thread in its menu, and C clears it"},
     {"id": "stash.returns", "says": "a thread stashed until a time leaves the board, and comes back when a new card arrives in it"},
     {"id": "tag.filter", "says": "a thread tagged x is on the board filtered by x, and a thread without it is not"},

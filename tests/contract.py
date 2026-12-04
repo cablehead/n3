@@ -141,6 +141,21 @@ def clear_any(b, port):
     pg.close()
 
 
+def keys_wide(b, port):
+    t = request(port, "a column to widen")
+    pg = page(b, port, f"#col-{t}")
+    w = lambda: pg.evaluate(f"document.getElementById('nc-{t}').getBoundingClientRect().width")
+    one = w()
+    pg.keyboard.press("d")
+    until(lambda: w() > one * 1.9, "D didn't double the column")
+    respond(port, t, {"text": "A new card redraws the column.", "status": "done"})
+    until(lambda: pg.evaluate(f"document.getElementById('nc-{t}').textContent.includes('redraws the column')"), "the column wasn't redrawn")
+    assert w() > one * 1.9, "the redrawn column lost its width"
+    pg.keyboard.press("d")
+    until(lambda: abs(w() - one) < 2, "D again didn't put the width back")
+    pg.close()
+
+
 def stash_returns(b, port):
     t = request(port, "a task to stash")
     respond(port, t, {"text": "Done.", "status": "done"})
@@ -332,7 +347,7 @@ def real_store(b, port):
 
 CHECKS = {"board.draws": board_draws, "send.new": send_new, "respond.inflight": respond_inflight, "ask.pick": ask_pick,
           "followup.menu": followup_menu, "clear.leaves": clear_leaves, "stash.returns": stash_returns, "tag.filter": tag_filter,
-          "focus.document": focus_document, "takeout.menu": takeout_menu, "clear.any": clear_any, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.jlast": keys_jlast, "find.fts": find_fts,
+          "focus.document": focus_document, "takeout.menu": takeout_menu, "clear.any": clear_any, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.jlast": keys_jlast, "find.fts": find_fts,
           "doc.title": doc_title, "live.column": live_column, "live.move": live_move, "rec.keys": rec_keys, "design.draws": design_draws, "real.store": real_store}
 
 
