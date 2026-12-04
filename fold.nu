@@ -109,7 +109,14 @@ export def step [f: record]: record -> record {
       let t = if $m.task? == null { null } else { $b | card $m.task }
       if $t == null { $b } else { $b | put ($t | upsert stacks (($t.stacks? | default []) | append ($id | into string) | uniq)) }
     }
-    "n3.brand" => { $b | update brand (if ($m.reset? | default false) { null } else { $m | select hue chroma css }) }
+    # the host's brand: its colour, and its name (n3 #1285), each kept when
+    # the other changes; a reset takes the colour back to stellar's own
+    "n3.brand" => {
+      let was = $b.brand | default {}
+      let named = if $was.name? == null { {} } else { {name: $was.name} }
+      let next = if ($m.reset? | default false) { $named } else if $m.name? != null { $was | upsert name $m.name } else { $named | merge ($m | select hue chroma css) }
+      $b | update brand (if ($next | is-empty) { null } else { $next })
+    }
     # a tag put on or taken off a thread ("411") or a document ("s334")
     # (n3 #541); stashed and cleared are tags like any other. A stash can say
     # what ends it (n3 #531): until, a time in ms; after, a task finishing;

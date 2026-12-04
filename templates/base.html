@@ -1090,6 +1090,7 @@
   })();
 </script>
 <div id="brand-pop" hidden role="dialog" aria-label="brand colour">
+  <label>name <input type="text" id="brand-name-input" maxlength="40" value="{{ brand }}" autocomplete="off"><output></output></label>
   <label>hue <input type="range" id="brand-hue" min="0" max="360" step="1"><output id="brand-hue-v"></output></label>
   <label>strength <input type="range" id="brand-chroma" min="0" max="0.06" step="0.001"><output id="brand-chroma-v"></output></label>
   <div class="brand-ramp" id="brand-ramp" aria-label="the 12 neutral steps, each with its text colour"></div>
@@ -1100,6 +1101,15 @@
   import { css, neutral, BASE } from '/static/brand.js?v={{ rev }}';
   const $ = (id) => document.getElementById(id);
   const pop = $('brand-pop'), btn = $('brand'), hue = $('brand-hue'), chroma = $('brand-chroma');
+  // this installation's name, kept on the stream (n3 #1285): saved on Enter
+  // or on leaving the field, and shown at once in the top bar and the tab
+  const nameIn = $('brand-name-input'), saveName = () => {
+    const v = nameIn.value.trim(), a = $('brand-name');
+    if (!v || v === a?.textContent) return;
+    fetch('/brand', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({name: v})}).then((r) => { if (r.ok) { if (a) a.textContent = v; document.title = v; } });
+  };
+  nameIn?.addEventListener('change', saveName);
+  nameIn?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); saveName(); } });
   // The host's brand, as the page came with it; then as last saved here.
   let host = {{ brand_pick | safe }};
   const saved = () => host;

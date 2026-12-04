@@ -206,11 +206,12 @@ def page [fq: any = null]: nothing -> string {
   let rows = live-rows
   let v = board-view $rows $f
   let brand = $rows | where kind == brand | get 0? | default {html: "" meta: {}}
+  let name = $brand.meta.name? | default "n3"
   {
-    title: "n3" description: "" current: "/" rev: "1" pages: [] nav_rev: "" brand: "n3"
-    brand_css: $brand.html brand_pick: (if ($brand.meta | is-empty) { null } else { $brand.meta | select -o hue chroma } | to json -r) own_stream: false datastar: $DATASTAR_JS_PATH icons: (view icons) sid: "" page_script: "/static/push.js"
+    title: $name description: "" current: "/" rev: "1" pages: [] nav_rev: "" brand: $name
+    brand_css: $brand.html brand_pick: (if $brand.meta.hue? == null { null } else { $brand.meta | select hue chroma } | to json -r) own_stream: false datastar: $DATASTAR_JS_PATH icons: (view icons) sid: "" page_script: "/static/push.js"
     glance: (glance $v.counts) request_area: (view busy-area input) request_box: (view send-box input "/request?page=%2F" "New request")
-    brand_link: "<a id=\"brand-name\" href=\"/\" class=\"brand\">n3</a>" disk: "" rename_area: "" rename_box: ""
+    brand_link: $"<a id=\"brand-name\" href=\"/\" class=\"brand\">($name)</a>" disk: "" rename_area: "" rename_box: ""
     live: $v.cols tabs_html: $v.tabs sse: $"/sse?f=(filter-of $fq | each {|x| if $x.not { $'-($x.tag)' } else { $x.tag } } | str join ',' | url encode)" filter_html: (chips $f (names-of $rows))
   } | .mj render $page_tpl
 }
@@ -396,6 +397,13 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
       let b = try { $raw | from json } catch { null }
       if not ($b | describe | str starts-with "record") { return ("Not a JSON object" | metadata set { merge {'http.response': {status: 400}} }) }
       if ($b.reset? | default false) { .append n3.brand --meta {reset: true} | ignore; return (ok) }
+      # this installation's name, shown in the top bar and the tab (n3 #1285)
+      if $b.name? != null {
+        let name = $b.name | into string | str trim
+        if ($name | is-empty) or ($name | str length) > 40 or $name =~ '[<>&"]' { return ("A name: 1 to 40 characters, no < > & or quotes" | metadata set { merge {'http.response': {status: 400}} }) }
+        .append n3.brand --meta {name: $name} | ignore
+        return (ok)
+      }
       if (($b.hue? | describe) not-in [int float]) or (($b.chroma? | describe) not-in [int float]) or $b.hue < 0 or $b.hue > 360 or $b.chroma < 0 or $b.chroma > 0.06 or not (($b.css? | default "") =~ $BRAND_CSS) {
         return ("Not a brand: hue 0..360, chroma 0..0.06, and the control's own CSS" | metadata set { merge {'http.response': {status: 400}} })
       }

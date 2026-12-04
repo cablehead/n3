@@ -314,6 +314,17 @@ def drop_clip(b, port):
     pg.close()
 
 
+def board_name(b, port):
+    http(port, "/brand", {"name": "Contract host"})
+    page_html = lambda: http(port, "/")
+    until(lambda: "<title>Contract host</title>" in page_html(), "the tab title isn't the new name")
+    assert 'id="brand-name" href="/" class="brand">Contract host<' in page_html(), "the top bar doesn't show the new name"
+    # a colour change keeps the name
+    http(port, "/brand", {"hue": 200, "chroma": 0.02, "css": ":root { --neutral-1: #f4f6f7; } :root.dark { --neutral-1: #101314; }"})
+    until(lambda: "<title>Contract host</title>" in page_html(), "changing the colour lost the name")
+    http(port, "/brand", {"reset": True})
+
+
 def doc_title(b, port):
     s = document(port, "A long document", clips=12)
     pg = page(b, port, f"#col-s{s}")
@@ -441,7 +452,7 @@ def real_store(b, port):
 
 CHECKS = {"board.draws": board_draws, "send.new": send_new, "respond.inflight": respond_inflight, "ask.pick": ask_pick,
           "followup.menu": followup_menu, "clear.leaves": clear_leaves, "stash.returns": stash_returns, "tag.filter": tag_filter,
-          "focus.document": focus_document, "takeout.menu": takeout_menu, "clear.any": clear_any, "clear.doc": clear_doc, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.gone": find_gone, "drop.clip": drop_clip,
+          "focus.document": focus_document, "takeout.menu": takeout_menu, "clear.any": clear_any, "clear.doc": clear_doc, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip,
           "doc.title": doc_title, "live.column": live_column, "live.move": live_move, "rec.keys": rec_keys, "video.inline": video_inline, "clip.versions": clip_versions, "design.draws": design_draws, "real.store": real_store}
 
 
