@@ -61,15 +61,18 @@ def filter-of [q: any]: nothing -> list {
 def fits [tags: list, f: list]: nothing -> bool { $f | all {|x| ($x.tag in $tags) != $x.not } }
 # The board for a filter, from its rows (columns.nu): the columns it lets
 # through, most recently changed first; the tabs (n3 #635), one per
-# document shown with how many of the threads shown are in it; and the
+# document shown with how many of the threads shown are in it, and one per
+# thread in no document, newest first; and the
 # counts, of every thread not cleared
 def board-view [rows: list, f: list]: nothing -> record {
   let cs = $rows | where kind in [task stack] | where {|r| fits $r.tags $f } | sort-by ms --reverse
   let shown = $cs | where kind == task
-  let tabs = $cs | where kind == stack | each {|s| {id: $s.id name: $s.meta.name short: $s.meta.short n: ($shown | where {|t| $s.id in $t.meta.stacks } | length)} }
+  # a document's tab is as recent as the newest of its columns: its own and
+  # its threads' (n3 #1436)
+  let tabs = $cs | where kind == stack | each {|s| let mine = $shown | where {|t| $s.id in $t.meta.stacks }; {id: $s.id name: $s.meta.name short: $s.meta.short n: ($mine | length) ms: ($mine | get ms | append $s.ms | math max)} }
   # and a tab for each thread shown that is in no document, named (n3 #1365)
   let titles = $rows | where id == titles | get 0?.meta | default {}
-  let tabs = $tabs | append ($shown | where {|t| $t.meta.stacks? | default [] | is-empty } | each {|t| let name = $titles | get -o $t.id | default ($t.meta.ask? | default $t.id); {id: $t.id name: $name short: $name n: 0} })
+  let tabs = $tabs | append ($shown | where {|t| $t.meta.stacks? | default [] | is-empty } | each {|t| let name = $titles | get -o $t.id | default ($t.meta.ask? | default $t.id); {id: $t.id name: $name short: $name n: 0 ms: $t.ms} }) | sort-by ms --reverse
   {
     rows: $cs
     counts: (view counts ($rows | where kind == task | where {|t| not $t.meta.cleared } | each {|t| {lane: $t.meta.lane} }))
