@@ -296,8 +296,9 @@ def find_gone(b, port):
     until(lambda: "okapicontract" in (pg.evaluate(f"document.querySelector('#c-{keep} > .text')?.textContent") or ""), "the hit didn't open the clip at its old version")
     pg.close()
     pg = page(b, port, f"?f=s{s}")
-    pg.evaluate(f"document.querySelector('#nc-s{s} .stack-dropped').open = true")
-    pg.click(f'#nc-s{s} .put-back[data-clip="{drop}"]')
+    pg.keyboard.press("/"); pg.wait_for_timeout(300); pg.keyboard.type("gnucontract")
+    until(lambda: pg.evaluate("[...document.querySelectorAll('#niri-menu .choice')].some((e) => e.textContent.includes('put back: '))"), "Find stack didn't offer to put the dropped clip back")
+    pg.keyboard.press("Enter")
     until(lambda: pg.evaluate(f"!!document.querySelector('#nc-s{s} > .stack-clips > .doc-card > #c-{drop}')"), "put back didn't return the clip to the document")
     pg.close()
 
@@ -309,8 +310,8 @@ def drop_clip(b, port):
     pg = page(b, port, f"?f=s{s}#col-s{s}")
     pg.click(f"#c-{drop} .card-head .who"); pg.wait_for_timeout(300)
     menu_click(pg, "Drop clip")
-    until(lambda: pg.evaluate(f"!!document.querySelector('#nc-s{s} .stack-dropped .dropped-clip[data-clip=\"{drop}\"]')"), "Drop clip didn't move the clip into the Dropped section")
-    assert pg.evaluate(f"!document.querySelector('#nc-s{s} > .stack-clips > .doc-card > #c-{drop}')"), "the dropped clip is still in the document"
+    until(lambda: pg.evaluate(f"!document.getElementById('c-{drop}')"), "Drop clip didn't take the clip out of the document")
+    assert pg.evaluate(f"!!document.getElementById('c-{keep}')"), "Drop clip took the other clip too"
     pg.close()
 
 

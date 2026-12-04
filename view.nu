@@ -200,10 +200,7 @@ export def stacks [doc_card: closure, --only: list<string>]: record -> list {
   let b = $in
   $b.stacks | values | where {|s| $only == null or ($s.id | into string) in $only } | each {|s|
     let cs = $s.clips | each {|i| $b.clips | get -o ($i | into string) } | compact
-    # the clips taken out of it, folded at its end, each to put back (n3 #1172)
-    let ds = $s.dropped? | default [] | each {|i| $b.clips | get -o ($i | into string) } | compact
-    {id: ($s.id | into string) name: $s.name n: ($cs | length) ms: (ms-of $s.at) clips: ($cs | each {|c| do $doc_card (clip-card $c) })
-     dropped: ($ds | each {|c| {id: ($c.id | into string) html: (do $doc_card (clip-card $c))} })}
+    {id: ($s.id | into string) name: $s.name n: ($cs | length) ms: (ms-of $s.at) clips: ($cs | each {|c| do $doc_card (clip-card $c) })}
   }
 }
 

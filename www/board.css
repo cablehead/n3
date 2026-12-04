@@ -99,11 +99,6 @@
 .card.old-version > .text { background: var(--neutral-2); }
 .card.old-version > .text .ver-note { color: var(--neutral-1-dim); font-size: var(--font-size--1); }
 .card.old-version > .text .ver-changes { margin-top: var(--size-0); }
-/* a document's dropped clips, folded at its end (n3 #1172) */
-.stack-dropped { margin-top: var(--size-0); }
-.stack-dropped summary { cursor: pointer; padding: var(--size--1) 0; color: var(--neutral-1-dim); font-size: var(--font-size--1); }
-.dropped-clip { margin-top: var(--size--1); }
-.dropped-clip .put-back { display: block; margin-left: auto; }
 .card.old-version > .text .ver-changes summary { cursor: pointer; color: var(--neutral-1-dim); font-size: var(--font-size--1); }
 .followup-box { margin: 6px 0 0 var(--size-3); font-size: var(--font-size--1); }
 /* An ask's row of actions (sleep, clear): placed as a finished task's

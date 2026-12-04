@@ -394,7 +394,7 @@
           const asked = t;
           fetch(`/search?q=${encodeURIComponent(t)}`).then((r) => r.json()).then((hits) => {
             if (!finding || mIn.value.trim() !== asked) return;
-            rows = hits.map((h) => ({label: (h.gone ? (h.target.startsWith('s') ? 'stashed: ' : 'cleared: ') : '') + h.title, note: h.snippet, run: () => reach(h)}));
+            rows = hits.map((h) => ({label: (h.gone ? (h.target.startsWith('s') ? 'stashed: ' : 'cleared: ') : '') + (h.dropped ? 'put back: ' : '') + h.title, note: h.snippet, run: () => reach(h)}));
             sel = 0; draw();
           }).catch(() => {});
         }
@@ -449,17 +449,17 @@
     // a search hit, wherever it is: on the page, slid to; a stashed document,
     // unstashed; a cleared thread, brought back, then slid to (n3 #518)
     // a hit on words since removed (n3 #1173): the clip at the version that
-    // had them, or the dropped clip, opened in its document's Dropped section
+    // had them; a dropped clip is put back, at the end of its document (n3 #1326)
     const land = (h) => {
       if (h.clip == null) return;
       const c = document.getElementById(`nc-${h.target}`); if (!c) return;
-      if (h.dropped) {
-        const d = c.querySelector('.stack-dropped'); if (d) d.open = true;
-        c.querySelector(`.dropped-clip[data-clip="${h.clip}"]`)?.scrollIntoView({block: 'nearest'});
-      } else {
-        const k = document.getElementById(`c-${h.clip}`); if (!k) return;
-        cardPick = k.id; markCard(); window.n3ShowVersion?.(k, h.version); k.scrollIntoView({block: 'nearest'});
-      }
+      const pick = (k) => { cardPick = k.id; markCard(); if (!h.dropped) window.n3ShowVersion?.(k, h.version); k.scrollIntoView({block: 'nearest'}); };
+      const k = document.getElementById(`c-${h.clip}`);
+      if (k || !h.dropped) { if (k) pick(k); return; }
+      const ids = [...c.querySelectorAll(':scope > .stack-clips > .doc-card > .card')].map((x) => +x.id.slice(2));
+      const o = new MutationObserver(() => { const k = document.getElementById(`c-${h.clip}`); if (k) { o.disconnect(); pick(k); } });
+      o.observe(c, {childList: true, subtree: true});
+      fetch(`/stacks/${h.target.slice(1)}`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({clips: [...ids, h.clip]})});
     };
     const reach = (h) => {
       if (cols().some((c) => c.dataset.thread === h.target)) { go(h.target); land(h); return; }
@@ -653,8 +653,8 @@
       {label: (c) => `Bring the ${kindOf(c)} back`, applies: (c) => tagsOf(c).includes('cleared'), run: (c) => untag(c, 'cleared')},
       {label: 'Tag\u2026', keep: true, found: true, applies: (c) => !!c, run: () => { tagging = true; mIn.value = ''; build(); }},
       {label: 'Add to document\u2026', keep: true, found: true, applies: (c) => c && kindOf(c) === 'thread', run: () => { adding = true; mIn.value = ''; build(); fetch('/stacks.json').then((r) => r.json()).then((d) => { docs = d; if (adding) build(); }).catch(() => {}); }},
-      // the picked clip, out of its document: kept in the store and listed in
-      // the document's Dropped section, where put back returns it (n3 #1151)
+      // the picked clip, out of its document: kept in the store, and Find
+      // stack's hit on its words puts it back (n3 #1151, #1326)
       {label: 'Drop clip', applies: (c) => !!clipOf(c), run: (c) => {
         const ids = [...c.querySelectorAll(':scope > .stack-clips > .doc-card > .card')].map((k) => +k.id.slice(2)), k = +clipOf(c).id.slice(2);
         fetch(`/stacks/${c.dataset.thread.slice(1)}`, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({clips: ids.filter((i) => i !== k)})});
