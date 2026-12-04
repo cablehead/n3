@@ -204,7 +204,7 @@ def chips [f: list, names: record]: nothing -> string {
 # the code that draws the live one. A story's ids start far past any real
 # card's, so what one of its buttons sends is about no card, and the board
 # ignores it (n3 #806).
-def design-page [b: record, slug: string]: nothing -> string {
+def design-page [b: record, slug: string, --bare]: nothing -> string {
   let entry = $design.CATALOG | where slug == $slug | first
   let stories = if $slug == "filter" {
     $design.FILTERS | each {|x| {label: $"($x.label): `/?f=($x.q)`" html: $'<div class="bar">(chips (filter-of $x.q) ($b.stacks | values | reduce --fold {} {|t, acc| $acc | insert $"s($t.id)" $t.name }))</div>'} }
@@ -221,7 +221,7 @@ def design-page [b: record, slug: string]: nothing -> string {
     title: $"n3 design: ($entry.title)" description: $entry.desc current: "/design/" rev: $CSS_REV pages: [] nav_rev: "" brand: "n3"
     brand_css: ($b.brand.css? | default "") brand_pick: (if $b.brand?.hue? == null { null } else { $b.brand | select hue chroma } | to json -r) own_stream: true datastar: $DATASTAR_JS_PATH icons: (view icons) sid: "" page_script: ""
     glance: "" brand_link: "<a id=\"brand-name\" href=\"/\" class=\"brand\">n3</a> <a href=\"/design/\">design</a>" disk: "" rename_area: "" rename_box: ""
-    catalog: ($design.CATALOG) slug: $slug entry: $entry stories: $stories
+    catalog: ($design.CATALOG) slug: $slug entry: $entry stories: $stories bare: $bare
     slugs: ($design.CATALOG | get slug | to json -r) slug_js: ($slug | to json -r)
   } | .mj render $design_tpl
 }
@@ -263,7 +263,8 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
     ["GET" $d] if ($req.path | str starts-with "/design/") => {
       let slug = $req.path | str replace "/design/" "" | str trim -c "/"
       if $slug not-in ($design.CATALOG | get slug) { return ("No such component" | metadata set { merge {'http.response': {status: 404}} }) }
-      design-page (board) $slug
+      # ?bare: only the stories, for a clip to show in a frame (n3 #1534)
+      if ($req.query.bare? != null) { design-page (board) $slug --bare } else { design-page (board) $slug }
     }
     # the columns and the counts on each change, and the heartbeat's echo
     # (base.html: the page POSTs /heartbeat and reads it back here), first

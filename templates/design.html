@@ -3,6 +3,7 @@
     made-up board by the board's own code (design.nu). The catalog on the
     left, the picked component's stories on the right; Ctrl-N and Ctrl-P
     step through the catalog. Its own CSS is layout only. -#}
+{% block body_attrs %}{% if bare %} class="bare"{% endif %}{% endblock %}
 {% block head %}
 <link rel="stylesheet" href="/static/board.css?v={{ rev }}">
 <style>
@@ -25,6 +26,9 @@
   .clear-demo { gap: var(--size-1); margin-bottom: var(--size--1); }
   .clear-demo ~ #niri-cols { --col: 26rem; overflow-x: auto; }
   .story .bar { display: flex; align-items: center; min-height: 46px; padding-inline: var(--size-1); background: var(--neutral-3); border-radius: 8px; }
+  /* ?bare: only the stories, for a clip's frame */
+  body.bare :is(#sf-row, .design-nav, .design-preview > h1, .design-preview > h1 + p) { display: none; }
+  body.bare .design-main { grid-template-columns: minmax(0, 1fr); padding: 0; }
   @media (max-width: 48rem) { .design-main { grid-template-columns: minmax(0, 1fr); } .design-nav { position: static; } }
 </style>
 {% endblock %}
