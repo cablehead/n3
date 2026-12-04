@@ -176,8 +176,13 @@ figure.diagram :is(.bar-plot-10, .line-plot-10) { --xy: var(--chart-qualitative-
 figure.diagram :is(.bar-plot-11, .line-plot-11) { --xy: var(--chart-qualitative-12); }/* Images sent with a card: thumbnails in a row, each opening the image. */
 .card-images { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .card-images img { display: block; height: 72px; width: auto; max-width: 160px; object-fit: cover; border-radius: 4px; border: var(--border-width-1) solid var(--neutral-4); background: var(--neutral-2); }
-/* a sent video plays where it sits, the card's full width (n3 #1113) */
-.card-images video { display: block; width: 100%; max-height: 480px; border-radius: 4px; border: var(--border-width-1) solid var(--neutral-4); background: var(--neutral-2); }
+/* a video plays where it sits, the card's full width, with a link to
+   download it under it (n3 #1113, #1133): one sent with a request, or one
+   a card or clip shows */
+.card-images figure.video { width: 100%; }
+figure.video { margin: var(--size--1) 0; }
+figure.video video { display: block; width: 100%; max-height: 480px; border-radius: 4px; border: var(--border-width-1) solid var(--neutral-4); background: var(--neutral-2); }
+figure.video figcaption { margin-top: var(--size--2); font-size: var(--font-size--1); text-align: right; }
 .card a > img, .md a > img { cursor: zoom-in; }
 /* a diagram or a picture, zoomed (n3 #311): one container for both */
 :is(.card, .md) :is(figure.diagram, figure.diff, img) { cursor: zoom-in; }
@@ -199,7 +204,7 @@ figure.diagram :is(.bar-plot-11, .line-plot-11) { --xy: var(--chart-qualitative-
   main > .doc > table :is(th, td):first-child { padding-left: var(--gutter); }
   main > .doc > table :is(th, td):last-child { padding-right: var(--gutter); }
 }
-.text.md img, .text.md video { vertical-align: bottom; max-width: 100%; max-height: 480px; width: auto; height: auto; object-fit: contain; border-radius: 4px; border: var(--border-width-1) solid var(--neutral-4); }
+.text.md img { vertical-align: bottom; max-width: 100%; max-height: 480px; width: auto; height: auto; object-fit: contain; border-radius: 4px; border: var(--border-width-1) solid var(--neutral-4); }
 /* Pictures next to each other share a row, as many as fit: the ones in
    one paragraph, and paragraphs that hold only pictures, one after another. */
 .text.md p:has(> img) { display: inline-flex; flex-wrap: wrap; gap: 0.5rem; align-items: flex-start; vertical-align: top; margin: 0 0.5rem 0.5rem 0; }

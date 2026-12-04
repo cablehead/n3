@@ -63,7 +63,15 @@ def md-html [--trusted]: string -> string {
   let diffs = $src | parse --regex '(?ms)^```diff\n(?<d>.*?)\n```$' | get d
   let src = $diffs | enumerate | reduce --fold $src {|d, acc| $acc | str replace $"```diff\n($d.item)\n```" $"N3DIFF($d.index)" }
   let html = $src | md-mermaid $trusted
-  $diffs | enumerate | reduce --fold $html {|d, acc| $acc | str replace $"<p>N3DIFF($d.index)</p>" (diff-html $d.item) }
+  let html = $diffs | enumerate | reduce --fold $html {|d, acc| $acc | str replace $"<p>N3DIFF($d.index)</p>" (diff-html $d.item) }
+  # a picture whose file is a video plays where it sits, with a link to
+  # download it (n3 #1133): ![what it shows](/uploads/<id>/clip.mp4)
+  $html | str replace -a -r '(?:<p>)?<img src="([^"]+\.(?:mp4|webm|mov))"[^>]*>(?:</p>)?' (video-html '$1')
+}
+
+# A video, as a card or clip shows one: a player, and a link to download it.
+export def video-html [url: string]: nothing -> string {
+  $"<figure class=\"video\"><video src=\"($url)#t=0.1\" controls playsinline preload=\"metadata\"></video><figcaption><a href=\"($url)\" download>download</a></figcaption></figure>"
 }
 
 def md-mermaid [trusted: bool]: string -> string {

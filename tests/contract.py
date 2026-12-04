@@ -337,6 +337,11 @@ def video_inline(b, port):
     until(lambda: pg.evaluate(f"!!document.querySelector('{sel}')"), "the video isn't drawn as a player")
     played = pg.evaluate("""async (s) => { const v = document.querySelector(s); v.muted = true; await v.play(); await new Promise((r) => setTimeout(r, 800)); return v.currentTime; }""", sel)
     assert played > 0.2, f"the video didn't play: it reached {played}s"
+    assert pg.evaluate(f"!!document.querySelector('.niri-col[data-thread=\"{t}\"] figure.video a[download]')"), "the sent video has no download link"
+    # the engine shows one in a card's Markdown the same way
+    respond(port, t, {"text": f"Here it is zoomed.\n\n![the footer, zoomed]({url})", "status": "done"})
+    until(lambda: pg.evaluate(f"document.querySelectorAll('.niri-col[data-thread=\"{t}\"] .text.md figure.video video').length") == 1, "a video in a card's Markdown isn't a player")
+    assert pg.evaluate(f"!!document.querySelector('.niri-col[data-thread=\"{t}\"] .text.md figure.video a[download]')"), "a video in a card's Markdown has no download link"
     pg.close()
 
 

@@ -25,6 +25,8 @@ const MD_SAMPLE = "## A heading
 
 > A quote: someone's words, word for word.
 
+![A screen recording](/static/design-sample.mp4)
+
 | port | serves |
 |---|---|
 | 3093 | the board |
