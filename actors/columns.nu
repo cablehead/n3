@@ -30,6 +30,12 @@ use N3_DIR/columns.nu
       stor create --table-name n3_cols --columns {id: str kind: str ms: int tags: str html: str meta: str} | ignore
       do $put $s.b null
       .append n3.cols --ttl ephemeral --meta {all: true} | ignore
+      # and each thread in no document that has no name yet is named
+      for q in ($s.b.cards | values | where re == "" | where {|q| ($s.b.titles? | default {} | get -o ($q.id | into string)) == null }) {
+        let k = $q.id | into string
+        let ask = columns title-ask $s.b $k
+        if $ask != null { $ask | .append n3.title.want --ttl ephemeral --meta {task: $k old: ""} | ignore }
+      }
       return {next: ($s | update live true | update prints (do $with_brand $s.b))}
     }
     if not ($frame.topic | str starts-with "n3.") or $frame.topic in [n3.cols n3.upload n3.title.want] { return {next: $s} }
