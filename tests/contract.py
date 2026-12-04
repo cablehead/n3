@@ -126,6 +126,21 @@ def clear_leaves(b, port):
     pg.close()
 
 
+def clear_any(b, port):
+    steps = {"text": "Working.", "status": "in-flight", "steps": [{"label": "Work", "done": False}]}
+    t, u = request(port, "a task the engine is working on"), request(port, "another the engine is working on")
+    respond(port, t, steps); respond(port, u, steps)
+    pg = page(b, port, f"#col-{t}")
+    menu_click(pg, "Clear thread")
+    until(lambda: on_board(port, t, "cleared"), "Clear thread didn't clear the waiting thread")
+    pg.close()
+    pg = page(b, port, f"#col-{u}")
+    pg.keyboard.press("c")
+    until(lambda: not pg.evaluate(f"!!document.getElementById('nc-{u}')"), "C left the waiting thread on the board")
+    assert on_board(port, u, "cleared"), "the cleared filter doesn't show it"
+    pg.close()
+
+
 def stash_returns(b, port):
     t = request(port, "a task to stash")
     respond(port, t, {"text": "Done.", "status": "done"})
@@ -317,7 +332,7 @@ def real_store(b, port):
 
 CHECKS = {"board.draws": board_draws, "send.new": send_new, "respond.inflight": respond_inflight, "ask.pick": ask_pick,
           "followup.menu": followup_menu, "clear.leaves": clear_leaves, "stash.returns": stash_returns, "tag.filter": tag_filter,
-          "focus.document": focus_document, "takeout.menu": takeout_menu, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.jlast": keys_jlast, "find.fts": find_fts,
+          "focus.document": focus_document, "takeout.menu": takeout_menu, "clear.any": clear_any, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.jlast": keys_jlast, "find.fts": find_fts,
           "doc.title": doc_title, "live.column": live_column, "live.move": live_move, "rec.keys": rec_keys, "design.draws": design_draws, "real.store": real_store}
 
 

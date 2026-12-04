@@ -419,7 +419,7 @@
       if (c) {
         acts.push(own.includes('stashed') ? {label: `Unstash ${ckind}`, run: () => untag(c, 'stashed')} : {label: `Stash ${ckind}`, run: () => tag(c, 'stashed', true)});
         if (ckind === 'document') acts.push(own.includes('cleared') ? {label: 'Bring the document back', run: () => untag(c, 'cleared')} : {label: 'Clear document', run: () => tag(c, 'cleared', true)});
-        else if (own.includes('cleared')) acts.push({label: 'Bring the thread back', run: () => untag(c, 'cleared')});
+        else acts.push(own.includes('cleared') ? {label: 'Bring the thread back', run: () => untag(c, 'cleared')} : {label: 'Clear thread', run: () => clearCol(c)});
         acts.push({label: 'Tag\u2026', keep: true, found: true, run: () => { tagging = true; mIn.value = ''; build(); }});
         if (c.dataset.lane !== 'stack') acts.push({label: 'Add to document\u2026', keep: true, found: true, run: () => { adding = true; mIn.value = ''; build(); fetch('/stacks.json').then((r) => r.json()).then((d) => { docs = d; if (adding) build(); }).catch(() => {}); }});
       }
@@ -499,6 +499,14 @@
     // a tag on or off a column: its thread's id, or s<id> for a document;
     const target = (c) => c.dataset.thread;
     const tag = (c, g, on) => fetch('/tag', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({target: target(c), tag: g.trim().toLowerCase(), on})});
+    // Clear, on any column, whatever its state (n3 #974): a thread with its
+    // own clear button goes as that button sends it; any other thread, or a
+    // document, is cleared straight away
+    const clearCol = (c) => {
+      if (c.dataset.lane === 'stack') return tag(c, 'cleared', true);
+      const b = [...c.querySelectorAll('.sv-thread-acts button.act')].find((x) => x.textContent.trim().toLowerCase() === 'clear');
+      return b ? b.click() : fetch(`/clear/${c.dataset.thread}`, {method: 'POST'});
+    };
     const untag = (c, g) => {
       if (g === 'cleared' && c.dataset.lane !== 'stack') { fetch(`/clear/${c.dataset.thread}?undo=1`, {method: 'POST'}); }
       return tag(c, g, false);
@@ -611,7 +619,7 @@
       {label: 'First card', key: '\u21e7K', run: () => step(-Infinity)},
       {label: 'New thread', key: 'N', run: () => newTask()},
       {label: 'Find thread\u2026', key: '/', run: () => open('find')},
-      {label: 'Clear', key: 'C', run: () => act('clear')?.click()},
+      {label: 'Clear', key: 'C', run: () => { const c = cols().find((x) => x.dataset.thread === here); if (c) clearCol(c); }},
       {label: 'Sleep\u2026', key: 'S', run: () => open('sleep')},
       {label: 'Wake', key: 'W', run: () => act('wake')?.click()},
       {label: 'Focus on this column', key: 'F', run: () => focusOn(here)},
