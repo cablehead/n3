@@ -20,6 +20,7 @@
     {"id": "keys.jk", "says": "K picks the card before, J the next one"},
     {"id": "find.fts", "says": "Find stack (/) lists a thread whose card holds the words typed"},
     {"id": "find.gone", "says": "Find stack finds words a document no longer holds: in an older version of a clip, opened at that version, or in a clip taken out, put back at the end of its document when picked"},
+    {"id": "annotate", "says": "annotate on a thread's card sends your marked-up copy as a follow-up, kept beside the card as what changed; the card stays as it was"},
     {"id": "menu.scroll", "says": "Ctrl+N down a long list in the Actions menu, Find stack's results among them, keeps the picked row in view"},
     {"id": "thread.tab", "says": "A thread in no document has a tab of its own, named from all its cards by this host's namer, renamed as the thread moves on"},
     {"id": "drop.clip", "says": "Drop clip, in the Actions menu on a picked clip, takes it out of its document"},

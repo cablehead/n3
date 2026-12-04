@@ -41,6 +41,14 @@ let namer_registered = .cat -T xs.actor.n3namer.create | last | if $in == null {
 if $namer_registered != $namer_actor { $namer_actor | .append xs.actor.n3namer.create | ignore }
 
 def now [] { date now | date to-timezone UTC | format date "%Y-%m-%dT%H:%M:%S%.3fZ" }
+# what changed from a to b, as a unified diff without its file lines
+def text-diff [a: string, b: string]: nothing -> string {
+  let fa = mktemp -t n3diff.XXXXXX; let fb = mktemp -t n3diff.XXXXXX
+  $a | save -f $fa; $b | save -f $fb
+  let d = ^diff -U2 $fa $fb | complete | get stdout | lines | skip 2 | where {|l| not ($l | str starts-with '\') } | str join "\n"
+  rm -f $fa $fb
+  $d
+}
 # a new id each start, as n2's boot id: a page on an old stream reopens it
 let BOOT = random chars --length 8
 def board []: nothing -> record { .cat | reduce --fold (fold empty) {|f, b| $b | fold step $f } }
@@ -290,7 +298,12 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
     ["POST" "/followup/:id"] => {
       let s = $raw | signals $req
       let text = $s | get -o $"fu($id)" | default "" | str trim
-      if $text != "" { .append n3.request --meta {text: $text re: ($id | into int) images: (images $s $"fu($id)") at: (now)} | ignore }
+      # an annotation (n3 #1390): your marked-up copy of one of the thread's
+      # cards, filed beside it as what changed; the card stays as it was
+      let from = $s | get -o $"fu($id)_from" | default "" | into string | parse -r '^(?<n>\d+)$' | get 0?.n
+      let card = if $from == null { null } else { (board).cards | get -o $from }
+      let meta = if $card == null { {text: $text} } else { {text: $"Annotated card #($from)." diff: (text-diff $card.text $text) from: ($from | into int)} }
+      if $text != "" { .append n3.request --meta ($meta | merge {re: ($id | into int) images: (images $s $"fu($id)") at: (now)}) | ignore }
       # the box empties once its text is taken, as the request box does: left
       # in it, the text came back with the box after the answer, the pencil
       # counted it unsent, and it could be sent twice (n3 #394)
@@ -375,10 +388,7 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
       $text | .append n3.clip.update --meta ({id: ($id | into int) at: (now)} | if $src != null { insert source $src } else { $in }) | ignore
       if not ($b.quiet? | default false) and $old != $text {
         let ss = (board).stacks | values | where {|s| ($id | into int) in $s.clips }
-        let a = mktemp -t n3clip.XXXXXX; let z = mktemp -t n3clip.XXXXXX
-        $old | save -f $a; $text | save -f $z
-        let d = ^diff -U2 $a $z | complete | get stdout | lines | skip 2 | where {|l| not ($l | str starts-with '\') } | str join "\n"
-        rm -f $a $z
+        let d = text-diff $old $text
         let where = $ss | each {|s| $"\"($s.name)\"" } | str join ", " | if $in == "" { "" } else { $" in ($in)" }
         let tid = (board).n + 1
         .append n3.request --meta {text: $"Edited clip #($id)($where)." diff: $d page: (if ($ss | is-empty) { "" } else { $"/stacks/($ss.0.id)/" }) images: [] at: (now)} | ignore

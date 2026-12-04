@@ -34,6 +34,7 @@ An item carries `images`, what was pasted or dropped with it as paths on the boa
 
 - `sent from`: where the person was when they asked (`/stacks/188/?column=512#c-549` is clip 549 in stack 188).
 - a diff: a request `Edited clip #N in "<stack>".` is the person editing a clip, and the diff is their change. Answer what it asks, in the document first.
+- an annotation: a follow-up `Annotated card #N.` is the person marking up card N of the thread, and the diff is their marks: words added, crossed out, or questions written in. The card stays as it was; answer the marks.
 
 ## Working a task
 

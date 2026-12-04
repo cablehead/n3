@@ -536,12 +536,13 @@
     const done = (word) => { b.textContent = word; setTimeout(() => { b.textContent = 'copy'; }, 1200); };
     navigator.clipboard?.writeText(b.dataset.raw).then(() => done('copied'), () => done('copy failed')) ?? done('copy failed');
   });
-  // Edit a card in place (n2 #1569): "edit" in its header, or Cmd+Enter
-  // (Ctrl+Enter off a Mac) on the card you are on, puts its text, the
-  // Markdown as written, in an editor where it sat, the cursor at the end
-  // of the line you clicked (else at the end). There, Cmd+Enter sends what
-  // you wrote as the task's follow-up, naming the card (<sig>_from), so the
-  // engine can tell your notes from the original; Esc puts the card back.
+  // Edit a clip, or annotate a card (n2 #1569, n3 #1390): "edit" or
+  // "annotate" in its header, or Cmd+Enter (Ctrl+Enter off a Mac) on the
+  // card you are on, puts its text, the Markdown as written, in an editor
+  // where it sat, the cursor at the end of the line you clicked (else at
+  // the end). There, Cmd+Enter saves a clip over; a card's marked-up copy
+  // goes back as the task's follow-up, naming the card (<sig>_from), and is
+  // kept as what changed, beside the card; Esc puts it back.
   // Unchanged, nothing is sent. The editor sits in the card's own empty
   // form (cards.html), which a live update leaves as it is.
   (() => {
@@ -594,9 +595,9 @@
       const save = form.dataset.mode === 'save';
       const ta = document.createElement('textarea');
       ta.value = raw; ta.rows = Math.min(30, raw.split('\n').length + 2);
-      ta.setAttribute('aria-label', save ? 'this clip\'s text: ' + key + '+Enter saves it' : 'this card\'s text: add your notes, then ' + key + '+Enter sends it as a follow-up');
+      ta.setAttribute('aria-label', save ? 'this clip\'s text: ' + key + '+Enter saves it' : 'this card\'s text: mark it up, then ' + key + '+Enter sends your annotation');
       const p = document.createElement('p');
-      p.innerHTML = save ? `<kbd>${key}+Enter</kbd> saves the clip; <kbd>Esc</kbd> puts it back.<button type="submit" class="act">save</button><button type="button" class="act">cancel</button>` : `<kbd>${key}+Enter</kbd> sends it as a follow-up, edited from this card; <kbd>Esc</kbd> puts the card back.<button type="submit" class="act">send</button><button type="button" class="act">cancel</button>`;
+      p.innerHTML = save ? `<kbd>${key}+Enter</kbd> saves the clip; <kbd>Esc</kbd> puts it back.<button type="submit" class="act">save</button><button type="button" class="act">cancel</button>` : `<kbd>${key}+Enter</kbd> sends your annotation, kept beside this card; <kbd>Esc</kbd> puts the card back.<button type="submit" class="act">send</button><button type="button" class="act">cancel</button>`;
       p.querySelector('button[type=button]').addEventListener('click', () => close(form));
       form.replaceChildren(ta, p, document.createElement('output'));
       form.onsubmit = (e) => { e.preventDefault(); send(form); };
@@ -618,7 +619,7 @@
       const ta = form.querySelector('textarea'), out = form.querySelector('output');
       if (!ta || form.classList.contains('busy')) return;
       out.removeAttribute('data-error');
-      if (ta.value.trim() === form.dataset.raw.trim()) { out.textContent = form.dataset.mode === 'save' ? 'Nothing changed yet.' : 'Nothing changed yet: add your notes, then send.'; return; }
+      if (ta.value.trim() === form.dataset.raw.trim()) { out.textContent = form.dataset.mode === 'save' ? 'Nothing changed yet.' : 'Nothing changed yet: mark it up, then send.'; return; }
       out.textContent = '';
       // Instant intent: the editor greys and pulses until the server has it.
       form.classList.add('busy'); ta.readOnly = true;

@@ -66,6 +66,7 @@ export const CATALOG = [
   {slug: "markdown" title: "markdown" desc: "everything a card can say: headings, lists, links, code, a table, a quote and a diagram."}
   {slug: "pr-card" title: "pr card" desc: "a pull request: one badge for its state, then lines removed and added for each kind of file."}
   {slug: "document" title: "document" desc: "a stack: a column of clips, each edited in place, with its tags."}
+  {slug: "annotate" title: "annotate" desc: "your marked-up copy of a card, sent back as a follow-up and kept beside it as what changed; the card stays as it was."}
   {slug: "clip-edit" title: "clip edit" desc: "your edit of a clip, filed as a task in the clip's document, with what changed."}
   {slug: "in-a-document" title: "in a document" desc: "a thread that belongs to a document, and carries tags: links to each."}
   {slug: "fork" title: "fork" desc: "a new thread started from a card in another: the cards it came from shown above it."}
@@ -207,6 +208,13 @@ export def stories [slug: string]: nothing -> list {
 </tbody></table>
 <p>Blue is done, to your satisfaction: merged. Green is ready for you to finish. Red stops a merge, amber waits on a person, grey waits on CI or is out of play. The badge names the cause, so "2 checks failing" rather than "unstable".</p>'# at: (ago 10)}}
         {topic: "n3.stack" meta: {name: "the pr card" clips: [($b + 1)] at: (ago 10)}}
+      ] }}
+    ]
+    "annotate" => [
+      {label: "a card annotated: what you marked up, beside the card, for the engine to answer" frames: {|b| [
+        (req "How are Nushell's docs served?" 30)
+        (resp ($b + 1) "**Nushell's docs are static HTML built with VuePress 2 and served by GitHub Pages.** On every push to `main`, a workflow runs `vuepress build` and publishes the output." 25)
+        (req $"Annotated card #($b + 2)." 10 --re ($b + 1) --from ($b + 2) --diff "@@ -1,1 +1,1 @@\n-**Nushell's docs are static HTML built with VuePress 2 and served by GitHub Pages.** On every push to `main`, a workflow runs `vuepress build` and publishes the output.\n+**Nushell's docs are static HTML built with VuePress 2 and served by GitHub Pages.** Which workflow? Link it. On every push to `main`, a workflow runs `vuepress build` and publishes the output.")
       ] }}
     ]
     "clip-edit" => [

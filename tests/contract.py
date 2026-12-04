@@ -271,6 +271,20 @@ def keys_jlast(b, port):
     pg.close()
 
 
+def annotate(b, port):
+    t = request(port, "aardvark contract: a card to annotate")
+    k = respond(port, t, {"text": "The first line.\nThe second line.", "status": "done"})
+    pg = page(b, port, f"#col-{t}")
+    pg.click(f"#c-{k} [data-edit-url]")
+    pg.wait_for_selector(f"#c-{k} form textarea")
+    pg.fill(f"#c-{k} form textarea", "The first line.\nThe second line, which needs a source.")
+    pg.keyboard.press("Meta+Enter")
+    a = until(lambda: next((c for c in cards(port) if c.get("re") == t and c.get("from") == int(k)), None), "the annotation wasn't filed as a follow-up naming the card")
+    assert a["text"] == f"Annotated card #{k}." and "+The second line, which needs a source." in a["diff"], f"the annotation was {a}"
+    assert next(c for c in cards(port) if str(c["id"]) == k)["text"] == "The first line.\nThe second line.", "the annotated card changed"
+    pg.close()
+
+
 def menu_scroll(b, port):
     for i in range(30): request(port, f"yakcontract number {i}")
     pg = page(b, port)
@@ -478,7 +492,7 @@ def real_store(b, port):
 
 CHECKS = {"board.draws": board_draws, "send.new": send_new, "respond.inflight": respond_inflight, "ask.pick": ask_pick,
           "followup.menu": followup_menu, "clear.leaves": clear_leaves, "stash.returns": stash_returns, "tag.filter": tag_filter,
-          "focus.document": focus_document, "takeout.menu": takeout_menu, "clear.any": clear_any, "clear.doc": clear_doc, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "menu.scroll": menu_scroll, "thread.tab": thread_tab,
+          "focus.document": focus_document, "takeout.menu": takeout_menu, "clear.any": clear_any, "clear.doc": clear_doc, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "menu.scroll": menu_scroll, "annotate": annotate, "thread.tab": thread_tab,
           "doc.title": doc_title, "live.column": live_column, "live.move": live_move, "rec.keys": rec_keys, "video.inline": video_inline, "clip.versions": clip_versions, "design.draws": design_draws, "real.store": real_store}
 
 
