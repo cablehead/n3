@@ -3,7 +3,10 @@
 # card gets the next number, as n2's cards do, so the page's ids and
 # signal names stay as n2's are.
 #
-#   n3.request  {text, re?, page?, from?, at}  a new task, or a follow-up
+#   n3.request  {text, re?, page?, focus?, about?, from?, at}  a new task, or
+#               a follow-up; focus is what had focus when it was sent, as
+#               /<document>/<clip>@<version> or /<document>/<thread>/<card>;
+#               about, that it was sent with Ask about
 #               (re); from: the card a new task was forked from
 #   n3.respond  {task, text, status?, steps?, choices?, card, at}  card:
 #               the id the response gets as a card (n3 #661)
@@ -40,13 +43,19 @@ def named [name: string]: record -> any {
 }
 def put-stack [s: record]: record -> record { let b = $in; $b | update stacks ($b.stacks | upsert ($s.id | into string) $s) | update names ($b.names | upsert ($s.name | str trim | str downcase) $s.id) }
 
+# The document a focus path (/1324/1349@3, n3 #1392) starts in, or null:
+# its first part, when that is a document
+def focus-doc [b: record, focus: string]: nothing -> any {
+  let first = $focus | parse -r '^/(?<n>\d+)' | get 0?.n
+  if $first != null and ($b.stacks | get -o $first) != null { $first } else { null }
+}
 def put [c: record]: record -> record { let b = $in; $b | update cards ($b.cards | upsert ($c.id | into string) $c) }
 def card [id]: record -> any { $in.cards | get -o ($id | into string) }
 
 export def step [f: record]: record -> record {
   let b = $in
   let m = $f.meta? | default {}
-  let new = {|kind, re| {id: ($b.n + 1) kind: $kind re: ($re | default "" | into string) text: ($m.text? | default "") at: ($m.at? | default "") status: ($m.status? | default "") steps: ($m.steps? | default []) choices: ($m.choices? | default []) answer: "" cleared: false page: ($m.page? | default "") images: ($m.images? | default []) from: ($m.from? | default null) diff: ($m.diff? | default "")} }
+  let new = {|kind, re| {id: ($b.n + 1) kind: $kind re: ($re | default "" | into string) text: ($m.text? | default "") at: ($m.at? | default "") status: ($m.status? | default "") steps: ($m.steps? | default []) choices: ($m.choices? | default []) answer: "" cleared: false page: ($m.page? | default "") images: ($m.images? | default []) from: ($m.from? | default null) diff: ($m.diff? | default "") focus: ($m.focus? | default "") about: ($m.about? | default false) focus_doc: (focus-doc $b ($m.focus? | default ""))} }
   match $f.topic {
     # a follow-up to a task that doesn't exist is ignored, as /design's made-up
     # cards send (n3 #806)

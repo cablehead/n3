@@ -106,12 +106,22 @@ def sent-from [page: string]: nothing -> record {
   }
 }
 
+# Where a request was sent from, as its focus path (n3 #1392), linked to
+# the document it starts in, else the thread
+def focus-from [c: record]: nothing -> record {
+  let first = $c.focus | parse -r '^/(?<n>\d+)' | get 0?.n
+  {page: $c.focus page_label: $c.focus page_href: (if $c.focus_doc? != null { $"/stacks/($c.focus_doc)/" } else if $first != null { $"/requests/#t-($first)" } else { "" })}
+}
+
 # The stacks a task is in, as "s<id>": the one it was sent from (its page),
 # the ones it was joined to or made, and, for a fork, those of the thread it
 # was forked from.
 export def stacks-of [b: record, q: record, --depth: int = 0]: nothing -> list {
   let page = $q.page? | default "" | parse -r '^/stacks/(?<n>\d+)/' | get 0?.n
-  let own = [$page] | compact | append ($q.stacks? | default [])
+  # a new thread joins the document it was asked about (Ask about); one
+  # started with N only notes what had focus (n3 #1392)
+  let about = if ($q.about? | default false) and $q.focus_doc? != null { [$q.focus_doc] } else { [] }
+  let own = [$page] | compact | append $about | append ($q.stacks? | default [])
   let src = if $depth > 3 or $q.from? == null { null } else { $b.cards | get -o ($q.from | into string) }
   let root = if $src == null { null } else if $src.re == "" { $src } else { $b.cards | get -o $src.re }
   let inherited = if $root == null { [] } else { stacks-of $b $root --depth ($depth + 1) | each { str replace -r '^s' '' } }
@@ -133,7 +143,7 @@ def card-view [c: record, edit?: record]: nothing -> record {
   }
   # n2's "sent from <page>" badge says what you had picked when you sent
   # it: the column, and the card or clip in it (n3 #122)
-  | merge (sent-from $c.page)
+  | merge (if ($c.focus? | default "") != "" { focus-from $c } else { sent-from $c.page })
   # an ask waiting on you carries its box; an answered one resets its signals
   | if ($c.choices | is-not-empty) and $c.answer == "" { merge {area: (busy-area $"ans($c.id)") reply_box: (send-box $"ans($c.id)" $"/answer/($c.id)" "Add a note, or say something else")} } else if ($c.choices | is-not-empty) { merge {area: (reset-signals {$"ans($c.id)": "" $"ans($c.id)_images": "" $"ans($c.id)_busy": false $"pick($c.id)": -1})} } else { $in }
   | if $edit != null { insert edit $edit } else { $in }

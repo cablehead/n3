@@ -285,6 +285,24 @@ def annotate(b, port):
     pg.close()
 
 
+def focus_link(b, port):
+    clip = json.loads(http(port, "/clips", {"text": "## A clip with focus"}))["id"]
+    s = str(json.loads(http(port, "/stacks", {"name": "Focus link document", "clips": [int(clip)]}))["id"])
+    pg = page(b, port, f"?f=s{s}#col-s{s}")
+    pg.click(f"#c-{clip} .card-head .who"); pg.wait_for_timeout(300)
+    pg.keyboard.press("n"); pg.wait_for_timeout(400); pg.keyboard.type("lynx contract: started with N"); pg.keyboard.press("Enter")
+    n = until(lambda: next((c for c in cards(port) if c["text"] == "lynx contract: started with N"), None), "the N request wasn't stored")
+    assert n.get("focus") == f"/{s}/{clip}@1" and not n.get("about"), f"N kept {n.get('focus')!r}, about {n.get('about')!r}"
+    assert not on_board(port, str(n["id"]), f"s{s}"), "a thread started with N joined the document"
+    pg.click(f"#c-{clip} .card-head .who"); pg.wait_for_timeout(300)
+    pg.keyboard.press("Meta+k"); pg.wait_for_timeout(500); pg.keyboard.type("lynx contract: asked about it"); pg.wait_for_timeout(300)
+    pg.evaluate("[...document.querySelectorAll('#niri-menu .choice')].find((e) => e.textContent.startsWith('Ask about'))?.click()")
+    a = until(lambda: next((c for c in cards(port) if c["text"] == "lynx contract: asked about it"), None), "the Ask about request wasn't stored")
+    assert a.get("focus") == f"/{s}/{clip}@1" and a.get("about"), f"Ask about kept {a.get('focus')!r}, about {a.get('about')!r}"
+    until(lambda: on_board(port, str(a["id"]), f"s{s}"), "a thread started with Ask about didn't join the document")
+    pg.close()
+
+
 def menu_scroll(b, port):
     for i in range(30): request(port, f"yakcontract number {i}")
     pg = page(b, port)
@@ -492,7 +510,7 @@ def real_store(b, port):
 
 CHECKS = {"board.draws": board_draws, "send.new": send_new, "respond.inflight": respond_inflight, "ask.pick": ask_pick,
           "followup.menu": followup_menu, "clear.leaves": clear_leaves, "stash.returns": stash_returns, "tag.filter": tag_filter,
-          "focus.document": focus_document, "takeout.menu": takeout_menu, "clear.any": clear_any, "clear.doc": clear_doc, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "menu.scroll": menu_scroll, "annotate": annotate, "thread.tab": thread_tab,
+          "focus.document": focus_document, "takeout.menu": takeout_menu, "clear.any": clear_any, "clear.doc": clear_doc, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "menu.scroll": menu_scroll, "focus.link": focus_link, "annotate": annotate, "thread.tab": thread_tab,
           "doc.title": doc_title, "live.column": live_column, "live.move": live_move, "rec.keys": rec_keys, "video.inline": video_inline, "clip.versions": clip_versions, "design.draws": design_draws, "real.store": real_store}
 
 

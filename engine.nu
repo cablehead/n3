@@ -259,7 +259,8 @@ export def thread [
   for c in $thread {
     print $"\n[(if $c.kind == request { 'PERSON' } else { 'ENGINE' }) #($c.id)](if ($c.status? | default '') != '' { $' ($c.status)' } else { '' })"
     if ($c.from? | default null) != null and $c.id == $root { print $"\(forked from card #($c.from)\)" }
-    if ($c.page? | default "") != "" { print $"\(sent from ($c.page)\)" }
+    let at = if ($c.focus? | default "") != "" { $"($c.focus)(if ($c.about? | default false) { ', asked about it' } else { '' })" } else { $c.page? | default "" }
+    if $at != "" { print $"\(sent from ($at)\)" }
     print ($c.text? | default "" | str trim)
     if ($c.diff? | default "") != "" { print $"```diff\n($c.diff)\n```" }
     if ($c.images? | default [] | is-not-empty) { print $"\(attached: ($c.images | str join ' ')\)" }

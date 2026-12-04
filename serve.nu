@@ -226,7 +226,7 @@ def page [fq: any = null]: nothing -> string {
   {
     title: $name description: "" current: "/" rev: "1" pages: [] nav_rev: "" brand: $name
     brand_css: $brand.html brand_pick: (if $brand.meta.hue? == null { null } else { $brand.meta | select hue chroma } | to json -r) own_stream: false datastar: $DATASTAR_JS_PATH icons: (view icons) sid: "" page_script: "/static/push.js"
-    glance: (glance $v.counts) request_area: (view busy-area input) request_box: (view send-box input "/request?page=%2F" "New request")
+    glance: (glance $v.counts) request_area: (view busy-area input) request_box: (view send-box input "/request?focus=" "New request")
     brand_link: $"<a id=\"brand-name\" href=\"/\" class=\"brand\">($name)</a>" disk: "" rename_area: "" rename_box: ""
     live: $v.cols tabs_html: $v.tabs sse: $"/sse?f=(filter-of $fq | each {|x| if $x.not { $'-($x.tag)' } else { $x.tag } } | str join ',' | url encode)" filter_html: (chips $f (names-of $rows))
   } | .mj render $page_tpl
@@ -292,7 +292,7 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
       # the page shows the thread it came from instead
       let from = $s.input_from? | default "" | into string | parse -r '^(?<n>\d+)$' | get 0?.n | if $in == null { null } else { into int }
       let text = $s.input? | default "" | str trim | if $from != null { str replace -r '^"[^"]*"\s*' '' } else { $in }
-      if $text != "" { .append n3.request --meta ({text: $text page: ($req.query.page? | default "") images: (images $s input) at: (now)} | if $from != null { insert from $from } else { $in }) | ignore }
+      if $text != "" { .append n3.request --meta ({text: $text page: ($req.query.page? | default "") focus: ($req.query.focus? | default "") about: (($req.query.about? | default "") == "1") images: (images $s input) at: (now)} | if $from != null { insert from $from } else { $in }) | ignore }
       {input: "" input_images: "" input_busy: false input_from: ""} | to datastar-patch-signals | to sse
     }
     ["POST" "/followup/:id"] => {

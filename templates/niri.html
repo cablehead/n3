@@ -336,7 +336,7 @@
       const askNew = (x) => {
         const pg = newTask(false), held = document.querySelector('.request-area form.send-box input[type=hidden]');
         const images = held?.value || '';
-        fetch(`/request?page=${encodeURIComponent(pg)}`, {method: 'POST', headers: {'Content-Type': 'application/json', 'datastar-request': 'true'}, body: JSON.stringify({input: x, input_images: images})});
+        fetch(`/request?focus=${encodeURIComponent(pg)}&about=1`, {method: 'POST', headers: {'Content-Type': 'application/json', 'datastar-request': 'true'}, body: JSON.stringify({input: x, input_images: images})});
         if (images) { window.n3ChipsSent?.(held.form); put(held, ''); }
       };
       if (c?.dataset.lane === 'stack' && t) rows.push({label: `Ask about ${about(pickedCard())} \u201c${cut(t)}\u201d`, run: () => askNew(t)});
@@ -589,15 +589,13 @@
     };
     const newTask = (show = true) => {
       const f = document.querySelector('.request-area form.send-box'), a = f?.getAttribute('data-on:submit');
-      // the stack a new task belongs to: the picked stack, else the stack of
-      // the picked task, else the focus's stack (n2 #13415), so a task made
-      // inside a focus stays in it
-      const sk = stackOf(colOf(here))[0] || focused();
-      // and where you were: the focus, the picked column and its picked
-      // card, as /stacks/13201/?focus=s13201&column=13234#c-13404 (n2 #13723)
-      const q = new URLSearchParams(Object.entries({column: here}).filter(([, v]) => v)), k = pickedCard();
-      const pg = (sk ? `/stacks/${sk.slice(1)}/` : '/') + (q.size ? `?${q}` : '') + (k?.classList.contains('card') ? `#${k.id}` : '');
-      if (a) f.setAttribute('data-on:submit', a.replace(/\/request\?page=[^']*/, `/request?page=${encodeURIComponent(pg)}`));
+      // and what had focus, as one path (n3 #1392): /<document>/<clip>@<version>
+      // in a document, /<document>/<thread>/<card> in a thread (the document
+      // only when it is in one); only Ask about joins that document
+      const c = colOf(here), k = pickedCard(), card = k?.classList.contains('card') ? k.id.slice(2) : '', sk = stackOf(c)[0];
+      const v = k?.querySelector(':scope > .card-head .ver')?.dataset.verN || '1';
+      const pg = !c ? '' : c.dataset.lane === 'stack' ? `/${here.slice(1)}` + (card ? `/${card}@${v}` : '') : `/${sk ? sk.slice(1) + '/' : ''}${here}` + (card && card !== here ? `/${card}` : '');
+      if (a) f.setAttribute('data-on:submit', a.replace(/\/request\?(?:page|focus)=[^']*/, `/request?focus=${encodeURIComponent(pg)}`));
       if (show) window.n3New?.();
       return pg;
     };
