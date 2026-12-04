@@ -411,6 +411,13 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
     ["GET" "/tags.json"] => { let b = board; $b.tags? | default {} | values | flatten | append [stashed cleared] | uniq | sort | to json -r }
     ["GET" "/search"] => { search (board) ($req.query.q? | default "") | to json -r | metadata set { merge {'http.response': {headers: {content-type: "application/json"}}} } }
     ["GET" "/stacks.json"] => { (board).stacks | values | sort-by id | to json }
+    # a clip's versions, each drawn, oldest first, for stepping back through
+    # them (n3 #1108): all at once, so each step after the first is instant
+    ["GET" $p] if ($req.path =~ '^/clips/\d+/versions/$') => {
+      let clip = (board).clips | get -o ($req.path | parse -r '^/clips/(?<c>\d+)/' | get 0.c)
+      if $clip == null { return ("No such clip" | metadata set { merge {'http.response': {status: 404}} }) }
+      1..($clip.versions? | default [] | length) | each {|n| $clip | view clip-version $n } | to json -r | metadata set { merge {'http.response': {headers: {content-type: "application/json"}}} }
+    }
     ["GET" "/clips.json"] => {
       let only = $req.query.only? | default "" | split row "," | where $it != ""
       (board).clips | values | where {|c| ($only | is-empty) or (($c.id | into string) in $only) } | each {|c| $c | insert text (.cas $c.hash | into string) } | to json

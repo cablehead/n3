@@ -633,6 +633,40 @@
         .catch((err) => { form.classList.remove('busy'); ta.readOnly = false; out.dataset.error = ''; out.textContent = 'Not sent: ' + err.message; });
     };
     document.addEventListener('click', (e) => { const b = e.target.closest('[data-edit-url]'); if (b) { e.preventDefault(); open(b.closest('.card')); } });
+    // A clip's versions (n3 #1108): its header's arrows, or [ and ] on the
+    // picked card, step back and forward. An older version shows what
+    // changed from the one before it, and the thread that made it; the
+    // newest is the clip as the server drew it.
+    // Which version each clip shows is kept here, by the clip's card id,
+    // as the board redraws a column whenever it changes; after a redraw the
+    // older version is put back.
+    const verAt = new Map(), verGet = new Map(), verAll = new Map();
+    const verLabel = (card, n) => { const v = card.querySelector(':scope > .card-head .ver'); if (v && v.dataset.verN !== String(n)) { v.dataset.verN = String(n); v.querySelector('b').textContent = n; } };
+    const verShow = (card) => {
+      const v = card?.querySelector(':scope > .card-head .ver'), text = card?.querySelector(':scope > .text'); if (!v || !text) return;
+      const n = verAt.get(card.id); if (n == null) return;
+      verLabel(card, n); card.classList.add('old-version');
+      const r = verAll.get(card.id)?.[n - 1]; if (!r) return;
+      if (text.dataset.ver !== String(n)) { text.innerHTML = r.note + r.html + r.changes; text.dataset.ver = String(n); }
+    };
+    window.n3StepVersion = async (card, d) => {
+      const v = card?.querySelector(':scope > .card-head .ver'); if (!v) return;
+      const of = +v.dataset.verOf, was = verAt.get(card.id) ?? of, n = Math.min(of, Math.max(1, was + d));
+      if (n === was) return;
+      // one request brings every version; the steps taken while it runs wait on it
+      if (!verGet.has(card.id)) verGet.set(card.id, fetch(v.dataset.verUrl).then((x) => x.json()).then((all) => { verAll.set(card.id, all); return all; }).catch(() => { verGet.delete(card.id); return null; }));
+      if (n === of) {
+        verAt.delete(card.id); card.classList.remove('old-version'); verLabel(card, of);
+        const text = card.querySelector(':scope > .text'), now = (await verGet.get(card.id))?.[of - 1];
+        if (text && now && !verAt.has(card.id)) { text.innerHTML = now.html; delete text.dataset.ver; }
+        return;
+      }
+      verAt.set(card.id, n); verShow(card);
+      await verGet.get(card.id);
+      verShow(document.getElementById(card.id));
+    };
+    new MutationObserver(() => { for (const id of verAt.keys()) { const c = document.getElementById(id); if (c && c.querySelector(':scope > .card-head .ver')?.dataset.verN !== String(verAt.get(id))) verShow(c); } }).observe(document.body, {subtree: true, childList: true, attributes: true, attributeFilter: ['data-ver-n']});
+    document.addEventListener('click', (e) => { const b = e.target.closest('.ver-step'); if (b) { e.preventDefault(); window.n3StepVersion(b.closest('.card'), +b.dataset.d); } });
     // Capture: before the page's own keys (Ctrl+Enter goes into a task).
     document.addEventListener('keydown', (e) => {
       const go = e.key === 'Enter' && (e.metaKey || e.ctrlKey);

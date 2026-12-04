@@ -82,7 +82,7 @@ export def step [f: record]: record -> record {
     }
     "n3.clip" => {
       let id = $b.n + 1
-      let b = $b | update n $id | update clips { upsert ($id | into string) {id: $id type: ($m.type? | default "Markdown") hash: $f.hash at: ($m.at? | default "") source: ($m.source? | default null)} }
+      let b = $b | update n $id | update clips { upsert ($id | into string) {id: $id type: ($m.type? | default "Markdown") hash: $f.hash at: ($m.at? | default "") source: ($m.source? | default null) versions: [{hash: $f.hash at: ($m.at? | default "") source: ($m.source? | default null)}]} }
       let s = $b.stacks | get -o ($m.stack? | default "" | into string)
       if $s == null { $b } else { $b | put-stack ($s | update clips { append $id } | update at ($m.at? | default $s.at)) }
     }
@@ -90,7 +90,10 @@ export def step [f: record]: record -> record {
       let k = $m.id | into string
       let c = $b.clips | get -o $k
       if $c == null { return $b }
-      let b = $b | update clips { upsert $k ($c | merge {hash: $f.hash at: ($m.at? | default $c.at) source: ($m.source? | default ($c.source? | default null))}) }
+      # every version stays, oldest first, so the clip can be stepped back
+      # through (n3 #1108)
+      let v = {hash: $f.hash at: ($m.at? | default $c.at) source: ($m.source? | default null)}
+      let b = $b | update clips { upsert $k ($c | merge {hash: $f.hash at: ($m.at? | default $c.at) source: ($m.source? | default ($c.source? | default null)) versions: ($c.versions? | default [] | append $v)}) }
       # the stacks holding it moved too
       $b.stacks | values | where {|s| $c.id in $s.clips } | reduce --fold $b {|s, acc| $acc | put-stack ($s | update at ($m.at? | default $s.at)) }
     }

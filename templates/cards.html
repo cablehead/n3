@@ -68,6 +68,7 @@
     the right. The time counts up in the browser (index.html's script). -#}
 <div class="card-head">
 <span class="who">{{ c.noun or ("ask" if c.choices else c.kind) }} <a href="{{ c.href or ("/cards/" ~ c.id ~ "/") }}" title="{{ "where this card lives" if c.href else "this card's own page" }}">{{ c.label or ("#" ~ c.id) }}</a>
+{%- if c.ver %} <span class="ver" data-ver-url="{{ c.ver.url }}" data-ver-of="{{ c.ver.of }}" data-ver-n="{{ c.ver.of }}"><button type="button" class="act ver-step" data-d="-1" title="the version before ([)" aria-label="the version before">&lsaquo;</button><span class="ver-label">version <b>{{ c.ver.of }}</b> of {{ c.ver.of }}</span><button type="button" class="act ver-step" data-d="1" title="the version after (])" aria-label="the version after">&rsaquo;</button></span>{% endif %}
 {%- if c.kind == "request" and c.re %} <span class="badge followup">follow-up</span>{% endif %}
 {%- if c.from %} <span class="badge fork">{{ "edited from" if c.kind == "request" and c.re else "forked from" }} <a href="{{ c.from_href or ('/cards/' ~ c.from ~ '/') }}">{{ c.from_label or ('#' ~ c.from) }}</a></span>{% endif %}
 {%- if c.page and c.page not in ["/", "/requests/"] %} <span class="badge fork">sent from <a href="{{ c.page_href or c.page }}">{{ c.page_label or c.page }}</a></span>{% endif %}

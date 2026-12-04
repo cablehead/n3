@@ -91,6 +91,15 @@
 
 /* A follow-up sits in its thread like a reply, marked as yours. */
 .badge.followup { background: var(--neutral-1); color: var(--neutral-1-on); }
+/* a clip's versions in its header (n3 #1108): the arrows step, the label
+   says which one shows; an older one is tinted, so it isn't taken for now */
+.card-head .ver { display: inline-flex; align-items: center; gap: var(--size--2); margin-left: var(--size--1); }
+.card-head .ver .ver-step { padding: 0 var(--size--2); }
+.card-head .ver .ver-label { white-space: nowrap; }
+.card.old-version > .text { background: var(--neutral-2); }
+.card.old-version > .text .ver-note { color: var(--neutral-1-dim); font-size: var(--font-size--1); }
+.card.old-version > .text .ver-changes { margin-top: var(--size-0); }
+.card.old-version > .text .ver-changes summary { cursor: pointer; color: var(--neutral-1-dim); font-size: var(--font-size--1); }
 .followup-box { margin: 6px 0 0 var(--size-3); font-size: var(--font-size--1); }
 /* An ask's row of actions (sleep, clear): placed as a finished task's
    follow-up row is, so both rows sit alike under a task (n2 #7755). */

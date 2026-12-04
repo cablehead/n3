@@ -638,6 +638,8 @@
       {label: 'Sleep\u2026', key: 'S', run: () => open('sleep')},
       {label: 'Wake', key: 'W', run: () => act('wake')?.click()},
       {label: 'Double the column\u2019s width, or undo it', key: 'D', run: () => toggleWide()},
+      {label: 'The clip\u2019s version before', key: '[', run: () => window.n3StepVersion?.(pickedCard(), -1)},
+      {label: 'The clip\u2019s version after', key: ']', run: () => window.n3StepVersion?.(pickedCard(), 1)},
       {label: 'Focus on this column', key: 'F', run: () => focusOn(here)},
       {label: 'Leave the focus', key: 'Esc', run: () => focusOn('')},
       {label: 'Actions', key: '\u2318K', run: () => open()},

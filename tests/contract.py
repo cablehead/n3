@@ -340,6 +340,25 @@ def video_inline(b, port):
     pg.close()
 
 
+def clip_versions(b, port):
+    c = json.loads(http(port, "/clips", {"text": "## Keys\n\nThe first version."}))["id"]
+    s = str(json.loads(http(port, "/stacks", {"name": "Versions document", "clips": [int(c)]}))["id"])
+    for t in ["## Keys\n\nThe second version.", "## Keys\n\nThe third version."]:
+        http(port, f"/clips/{c}", {"clip_text": t, "quiet": True})
+    pg = page(b, port, f"?f=s{s}#c-{c}")
+    card = f"#c-{c}"
+    until(lambda: pg.evaluate(f"document.querySelector('{card} .ver-label')?.textContent") == "version 3 of 3", "the clip's header doesn't say version 3 of 3")
+    pg.click(f"{card} .card-head .who"); pg.wait_for_timeout(300)
+    shows = lambda: pg.evaluate(f"[document.querySelector('{card} .ver-label').textContent, document.querySelector('{card} > .text').textContent]")
+    pg.keyboard.press("["); pg.keyboard.press("[")
+    until(lambda: shows()[0] == "version 1 of 3" and "The first version." in shows()[1], f"[ [ didn't step back to the first version: {shows()}")
+    pg.wait_for_timeout(1500)
+    assert "The first version." in shows()[1], f"a redraw put the newest back: {shows()}"
+    pg.keyboard.press("]"); pg.keyboard.press("]")
+    until(lambda: shows()[0] == "version 3 of 3" and "The third version." in shows()[1], f"] ] didn't step forward to the newest: {shows()}")
+    pg.close()
+
+
 def design_draws(b, port):
     slugs = re.findall(r'slug: "([^"]+)"', open(os.path.join(N3, "design.nu")).read())
     assert slugs, "no /design pages listed"
@@ -363,7 +382,7 @@ def real_store(b, port):
 CHECKS = {"board.draws": board_draws, "send.new": send_new, "respond.inflight": respond_inflight, "ask.pick": ask_pick,
           "followup.menu": followup_menu, "clear.leaves": clear_leaves, "stash.returns": stash_returns, "tag.filter": tag_filter,
           "focus.document": focus_document, "takeout.menu": takeout_menu, "clear.any": clear_any, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.jlast": keys_jlast, "find.fts": find_fts,
-          "doc.title": doc_title, "live.column": live_column, "live.move": live_move, "rec.keys": rec_keys, "video.inline": video_inline, "design.draws": design_draws, "real.store": real_store}
+          "doc.title": doc_title, "live.column": live_column, "live.move": live_move, "rec.keys": rec_keys, "video.inline": video_inline, "clip.versions": clip_versions, "design.draws": design_draws, "real.store": real_store}
 
 
 def main():

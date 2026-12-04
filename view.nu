@@ -174,6 +174,8 @@ def clip-card [c: record]: nothing -> record {
   let text = if $c.text? != null { $c.text } else { .cas $c.hash | default "" | into string }
   {
     id: ($c.id | into string) kind: response noun: clip status: done at: "" label: $"#($c.id)" href: $"#c-($c.id)" unstored: true
+    # its versions, when it has more than one: [ and ] step through them (n3 #1108)
+    ver: ($c.versions? | default [] | length | if $in > 1 { {of: $in url: $"/clips/($c.id)/versions/"} } else { null })
     edit: {url: $"/clips/($c.id)" sig: clip_text mode: save}
     # where it came from, kept with it, not in its text
     page: (if $c.source? == null { "" } else { $"/requests/#t-($c.source)" })
@@ -193,6 +195,33 @@ export def stacks [doc_card: closure, --only: list<string>]: record -> list {
     let cs = $s.clips | each {|i| $b.clips | get -o ($i | into string) } | compact
     {id: ($s.id | into string) name: $s.name n: ($cs | length) ms: (ms-of $s.at) clips: ($cs | each {|c| do $doc_card (clip-card $c) })}
   }
+}
+
+# One version of a clip (n: 1 is the first), drawn as GET
+# /clips/<id>/versions/ answers each: its text, then what changed from the
+# version before, and the thread that made it. A version carries its text
+# (/design) or its hash in the store.
+export def clip-version [n: int]: record -> record {
+  let c = $in
+  let vs = $c.versions? | default []
+  let text = {|v| if $v.text? != null { $v.text } else { .cas $v.hash | default "" | into string } }
+  let v = $vs | get ($n - 1)
+  let now = do $text $v
+  let was = if $n > 1 { do $text ($vs | get ($n - 2)) } else { null }
+  let d = if $was == null { "" } else {
+    let a = mktemp -t n3ver.XXXXXX; let z = mktemp -t n3ver.XXXXXX
+    $was | save -f $a; $now | save -f $z
+    let d = ^diff -U2 $a $z | complete | get stdout | lines | skip 2 | where {|l| not ($l | str starts-with '\') } | str join "\n"
+    rm -f $a $z; $d
+  }
+  let by = if $v.source? == null { "" } else { $" by <a href=\"/requests/#t-($v.source)\">#($v.source)</a>" }
+  let when = try { $v.at | into datetime | format date "%b %-d, %H:%M" } catch { "" }
+  let made = if $by == "" and $when == "" { "" } else { $", made($by)(if $when == '' { '' } else { $' on ($when)' })" }
+  let note = $"<p class=\"ver-note\">Version ($n) of ($vs | length)($made)</p>"
+  # what changed sits under the text, folded when it is long
+  let many = $d | lines | where {|l| $l =~ '^[+-]' } | length
+  let changes = if $d == "" { "" } else { $"<details class=\"ver-changes\"(if $many <= 8 { ' open' } else { '' })><summary>What changed from version ($n - 1)</summary>(diff-html $d)</details>" }
+  {n: $n of: ($vs | length) html: ($now | clip-html ($c.type? | default '')) changes: $changes note: $note}
 }
 
 # A clip's text, drawn, as POST /clips/<id> answers it.

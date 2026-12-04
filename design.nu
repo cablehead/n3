@@ -138,6 +138,12 @@ export def stories [slug: string]: nothing -> list {
         {topic: "n3.stack" meta: {name: "http-nu internationalisation" clips: [($b + 1) ($b + 2)] at: (ago 20)}}
         {topic: "n3.tag" meta: {target: $"s($b + 3)" tag: "http-nu" on: true}}
       ] }}
+      {label: "a clip edited twice: its header steps through the versions" frames: {|b| [
+        {topic: "n3.clip" meta: {type: "Markdown" text: "## Keys\n\nA message's key is its text." at: (ago 90)}}
+        {topic: "n3.stack" meta: {name: "http-nu internationalisation" clips: [($b + 1)] at: (ago 90)}}
+        {topic: "n3.clip.update" meta: {id: ($b + 1) text: "## Keys\n\nA message's key is either its text in the base language or a name." source: 40 at: (ago 60)}}
+        {topic: "n3.clip.update" meta: {id: ($b + 1) text: "## Keys\n\nA message's key is either its text in the base language or a name. gettext keys by the text; Fluent by a name." source: 41 at: (ago 20)}}
+      ] }}
       {label: "a clip made as HTML: a pull request's status, its badges drawn" frames: {|b| [
         {topic: "n3.clip" meta: {type: "html" text: "**[xs PR #214](https://github.com/cablehead/xs/pull/214): docs: the page's contents on the right of a wide window**\n\nTry it: on a preview of its branch, in a window over 1300 px wide.\n\n<p data-pr=\"xs #214\" data-state=\"open\" data-checks=\"running\"><span class=\"badge st-info\">open</span> <span class=\"added\">+48</span> <span class=\"removed\">&minus;3</span></p>\n\n- Checks: <span class=\"badge st-ok\">5 passed</span> <span class=\"badge st-info\">2 running</span>\n- Branch: `docs-toc`, into `main`" at: (ago 10)}}
         {topic: "n3.stack" meta: {name: "xs #214 docs: the page's contents on the right" clips: [($b + 1)] at: (ago 10)}}
@@ -207,6 +213,8 @@ export const FILTERS = [
 export def board [b: int, frames: list]: nothing -> record {
   $frames | reduce --fold (fold empty | update n $b) {|f, acc|
     let next = $acc | fold step ($f | insert hash null)
-    if $f.topic == "n3.clip" { $next | update clips { update ($next.n | into string) { insert text $f.meta.text } } } else { $next }
+    # a clip's versions carry their text too, the newest last
+    let k = if $f.topic == "n3.clip" { $next.n | into string } else if $f.topic == "n3.clip.update" { $f.meta.id | into string } else { null }
+    if $k == null { $next } else { $next | update clips { update $k { let c = $in; let vs = $c.versions? | default [{}]; $c | upsert text $f.meta.text | upsert versions ($vs | update (($vs | length) - 1) { upsert text $f.meta.text }) } } }
   }
 }
