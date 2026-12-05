@@ -101,7 +101,9 @@
      slash while off, red with a slash when the browser blocks it. While on,
      a paper plane beside it sends a test notification. */
   /* recording your screen (n2 #12623): pressed, and pulsing while it records */
-  .icon-btn[aria-pressed=true]#rec-btn { background: var(--neutral-3); color: var(--neutral-1-on); animation: busy-pulse 1.1s ease-in-out infinite; }
+  /* while a take runs, the record button flashes a striking blue (n3 #1638) */
+  .icon-btn[aria-pressed=true]#rec-btn { background: var(--info-7); color: var(--info-7-on); animation: rec-flash 1s steps(1) infinite; }
+  @keyframes rec-flash { 50% { background: var(--neutral-3); color: var(--neutral-1-on); } }
   .icon-btn { display: inline-flex; align-items: center; justify-content: center; gap: 2px; min-width: 24px; height: 22px; padding: 0 3px; border: 0; border-radius: 6px; background: transparent; color: var(--neutral-1-dim); cursor: pointer; font: inherit; font-size: var(--font-size--2); font-variant-numeric: tabular-nums; }
   .icon-btn:hover, .icon-btn:focus-visible { background: var(--neutral-3); color: var(--neutral-1-on); }
   /* The drafts pencil keeps its room while there's nothing unsent, and its

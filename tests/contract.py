@@ -587,6 +587,7 @@ def rec_take(b, port):
     pressed = lambda: pg.evaluate("document.getElementById('rec-btn').getAttribute('aria-pressed')") == "true"
     pg.click("#rec-btn")
     until(pressed, "the record button didn't show a take running")
+    assert pg.evaluate("getComputedStyle(document.getElementById('rec-btn')).animationName") == "rec-flash", "the record button doesn't flash while a take runs"
     assert json.loads(http(port, "/rec"))["recording"], "the server doesn't know a take is running"
     pg.reload(); pg.wait_for_selector(".niri-col", timeout=15000)
     until(pressed, "a reload lost the running take")
