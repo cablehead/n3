@@ -52,6 +52,17 @@ def focus-doc [b: record, focus: string]: nothing -> any {
 def put [c: record]: record -> record { let b = $in; $b | update cards ($b.cards | upsert ($c.id | into string) $c) }
 def card [id]: record -> any { $in.cards | get -o ($id | into string) }
 
+# each clip's thread joins the stack the clip is put in, however it got
+# there, unless the thread was taken out of it (n3 #1538, #1664)
+def join-sources [k: string, ids: list]: record -> record {
+  let b = $in
+  $ids | reduce --fold $b {|i, acc|
+    let src = $acc.clips | get -o ($i | into string) | get -o source
+    let t = if $src == null { null } else { $acc | card $src }
+    if $t == null or $k in ($t.out? | default []) { $acc } else { $acc | put ($t | upsert stacks ($t.stacks? | default [] | append $k | uniq)) }
+  }
+}
+
 export def step [f: record]: record -> record {
   let b = $in
   let m = $f.meta? | default {}
@@ -94,12 +105,7 @@ export def step [f: record]: record -> record {
       let b = $b | update n $id | update clips { upsert ($id | into string) {id: $id type: ($m.type? | default "Markdown") hash: $f.hash at: ($m.at? | default "") source: ($m.source? | default null) versions: [{hash: $f.hash at: ($m.at? | default "") source: ($m.source? | default null)}]} }
       let s = $b.stacks | get -o ($m.stack? | default "" | into string)
       if $s == null { return $b }
-      let b = $b | put-stack ($s | update clips { append $id } | update at ($m.at? | default $s.at))
-      # the thread the clip was made from joins its document (n3 #1538),
-      # unless it was taken out of it
-      let t = if $m.source? == null { null } else { $b | card $m.source }
-      let k = $s.id | into string
-      if $t == null or $k in ($t.out? | default []) { $b } else { $b | put ($t | upsert stacks ($t.stacks? | default [] | append $k | uniq)) }
+      $b | put-stack ($s | update clips { append $id } | update at ($m.at? | default $s.at)) | join-sources ($s.id | into string) [$id]
     }
     "n3.clip.update" => {
       let k = $m.id | into string
@@ -117,9 +123,9 @@ export def step [f: record]: record -> record {
       if $name == "" { return $b }
       let clips = $m.clips? | default [] | each { into int } | where {|i| ($b.clips | get -o ($i | into string)) != null }
       let same = $b | named $name
-      if $same != null { return ($b | put-stack ($same | update clips { append $clips | uniq } | update at ($m.at? | default $same.at))) }
+      if $same != null { return ($b | put-stack ($same | update clips { append $clips | uniq } | update at ($m.at? | default $same.at)) | join-sources ($same.id | into string) ($clips | where $it not-in $same.clips)) }
       let id = $b.n + 1
-      let b = $b | update n $id | put-stack {id: $id name: $name clips: $clips at: ($m.at? | default "")}
+      let b = $b | update n $id | put-stack {id: $id name: $name clips: $clips at: ($m.at? | default "")} | join-sources ($id | into string) $clips
       # the thread it was made in is in it from the start
       let t = if $m.task? == null { null } else { $b | card $m.task }
       if $t == null { $b } else { $b | put ($t | upsert stacks (($t.stacks? | default []) | append ($id | into string) | uniq)) }
@@ -173,7 +179,7 @@ export def step [f: record]: record -> record {
       let was = $b.stacks | get ($m.id | into string) | get clips | each { into int }
       let s = $s | update clips { each { into int } }
       let dropped = $s.dropped? | default [] | append ($was | where $it not-in $s.clips) | uniq | where $it not-in $s.clips
-      $b | update names $names | put-stack ($s | upsert dropped $dropped)
+      $b | update names $names | put-stack ($s | upsert dropped $dropped) | join-sources ($s.id | into string) ($s.clips | where $it not-in $was)
     }
     _ => $b
   }

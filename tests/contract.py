@@ -410,6 +410,12 @@ def clip_joins(b, port):
     s = str(json.loads(http(port, "/stacks", {"name": "Clip joins document", "clips": []}))["id"])
     http(port, "/clips", {"text": "## A clip from the thread", "stack": int(s), "source": t})
     until(lambda: on_board(port, t, f"s{s}"), "the thread that added a clip isn't in the clip's document")
+    # made on its own, then put in a document's list of clips (n3 #1664)
+    t2 = request(port, "eland contract: a thread whose clip is put in a document later")
+    s2 = str(json.loads(http(port, "/stacks", {"name": "Clip joins later", "clips": []}))["id"])
+    c = json.loads(http(port, "/clips", {"text": "## A clip placed afterwards", "source": t2}))["id"]
+    http(port, f"/stacks/{s2}", {"clips": [int(c)]})
+    until(lambda: on_board(port, t2, f"s{s2}"), "the thread whose clip was put in a document's list isn't in that document")
 
 
 def menu_scroll(b, port):
