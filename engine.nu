@@ -14,7 +14,8 @@
 #   engine stop <pid>     stop a process on that list, if the pid still runs it
 #   engine procs          the list, and whether each is still running
 #   engine contract       check every promise in contract.json, before a commit
-#   engine update [br]    land a branch, and what other hosts pushed: checked, then reload
+#   engine update [br]    land a branch, and what other hosts pushed: checked, vetted, then pushed
+#   engine vet [range]    what a push would leak: paths, Stardust, deny list, board text, media, gitleaks, Haiku
 #
 # Settings come from the environment:
 #
