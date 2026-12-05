@@ -631,6 +631,15 @@ def video_inline(b, port):
     respond(port, t, {"text": f"Here it is zoomed.\n\n![the footer, zoomed]({url})", "status": "done"})
     until(lambda: pg.evaluate(f"document.querySelectorAll('.niri-col[data-thread=\"{t}\"] .text.md figure.video video').length") == 1, "a video in a card's Markdown isn't a player")
     assert pg.evaluate(f"!!document.querySelector('.niri-col[data-thread=\"{t}\"] .text.md figure.video a[download]')"), "a video in a card's Markdown has no download link"
+    # a redraw of the column leaves the player as it was: still paused, and
+    # its play button still plays (n3 #1875)
+    first = f'.niri-col[data-thread="{t}"] figure.video'
+    until(lambda: pg.evaluate(f"document.querySelector('{first} media-play-button')?.hasAttribute('mediapaused')"), "the player doesn't know the video is paused")
+    respond(port, t, {"text": "A new card redraws the column.", "status": "done"}); pg.wait_for_timeout(2000)
+    until(lambda: pg.evaluate(f"document.querySelector('{first} media-play-button')?.hasAttribute('mediapaused')"), "after a redraw, the player no longer knows the video is paused")
+    pg.evaluate(f"document.querySelector('{first} video').muted = true")
+    pg.click(f"{first} media-play-button"); pg.wait_for_timeout(1200)
+    assert pg.evaluate(f"document.querySelector('{first} video').currentTime") > 0.3, "after a redraw, the player's play button didn't play the video"
     pg.close()
 
 

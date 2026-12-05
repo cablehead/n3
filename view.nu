@@ -71,9 +71,10 @@ def md-html [--trusted]: string -> string {
 # A video, as a card or clip shows one: the Mux player (Media Chrome, n3
 # #1777) with play, the scrubber, the time and full screen, and a link to
 # download it. templates/cards.html draws the same player for a video sent
-# with a request.
+# with a request. A redraw leaves the player alone (data-ignore-morph), as
+# its state is the player's own (n3 #1875).
 export def video-html [url: string]: nothing -> string {
-  $"<figure class=\"video\"><media-controller><video slot=\"media\" src=\"($url)#t=0.1\" playsinline preload=\"metadata\"></video><media-control-bar><media-play-button></media-play-button><media-time-range></media-time-range><media-time-display showduration></media-time-display><media-fullscreen-button></media-fullscreen-button></media-control-bar></media-controller><figcaption><a href=\"($url)\" download>download</a></figcaption></figure>"
+  $"<figure class=\"video\"><media-controller data-ignore-morph><video slot=\"media\" src=\"($url)#t=0.1\" playsinline preload=\"metadata\"></video><media-control-bar><media-play-button></media-play-button><media-time-range></media-time-range><media-time-display showduration></media-time-display><media-fullscreen-button></media-fullscreen-button></media-control-bar></media-controller><figcaption><a href=\"($url)\" download>download</a></figcaption></figure>"
 }
 
 def md-mermaid [trusted: bool]: string -> string {
