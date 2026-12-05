@@ -316,9 +316,38 @@
       window.n3ChipsDraw?.(menuEl.querySelector('form'));
     };
     let rows = [], sel = 0, sleeping = false, finding = false, tagging = false, filtering = false, adding = false, known = [], docs = [];
+    // Proofread (n3 #1414): what you typed goes to the proofread action, and
+    // its edit streams into the menu as Haiku writes it; Enter puts the edit
+    // in the box in place of yours, and Keep mine leaves yours
+    let proof = null;
+    const proofread = async (t) => {
+      const me = proof = {t, edit: '', done: false}; build();
+      const fail = () => { me.edit = 'Proofread failed'; me.done = true; };
+      try {
+        const r = await fetch('/proofread', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({text: t})});
+        const rd = r.body.getReader(), dec = new TextDecoder(); let buf = '';
+        for (;;) {
+          const {value, done} = await rd.read(); if (done) break;
+          buf += dec.decode(value, {stream: true});
+          for (let i; (i = buf.indexOf('\n')) >= 0; buf = buf.slice(i + 1)) {
+            const line = buf.slice(0, i).trim(); if (!line) continue;
+            const m = JSON.parse(line);
+            if (m.error) fail(); else if (m.done) { me.edit = m.text || me.edit; me.done = true; } else me.edit += m.text;
+            if (proof === me && !menuEl.hidden) build();
+          }
+        }
+        if (!me.done) fail();
+      } catch { fail(); }
+      if (proof === me && !menuEl.hidden) build();
+    };
     const put = (i, t) => { i.value = t; i.dispatchEvent(new Event('input', {bubbles: true})); };
     const build = () => {
       const c = cols().find((x) => x.dataset.thread === here), t = mIn.value.trim();
+      if (proof && proof.t === t) {
+        rows = [{head: proof.done ? 'Proofread' : 'Proofreading\u2026'}, {label: proof.edit || '\u2026', keep: true, run: () => { if (!proof?.done) return; const e = proof.edit; proof = null; put(mIn, e); }}, {label: 'Keep mine', keep: true, run: () => { proof = null; build(); }}];
+        sel = 1; menuEl.querySelector(':scope > p').hidden = true; draw(); return;
+      }
+      proof = null;
       const form = c ? [...c.querySelectorAll('.card > form.send-box')].pop() : null;
       const card = form?.closest('.card'), box = form?.querySelector('input:not([type=hidden])');
       rows = [];
@@ -460,6 +489,7 @@
         grouped.push({line: true}, ...acts.filter((r) => r.rest));
         rows = grouped;
       }
+      if (t) rows.push({line: true}, {label: `Proofread \u201c${cut(t)}\u201d`, keep: true, run: () => proofread(t)});
       sel = Math.max(0, rows.findIndex((r) => r.run));
       const q = card ? [...card.querySelectorAll('.text strong')].pop()?.textContent.trim() : '';
       const head = menuEl.querySelector(':scope > p'); head.hidden = !q; head.textContent = q ? `#${c.dataset.thread} asks: ${q}` : '';

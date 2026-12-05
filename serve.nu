@@ -41,6 +41,12 @@ let namer_actor = open --raw ($DIR | path join actors namer.nu) | str replace -a
 let namer_registered = .cat -T xs.actor.n3namer.create | last | if $in == null { "" } else { .cas $in.hash | into string }
 if $namer_registered != $namer_actor { $namer_actor | .append xs.actor.n3namer.create | ignore }
 
+# the proofread action (actions/proofread.nu, n3 #1414): Haiku lightly
+# copy-edits a draft, streaming the edit, through this host's claude CLI
+let proofread_action = open --raw ($DIR | path join actions proofread.nu) | str replace -a "HAIKU" ($env.N3_HAIKU? | default ($env.HOME | path join .local bin claude))
+let proofread_registered = .cat -T xs.action.proofread.create | last | if $in == null { "" } else { .cas $in.hash | into string }
+if $proofread_registered != $proofread_action { $proofread_action | .append xs.action.proofread.create | ignore }
+
 def now [] { date now | date to-timezone UTC | format date "%Y-%m-%dT%H:%M:%S%.3fZ" }
 # what changed from a to b, as a unified diff without its file lines
 def text-diff [a: string, b: string]: nothing -> string {
@@ -340,6 +346,30 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
       } | flatten | prepend (do $whole $v $first)
       } { .bus sub "n3.beat" | each {|e| {beat: ($e.value.n? | default "")} | to datastar-patch-signals } }
       | prepend ({beat: $"open:($BOOT)"} | to datastar-patch-signals) | to sse
+    }
+    # a draft, proofread (n3 #1414): the call goes to the proofread action,
+    # and the edit streams back as lines of JSON, {text} for each piece as
+    # Haiku writes it, then {done, text} with the whole edit, or {error}
+    ["POST" "/proofread"] => {
+      let text = $raw | from json | get -o text | default ""
+      if ($text | str trim) == "" { return ({error: "nothing to proofread"} | to json -r | metadata set { merge {'http.response': {status: 400}} }) }
+      let call = $text | .append proofread.call | get id
+      # the pulse lets the follow notice, within half a second, that the
+      # stream has ended, so it stops too
+      .cat --follow --pulse 500 --after $call
+      | where {|f| ($f.topic == "proofread.recv" and $f.meta?.call? == $call) or ($f.topic in [proofread.turn proofread.error] and ($f.meta?.frame_id? | default ($f.meta?.call_id? | default "")) == $call) }
+      # a piece goes out and the stream goes on; the whole edit, or an
+      # error, goes out last, and ends the stream
+      | each {|f|
+          match $f.topic {
+            "proofread.recv" => { [(({text: $f.meta.text} | to json -r) + "\n")] }
+            "proofread.turn" => { [(({done: true, text: ($f.meta.text? | default "")} | to json -r) + "\n") END] }
+            _ => { [(({error: ($f.meta | to json -r)} | to json -r) + "\n") END] }
+          }
+        }
+      | flatten
+      | take until {|l| $l == END }
+      | metadata set { merge {'http.response': {headers: {content-type: "application/x-ndjson" cache-control: "no-store"}}} }
     }
     ["POST" "/heartbeat"] => {
       let m = $raw | from json

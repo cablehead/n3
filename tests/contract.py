@@ -21,7 +21,7 @@ FRESH, REAL = 3098, 3099
 def start(store, port, log):
     p = subprocess.Popen([HTTP_NU, "--datastar", "--services", "--store", store, f"127.0.0.1:{port}", "serve.nu"],
                          cwd=N3, stdout=open(log, "w"), stderr=subprocess.STDOUT,
-                         env={**os.environ, "N3_NAMER": os.path.join(N3, "tests", "namer.sh"), "N3_REC": os.path.join(N3, "tests", "rec.sh")})
+                         env={**os.environ, "N3_NAMER": os.path.join(N3, "tests", "namer.sh"), "N3_REC": os.path.join(N3, "tests", "rec.sh"), "N3_HAIKU": os.path.join(N3, "tests", "haiku.sh")})
     for _ in range(240):
         try:
             urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=30).read(); return p
@@ -674,6 +674,22 @@ def settings_wrap(b, port):
     assert r["beside"], "a setting's control isn't beside its name"
 
 
+def proofread(b, port):
+    # tests/haiku.sh stands in for Haiku: a fixed edit, in three pieces
+    request(port, "a thread to proofread in")
+    pg = page(b, port)
+    pg.keyboard.press("Meta+k"); pg.wait_for_timeout(300)
+    pg.keyboard.type("i think this are good"); pg.wait_for_timeout(300)
+    pg.click('#niri-menu .choice:has-text("Proofread")')
+    rows = lambda: pg.evaluate("[...document.querySelectorAll('#niri-menu .choice')].map(b => b.textContent)")
+    until(lambda: any(r.startswith("an edit") for r in rows()), "no edit came into the menu")
+    until(lambda: any(r.startswith("an edit streamed in pieces.") for r in rows()) and pg.evaluate("[...document.querySelectorAll('#niri-menu .menu-head')].some(h => h.textContent === 'Proofread')"), "the whole edit didn't arrive")
+    pg.keyboard.press("Enter"); pg.wait_for_timeout(300)
+    box = pg.evaluate("document.querySelector('#niri-menu input:not([type=hidden])').value")
+    assert box == "an edit streamed in pieces.", f"Enter didn't put the edit in the box: {box!r}"
+    pg.close()
+
+
 def design_draws(b, port):
     slugs = re.findall(r'slug: "([^"]+)"', open(os.path.join(N3, "design.nu")).read())
     assert slugs, "no /design pages listed"
@@ -700,7 +716,7 @@ def real_store(b, port):
 CHECKS = {"board.draws": board_draws, "send.new": send_new, "respond.inflight": respond_inflight, "ask.pick": ask_pick,
           "followup.menu": followup_menu, "clear.leaves": clear_leaves, "stash.returns": stash_returns, "tag.filter": tag_filter,
           "focus.document": focus_document, "takeout.menu": takeout_menu, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.query": place_query, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "annotate": annotate, "thread.tab": thread_tab,
-          "doc.title": doc_title, "live.column": live_column, "live.move": live_move, "rec.take": rec_take, "video.inline": video_inline, "clip.versions": clip_versions, "design.draws": design_draws, "settings.wrap": settings_wrap, "real.store": real_store}
+          "doc.title": doc_title, "live.column": live_column, "live.move": live_move, "rec.take": rec_take, "video.inline": video_inline, "clip.versions": clip_versions, "design.draws": design_draws, "proofread": proofread, "settings.wrap": settings_wrap, "real.store": real_store}
 
 
 def main():
