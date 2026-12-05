@@ -44,6 +44,7 @@
     {"id": "media.vendored", "says": "the board serves Media Chrome itself, at /static/media-chrome.js, so a clip's video player needs no CDN"},
     {"id": "video.inline", "says": "a video plays on its card, in Safari too, with a link to download it: one sent with a request, or one a card's Markdown shows"},
     {"id": "clip.versions", "says": "an edited clip's header says which version shows, and [ and ] step back and forward through its versions"},
+    {"id": "settings.wrap", "says": "settings draws a card per section, each setting named beside its control, and puts two cards in a row when the page is wide"},
     {"id": "design.draws", "says": "every /design page draws"},
     {"id": "real.store", "says": "the board draws from a copy of the real store, a new /sse connection gets its columns, and a new thread is drawn"}
   ]

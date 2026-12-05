@@ -97,6 +97,7 @@ export const CATALOG = [
   {slug: "send-box" title: "send box" desc: "the box you write in: a new request, a follow-up, a note on an ask."}
   {slug: "tabs" title: "tabs" desc: "one tab per document shown, with its open threads counted, then one per thread in no document, by its name; the tab of the column you're in is marked on the board."}
   {slug: "filter" title: "filter" desc: "the top bar's filter: the tags the board shows, and those it hides."}
+  {slug: "settings" title: "settings" desc: "settings: one card per section, each setting named on the left with its control on the right, two cards to a row when there's room."}
 ]
 
 # Times a story's cards were sent: minutes before now.
@@ -293,6 +294,19 @@ export def stories [slug: string]: nothing -> list {
     "send-box" => [
       {label: "a new request: what New (N) opens" html: $'<div class="request-area" (view busy-area designnew)>(view send-box designnew "/followup/900000" "New request")</div>'}
       {label: "a follow-up, under a finished thread" html: (view send-box designfu "/followup/900000" "Follow up on this")}
+    ]
+    # the component itself, drawn by view.nu's settings, with Stacks2's settings in it
+    "settings" => [
+      {label: "a panel's settings: a slider, toggles, and a list with its actions" html: (view settings [
+        {name: "Panel" rows: [{name: "opacity" html: '<input type="range" min="50" max="100" value="98"> 98%'}]}
+        {name: "Shortcut" rows: [{name: "open the panel" html: '<button class="stack-tab">shift</button><button class="stack-tab" aria-current="true">ctrl</button><button class="stack-tab">alt</button><button class="stack-tab">command</button> + Space'}]}
+        {name: "Password apps" rows: [
+          {name: "not saved from" html: '<ul><li>Passwords <button class="stack-tab" aria-label="remove Passwords">✕</button></li><li>Keychain Access <button class="stack-tab" aria-label="remove Keychain Access">✕</button></li><li>pwSafe <button class="stack-tab" aria-label="remove pwSafe">✕</button></li><li>1Password <button class="stack-tab" aria-label="remove 1Password">✕</button></li><li>1Password 7 <button class="stack-tab" aria-label="remove 1Password 7">✕</button></li><li>Bitwarden <button class="stack-tab" aria-label="remove Bitwarden">✕</button></li><li>KeePassXC <button class="stack-tab" aria-label="remove KeePassXC">✕</button></li><li>Authy <button class="stack-tab" aria-label="remove Authy">✕</button></li></ul>'}
+          {name: "add" html: '<button class="stack-tab">add Safari</button> <small>the app you were in</small>'}
+          {name: "reset" html: '<button class="stack-tab">put back the defaults</button>'}
+          {name: "note" html: "<small>Copies in these apps stay in the panel for a minute. Private keys, login tokens, card numbers and sign-in codes aren't saved from any app.</small>"}
+        ]}
+      ])}
     ]
     "tabs" => [
       {label: "documents shown, newest first, each counting its open threads; an xs PR's tab is cut to its number; then a thread in no document, by its name" part: "tabs" frames: {|b| [

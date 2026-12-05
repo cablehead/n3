@@ -417,3 +417,15 @@ figure.diff pre code > span.file { color: var(--neutral-1-dim); font-weight: 600
 .niri-col.here :is(.card, .stack-head).picked { box-shadow: var(--shadow-2); }
 /* room left around a card the movement keys bring into view (n3 #945) */
 .niri-col .card { scroll-margin-block: var(--size-1); }
+
+/* Settings (view.nu settings, n3 #1799): a card per section, two to a row
+   when there's room; in each, a setting's name on the left and its control
+   on the right; a list of items wraps into columns as wide as it allows. */
+.settings { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--size-0); }
+.settings > .card { flex: 1 1 26rem; min-width: 0; border-radius: 8px; }
+.settings dl { display: grid; grid-template-columns: 8rem minmax(0, 1fr); gap: var(--size--1) var(--size-0); margin: var(--size--1) 0 0; }
+.settings dt { color: var(--neutral-1-dim); }
+.settings dd { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.settings dd > input[type=range] { flex: 1; }
+.settings dd > ul { flex: 1; display: flex; flex-wrap: wrap; column-gap: var(--size-1); margin: 0; padding: 0; list-style: none; }
+.settings dd > ul > li { flex: 1 1 12rem; display: flex; justify-content: space-between; align-items: center; padding: 2px 0; }

@@ -288,3 +288,15 @@ export def icons []: nothing -> record {
     record: (ICONIFY "lucide:circle-dot" {width: "15" height: "15"} | get __html)
   }
 }
+
+# Settings (n3 #1799): one card per section, each setting named on the left
+# with its control on the right; the cards wrap two to a row when there's
+# room. sections: [{name, rows: [{name, html}]}], each row's html its
+# control, drawn as given.
+export def settings [sections: list]: nothing -> string {
+  let cards = $sections | each {|s|
+    let rows = $s.rows | each {|r| $'<dt>($r.name | esc-html)</dt><dd>($r.html)</dd>' } | str join
+    $'<section class="card"><div class="card-head"><span>($s.name | esc-html)</span></div><dl>($rows)</dl></section>'
+  } | str join
+  $'<div class="settings">($cards)</div>'
+}
