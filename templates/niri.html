@@ -688,6 +688,7 @@
       {label: 'Sleep\u2026', key: 'S', menu: false, applies: () => !!act('sleep'), run: () => open('sleep')},
       {label: 'Wake', key: 'W', menu: false, applies: () => !!act('wake'), run: () => act('wake').click()},
       {label: 'Double the column\u2019s width, or undo it', key: 'D', menu: false, run: () => toggleWide()},
+      {label: 'Back, as the browser\u2019s Back button', key: 'B', menu: false, run: () => history.back()},
       {label: 'The clip\u2019s version before', key: '[', menu: false, run: () => window.n3StepVersion?.(pickedCard(), -1)},
       {label: 'The clip\u2019s version after', key: ']', menu: false, run: () => window.n3StepVersion?.(pickedCard(), 1)},
       {label: 'Focus on this column', key: 'F', menu: false, run: () => focusOn(here)},

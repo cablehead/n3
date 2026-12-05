@@ -436,6 +436,11 @@ def place_query(b, port):
     assert "at=" in url and "#" not in url, f"the place isn't in the query string: {url}"
     pg.go_back(); pg.wait_for_timeout(800)
     until(lambda: pg.evaluate("document.querySelector('.niri-col.here')?.dataset.thread") == here, "Back didn't return to the card the link was on")
+    # B is the browser's Back, from the keyboard (n3 #1635)
+    pg.go_forward(); pg.wait_for_timeout(800)
+    until(lambda: pg.evaluate("document.querySelector('.niri-col.here')?.dataset.thread") == there, "Forward didn't go to the link's thread again")
+    pg.keyboard.press("b"); pg.wait_for_timeout(800)
+    until(lambda: pg.evaluate("document.querySelector('.niri-col.here')?.dataset.thread") == here, "B didn't go back as the browser's Back does")
     pg.close()
 
 

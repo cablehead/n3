@@ -30,7 +30,7 @@
     {"id": "card.settled", "says": "a settled card closes its thread: drawn on a calm background of its own, with the thread finished"},
     {"id": "spot.reload", "says": "a refresh comes back to the column and card you were on, however you got there"},
     {"id": "answer.card", "says": "your answer to an ask is a card of its own right after it, the choices with yours checked and what you typed, and its column comes to the front at once"},
-    {"id": "place.query", "says": "your place is kept in the address's query string (at=), so a reload or bookmark opens there; following a link is a Back step, and Back returns to where you clicked"},
+    {"id": "place.query", "says": "your place is kept in the address's query string (at=), so a reload or bookmark opens there; following a link is a Back step, and Back returns to where you clicked; B on the keyboard does the same as the browser's Back"},
     {"id": "clip.joins", "says": "a thread that adds a clip to a document is in that document, with no separate join, whether the clip was made in the document or put in its list of clips afterwards"},
     {"id": "menu.scroll", "says": "Ctrl+N down a long list in the Actions menu, Find stack's results among them, keeps the picked row in view"},
     {"id": "thread.tab", "says": "A thread in no document has a tab of its own, named from all its cards by this host's namer, renamed as the thread moves on"},
