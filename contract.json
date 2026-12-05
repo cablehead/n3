@@ -9,6 +9,7 @@
     {"id": "clear.leaves", "says": "C clears the thread: it leaves the board, and the cleared filter shows it"},
     {"id": "clear.doc", "says": "clearing the thread you are on lands you on its document, when it is in one"},
     {"id": "keys.two", "says": "? shows the keys in two columns, filled down the first, on a wide window, and in one column on a narrow one"},
+    {"id": "code.colours", "says": "a code block colours its keywords, strings and numbers apart from its plain text, in light and dark"},
     {"id": "keys.wide", "says": "D doubles the width of the column you're on, it stays wide when redrawn, and D again puts it back"},
     {"id": "clear.any", "says": "a thread still waiting on the engine has Clear thread in its menu, and C clears it"},
     {"id": "stash.returns", "says": "a thread stashed until a time leaves the board, and comes back when a new card arrives in it"},

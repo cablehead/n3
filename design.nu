@@ -66,6 +66,13 @@ const MD_SAMPLE = "## A heading
 nu -c \"use engine.nu; engine start\"
 ```
 
+```js
+// a far jump: cut to three columns short, then slide
+const w = col.offsetWidth, far = Math.abs(d) > 3 * w;
+if (far) row.scrollBy({left: d - Math.sign(d) * 3 * w, behavior: 'instant'});
+col.scrollIntoView({inline: 'center', behavior: 'smooth'});
+```
+
 ```mermaid
 flowchart LR
   Y[\"you\"] -->|\"a request\"| B[\"the board\"]

@@ -330,6 +330,16 @@ body:has(#sf-row) .doc-version :is(h2, h3) { scroll-margin-top: calc(46px + var(
 figure.diff { margin: var(--size-0, 0.6em) 0; }
 figure.diff figcaption { font: var(--font-size--1)/1.4 var(--font-mono, ui-monospace, monospace); margin-bottom: 4px; }
 .added { color: var(--ok-8); } .removed { color: var(--error-8); }
+/* Code blocks: http-nu's Markdown marks each token with its kind (keyword,
+   string, comment, ...), and these give the kinds the board's colours, which
+   follow light and dark; names of functions take the brand's. */
+pre code :is([class~=keyword], [class~=storage]):not([class~=operator]) { color: var(--info-8); }
+pre code [class~=string] { color: var(--ok-8); }
+pre code [class~=constant] { color: var(--warn-8); }
+pre code :is([class~=function], [class~=entity]) { color: var(--primary-8); }
+pre code [class~=type]:not([class~=storage]) { color: var(--secondary-8); }
+pre code [class~=comment] { color: var(--neutral-2-dim); }
+pre code [class~=invalid] { color: var(--error-8); }
 figure.diff pre code { display: inline-block; min-width: 100%; }
 figure.diff pre code > span { display: block; color: inherit; }
 figure.diff pre code > span:empty::before { content: " "; }
