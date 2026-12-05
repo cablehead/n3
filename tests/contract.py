@@ -161,6 +161,18 @@ def clear_doc(b, port):
     pg.close()
 
 
+def keys_two(b, port):
+    request(port, "a thread to show the keys over")
+    cols = "(() => { const k = document.getElementById('niri-keys'), rows = [...k.querySelectorAll('tr')]; const xs = [...new Set(rows.map(t => Math.round(t.getBoundingClientRect().left)))]; return {n: xs.length, second: rows[1].getBoundingClientRect().left === rows[0].getBoundingClientRect().left} })()"
+    for w, n in [(1300, 2), (500, 1)]:
+        pg = page(b, port); pg.set_viewport_size({"width": w, "height": 800}); pg.wait_for_timeout(300)
+        pg.keyboard.press("?"); pg.wait_for_timeout(300)
+        r = pg.evaluate(cols)
+        assert r["n"] == n, f"at {w} wide the keys showed in {r['n']} columns, not {n}"
+        assert r["second"], "the second key isn't under the first"
+        pg.close()
+
+
 def keys_wide(b, port):
     t = request(port, "a column to widen")
     pg = page(b, port, f"#col-{t}")
@@ -584,7 +596,7 @@ def real_store(b, port):
 
 CHECKS = {"board.draws": board_draws, "send.new": send_new, "respond.inflight": respond_inflight, "ask.pick": ask_pick,
           "followup.menu": followup_menu, "clear.leaves": clear_leaves, "stash.returns": stash_returns, "tag.filter": tag_filter,
-          "focus.document": focus_document, "takeout.menu": takeout_menu, "clear.any": clear_any, "clear.doc": clear_doc, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.query": place_query, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "annotate": annotate, "thread.tab": thread_tab,
+          "focus.document": focus_document, "takeout.menu": takeout_menu, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.query": place_query, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "annotate": annotate, "thread.tab": thread_tab,
           "doc.title": doc_title, "live.column": live_column, "live.move": live_move, "rec.keys": rec_keys, "video.inline": video_inline, "clip.versions": clip_versions, "design.draws": design_draws, "real.store": real_store}
 
 

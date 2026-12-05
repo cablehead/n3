@@ -50,12 +50,14 @@
   #niri-foot .nf-menu { display: inline-flex; align-items: center; gap: 4px; text-decoration: none; color: var(--neutral-1-on); padding: 0; }
   /* the keys overlay (n2 #12995): over the middle of the window, as New's
      box opens there; one row per key */
-  #niri-keys { position: fixed; z-index: 50; left: 50%; top: 20dvh; transform: translateX(-50%); width: min(22rem, calc(100vw - 32px)); padding: var(--size-0) var(--size-1); border-radius: 8px; background: var(--neutral-2); box-shadow: var(--shadow-3); }
+  #niri-keys { position: fixed; z-index: 50; left: 50%; top: 20dvh; transform: translateX(-50%); width: min(44rem, calc(100vw - 32px)); max-height: 75dvh; overflow-y: auto; padding: var(--size-0) var(--size-1); border-radius: 8px; background: var(--neutral-2); box-shadow: var(--shadow-3); }
   #niri-keys[hidden] { display: none; }
   #niri-keys p { margin: 0 0 var(--size--1); color: var(--neutral-1-dim); font-size: var(--font-size--1); }
-  #niri-keys table { display: table; width: 100%; margin: 0; border: 0; }
+  /* two columns, filled down the first and then the second; one on a narrow window */
+  #niri-keys table { display: grid; grid-auto-flow: column; grid-template-rows: repeat(var(--rows), auto); grid-template-columns: 1fr 1fr; column-gap: var(--size-2); width: 100%; margin: 0; border: 0; }
+  #niri-keys tr { display: flex; justify-content: space-between; gap: var(--size-0); }
   #niri-keys td { padding: 4px 0; border: 0; }
-  #niri-keys td:last-child { text-align: right; }
+  @media (max-width: 40rem) { #niri-keys table { grid-auto-flow: row; grid-template-rows: none; grid-template-columns: 1fr; } }
   /* a key on the lit row keeps its cap: the row's fill is the keys' own */
   #niri-menu .choice.picked kbd { background: var(--neutral-5); }
   #niri-foot .nf-menu kbd { display: inline-grid; place-items: center; min-width: 1.6em; height: 1.6em; line-height: 1; }
@@ -699,6 +701,7 @@
     const keysShow = () => {
       const tb = document.createElement('table');
       tb.append(...ACTIONS.filter((r) => r.key).map((r) => { const tr = document.createElement('tr'), a = document.createElement('td'), b = document.createElement('td'), kb = document.createElement('kbd'); kb.textContent = r.key; b.append(kb); a.textContent = r.say || r.label; tr.append(a, b); return tr; }));
+      tb.style.setProperty('--rows', Math.ceil(tb.rows.length / 2));
       keysEl.replaceChildren(Object.assign(document.createElement('p'), {textContent: 'Keys, when you aren\u2019t typing in a box'}), tb);
       keysEl.hidden = false;
     };
