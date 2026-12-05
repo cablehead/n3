@@ -1200,6 +1200,41 @@
     });
   })();
 </script>
+<script>
+  // Sortable tables (n3 #2013, from n2 #7358): a click on a table's header
+  // sorts its rows by that column, and a second click reverses them. The
+  // sort happens here in the page, for this viewer only, and lasts until
+  // the column holding the table is next drawn. A column whose cells start
+  // with a number, a price ($159, CA$159, US$309.99) or a date sorts by
+  // value, a range by its largest; any other by its text. A cell with no
+  // value ("not found", empty) goes last.
+  (() => {
+    const blank = (t) => !t || /^(not found|not stated|not checked|n\/a|-|unknown)$/i.test(t);
+    const value = (t) => {
+      const iso = t.match(/^\d{4}-\d{2}-\d{2}/); if (iso) return Date.parse(iso[0]);
+      t = t.replace(/^(about |from )?[a-z]{0,3}\$/i, '');
+      if (!/^\d/.test(t)) return null;
+      const n = [...t.replace(/,/g, '').matchAll(/\d+(?:\.\d+)?/g)].map((m) => +m[0]);
+      return n.length ? Math.max(...n) : null;
+    };
+    document.addEventListener('click', (e) => {
+      const th = e.target.closest?.('thead th'); if (!th || e.target.closest('a')) return;
+      const table = th.closest('table'), body = table?.tBodies[0]; if (!body) return;
+      const heads = [...th.parentElement.cells], col = heads.indexOf(th);
+      const down = th.getAttribute('aria-sort') === 'ascending';
+      heads.forEach((h) => h.removeAttribute('aria-sort'));
+      th.setAttribute('aria-sort', down ? 'descending' : 'ascending');
+      const rows = [...body.rows].map((r) => ({r, t: r.cells[col]?.textContent.trim() || ''}));
+      const numeric = rows.every((x) => blank(x.t) || value(x.t) !== null);
+      rows.sort((x, y) => {
+        if (blank(x.t) || blank(y.t)) return blank(x.t) - blank(y.t);
+        const c = numeric ? value(x.t) - value(y.t) : x.t.localeCompare(y.t, undefined, {numeric: true});
+        return down ? -c : c;
+      });
+      body.append(...rows.map((x) => x.r));
+    });
+  })();
+</script>
 {#- a page's own module, after the rest (n3's push.js) #}
 {%- if page_script %}<script type="module" src="{{ page_script }}"></script>{% endif %}
 </body>

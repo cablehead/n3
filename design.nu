@@ -85,7 +85,7 @@ export const CATALOG = [
   {slug: "finished" title: "finished" desc: "a task with nothing left: the answer, and the task's follow up, clear and sleep; or settled, each tangent closed or open in a linked thread."}
   {slug: "snoozed" title: "snoozed" desc: "a task waiting on something outside (CI, a release, a time), quiet until it moves."}
   {slug: "stashed" title: "stashed" desc: "a thread put away until something ends it: a time (Sleep), or another thread finishing; its column says which."}
-  {slug: "markdown" title: "markdown" desc: "everything a card can say: headings, lists, links, code, a table, a quote and a diagram."}
+  {slug: "markdown" title: "markdown" desc: "everything a card can say: headings, lists, links, code, a table, a quote and a diagram; a click on a table's header sorts it."}
   {slug: "pr-card" title: "pr card" desc: "a pull request: one badge for its state, then lines removed and added for each kind of file."}
   {slug: "document" title: "document" desc: "a stack: a column of clips, each edited in place, with its tags."}
   {slug: "clear" title: "clear" desc: "Clear on a column: it fades and lifts, then the server's update removes it and the row closes up. With the live stream down, no update comes, and its space stays."}
@@ -182,6 +182,10 @@ export def stories [slug: string]: nothing -> list {
       # runs on it before a card is posted (n3 #1272, #1294)
       {label: "prose: whole sentences that say the thing" html: (lint-code prose)}
       {label: "a table: every cell a value" html: (lint-code tables)}
+      {label: "a table: a click on a header sorts by that column, and a second click reverses it" frames: {|b| [
+        (req "Which tablets are cheapest?" 8)
+        (resp ($b + 1) "| tablet | price | weight |\n|---|---|---|\n| Manta | US$459 | 375 g |\n| Nomad | US$329 | 266 g |\n| Kindle Scribe | about US$500 | 400 g |\n| Paper Pro Move | not found | 230 g |" 6)
+      ] }}
       {label: "a diagram: one the board can draw" html: (lint-code diagram)}
     ]
     "document" => [

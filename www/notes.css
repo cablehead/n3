@@ -349,7 +349,13 @@ td[style*="left"] {
 th {
   font-weight: var(--font-weight-semi-bold);
   border-bottom: var(--border-width-2) solid var(--neutral-5);
+  cursor: pointer;
+  user-select: none;
 }
+/* A click on a header sorts the table by it (base.html); the sorted
+   column shows which way. */
+th[aria-sort="ascending"]::after { content: " \2191"; }
+th[aria-sort="descending"]::after { content: " \2193"; }
 /* Zebra rows carry the eye across; the last row closes the table. */
 tbody tr:nth-child(even) {
   background: var(--neutral-3);

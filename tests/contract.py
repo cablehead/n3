@@ -89,6 +89,20 @@ def send_new(b, port):
     pg.close()
 
 
+def table_sort(b, port):
+    t = request(port, "a table to sort")
+    respond(port, t, {"text": "| tablet | price |\n|---|---|\n| Manta | US$459 |\n| Nomad | US$329 |\n| Move | not found |\n| Scribe | about US$500 |"})
+    pg = page(b, port, f"#col-{t}")
+    th = f"#nc-{t} th:nth-child(2)"
+    until(lambda: pg.query_selector(th) is not None, "the table wasn't drawn")
+    order = lambda: pg.evaluate(f"[...document.querySelectorAll('#nc-{t} tbody tr td:first-child')].map(td => td.textContent.trim()).join(',')")
+    pg.click(th)
+    until(lambda: order() == "Nomad,Manta,Scribe,Move", f"one click didn't sort by price: {order()}")
+    pg.click(th)
+    until(lambda: order() == "Scribe,Manta,Nomad,Move", f"a second click didn't reverse it: {order()}")
+    pg.close()
+
+
 def respond_inflight(b, port):
     t = request(port, "a task in flight")
     respond(port, t, {"text": "Working on it.", "status": "in-flight", "steps": [{"label": "Step one", "done": False}]})
@@ -716,7 +730,7 @@ def real_store(b, port):
 CHECKS = {"board.draws": board_draws, "send.new": send_new, "respond.inflight": respond_inflight, "ask.pick": ask_pick,
           "followup.menu": followup_menu, "clear.leaves": clear_leaves, "stash.returns": stash_returns, "tag.filter": tag_filter,
           "focus.document": focus_document, "takeout.menu": takeout_menu, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.query": place_query, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "annotate": annotate, "thread.tab": thread_tab,
-          "doc.title": doc_title, "live.column": live_column, "live.move": live_move, "rec.take": rec_take, "video.inline": video_inline, "clip.versions": clip_versions, "design.draws": design_draws, "proofread": proofread, "settings.wrap": settings_wrap, "real.store": real_store}
+          "doc.title": doc_title, "live.column": live_column, "live.move": live_move, "rec.take": rec_take, "video.inline": video_inline, "clip.versions": clip_versions, "design.draws": design_draws, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "real.store": real_store}
 
 
 def main():
