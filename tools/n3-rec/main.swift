@@ -120,7 +120,9 @@ Task {
     let out = SCRecordingOutputConfiguration()
     out.outputURL = dir.appendingPathComponent("screen.mp4")
     out.outputFileType = .mp4
-    out.videoCodecType = .h264
+    // HEVC: H.264 at a Retina screen's full size (4112 wide) is past what
+    // Safari draws, a blank player (n3 #1637); HEVC at full size plays
+    out.videoCodecType = .hevc
     try stream.addRecordingOutput(SCRecordingOutput(configuration: out, delegate: rec))
     write(["take": ["started": Int(Date().timeIntervalSince1970 * 1000), "display": ["w": display.width, "h": display.height, "scale": scale]]])
     try await stream.startCapture()

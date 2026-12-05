@@ -32,7 +32,7 @@ An LLM harness running as the engine follows [ENGINE.md](ENGINE.md). It waits fo
 
 ### Screen recording
 
-The record button runs `N3Rec.app`, a small macOS recorder whose Swift source lives in `tools/n3-rec`. Each take records the main display at up to 60 frames a second into `takes/<when>/screen.mp4`. Every key, pointer move, click and scroll goes into `takes/<when>/events.jsonl`, timed from the first frame. macOS asks you to allow the recorder Screen Recording and Input Monitoring the first time it runs.
+The record button runs `N3Rec.app`, a small macOS recorder whose Swift source lives in `tools/n3-rec`. Each take records the main display at its full size and up to 60 frames a second, as HEVC, into `takes/<when>/screen.mp4`. Every key, pointer move, click and scroll goes into `takes/<when>/events.jsonl`, timed from the first frame. macOS asks you to allow the recorder Screen Recording and Input Monitoring the first time it runs.
 
 Build it once on each Mac with Xcode's command line tools. Set `N3_SIGN` to a code signing identity so the permissions you grant survive a rebuild.
 
