@@ -68,9 +68,12 @@ def md-html [--trusted]: string -> string {
   $html | str replace -a -r '(?:<p>)?<img src="([^"]+\.(?:mp4|webm|mov))"[^>]*>(?:</p>)?' (video-html '$1')
 }
 
-# A video, as a card or clip shows one: a player, and a link to download it.
+# A video, as a card or clip shows one: the Mux player (Media Chrome, n3
+# #1777) with play, the scrubber, the time and full screen, and a link to
+# download it. templates/cards.html draws the same player for a video sent
+# with a request.
 export def video-html [url: string]: nothing -> string {
-  $"<figure class=\"video\"><video src=\"($url)#t=0.1\" controls playsinline preload=\"metadata\"></video><figcaption><a href=\"($url)\" download>download</a></figcaption></figure>"
+  $"<figure class=\"video\"><media-controller><video slot=\"media\" src=\"($url)#t=0.1\" playsinline preload=\"metadata\"></video><media-control-bar><media-play-button></media-play-button><media-time-range></media-time-range><media-time-display showduration></media-time-display><media-fullscreen-button></media-fullscreen-button></media-control-bar></media-controller><figcaption><a href=\"($url)\" download>download</a></figcaption></figure>"
 }
 
 def md-mermaid [trusted: bool]: string -> string {

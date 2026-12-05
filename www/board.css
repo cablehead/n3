@@ -185,7 +185,14 @@ figure.diagram :is(.bar-plot-11, .line-plot-11) { --xy: var(--chart-qualitative-
    a card or clip shows */
 .card-images figure.video { width: 100%; }
 figure.video { margin: var(--size--1) 0; }
-figure.video video { display: block; width: 100%; max-height: 480px; border-radius: 4px; border: var(--border-width-1) solid var(--neutral-4); background: var(--neutral-2); }
+/* the Mux player (Media Chrome, n3 #1777): the video with a bar of play,
+   the scrubber, the time and full screen, in the board's colours */
+figure.video media-controller { display: block; width: 100%; border-radius: 4px; overflow: hidden; border: var(--border-width-1) solid var(--neutral-4); background: var(--neutral-2);
+  --media-primary-color: var(--neutral-1-on); --media-secondary-color: transparent; --media-control-background: var(--neutral-3); --media-control-hover-background: var(--neutral-4);
+  --media-range-bar-color: var(--primary-8); --media-range-track-background: var(--neutral-5); --media-font-family: var(--font-sans); }
+figure.video video { display: block; width: 100%; max-height: 480px; }
+figure.video media-control-bar { width: 100%; }
+figure.video media-time-range { flex: 1; }
 figure.video figcaption { margin-top: var(--size--2); font-size: var(--font-size--1); text-align: right; }
 .card a > img, .md a > img { cursor: zoom-in; }
 /* a diagram or a picture, zoomed (n3 #311): one container for both */
