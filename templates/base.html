@@ -311,13 +311,15 @@
     // Telemetry, sent with each beat and kept by the server as an ephemeral
     // n3.telemetry frame (n3 #1780): the page's size, its columns and
     // elements, how long each H or L took to reach the screen (keydown to
-    // the frame after next), and the longest gap between frames since the
-    // last beat. Nothing is kept here past the beat that sends it.
+    // the frame after next) with the time of each step of the move (niri.html's
+    // mark), and the longest gap between frames since the last beat. Nothing
+    // is kept here past the beat that sends it.
     const tel = {nav: [], gap: 0, frame: performance.now()};
     addEventListener('keydown', (e) => {
       if (e.metaKey || e.ctrlKey || e.altKey || !'hlHL'.includes(e.key) || e.target.closest?.('input, textarea, [contenteditable]')) return;
       const t0 = e.timeStamp;
-      requestAnimationFrame(() => requestAnimationFrame(() => tel.nav.push({key: e.key, ms: Math.round(performance.now() - t0)})));
+      window.n3LastMark = null;
+      requestAnimationFrame(() => requestAnimationFrame(() => tel.nav.push({key: e.key, ms: Math.round(performance.now() - t0), steps: window.n3LastMark})));
     }, true);
     const frameTick = (now) => { tel.gap = Math.max(tel.gap, Math.round(now - tel.frame)); tel.frame = now; requestAnimationFrame(frameTick); };
     requestAnimationFrame(frameTick);

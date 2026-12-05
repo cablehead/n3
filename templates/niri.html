@@ -245,11 +245,17 @@
       // the column you were in has gone (cleared): the one now in its place
       // takes over, so you stay where you were (n2 #11782)
       if (!all.some((c) => c.dataset.thread === here)) { here = (landOn && all.some((c) => c.dataset.thread === landOn) ? landOn : all[Math.min(Math.max(place, 0), all.length - 1)]?.dataset.thread) || ''; landOn = ''; sessionStorage.setItem('niri-here', here); place = -1; }
+      // each step is timed, for the heartbeat's telemetry (n3 #1780)
+      const t0 = performance.now();
       all.forEach((c) => c.classList.toggle('here', c.dataset.thread === here));
+      const t1 = performance.now();
       drawTabs();
+      const t2 = performance.now();
       keepSpot();
+      const t3 = performance.now();
       // a column opens at its newest card, and follows new ones
       all.forEach((c) => { const n = +c.dataset.n, list = scroller(c); if (seen[c.dataset.thread] !== n) { seen[c.dataset.thread] = n; list.scrollTop = list.scrollHeight; } });
+      const t4 = performance.now(); let t5 = t4, t6 = t4;
       // the view follows the thread only when it changed place, so a
       // redraw never pulls you away from a column you are reading
       const i = all.findIndex((c) => c.dataset.thread === here);
@@ -260,8 +266,12 @@
       // the middle of the window (n2 #12599)
       if (scroll && i >= 0 && i !== place) {
         const r = all[i].getBoundingClientRect(), row = all[i].parentElement.getBoundingClientRect();
+        t5 = performance.now();
         if (!near || r.left < row.left || r.right > row.right) all[i].scrollIntoView({inline: near ? 'nearest' : 'center', block: 'nearest', behavior: slide ? 'smooth' : 'auto'});
+        t6 = performance.now();
       }
+      const ms = (a, b) => Math.round((b - a) * 10) / 10;
+      window.n3LastMark = {mark: ms(t0, t1), tabs: ms(t1, t2), spot: ms(t2, t3), count: ms(t3, t4), layout: ms(t4, t5), slide: ms(t5, t6)};
       // The picked column glided though it kept its place: it shouldn't, so
       // tell the board's jump log, with what changed (n2 #12096).
       const off = i >= 0 && i === place && seenAt[here] !== undefined ? seenAt[here] - at(all[i]) : 0;

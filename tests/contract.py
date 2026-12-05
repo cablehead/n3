@@ -200,6 +200,8 @@ def telemetry_beat(b, port):
     m = tel[-1]["meta"]
     assert m.get("w", 0) > 0 and "cols" in m and "nodes" in m, f"the telemetry lacks the page's size or counts: {m}"
     assert any(n["key"] in "hl" for t in tel for n in t["meta"].get("nav", [])), f"no H or L timing came through: {[t['meta'].get('nav') for t in tel]}"
+    steps = [n.get("steps") for t in tel for n in t["meta"].get("nav", []) if n.get("steps")]
+    assert steps and all(k in steps[0] for k in ["mark", "tabs", "spot", "count", "layout", "slide"]), f"no step timings came through: {steps}"
     assert all(t.get("ttl") == "ephemeral" for t in tel), "a telemetry frame isn't ephemeral"
     try:
         http(port, "/heartbeat", {"n": "x"})
