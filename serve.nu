@@ -247,7 +247,46 @@ const BRAND_CSS = '^:root \{ (--neutral-\d{1,2}(-on|-dim)?: #[0-9a-f]{6}; )+\} :
 def signals [req: record]: string -> record { let r = $in; if ($r | is-empty) { {} } else { $r | from datastar-signals $req | default {} } }
 def ok [] { null | metadata set { merge {'http.response': {status: 204}} } }
 # the pictures and files sent with a box: <sig>_images, their URLs, space apart
-def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_images" | default "" | split row " " | where {|u| $u | str starts-with "/uploads/" } }
+# The record button's takes (tools/n3-rec): the whole screen as screen.mp4,
+# and every key, pointer move, click and scroll in events.jsonl, in a
+# folder of takes/ named for when it started. takes/current names the take
+# running now. N3_REC is the command that starts one into a folder.
+const TAKES = path self takes
+def rec-running []: nothing -> bool { $TAKES | path join current | path exists }
+def proc-alive [pid: string]: nothing -> bool { $pid != "" and (^ps -p $pid | complete).exit_code == 0 }
+def rec-toggle []: nothing -> record {
+  let cur = $TAKES | path join current
+  if (rec-running) {
+    let stamp = open --raw $cur | str trim
+    let d = $TAKES | path join $stamp
+    rm $cur
+    let pid = try { open --raw ($d | path join pid) | str trim } catch { "" }
+    if (proc-alive $pid) { ^kill -TERM $pid }
+    # the video is whole once the recorder has exited
+    for _ in 1..600 { if not (proc-alive $pid) { break }; sleep 100ms }
+    let files = [screen.mp4 events.jsonl] | where {|f| $d | path join $f | path exists } | each {|f| {url: $"/takes/($stamp)/($f)" name: $"($stamp)-($f)" size: (ls ($d | path join $f) | get 0.size | into int)} }
+    {recording: false files: $files}
+  } else {
+    let stamp = date now | format date "%Y-%m-%d-%H-%M-%S"
+    let d = $TAKES | path join $stamp
+    mkdir $d
+    let rec = $env.N3_REC? | default ($DIR | path join tools n3-rec start.sh)
+    ^sh -c '"$0" "$1" > "$1/start.log" 2>&1 &' $rec $d
+    # it has started once it says "recording", and failed once it exits
+    # without saying so (a permission macOS hasn't given it yet)
+    let log = $d | path join log
+    for _ in 1..300 {
+      let said = try { open --raw $log } catch { "" }
+      if ($said | str contains "recording") { $stamp | save $cur; return {recording: true} }
+      let pid = try { open --raw ($d | path join pid) | str trim } catch { "" }
+      if $pid != "" and not (proc-alive $pid) { return {recording: false error: ($said | str trim)} }
+      sleep 100ms
+    }
+    {recording: false error: "The recorder didn't start within 30 seconds."}
+  }
+}
+
+def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_images" | default "" | split row " " | where {|u| ($u | str starts-with "/uploads/") or ($u | str starts-with "/takes/") } }
 
 {|req|
   let body = $in
@@ -330,6 +369,11 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
       ok
     }
     ["POST" "/clear/:id"] => { .append n3.clear --meta {task: ($id | into int) undo: ($req.query.undo? == "1")} | ignore; ok }
+    # the record button: POST /rec starts a take, or stops the one running
+    # and answers its files; GET /rec says whether one runs
+    ["GET" "/rec"] => { {recording: (rec-running)} | to json }
+    ["POST" "/rec"] => { rec-toggle | to json }
+    ["GET" $t] if ($t | str starts-with "/takes/") => { .static $TAKES ($req.path | str replace "/takes/" "/") }
     # a picture or file sent with a box, kept in the store: its frame's
     # content, named in its meta, and fetched back by the frame's id
     ["POST" "/upload"] => {

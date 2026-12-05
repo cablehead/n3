@@ -21,7 +21,7 @@ FRESH, REAL = 3098, 3099
 def start(store, port, log):
     p = subprocess.Popen([HTTP_NU, "--datastar", "--services", "--store", store, f"127.0.0.1:{port}", "serve.nu"],
                          cwd=N3, stdout=open(log, "w"), stderr=subprocess.STDOUT,
-                         env={**os.environ, "N3_NAMER": os.path.join(N3, "tests", "namer.sh")})
+                         env={**os.environ, "N3_NAMER": os.path.join(N3, "tests", "namer.sh"), "N3_REC": os.path.join(N3, "tests", "rec.sh")})
     for _ in range(240):
         try:
             urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=30).read(); return p
@@ -517,19 +517,31 @@ def live_move(b, port):
     pg.close()
 
 
-def rec_keys(b, port):
+def rec_take(b, port):
+    # tests/rec.sh stands in for the recorder, so the test records no screen
+    request(port, "a thread to record over")
     pg = page(b, port)
-    # the test browser can't share a screen: a drawn canvas stands in for it
-    pg.evaluate("""() => { const c = document.createElement('canvas'); c.width = 160; c.height = 100; const g = c.getContext('2d'); let i = 0; setInterval(() => { g.fillStyle = `hsl(${i++ * 10 % 360} 60% 50%)`; g.fillRect(0, 0, 160, 100); }, 50); navigator.mediaDevices.getDisplayMedia = async () => c.captureStream(15); }""")
-    pg.click("#rec-btn"); pg.wait_for_timeout(800)
-    for k in ["j", "k", "Control+n"]: pg.keyboard.press(k); pg.wait_for_timeout(200)
-    pg.wait_for_timeout(400); pg.click("#rec-btn")
+    pressed = lambda: pg.evaluate("document.getElementById('rec-btn').getAttribute('aria-pressed')") == "true"
+    pg.click("#rec-btn")
+    until(pressed, "the record button didn't show a take running")
+    assert json.loads(http(port, "/rec"))["recording"], "the server doesn't know a take is running"
+    pg.reload(); pg.wait_for_selector(".niri-col", timeout=15000)
+    until(pressed, "a reload lost the running take")
+    pg.click("#rec-btn")
+    until(lambda: not pressed(), "the record button didn't stop")
     held = lambda: pg.evaluate("document.querySelector('.request-area form.send-box input[type=hidden]')?.value || ''")
-    url = until(lambda: next((u for u in held().split() if u.endswith(".keys.json")), None), "no key list went into New")
-    got = json.loads(http(port, url))["keys"]
-    assert [k["key"] for k in got] == ["j", "k", "n"], f"the keys were {got}"
-    assert got[2].get("mods") == ["ctrl"] and got[0]["t"] < got[1]["t"] < got[2]["t"], f"the keys were {got}"
-    pg.close()
+    pg.fill(".request-area form.send-box input:not([type=hidden])", "Watch this take.")
+    pg.press(".request-area form.send-box input:not([type=hidden])", "Enter")
+    t = until(lambda: next((c for c in cards(port) if c["text"] == "Watch this take."), None), "the take wasn't sent")
+    urls = t.get("images") or []
+    video = next((u for u in urls if u.endswith("screen.mp4")), None)
+    events = next((u for u in urls if u.endswith("events.jsonl")), None)
+    assert video and events, f"the take sent {urls}"
+    got = [json.loads(l) for l in http(port, events).splitlines()]
+    assert got[1]["type"] == "key" and got[1]["key"] == "j", f"the events were {got}"
+    pg2 = page(b, port, f"#col-{t['id']}")
+    until(lambda: pg2.evaluate(f"!!document.querySelector('.niri-col[data-thread=\"{t['id']}\"] video')"), "the take's video isn't drawn as a player")
+    pg2.close(); pg.close()
 
 
 def video_inline(b, port):
@@ -597,13 +609,15 @@ def real_store(b, port):
 CHECKS = {"board.draws": board_draws, "send.new": send_new, "respond.inflight": respond_inflight, "ask.pick": ask_pick,
           "followup.menu": followup_menu, "clear.leaves": clear_leaves, "stash.returns": stash_returns, "tag.filter": tag_filter,
           "focus.document": focus_document, "takeout.menu": takeout_menu, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.query": place_query, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "annotate": annotate, "thread.tab": thread_tab,
-          "doc.title": doc_title, "live.column": live_column, "live.move": live_move, "rec.keys": rec_keys, "video.inline": video_inline, "clip.versions": clip_versions, "design.draws": design_draws, "real.store": real_store}
+          "doc.title": doc_title, "live.column": live_column, "live.move": live_move, "rec.take": rec_take, "video.inline": video_inline, "clip.versions": clip_versions, "design.draws": design_draws, "real.store": real_store}
 
 
 def main():
     promises = json.load(open(os.path.join(N3, "contract.json")))["promises"]
     missing = [p["id"] for p in promises if p["id"] not in CHECKS]
     if missing: raise SystemExit(f"no check for: {', '.join(missing)}")
+    # N3_ONLY=a,b checks only those promises, while working on them
+    if os.environ.get("N3_ONLY"): promises = [p for p in promises if p["id"] in os.environ["N3_ONLY"].split(",")]
     os.makedirs(WORK, exist_ok=True)
     fresh, real = os.path.join(WORK, "fresh"), os.path.join(WORK, "real")
     for d in (fresh, real): shutil.rmtree(d, ignore_errors=True)

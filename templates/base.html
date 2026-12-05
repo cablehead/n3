@@ -266,7 +266,7 @@
 {#- The top row: the brand and its status, the glance, and the request box,
     which opens in the middle of the window with N or Cmd+K. -#}
 <div id="sf-row" class="sf-row">
-<p id="nav-top" class="nav-top">{% if brand_link %}{{ brand_link | safe }}{% else %}<a href="/" class="brand">{{ brand }}</a>{% endif %}{% block brand_tail %}{% endblock %}<span id="nav-status" class="nav-status" data-no-anchor><span id="conn" class="conn" role="status" aria-live="polite" title="connection to the server: a ping every 3 seconds, timed"><span class="dot"></span><span class="word">connecting</span><span class="ms"></span></span>{% if disk %}{{ disk | safe }}{% endif %}<button type="button" id="drafts" class="icon-btn" hidden aria-label="go to unsent text">{{ icons.pencil | safe }}<span class="count"></span></button><button type="button" id="brand" class="icon-btn" aria-expanded="false" aria-controls="brand-pop" aria-label="brand colour" title="brand: the background colour"><span class="brand-swatch"></span></button><button type="button" id="mode" class="icon-btn" aria-label="switch light or dark" title="switch light or dark">{{ icons.moon | safe }}{{ icons.sun | safe }}</button><button type="button" id="rec-btn" class="icon-btn" aria-pressed="false" aria-label="show the engine your screen" title="show the engine your screen: press to record it, press again to stop; the recording goes into New, to send with a note">{{ icons.record | safe }}</button><button type="button" id="notify" class="icon-btn" data-state="off" aria-pressed="false" aria-label="notify me" title="notify me: off">{{ icons.bell_off | safe }}{{ icons.bell | safe }}</button><button type="button" id="notify-test" class="icon-btn" hidden aria-label="send a test notification" title="send a test notification in 3 seconds (switch away to see it as you would)">{{ icons.send | safe }}<span class="count"></span></button></span></p>
+<p id="nav-top" class="nav-top">{% if brand_link %}{{ brand_link | safe }}{% else %}<a href="/" class="brand">{{ brand }}</a>{% endif %}{% block brand_tail %}{% endblock %}<span id="nav-status" class="nav-status" data-no-anchor><span id="conn" class="conn" role="status" aria-live="polite" title="connection to the server: a ping every 3 seconds, timed"><span class="dot"></span><span class="word">connecting</span><span class="ms"></span></span>{% if disk %}{{ disk | safe }}{% endif %}<button type="button" id="drafts" class="icon-btn" hidden aria-label="go to unsent text">{{ icons.pencil | safe }}<span class="count"></span></button><button type="button" id="brand" class="icon-btn" aria-expanded="false" aria-controls="brand-pop" aria-label="brand colour" title="brand: the background colour"><span class="brand-swatch"></span></button><button type="button" id="mode" class="icon-btn" aria-label="switch light or dark" title="switch light or dark">{{ icons.moon | safe }}{{ icons.sun | safe }}</button><button type="button" id="rec-btn" class="icon-btn" aria-pressed="false" aria-label="record the screen" title="record the whole screen, with every key and pointer move: press to start, press again to stop; the take goes into New, to send with a note">{{ icons.record | safe }}</button><button type="button" id="notify" class="icon-btn" data-state="off" aria-pressed="false" aria-label="notify me" title="notify me: off">{{ icons.bell_off | safe }}{{ icons.bell | safe }}</button><button type="button" id="notify-test" class="icon-btn" hidden aria-label="send a test notification" title="send a test notification in 3 seconds (switch away to see it as you would)">{{ icons.send | safe }}<span class="count"></span></button></span></p>
 {%- if glance %}{{ glance | safe }}{% endif %}
 {%- if request_box %}{% include "request_area.html" %}{% endif %}
 </div>
@@ -426,6 +426,8 @@
     // a file from the page itself (a screen recording, n2 #12623) into the
     // request box, opened, to send with a note
     window.n3Attach = (file) => { window.n3New?.(); const f = document.querySelector('.request-area form.send-box'); if (f) add(f, file); };
+    // a file already on the board (a take, kept in takes/) goes in as it is
+    window.n3AttachUrl = ({url, name, size}) => { window.n3New?.(); const f = document.querySelector('.request-area form.send-box'), sig = f && sigOf(f); if (!sig) return; (held[sig] = held[sig] || []).push({file: {name, size, type: ''}, src: null, url, state: '', sent: false, upload: Promise.resolve()}); draw(f); };
     document.addEventListener('paste', (e) => {
       const form = target(e); if (!form) return;
       const fs = files(e.clipboardData); if (!fs.length) return;
@@ -1015,37 +1017,22 @@
   // browser to share a screen, window or tab, and records it; pressing it
   // again, or the browser's own stop, ends it. The recording goes into the
   // request box as a file, to send with a note on what to look at.
+  // The record button records the whole screen, with every key and pointer
+  // move, through the board's own recorder (tools/n3-rec, n3 #1480). The
+  // server holds whether a take runs; stopping puts the take's video and
+  // events into New, to send with a note.
   (() => {
     const btn = document.getElementById('rec-btn'); if (!btn) return;
-    if (!navigator.mediaDevices?.getDisplayMedia || !window.MediaRecorder) { btn.remove(); return; }
-    let rec = null;
+    const show = (on) => btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    fetch('/rec').then((r) => r.json()).then((s) => show(s.recording)).catch(() => {});
     btn.addEventListener('click', async () => {
-      // stop ends it whatever state the recorder is in: one that errored or
-      // paused (another app recording the screen too, n3 #1373) used to
-      // leave the button pressed and doing nothing
-      if (rec) { if (rec.state === 'inactive') rec.onstop(); else rec.stop(); return; }
-      let stream; try { stream = await navigator.mediaDevices.getDisplayMedia({video: {frameRate: 15}, audio: false}); } catch { return; }
-      const type = ['video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find((t) => MediaRecorder.isTypeSupported(t)) || '';
-      const r = rec = new MediaRecorder(stream, type ? {mimeType: type} : {}), chunks = [];
-      // the keys pressed on this page while it records, each with its time in
-      // ms from the recording's start, sent beside the video (n3 #977)
-      const keys = []; let t0 = 0;
-      const onKey = (e) => { if (['Control', 'Shift', 'Alt', 'Meta'].includes(e.key)) return; const mods = ['ctrl', 'alt', 'shift', 'meta'].filter((m) => e[m + 'Key']); keys.push({t: Math.round(performance.now() - t0), key: e.key, ...(mods.length ? {mods} : {}), ...(e.repeat ? {repeat: true} : {})}); };
-      r.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
-      let done = false;
-      r.onerror = () => { if (r.state === 'inactive') r.onstop(); };
-      r.onstop = () => {
-        if (done) return; done = true;
-        stream.getTracks().forEach((t) => t.stop()); rec = null; btn.setAttribute('aria-pressed', 'false');
-        document.removeEventListener('keydown', onKey, true);
-        const blob = new Blob(chunks, {type: r.mimeType || 'video/webm'});
-        const name = `screen-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.${blob.type.includes('mp4') ? 'mp4' : 'webm'}`;
-        if (blob.size) window.n3Attach?.(new File([blob], name, {type: blob.type}));
-        if (blob.size && keys.length) window.n3Attach?.(new File([JSON.stringify({video: name, keys})], name.replace(/\.\w+$/, '.keys.json'), {type: 'application/json'}));
-      };
-      stream.getVideoTracks()[0]?.addEventListener('ended', () => { if (r.state === 'recording') r.stop(); });
-      t0 = performance.now(); document.addEventListener('keydown', onKey, true);
-      r.start(1000); btn.setAttribute('aria-pressed', 'true');
+      btn.disabled = true;
+      try {
+        const s = await (await fetch('/rec', {method: 'POST'})).json();
+        show(s.recording);
+        if (s.error) alert(`The recorder didn't start.\n\n${s.error}`);
+        (s.files || []).forEach((f) => window.n3AttachUrl?.(f));
+      } catch (err) { alert(`The recorder didn't answer: ${err}`); } finally { btn.disabled = false; }
     });
   })();
   // A live update that moves a thread drops the focus from a box you are

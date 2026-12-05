@@ -4,3 +4,4 @@ tools/*/target/
 vapid.json
 local/
 .claude/settings.local.json
+takes/

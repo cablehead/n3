@@ -6,7 +6,7 @@ Each card in a thread shows where that task stands. An in-flight card lists step
 
 You also share documents called stacks alongside your threads. Each stack is a column of Markdown or HTML clips you read and edit in place. Focusing a document shows only that document with the threads linked to it. Editing a clip files a task containing your diff so the engine sees what changed.
 
-Press `N` to open the New box and start a thread. You can attach pasted images or a screen recording that logs your keystrokes. Open a thread's `Cmd+K` menu to answer an ask or send a follow-up. That menu also adds threads to documents or removes them. `J` and `K` step through cards in a column. Press `/` to search threads by card text. Press `C` to clear a thread into the cleared filter. Tagging filters the board to matching threads. Stashing hides a thread until you bring it back. A stash can also wait for a time or for another task to finish, and then it also ends when a new card arrives in the thread.
+Press `N` to open the New box and start a thread. You can attach pasted images, or a take from the record button: the whole screen, with every key and pointer move logged beside it. Open a thread's `Cmd+K` menu to answer an ask or send a follow-up. That menu also adds threads to documents or removes them. `J` and `K` step through cards in a column. Press `/` to search threads by card text. Press `C` to clear a thread into the cleared filter. Tagging filters the board to matching threads. Stashing hides a thread until you bring it back. A stash can also wait for a time or for another task to finish, and then it also ends when a new card arrives in the thread.
 
 ## Running n3
 
@@ -29,6 +29,16 @@ nu -c "use engine.nu; engine start"
 `engine start` uses `~/.config/n3/combined.pem` (or `N3_TLS`) when that file exists. It serves plain HTTP when no certificate file exists. It waits until the board answers and prints the URL.
 
 An LLM harness running as the engine follows [ENGINE.md](ENGINE.md). It waits for incoming events with `nu -c "use engine.nu; engine wait"`. It posts replies with `engine answer`.
+
+### Screen recording
+
+The record button runs `N3Rec.app`, a small macOS recorder whose Swift source lives in `tools/n3-rec`. Each take records the main display at up to 60 frames a second into `takes/<when>/screen.mp4`. Every key, pointer move, click and scroll goes into `takes/<when>/events.jsonl`, timed from the first frame. macOS asks you to allow the recorder Screen Recording and Input Monitoring the first time it runs.
+
+Build it once on each Mac with Xcode's command line tools. Set `N3_SIGN` to a code signing identity so the permissions you grant survive a rebuild.
+
+```
+N3_SIGN="Apple Development: <you>" tools/n3-rec/build.sh
+```
 
 ### Diagrams
 
