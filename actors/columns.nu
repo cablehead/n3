@@ -38,7 +38,7 @@ use N3_DIR/columns.nu
       }
       return {next: ($s | update live true | update prints (do $with_brand $s.b))}
     }
-    if not ($frame.topic | str starts-with "n3.") or $frame.topic in [n3.cols n3.upload n3.title.want] { return {next: $s} }
+    if not ($frame.topic | str starts-with "n3.") or $frame.topic in [n3.cols n3.upload n3.title.want n3.telemetry] { return {next: $s} }
     let b = $s.b | fold step $frame
     if not $s.live { return {next: ($s | update b $b)} }
     let prints = do $with_brand $b

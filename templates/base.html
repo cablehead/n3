@@ -307,8 +307,27 @@
       beatMs = Math.round(now - t0); lastEcho = now; misses = 0;
       if (beatMs > 600) show('slow', 'slow', beatMs); else show('live', 'live', beatMs);
     };
+    // Telemetry, sent with each beat and kept by the server as an ephemeral
+    // n3.telemetry frame (n3 #1780): the page's size, its columns and
+    // elements, how long each H or L took to reach the screen (keydown to
+    // the frame after next), and the longest gap between frames since the
+    // last beat. Nothing is kept here past the beat that sends it.
+    const tel = {nav: [], gap: 0, frame: performance.now()};
+    addEventListener('keydown', (e) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || !'hlHL'.includes(e.key) || e.target.closest?.('input, textarea, [contenteditable]')) return;
+      const t0 = e.timeStamp;
+      requestAnimationFrame(() => requestAnimationFrame(() => tel.nav.push({key: e.key, ms: Math.round(performance.now() - t0)})));
+    }, true);
+    const frameTick = (now) => { tel.gap = Math.max(tel.gap, Math.round(now - tel.frame)); tel.frame = now; requestAnimationFrame(frameTick); };
+    requestAnimationFrame(frameTick);
+    const telemetry = () => {
+      const t = {w: innerWidth, h: innerHeight, dpr: devicePixelRatio, cols: document.querySelectorAll('#niri-cols > .niri-col').length,
+        nodes: document.getElementsByTagName('*').length, nav: tel.nav, gap: tel.gap, beat: beatMs, path: location.pathname + location.search, hidden: document.hidden};
+      tel.nav = []; tel.gap = 0;
+      return t;
+    };
     const beat = () => { const n = Math.random().toString(36).slice(2, 10); beats.set(n, performance.now()); if (beats.size > 20) beats.delete(beats.keys().next().value);
-      fetch('/heartbeat', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({n})})
+      fetch('/heartbeat', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({n, t: telemetry()})})
         .then((r) => { if (!r.ok) throw new Error(r.status); misses = 0; })
         .catch(() => { misses += 1; if (misses >= 2) show('down', 'not connected'); }); };
     // A page whose stream carries the heartbeat needs nothing else: the

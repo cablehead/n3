@@ -40,6 +40,7 @@
     {"id": "live.column", "says": "a change reaches an open page within a second, as the changed column alone, not the whole board"},
     {"id": "live.move", "says": "a thread that gets a new card moves to the front of an open page, once, with no copy of it left behind"},
     {"id": "rec.take", "says": "the record button starts a take of the whole screen and shows it running, even after a reload; pressing it again puts the take's video and its log of keys and pointer moves into New, and the sent video plays on its card"},
+    {"id": "telemetry.beat", "says": "each heartbeat carries the page's telemetry (its size, columns, elements, and how long each H or L took to reach the screen), kept as an ephemeral n3.telemetry frame that only a follower of the store sees"},
     {"id": "media.vendored", "says": "the board serves Media Chrome itself, at /static/media-chrome.js, so a clip's video player needs no CDN"},
     {"id": "video.inline", "says": "a video plays on its card, in Safari too, with a link to download it: one sent with a request, or one a card's Markdown shows"},
     {"id": "clip.versions", "says": "an edited clip's header says which version shows, and [ and ] step back and forward through its versions"},

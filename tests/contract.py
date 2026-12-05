@@ -183,6 +183,30 @@ def code_colours(b, port):
         pg.close()
 
 
+def telemetry_beat(b, port):
+    # follow the fresh store's socket while a page beats; the frame is
+    # ephemeral, so only a live follower sees it
+    sock = os.path.join(WORK, "fresh", "sock")
+    follow = subprocess.Popen(["curl", "-sN", "--max-time", "12", "--unix-socket", sock, "http://l/?follow=true&new=true"], stdout=subprocess.PIPE, text=True)
+    time.sleep(0.5)
+    request(port, "a column to move to")
+    pg = page(b, port)
+    pg.keyboard.press("l"); pg.wait_for_timeout(200); pg.keyboard.press("h")
+    out = follow.communicate()[0]
+    pg.close()
+    frames = [json.loads(l) for l in out.splitlines() if l.strip().startswith("{")]
+    tel = [f for f in frames if f.get("topic") == "n3.telemetry"]
+    assert tel, "no n3.telemetry frame came while the page beat"
+    m = tel[-1]["meta"]
+    assert m.get("w", 0) > 0 and "cols" in m and "nodes" in m, f"the telemetry lacks the page's size or counts: {m}"
+    assert any(n["key"] in "hl" for t in tel for n in t["meta"].get("nav", [])), f"no H or L timing came through: {[t['meta'].get('nav') for t in tel]}"
+    assert all(t.get("ttl") == "ephemeral" for t in tel), "a telemetry frame isn't ephemeral"
+    try:
+        http(port, "/heartbeat", {"n": "x"})
+    except urllib.error.HTTPError as e:
+        raise AssertionError(f"a heartbeat with no telemetry answered {e.code}")
+
+
 def media_vendored(b, port):
     pg = b.new_page()
     pg.goto(f"http://127.0.0.1:{port}/design/")
@@ -645,7 +669,7 @@ def real_store(b, port):
 
 CHECKS = {"board.draws": board_draws, "send.new": send_new, "respond.inflight": respond_inflight, "ask.pick": ask_pick,
           "followup.menu": followup_menu, "clear.leaves": clear_leaves, "stash.returns": stash_returns, "tag.filter": tag_filter,
-          "focus.document": focus_document, "takeout.menu": takeout_menu, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.query": place_query, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "annotate": annotate, "thread.tab": thread_tab,
+          "focus.document": focus_document, "takeout.menu": takeout_menu, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.query": place_query, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "annotate": annotate, "thread.tab": thread_tab,
           "doc.title": doc_title, "live.column": live_column, "live.move": live_move, "rec.take": rec_take, "video.inline": video_inline, "clip.versions": clip_versions, "design.draws": design_draws, "real.store": real_store}
 
 
