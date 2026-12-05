@@ -16,6 +16,7 @@ let page_tpl = .mj compile ($TPL | path join niri.html)
 let column_tpl = .mj compile ($TPL | path join column.html)
 let glance_tpl = .mj compile ($TPL | path join stacks_glance.html)
 let doc_card_tpl = .mj compile ($TPL | path join doc_card.html)
+let experiment_tpl = .mj compile ($TPL | path join experiment.html)
 let tabs_tpl = .mj compile ($TPL | path join tabs.html)
 let design_tpl = .mj compile ($TPL | path join design.html)
 
@@ -298,6 +299,16 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
     # a page opened before they moved
     ["GET" "/prototypes/niri/sse"] => { null | metadata set { merge {'http.response': {status: 301 headers: {location: ($"/sse?($req.query | url build-query)" | str replace -r '\?$' '')}}} } }
     ["GET" "/prototypes/niri/"] => { null | metadata set { merge {'http.response': {status: 301 headers: {location: ($"/?($req.query | url build-query)" | str replace -r '\?$' '')}}} } }
+    # an experiment, experiments/<id>.nu: a playground page. Its main gets
+    # the live board's columns on stdin, {cols}, and prints the page's body
+    ["GET" $x] if ($x | str starts-with "/experiments/") => {
+      let id = $x | str replace "/experiments/" "" | str trim -c "/"
+      let f = $DIR | path join experiments $"($id).nu"
+      if ($id !~ '^[0-9a-z]{25}$') or not ($f | path exists) { return ("No such experiment" | metadata set { merge {'http.response': {status: 404}} }) }
+      let rows = live-rows
+      let body = {cols: (board-view $rows (filter-of null)).cols} | to json | ^nu --stdin $f
+      {title: $"experiment ($id)" rev: $CSS_REV brand_css: ($rows | where kind == brand | get 0?.html | default "") body: $body} | .mj render $experiment_tpl
+    }
     ["GET" "/design"] | ["GET" "/design/"] => { null | metadata set { merge {'http.response': {status: 302 headers: {location: $"/design/($design.CATALOG | first | get slug)"}}} } }
     ["GET" $d] if ($req.path | str starts-with "/design/") => {
       let slug = $req.path | str replace "/design/" "" | str trim -c "/"
