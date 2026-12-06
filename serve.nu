@@ -259,6 +259,17 @@ def ok [] { null | metadata set { merge {'http.response': {status: 204}} } }
 # folder of takes/ named for when it started. takes/current names the take
 # running now. N3_REC is the command that starts one into a folder.
 const TAKES = path self takes
+# Each page load and each live stream, one line apiece in local/access.log:
+# the time, the method and path, and the user agent. Every request reaches the
+# board from 127.0.0.1 (pai-sho forwards a peer's), so the user agent is what
+# tells the devices apart.
+const ACCESS = path self local/access.log
+def access [req: record] {
+  let q = $req.query | url build-query
+  let path = if ($q | is-empty) { $req.path } else { $"($req.path)?($q)" }
+  let ua = $req.headers | get -o user-agent | default "-"
+  try { mkdir ($ACCESS | path dirname); $"(date now | format date '%Y-%m-%dT%H:%M:%S%z') ($req.method) ($path) ($ua)\n" | save --append $ACCESS }
+}
 def rec-running []: nothing -> bool { $TAKES | path join current | path exists }
 def proc-alive [pid: string]: nothing -> bool { $pid != "" and (^ps -p $pid | complete).exit_code == 0 }
 def rec-toggle []: nothing -> record {
@@ -300,7 +311,7 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
   let raw = try { $body | default "" | if ($in | describe) == binary { decode utf-8 } else { into string } } catch { "" }
   let id = $req.path | parse -r '^/[a-z]+/(?<id>\d+)$' | get 0?.id
   match [$req.method ($req.path | str replace -r '/\d+$' '/:id')] {
-    ["GET" "/"] => { page ($req.query | get -o f) }
+    ["GET" "/"] => { access $req; page ($req.query | get -o f) }
     # the board's old addresses: in cards' "sent from" links, and the stream
     # a page opened before they moved
     ["GET" "/prototypes/niri/sse"] => { null | metadata set { merge {'http.response': {status: 301 headers: {location: ($"/sse?($req.query | url build-query)" | str replace -r '\?$' '')}}} } }
@@ -326,6 +337,7 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
     # (base.html: the page POSTs /heartbeat and reads it back here), first
     # a beat of its own the moment the stream opens
     ["GET" "/sse"] => {
+      access $req
       let f = filter-of ($req.query | get -o f)
       let first = live-rows
       let v = board-view $first $f
