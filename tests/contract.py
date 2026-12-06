@@ -81,6 +81,26 @@ def board_draws(b, port):
     assert 'id="niri-foot"' in html, "the page has no footer"
 
 
+def share_target(b, port):
+    home = http(port, "/")
+    assert '<link rel="manifest" href="/static/manifest.webmanifest">' in home, "the board links no manifest"
+    target = json.loads(http(port, "/static/manifest.webmanifest"))["share_target"]
+    assert target["method"] == "POST" and target["enctype"] == "multipart/form-data", target
+    field = target["params"]["files"][0]["name"]
+    words = f"shared from the share sheet {time.time()}"
+    photo = bytes(range(256)) * 4
+    boundary = "n3contract"
+    body = (f"--{boundary}\r\nContent-Disposition: form-data; name=\"{target['params']['text']}\"\r\n\r\n{words}\r\n"
+            f"--{boundary}\r\nContent-Disposition: form-data; name=\"{field}\"; filename=\"IMG_0001.jpeg\"\r\nContent-Type: image/jpeg\r\n\r\n").encode() + photo + f"\r\n--{boundary}--\r\n".encode()
+    req = urllib.request.Request(f"http://127.0.0.1:{port}{target['action']}", data=body, method="POST",
+                                 headers={"Content-Type": f"multipart/form-data; boundary={boundary}"})
+    urllib.request.urlopen(req, timeout=30).read()
+    card = until(lambda: next((c for c in cards(port) if c["text"] == words), None), "the share didn't become a request")
+    images = card.get("images") or []
+    assert len(images) == 1 and images[0].endswith("/IMG_0001.jpeg"), images
+    assert urllib.request.urlopen(f"http://127.0.0.1:{port}{images[0]}", timeout=30).read() == photo, "the shared file changed on the way"
+
+
 def send_new(b, port):
     request(port, "an older thread")
     pg = page(b, port); text = f"sent from the New box {time.time()}"
@@ -727,7 +747,7 @@ def real_store(b, port):
     until(lambda: on_board(port, t), "a new thread on the real store wasn't drawn: is the columns actor still running?")
 
 
-CHECKS = {"board.draws": board_draws, "send.new": send_new, "respond.inflight": respond_inflight, "ask.pick": ask_pick,
+CHECKS = {"board.draws": board_draws, "send.new": send_new, "share.target": share_target, "respond.inflight": respond_inflight, "ask.pick": ask_pick,
           "followup.menu": followup_menu, "clear.leaves": clear_leaves, "stash.returns": stash_returns, "tag.filter": tag_filter,
           "focus.document": focus_document, "takeout.menu": takeout_menu, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.query": place_query, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "annotate": annotate, "thread.tab": thread_tab,
           "doc.title": doc_title, "live.column": live_column, "live.move": live_move, "rec.take": rec_take, "video.inline": video_inline, "clip.versions": clip_versions, "design.draws": design_draws, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "real.store": real_store}

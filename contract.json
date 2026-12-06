@@ -47,6 +47,7 @@
     {"id": "table.sort", "says": "a click on a table's header sorts its rows by that column, prices and numbers by value with an empty cell last, and a second click reverses them"},
     {"id": "settings.wrap", "says": "settings draws a card per section, each setting named beside its control, and puts two cards in a row when the page is wide"},
     {"id": "proofread", "says": "Proofread in the Cmd+K menu sends what you typed to the proofread action; Haiku's edit streams into the menu as it is written, and Enter puts the edit in the box in place of yours"},
+    {"id": "share.target", "says": "the board links a web app manifest whose share target takes files; a share posted to it becomes a new request with the shared words, and each file attached"},
     {"id": "design.draws", "says": "every /design page draws"},
     {"id": "real.store", "says": "the board draws from a copy of the real store, a new /sse connection gets its columns, and a new thread is drawn"}
   ]

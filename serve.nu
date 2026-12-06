@@ -259,6 +259,27 @@ def ok [] { null | metadata set { merge {'http.response': {status: 204}} } }
 # folder of takes/ named for when it started. takes/current names the take
 # running now. N3_REC is the command that starts one into a folder.
 const TAKES = path self takes
+# A multipart/form-data body (RFC 7578) as its parts: each part's field
+# name, file name (empty for a plain field), type and bytes.
+def form-parts [body: binary, ctype: string]: nothing -> list {
+  let boundary = $ctype | parse -r 'boundary="?(?<b>[^";]+)"?' | get 0?.b
+  if $boundary == null { return [] }
+  let delim = $"--($boundary)" | into binary
+  let at = $body | bytes index-of --all $delim
+  $at | window 2 | each {|w|
+    let part = $body | bytes at (($w.0 + ($delim | bytes length) + 2))..<($w.1 - 2)
+    let split = $part | bytes index-of 0x[0d0a0d0a]
+    if $split < 0 { return null }
+    let head = $part | bytes at ..<$split | decode utf-8
+    let disp = $head | lines | where {|l| $l =~ '(?i)^content-disposition:' } | get 0? | default ""
+    {
+      name: ($disp | parse -r '\bname="(?<v>[^"]*)"' | get 0?.v | default "")
+      filename: ($disp | parse -r 'filename="(?<v>[^"]*)"' | get 0?.v | default "")
+      type: ($head | lines | where {|l| $l =~ '(?i)^content-type:' } | get 0? | default "" | str replace -r '(?i)^content-type:\s*' '' | str trim)
+      data: ($part | bytes at ($split + 4)..)
+    }
+  } | compact
+}
 # Each page load and each live stream, one line apiece in local/access.log:
 # the time, the method and path, and the user agent. Every request reaches the
 # board from 127.0.0.1 (pai-sho forwards a peer's), so the user agent is what
@@ -435,6 +456,23 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
     ["GET" $t] if ($t | str starts-with "/takes/") => { .static $TAKES ($req.path | str replace "/takes/" "/") }
     # a picture or file sent with a box, kept in the store: its frame's
     # content, named in its meta, and fetched back by the frame's id
+    # The share target in www/manifest.webmanifest: a share from another app
+    # (pai-sho's share sheet, or a browser's) becomes a new request with its
+    # words, and its files attached as uploads.
+    ["POST" "/share"] => {
+      let parts = form-parts $body ($req.headers | get -o content-type | default "")
+      let urls = $parts | where {|p| $p.filename != "" and ($p.data | bytes length) > 0 } | each {|p|
+        let name = $p.filename | str replace -a -r '[^A-Za-z0-9._-]' '_'
+        let f = $p.data | .append n3.upload --meta {name: $name type: (if $p.type == "" { "application/octet-stream" } else { $p.type })}
+        $"/uploads/($f.id)/($name)"
+      }
+      let words = $parts | where {|p| $p.filename == "" and $p.name in [title text url] } | each {|p| $p.data | decode utf-8 | str trim } | where $it != "" | str join "\n"
+      let names = $parts | where filename != "" | get filename | str join ", "
+      let text = if $words != "" { $words } else if $names != "" { $"Shared ($names)" } else { "" }
+      if $text == "" and ($urls | is-empty) { return ("nothing shared" | metadata set { merge {'http.response': {status: 400}} }) }
+      .append n3.request --meta {text: $text page: "" focus: "" about: false images: $urls at: (now)} | ignore
+      {ok: true files: ($urls | length)} | to json
+    }
     ["POST" "/upload"] => {
       let name = $req.query.name? | default "file" | str replace -a -r '[^A-Za-z0-9._-]' '_'
       let f = $body | .append n3.upload --meta {name: $name type: ($req.headers | get -o content-type | default "application/octet-stream")}
