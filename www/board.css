@@ -191,6 +191,9 @@ figure.video media-controller { display: block; width: 100%; border-radius: 4px;
   --media-primary-color: var(--neutral-1-on); --media-secondary-color: transparent; --media-control-background: var(--neutral-3); --media-control-hover-background: var(--neutral-4);
   --media-range-bar-color: var(--primary-8); --media-range-track-background: var(--neutral-5); --media-font-family: var(--font-sans); }
 figure.video video { display: block; width: 100%; max-height: 480px; }
+/* full screen, the video fills the screen at its own shape: the cap above
+   is for a card, not the screen */
+figure.video media-controller:fullscreen video { max-height: none; height: 100%; }
 figure.video media-control-bar { width: 100%; }
 figure.video media-time-range { flex: 1; }
 figure.video figcaption { margin-top: var(--size--2); font-size: var(--font-size--1); text-align: right; }
