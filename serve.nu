@@ -9,6 +9,7 @@ use fold.nu
 use view.nu
 use design.nu
 use columns.nu
+use penstar/penstar.nu
 
 const DIR = path self .
 const TPL = path self ./templates
@@ -331,6 +332,12 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
   let body = $in
   let raw = try { $body | default "" | if ($in | describe) == binary { decode utf-8 } else { into string } } catch { "" }
   let id = $req.path | parse -r '^/[a-z]+/(?<id>\d+)$' | get 0?.id
+  # the Penstar gets n3 of its own (penstar/); what it has no route for
+  # comes on to the board's routes below
+  if (penstar is-penstar $req) {
+    let r = penstar route $req
+    if $r != null { access $req; return $r }
+  }
   match [$req.method ($req.path | str replace -r '/\d+$' '/:id')] {
     ["GET" "/"] => { access $req; page ($req.query | get -o f) }
     # the board's old addresses: in cards' "sent from" links, and the stream
