@@ -849,7 +849,13 @@
       if (want.every((c, i) => c === cs[i])) return;
       want.forEach((c, i) => { if (row.children[i] !== c) row.insertBefore(c, row.children[i]); });
     };
-    new MutationObserver((records) => { order(); under(records); mark(true); }).observe(box, {childList: true, subtree: true, attributes: true, attributeFilter: ['data-ms']});
+    // A redraw that changes only classes (the stream's first patch, morphing
+    // in the columns the page already drew) takes off the column's here and
+    // the card's picked: put them back (n3 #2698).
+    new MutationObserver((records) => {
+      if (records.every((r) => r.attributeName === 'class')) { const c = colOf(here), k = pickedCard(); if ((c && !c.classList.contains('here')) || (k && !k.classList.contains('picked'))) mark(); return; }
+      order(); under(records); mark(true);
+    }).observe(box, {childList: true, subtree: true, attributes: true, attributeFilter: ['data-ms', 'class']});
     mark(true);
     toStatus(location.hash);
     toTask(location.hash);

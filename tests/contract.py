@@ -484,6 +484,9 @@ def keys_head(b, port):
     # a redraw from the live stream can drop the column's mark for a moment, until the page marks it again
     looks = lambda: pg.evaluate(f"[...document.querySelectorAll('#nc-s{s} > .stack-clips > .doc-card > .card')].map((k) => [getComputedStyle(k).opacity, getComputedStyle(k).boxShadow !== 'none'])")
     until(lambda: (lambda l: l and all(o == "1" and sh for o, sh in l))(looks()), f"with the document picked, not every clip shows as picked: {looks()}")
+    # a redraw that resets the column's classes, as the stream's first patch can: the marks come back
+    pg.evaluate(f"(() => {{ const c = document.getElementById('nc-s{s}'); c.className = 'niri-col stack-col'; c.querySelector('.stack-head').className = 'stack-head'; }})()")
+    until(lambda: pg.evaluate(f"document.getElementById('nc-s{s}').classList.contains('here')") and picked() == f"sh-{s}", "a redraw that reset the classes left the column or the document unmarked")
     pg.keyboard.press("j"); until(lambda: picked() == f"c-{ids[0]}", f"J from the document didn't pick its first clip: {picked()}")
     pg.keyboard.press("k"); until(lambda: picked() == f"sh-{s}", f"K from the first clip didn't pick the document: {picked()}")
     pg.close()
