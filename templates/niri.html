@@ -411,7 +411,7 @@
       // Add to document… lists the documents the thread isn't in, narrowed by
       // what you type; the thread joins the one picked (n3 #149)
       if (adding && c) {
-        const inn = [...c.querySelectorAll(':scope > .thread-stacks .badge.fork a')].map((l) => l.pathname.match(/\d+/)[0]);
+        const inn = [...c.querySelectorAll(':scope > .stack-head .badge.fork a')].map((l) => l.pathname.match(/\d+/)[0]);
         rows = docs.filter((d) => !inn.includes(String(d.id)) && (!t || hit(d.name))).map((d) => ({label: `Add to ${d.name}`, run: () => fetch(`/tasks/${c.dataset.thread}`, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({stack: String(d.id)})})}));
         sel = 0; const head = menuEl.querySelector(':scope > p'); head.hidden = false; head.textContent = `Add thread #${c.dataset.thread} to a document`; draw(); return;
       }
@@ -625,8 +625,8 @@
       const c = colOf(here); if (!c) return;
       const cards = cardsOf(c), from = pickedCard();
       let to = cards[Math.max(0, Math.min(cards.length - 1, cards.indexOf(from) + d))];
-      // Shift+K picks a document's first clip, and from there the document
-      // itself, its head, as K from the first clip does (n3 #2698)
+      // Shift+K picks a column's first clip or card, and from there the
+      // column itself, its head, as K from the first does (n3 #2698, #2865)
       if (d === -Infinity && to?.classList.contains('stack-head') && cards[1] && from !== cards[1]) to = cards[1];
       if (!to) return;
       cardPick = to.id; markCard();
@@ -704,7 +704,7 @@
       {label: 'First column', key: '\u21e7H', menu: false, run: () => { const n = col(-Infinity); if (n) go(n.dataset.thread); }},
       {label: 'Last column', key: '\u21e7L', menu: false, run: () => { const n = col(Infinity); if (n) go(n.dataset.thread); }},
       {label: 'Last card', key: '\u21e7J', menu: false, run: () => step(Infinity)},
-      {label: 'First card; in a document, its first clip, then the document', key: '\u21e7K', menu: false, run: () => step(-Infinity)},
+      {label: 'First card, then the whole document or thread', key: '\u21e7K', menu: false, run: () => step(-Infinity)},
       // Stash and clear, for a thread or a document, are tags (n3 #541):
       // stash for what you'll come back to, clear for what's done; each
       // undoes itself when the column already has it
@@ -725,7 +725,7 @@
       }},
       // a task's stacks, each a row that goes to it (n3 #389), and one that
       // takes it out, even of the one it was sent from (n3 #843)
-      {rows: (c) => [...(c?.querySelectorAll(':scope > .thread-stacks .badge.fork a') || [])].flatMap((l) => {
+      {rows: (c) => [...(c?.querySelectorAll(':scope > .stack-head .badge.fork a') || [])].flatMap((l) => {
         const s = l.pathname.match(/\d+/)[0];
         return [{label: `Go to document ${l.textContent}`, run: () => go(`s${s}`)},
           {label: `Take out of ${l.textContent}`, run: () => fetch(`/tasks/${c.dataset.thread}`, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({stack: s, out: true})})}];

@@ -422,8 +422,6 @@ figure.diff pre code > span.file { color: var(--neutral-1-dim); font-weight: 600
 .badge.st-warn { background: var(--warn-7); color: var(--warn-7-on); }
 .badge.st-error { background: var(--error-7); color: var(--error-7-on); }
 .badge.st-neutral { background: var(--neutral-7); color: var(--neutral-7-on); }
-/* the stacks a task is in, above its first card (n3 #389) */
-.thread-stacks { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 var(--size--1, 6px); }
 .zoom > figure.diff { aspect-ratio: auto; width: auto; max-width: 100%; max-height: 100%; overflow: auto; padding: var(--size--1, 6px) var(--size-0, 12px); }
 .zoom > figure.diff pre { margin: 0; }
 
@@ -479,14 +477,14 @@ figure.diff pre code > span.file { color: var(--neutral-1-dim); font-weight: 600
 .niri-col.here { margin-bottom: 0; border-radius: 0; background: var(--primary-4); box-shadow: var(--shadow-3); clip-path: inset(0 -2rem); }
 /* the picked column's picked card, as a stack page picks a clip: the
    others dimmed, it raised (n2 #13723) */
-/* With a document's head picked, the whole document is: every clip shows as picked (n3 #2698). */
+/* With a column's head picked, the whole document or thread is: every clip or card shows as picked (n3 #2698, #2865). */
 .niri-col.here:not(:has(> .stack-head.picked)) .card:not(.picked) { opacity: 0.6; }
 /* a column is two rows: a document's title, or a thread's documents and
    tags, then its clips or cards scrolling under it, so the first row stays
    in view without being pinned (n3 #778, #964) */
 .niri-col:is(.stack-col, .thread) { display: flex; flex-direction: column; overflow: hidden; }
 .niri-col:is(.stack-col, .thread) > :is(.stack-clips, .thread-cards) { flex: 1; min-height: 0; overflow-y: auto; }
-.niri-col.here :is(.card, .stack-head).picked, .niri-col.here:has(> .stack-head.picked) > .stack-clips > .doc-card > .card { box-shadow: var(--shadow-2); }
+.niri-col.here :is(.card, .stack-head).picked, .niri-col.here:has(> .stack-head.picked) :is(.stack-clips > .doc-card, .thread-cards) > .card { box-shadow: var(--shadow-2); }
 /* room left around a card the movement keys bring into view (n3 #945) */
 .niri-col .card { scroll-margin-block: var(--size-1); }
 

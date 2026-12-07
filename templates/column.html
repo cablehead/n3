@@ -38,8 +38,9 @@
 </section>
 {%- else %}{% set t = col.t %}
 <section class="thread niri-col" id="nc-{{ t.request.id }}" data-thread="{{ t.request.id }}" data-ms="{{ col.ms }}" data-lane="{{ t.lane }}" data-n="{{ t.responses | length }}"{% if t.stack %} data-stack="{{ t.stack }}"{% endif %} data-tags="{{ t.tags | join(' ') }}">
-{#- the stacks this task is in, each a link that slides to it (n3 #389) #}
-{%- if t.stack_links or t.tags or t.hold %}<p class="thread-stacks">{% for k in t.stack_links %}<span class="badge fork">in document <a href="/stacks/{{ k.id }}/">{{ k.name }}</a></span> {% endfor %}{% for g in t.tags %}<a class="badge tag" href="/?f={{ g }}{% if g != "cleared" %},-cleared{% endif %}" title="the threads and documents tagged {{ g }}, stashed ones too">{{ g }}</a> {% endfor %}{% if t.hold %}<span class="badge">{{ t.hold }}</span>{% endif %}</p>{% endif %}
+{#- its head, as a document's: its name, then the documents it is in (n3 #389) and its tags;
+    K from the first card picks it, and with it the whole thread (n3 #2865) #}
+<p class="stack-head" id="sh-{{ t.request.id }}"><b>{{ t.title }}</b> <span>thread #{{ t.request.id }}, {{ (t.responses | length) + 1 }} card{{ "" if not t.responses else "s" }}</span> {% for k in t.stack_links %}<span class="badge fork">in document <a href="/stacks/{{ k.id }}/">{{ k.name }}</a></span> {% endfor %}{% for g in t.tags %}<a class="badge tag" href="/?f={{ g }}{% if g != "cleared" %},-cleared{% endif %}" title="the threads and documents tagged {{ g }}, stashed ones too">{{ g }}</a> {% endfor %}{% if t.hold %}<span class="badge">{{ t.hold }}</span>{% endif %}</p>
 <div class="thread-cards">
 {%- for c in (t.before or []) + [t.request] + t.responses %}{{ card(c) }}{% endfor %}
 {{ thread_acts(t) }}</div></section>

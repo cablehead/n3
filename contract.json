@@ -27,7 +27,7 @@
     {"id": "keys.jlast", "says": "J on a column's last card, cut off at the bottom, scrolls it back into full view"},
     {"id": "add.menu", "says": "\"Add to document\u2026\" in a thread's menu, then typing a document's name and picking it, adds the thread to that document"},
     {"id": "paste.menu", "says": "a picture pasted into a document's Cmd+K menu goes with what you send from it, and the New box doesn't open, before or after"},
-    {"id": "keys.head", "says": "in a document, Shift+K picks its first clip and a second Shift+K the document itself, as K from the first clip does; with the document picked, every clip shows as picked; a redraw that resets the classes keeps the column and the pick marked"},
+    {"id": "keys.head", "says": "in a document or a thread, Shift+K picks its first clip or card and a second Shift+K the whole document or thread, its head, as K from the first does; with the head picked, every clip or card shows as picked; a redraw that resets the classes keeps the column and the pick marked"},
     {"id": "keys.jk", "says": "K picks the card before, J the next one"},
     {"id": "find.fts", "says": "Find stack (/) lists a thread whose card holds the words typed"},
     {"id": "find.gone", "says": "Find stack finds words a document no longer holds: in an older version of a clip, opened at that version, or in a clip taken out, put back at the end of its document when picked"},

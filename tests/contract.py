@@ -476,19 +476,30 @@ def paste_menu(b, port):
 def keys_head(b, port):
     ids = [json.loads(http(port, "/clips", {"text": f"## Clip {i}\n\nA line."}))["id"] for i in range(3)]
     s = str(json.loads(http(port, "/stacks", {"name": "Keys to the head", "clips": [int(i) for i in ids]}))["id"])
-    pg = page(b, port, f"?f=s{s}#col-s{s}")
-    picked = lambda: pg.evaluate(f"document.querySelector('#nc-s{s} :is(.card, .stack-head).picked')?.id")
-    pg.click(f"#c-{ids[2]} .card-head .who"); until(lambda: picked() == f"c-{ids[2]}", f"a click didn't pick the last clip: {picked()}")
-    pg.keyboard.press("Shift+K"); until(lambda: picked() == f"c-{ids[0]}", f"Shift+K didn't pick the first clip: {picked()}")
-    pg.keyboard.press("Shift+K"); until(lambda: picked() == f"sh-{s}", f"a second Shift+K didn't pick the document: {picked()}")
+    whole(b, port, f"s{s}", [f"c-{i}" for i in ids], f"?f=s{s}#col-s{s}")
+    # a thread works the same way: its head is above its first card (n3 #2865)
+    t = request(port, "a thread to pick whole")
+    rs = [respond(port, t, {"text": f"Card {i}.", "status": "done"}) for i in range(2)]
+    whole(b, port, t, [f"c-{x}" for x in [t, *rs]], f"#col-{t}")
+
+
+# Shift+K to a column's first clip or card, then to its head; with the head
+# picked, every clip or card shows as picked; J and K step off and back on
+def whole(b, port, col, ids, at):
+    pg = page(b, port, at)
+    head = "sh-" + col.removeprefix("s")
+    picked = lambda: pg.evaluate(f"document.querySelector('#nc-{col} :is(.card, .stack-head).picked')?.id")
+    pg.click(f"#{ids[-1]} .card-head .who"); until(lambda: picked() == ids[-1], f"a click didn't pick the last one in {col}: {picked()}")
+    pg.keyboard.press("Shift+K"); until(lambda: picked() == ids[0], f"Shift+K didn't pick the first in {col}: {picked()}")
+    pg.keyboard.press("Shift+K"); until(lambda: picked() == head, f"a second Shift+K didn't pick {col} whole: {picked()}")
     # a redraw from the live stream can drop the column's mark for a moment, until the page marks it again
-    looks = lambda: pg.evaluate(f"[...document.querySelectorAll('#nc-s{s} > .stack-clips > .doc-card > .card')].map((k) => [getComputedStyle(k).opacity, getComputedStyle(k).boxShadow !== 'none'])")
-    until(lambda: (lambda l: l and all(o == "1" and sh for o, sh in l))(looks()), f"with the document picked, not every clip shows as picked: {looks()}")
+    looks = lambda: pg.evaluate(f"[...document.querySelectorAll('#nc-{col} :is(.stack-clips > .doc-card, .thread-cards) > .card')].map((k) => [getComputedStyle(k).opacity, getComputedStyle(k).boxShadow !== 'none'])")
+    until(lambda: (lambda l: l and all(o == "1" and sh for o, sh in l))(looks()), f"with {col} picked whole, not every one shows as picked: {looks()}")
     # a redraw that resets the column's classes, as the stream's first patch can: the marks come back
-    pg.evaluate(f"(() => {{ const c = document.getElementById('nc-s{s}'); c.className = 'niri-col stack-col'; c.querySelector('.stack-head').className = 'stack-head'; }})()")
-    until(lambda: pg.evaluate(f"document.getElementById('nc-s{s}').classList.contains('here')") and picked() == f"sh-{s}", "a redraw that reset the classes left the column or the document unmarked")
-    pg.keyboard.press("j"); until(lambda: picked() == f"c-{ids[0]}", f"J from the document didn't pick its first clip: {picked()}")
-    pg.keyboard.press("k"); until(lambda: picked() == f"sh-{s}", f"K from the first clip didn't pick the document: {picked()}")
+    pg.evaluate(f"(() => {{ const c = document.getElementById('nc-{col}'); c.classList.remove('here'); c.querySelector('.stack-head').classList.remove('picked'); }})()")
+    until(lambda: pg.evaluate(f"document.getElementById('nc-{col}').classList.contains('here')") and picked() == head, f"a redraw that reset the classes left {col} or its head unmarked")
+    pg.keyboard.press("j"); until(lambda: picked() == ids[0], f"J from the head didn't pick the first in {col}: {picked()}")
+    pg.keyboard.press("k"); until(lambda: picked() == head, f"K from the first didn't pick {col} whole: {picked()}")
     pg.close()
 
 
@@ -750,6 +761,8 @@ def doc_title(b, port):
 
 def live_column(b, port):
     a, z = request(port, "a column that changes"), request(port, "a column that stays")
+    # each thread's name is in its head, so the namer's names redraw both columns first
+    until(lambda: (lambda h: all(f'id="sh-{t}"><b>Named by the contract</b>' in h for t in (a, z)))(http(port, "/")), "the threads weren't named")
     import threading
     got, ready = [], threading.Event()
     def read():
