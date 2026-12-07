@@ -187,6 +187,12 @@ export def stories [slug: string]: nothing -> list {
         (resp ($b + 1) "| tablet | price | weight |\n|---|---|---|\n| Manta | US$459 | 375 g |\n| Nomad | US$329 | 266 g |\n| Kindle Scribe | about US$500 | 400 g |\n| Paper Pro Move | not found | 230 g |" 6)
       ] }}
       {label: "a diagram: one the board can draw" html: (lint-code diagram)}
+      # a treemap: a diagram of what a total is made of, each part a box
+      # sized by its share, nested by group (n3 #2579)
+      {label: "a treemap: what a total is made of, a box for each part, sized by its share" frames: {|b| [
+        (req "Where do this change's 1,200 new lines come from?" 8)
+        (resp ($b + 1) "**Half of the new lines are tests: the server's new module comes with its own.**\n\n```mermaid\ntreemap-beta\n\"Server\"\n    \"sync.rs\": 310\n    \"store.rs\": 140\n    \"protocol.rs\": 60\n\"Tests\"\n    \"sync_tests.rs\": 420\n    \"store_tests.rs\": 180\n\"App\"\n    \"SyncView.swift\": 70\n\"Docs\"\n    \"README.md\": 20\n```" 6)
+      ] }}
     ]
     "document" => [
       {label: "a document: its name, its clips in order, and its tags" frames: {|b| [

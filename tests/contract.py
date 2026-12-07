@@ -771,6 +771,39 @@ def design_draws(b, port):
     assert not bad, "; ".join(bad)
 
 
+def mermaid_drawer():
+    """n3-mermaid as this host built it: N3_MERMAID, else bin/ here or in the
+    checkout this worktree belongs to; None where it isn't built."""
+    if os.environ.get("N3_MERMAID"): return os.environ["N3_MERMAID"]
+    common = subprocess.run(["git", "-C", N3, "rev-parse", "--path-format=absolute", "--git-common-dir"], capture_output=True, text=True).stdout.strip()
+    for root in [N3, os.path.dirname(common)] if common else [N3]:
+        p = os.path.join(root, "bin", "n3-mermaid")
+        if os.path.exists(p): return p
+    return None
+
+
+def treemap_draws(b, port):
+    drawer = mermaid_drawer()
+    if drawer is None: return  # diagrams are drawn only where n3-mermaid is built
+    src = 'treemap-beta\n"Server"\n    "sync.rs": 310\n    "store.rs": 140\n"Tests"\n    "sync_tests.rs": 420\n'
+    run = subprocess.run([drawer, "d-tm"], input=src, capture_output=True, text=True)
+    svg = run.stdout
+    assert 'aria-roledescription="treemap"' in svg, f"the drawer drew no treemap: {run.stderr.strip()[:200]}"
+    assert 'class="treemapLeaf section1"' in svg and 'class="treemapLeaf section2"' in svg, "a box isn't marked with its section"
+    ctx = b.new_context(); pg = ctx.new_page()
+    pg.set_content(f'<link rel="stylesheet" href="http://127.0.0.1:{port}/static/stellar.css"><link rel="stylesheet" href="http://127.0.0.1:{port}/static/board.css"><figure class="diagram">{svg}</figure>')
+    pg.wait_for_load_state("load")
+    got = pg.evaluate("""() => {
+      const svg = document.querySelector('figure.diagram svg');
+      const as = (v) => { const r = document.createElementNS('http://www.w3.org/2000/svg', 'rect'); r.style.fill = v; svg.appendChild(r); const c = getComputedStyle(r).fill; r.remove(); return c; };
+      const leaf = svg.querySelector('.treemapLeaf.section2'), label = leaf.parentElement.querySelector('.treemapLabel');
+      return {box: getComputedStyle(leaf).fill, palette: as('var(--chart-qualitative-2)'), words: getComputedStyle(label).fill, on: as('var(--chart-qualitative-2-on)')};
+    }""")
+    ctx.close()
+    assert got["box"] == got["palette"], f"a box in the second section isn't the palette's second colour: {got}"
+    assert got["words"] == got["on"], f"a box's words aren't the colour drawn on it: {got}"
+
+
 def real_store(b, port):
     html = http(port, "/")
     assert 'class="niri-col' in html, "the page has no columns"
@@ -787,7 +820,7 @@ def real_store(b, port):
 CHECKS = {"board.draws": board_draws, "send.new": send_new, "share.target": share_target, "penstar.page": penstar_page, "iphone.page": iphone_page, "respond.inflight": respond_inflight, "ask.pick": ask_pick,
           "followup.menu": followup_menu, "clear.leaves": clear_leaves, "stash.returns": stash_returns, "tag.filter": tag_filter,
           "focus.document": focus_document, "takeout.menu": takeout_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.query": place_query, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "annotate": annotate, "thread.tab": thread_tab,
-          "doc.title": doc_title, "live.column": live_column, "live.move": live_move, "rec.take": rec_take, "video.inline": video_inline, "clip.versions": clip_versions, "design.draws": design_draws, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "real.store": real_store}
+          "doc.title": doc_title, "live.column": live_column, "live.move": live_move, "rec.take": rec_take, "video.inline": video_inline, "clip.versions": clip_versions, "design.draws": design_draws, "treemap.draws": treemap_draws, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "real.store": real_store}
 
 
 def main():

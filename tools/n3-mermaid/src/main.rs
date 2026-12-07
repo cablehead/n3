@@ -32,14 +32,14 @@ fn main() -> ExitCode {
     let request = RenderRequest::svg(&text, OperationControl::new(), svg_request);
     match Renderer::new().render(request) {
         Ok(RenderOutput::Svg(Some(svg))) => {
-            let svg = thin_crowded_labels(&bars_from_zero_side_by_side(&widen_labels(svg.svg()), &text));
+            let svg = treemap_sections(&thin_crowded_labels(&bars_from_zero_side_by_side(&widen_labels(svg.svg()), &text)));
             if io::stdout().write_all(svg.as_bytes()).is_err() {
                 return ExitCode::FAILURE;
             }
             ExitCode::SUCCESS
         }
         Ok(_) => {
-            eprintln!("not a diagram n3 can draw: flowcharts, sequence diagrams, pie charts, bar charts (xychart-beta) and Gantt charts only");
+            eprintln!("not a diagram n3 can draw: flowcharts, sequence diagrams, pie charts, bar charts (xychart-beta), Gantt charts and treemaps (treemap-beta) only");
             ExitCode::FAILURE
         }
         Err(e) => {
@@ -192,6 +192,82 @@ fn thin_crowded_labels(svg: &str) -> String {
             out.push_str(&svg[last..*s]);
             last = *e;
         }
+    }
+    out.push_str(&svg[last..]);
+    out
+}
+
+/// A treemap (treemap-beta) colours each section, and each box in it, by an
+/// `hsl()` fill of its own, and its words by an inline `fill`, so the board's
+/// stylesheet can't give them its chart palette. Mark each box with its
+/// section's class (`sectionN`, as merman marks the section), found by the
+/// fill they share, and drop the words' fills, inline and in the style
+/// block, so the page colours them all (n3 #2579).
+fn treemap_sections(svg: &str) -> String {
+    if !svg.contains("aria-roledescription=\"treemap\"") { return svg.to_string() }
+    let tag_at = |at: usize| -> (usize, usize) {
+        let start = svg[..at].rfind('<').unwrap_or(at);
+        let end = svg[at..].find('>').map(|e| at + e + 1).unwrap_or(svg.len());
+        (start, end)
+    };
+    let attr = |tag: &str, name: &str| -> Option<String> {
+        let k = tag.find(&format!(" {name}=\""))? + name.len() + 3;
+        Some(tag[k..].split('"').next()?.to_string())
+    };
+    // each section's fill, and its class
+    let mut sections: Vec<(String, String)> = Vec::new();
+    let mut at = 0;
+    while let Some(k) = svg[at..].find("class=\"treemapSection section").map(|k| at + k) {
+        let (s, e) = tag_at(k);
+        let tag = &svg[s..e];
+        if let (Some(class), Some(fill)) = (attr(tag, "class"), attr(tag, "fill")) {
+            if let Some(name) = class.split(' ').find(|c| c.starts_with("section")) {
+                sections.push((fill, name.to_string()));
+            }
+        }
+        at = e;
+    }
+    // the style block colours the words too, by the diagram's id, which
+    // outranks the page's rules: drop its fills for the treemap's classes
+    let restyled;
+    let svg = match (svg.find("<style>"), svg.find("</style>")) {
+        (Some(a), Some(b)) if a < b => {
+            let rules: Vec<String> = svg[a + 7..b].split('}').map(|rule| {
+                let Some((sel, body)) = rule.split_once('{') else { return rule.to_string() };
+                if !sel.contains(".treemap") { return rule.to_string() }
+                let kept: Vec<&str> = body.split(';').filter(|d| !d.trim().starts_with("fill")).collect();
+                format!("{sel}{{{}", kept.join(";"))
+            }).collect();
+            restyled = format!("{}{}{}", &svg[..a + 7], rules.join("}"), &svg[b..]);
+            restyled.as_str()
+        }
+        _ => svg,
+    };
+    let mut out = String::with_capacity(svg.len());
+    let mut last = 0;
+    let mut at = 0;
+    while let Some(k) = svg[at..].find("<").map(|k| at + k) {
+        let e = svg[k..].find('>').map(|e| k + e + 1).unwrap_or(svg.len());
+        let tag = &svg[k..e];
+        let mut new = None;
+        if tag.contains("class=\"treemapLeaf\"") {
+            if let Some(fill) = attr(tag, "fill") {
+                if let Some((_, name)) = sections.iter().find(|(f, _)| *f == fill) {
+                    new = Some(tag.replace("class=\"treemapLeaf\"", &format!("class=\"treemapLeaf {name}\"")));
+                }
+            }
+        } else if tag.starts_with("<text") && tag.contains("class=\"treemap") {
+            if let Some(style) = attr(tag, "style") {
+                let kept: Vec<&str> = style.split(';').filter(|d| !d.trim().starts_with("fill")).collect();
+                new = Some(tag.replace(&format!(" style=\"{style}\""), &format!(" style=\"{}\"", kept.join(";"))));
+            }
+        }
+        if let Some(n) = new {
+            out.push_str(&svg[last..k]);
+            out.push_str(&n);
+            last = e;
+        }
+        at = e;
     }
     out.push_str(&svg[last..]);
     out
