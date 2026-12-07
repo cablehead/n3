@@ -113,6 +113,21 @@ def penstar_page(b, port):
     ctx.close()
 
 
+
+IPHONE_UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148"
+SHARE_UA = "PaiShoShare/231 CFNetwork/3896.200.61 Darwin/27.2.0"
+
+
+def iphone_page(b, port):
+    req = urllib.request.Request(f"http://127.0.0.1:{port}/", headers={"User-Agent": SHARE_UA})
+    shared = urllib.request.urlopen(req, timeout=30).read().decode()
+    assert "niri-col" in shared and 'rel="manifest"' in shared, "pai-sho's share extension didn't get the board and its manifest"
+    ctx = b.new_context(user_agent=IPHONE_UA, viewport={"width": 393, "height": 852})
+    pg = ctx.new_page(); pg.goto(f"http://127.0.0.1:{port}/")
+    assert pg.query_selector(".niri-col") is None and "Hello, iPhone" in pg.content(), "the iPhone got the board"
+    assert pg.query_selector('link[rel="manifest"]') is not None, "the iPhone page links no manifest"
+    ctx.close()
+
 def send_new(b, port):
     request(port, "an older thread")
     pg = page(b, port); text = f"sent from the New box {time.time()}"
@@ -759,7 +774,7 @@ def real_store(b, port):
     until(lambda: on_board(port, t), "a new thread on the real store wasn't drawn: is the columns actor still running?")
 
 
-CHECKS = {"board.draws": board_draws, "send.new": send_new, "share.target": share_target, "penstar.page": penstar_page, "respond.inflight": respond_inflight, "ask.pick": ask_pick,
+CHECKS = {"board.draws": board_draws, "send.new": send_new, "share.target": share_target, "penstar.page": penstar_page, "iphone.page": iphone_page, "respond.inflight": respond_inflight, "ask.pick": ask_pick,
           "followup.menu": followup_menu, "clear.leaves": clear_leaves, "stash.returns": stash_returns, "tag.filter": tag_filter,
           "focus.document": focus_document, "takeout.menu": takeout_menu, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.query": place_query, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "annotate": annotate, "thread.tab": thread_tab,
           "doc.title": doc_title, "live.column": live_column, "live.move": live_move, "rec.take": rec_take, "video.inline": video_inline, "clip.versions": clip_versions, "design.draws": design_draws, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "real.store": real_store}
