@@ -292,19 +292,50 @@
     const el = document.getElementById('conn');
     const word = el.querySelector('.word'), ms = el.querySelector('.ms');
     let misses = 0;
+    // Diagnostics (n3 #2726): each step of this page's live stream, as the
+    // browser saw it, kept in window.n3Diag and sent with the next heartbeat,
+    // which the board writes to local/client.log. The page wraps fetch for
+    // its stream only, to see the request go out, its answer, and how the
+    // answer's body ends: cleanly, with an error, or closed by the page.
+    const pageId = Math.random().toString(36).slice(2, 8), diag = window.n3Diag = [];
+    let unsent = [];
+    const note = window.n3Note = (e) => { const x = {t: new Date().toISOString(), e}; diag.push(x); if (diag.length > 200) diag.shift(); unsent.push(x); if (unsent.length > 100) unsent.shift(); };
+    const fetch0 = window.fetch;
+    window.fetch = async (input, init) => {
+      if (new URL(String(input?.url ?? input), location.href).pathname !== '/sse') return fetch0(input, init);
+      const t0 = performance.now(); note('stream asked for');
+      let res;
+      try { res = await fetch0(input, init); } catch (err) { note(`stream request failed: ${err.message}`); throw err; }
+      note(`stream answered ${res.status} in ${Math.round(performance.now() - t0)}ms`);
+      if (!res.body) return res;
+      const rd = res.body.getReader();
+      return new Response(new ReadableStream({
+        async pull(c) {
+          try { const {done, value} = await rd.read(); if (done) { note('stream ended cleanly'); c.close(); } else c.enqueue(value); }
+          catch (err) { note(`stream failed: ${err.message}`); c.error(err); }
+        },
+        cancel(r) { note('stream closed by the page'); return rd.cancel(r); },
+      }), {status: res.status, statusText: res.statusText, headers: res.headers});
+    };
+    note(`loaded ${location.pathname + location.search} ${navigator.userAgent.match(/Version\/[\d.]+ Safari|Chrome\/[\d.]+|Firefox\/[\d.]+/)?.[0] || ''}`);
+    addEventListener('visibilitychange', () => note(document.hidden ? 'hidden' : 'shown'));
+    addEventListener('pagehide', (e) => note(`pagehide${e.persisted ? ', kept in the back-forward cache' : ''}`));
+    addEventListener('pageshow', (e) => { if (e.persisted) note('pageshow, from the back-forward cache'); });
+    addEventListener('online', () => note('online')); addEventListener('offline', () => note('offline'));
     // A page whose stream carries the heartbeat (data-stream on the body)
     // times the round trip through that stream: POST a nonce, wait for it
     // to come back out on the stream. No echo for 9s: the stream is stuck,
-    // so say so, and ask for it again (reopen, below).
+    // so say so.
     const streams = document.body.hasAttribute('data-stream');
-    const beats = new Map(); let lastEcho = performance.now(), beatMs = null;
+    const beats = new Map(); let lastEcho = performance.now(), beatMs = null, stuck = false;
     // An echo marks the page live at once (edge-triggered), as does the beat
     // a stream sends the moment it opens.
     window.n3Beat = (n) => {
       const now = performance.now();
       // The stream's first beat ("open:") marks the page live at once.
-      if (String(n).startsWith('open:')) { lastEcho = now; misses = 0; show(beatMs > 600 ? 'slow' : 'live', beatMs > 600 ? 'slow' : 'live', beatMs); window.n3OnOpen?.(); return; }
+      if (String(n).startsWith('open:')) { note('stream open'); stuck = false; lastEcho = now; misses = 0; show(beatMs > 600 ? 'slow' : 'live', beatMs > 600 ? 'slow' : 'live', beatMs); window.n3OnOpen?.(); return; }
       const t0 = beats.get(n); if (t0 == null) return; beats.delete(n);
+      if (stuck) { stuck = false; note('echo again'); }
       beatMs = Math.round(now - t0); lastEcho = now; misses = 0;
       if (beatMs > 600) show('slow', 'slow', beatMs); else show('live', 'live', beatMs);
     };
@@ -330,22 +361,17 @@
       return t;
     };
     const beat = () => { const n = Math.random().toString(36).slice(2, 10); beats.set(n, performance.now()); if (beats.size > 20) beats.delete(beats.keys().next().value);
-      fetch('/heartbeat', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({n, t: telemetry()})})
+      const log = unsent; unsent = [];
+      fetch('/heartbeat', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({n, t: telemetry(), page: pageId, log})})
         .then((r) => { if (!r.ok) throw new Error(r.status); misses = 0; })
-        .catch(() => { misses += 1; if (misses >= 2) show('down', 'not connected'); }); };
+        .catch((err) => { unsent = [...log, ...unsent].slice(-100); note(`heartbeat failed: ${err.message}`); misses += 1; if (misses >= 2) show('down', 'not connected'); }); };
     // A page whose stream carries the heartbeat needs nothing else: the
     // beat's echo is its liveness and its round trip. Only a page with a
     // stream of its own that does not (the scroll test) still pings.
-    // Stuck, the page asks for its stream again. Setting the element's
-    // data-init again reruns it, and Datastar aborts a stream when the same
-    // element asks for the same address, so the dead one goes rather than
-    // piling up beside the new (n2 #11060). After a restart, Safari left a
-    // page's stream neither failed nor retried for over a minute (n3 #2696).
-    const reopen = () => { const el = document.querySelector('[data-init*="@get("]'); if (el) el.setAttribute('data-init', el.getAttribute('data-init')); };
     const beatTick = () => {
       beat();
       if (misses >= 2) return;
-      if (performance.now() - lastEcho > 9000) { show('slow', 'stream stuck'); lastEcho = performance.now(); reopen(); }
+      if (performance.now() - lastEcho > 9000 && !stuck) { stuck = true; note('stuck: no echo for 9s'); show('slow', 'stream stuck'); }
     };
     // Slow: a round trip over 300ms still works, but you'd feel it.
     const show = (state, text, t) => { el.dataset.state = state; word.textContent = text; ms.textContent = t == null ? '' : `${t}ms`; };
@@ -365,6 +391,7 @@
     };
     document.addEventListener('datastar-fetch', (e) => {
       const type = e.detail && e.detail.type;
+      if (['started', 'finished', 'error', 'retrying', 'retries-failed'].includes(type) && e.detail?.el?.matches?.('[data-init*="@get("]')) note(`Datastar: ${type}${e.detail.argsRaw?.status ? ' ' + e.detail.argsRaw.status : ''}`);
       if (type === 'error' || type === 'retrying' || type === 'retries-failed') { misses = 2; show('down', 'not connected'); }
     });
     const tick = streams ? beatTick : ping;

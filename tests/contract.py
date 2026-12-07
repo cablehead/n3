@@ -332,18 +332,16 @@ def tag_filter(b, port):
     assert not on_board(port, z, "contractx"), "the untagged thread is on the filtered board"
 
 
-def stream_reopens(b, port):
+def stream_diag(b, port):
     request(port, "a thread on the board")
-    pg = b.new_page(viewport={"width": 1300, "height": 800})
-    asked = []
-    def hold_first(route):
-        asked.append(route.request.url)
-        if len(asked) > 1: route.continue_()
-        # the first stream is left hanging, neither failed nor answered
-    pg.route(re.compile(r"/sse(\?|$)"), hold_first)
-    pg.goto(f"http://127.0.0.1:{port}/"); pg.wait_for_selector(".niri-col", timeout=15000)
-    until(lambda: (pg.wait_for_timeout(200), len(asked) > 1)[1], "the page didn't ask for its stuck stream again", timeout=25)
-    until(lambda: pg.evaluate("() => document.querySelector('#conn .word')?.textContent") == "live", "the page didn't come back live", timeout=10)
+    log = os.path.join(N3, "local", "client.log")
+    pg = page(b, port)
+    pg.evaluate("() => new Promise((ok) => { const t = setInterval(() => { const d = window.n3Diag || []; if (d.some((x) => x.e.startsWith('stream answered 200'))) { clearInterval(t); ok(true); } }, 200); })")
+    def logged():
+        try: text = open(log).read()
+        except FileNotFoundError: return False
+        return "stream answered 200" in text and "stream open" in text
+    until(logged, "the page's stream events aren't in local/client.log", timeout=15)
     pg.close()
 
 
@@ -906,7 +904,7 @@ def real_store(b, port):
 
 
 CHECKS = {"board.draws": board_draws, "send.new": send_new, "share.target": share_target, "penstar.page": penstar_page, "iphone.page": iphone_page, "respond.inflight": respond_inflight, "ask.pick": ask_pick,
-          "followup.menu": followup_menu, "clear.leaves": clear_leaves, "stash.returns": stash_returns, "tag.filter": tag_filter, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.reopens": stream_reopens,
+          "followup.menu": followup_menu, "clear.leaves": clear_leaves, "stash.returns": stash_returns, "tag.filter": tag_filter, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag,
           "focus.document": focus_document, "tab.focus": tab_focus, "takeout.menu": takeout_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.query": place_query, "clip.link": clip_link, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "annotate": annotate, "thread.tab": thread_tab,
           "doc.title": doc_title, "live.column": live_column, "live.move": live_move, "rec.take": rec_take, "video.inline": video_inline, "clip.versions": clip_versions, "design.draws": design_draws, "treemap.draws": treemap_draws, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "real.store": real_store}
 

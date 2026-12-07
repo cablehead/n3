@@ -421,6 +421,11 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
       {n: ($m | get -o n | default "" | into string)} | .bus pub "n3.beat"
       # the page's telemetry (n3 #1780), kept only for whoever follows the store
       if ($m.t? | describe | str starts-with "record") { .append n3.telemetry --ttl ephemeral --meta $m.t | ignore }
+      # the page's diagnostics (n3 #2726): its stream's events since its last beat
+      let log = $m.log? | default []
+      if ($log | is-not-empty) {
+        try { mkdir ($DIR | path join local); $log | each {|x| $"($x.t) ($m.page? | default '?') ($x.e)\n" } | str join | save --append ($DIR | path join local client.log) }
+      }
       null | metadata set { merge {'http.response': {status: 204}} }
     }
     ["GET" "/ping"] | ["HEAD" "/ping"] => { null | metadata set { merge {'http.response': {status: 204 headers: {'cache-control': 'no-store'}}} } }

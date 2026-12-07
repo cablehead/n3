@@ -127,7 +127,7 @@
 {% block brand_tail %}{{ filter_html | safe }}{{ tabs_html | safe }}{% endblock %}
 {% block body_attrs %} data-fold data-fold-knobs="rec-btn"{% endblock %}
 {% block main %}
-<div id="niri" data-init="@get('{{ sse }}', {retry: 'always', openWhenHidden: true})">{{ live | safe }}</div>
+<div id="niri" data-init="@get('{{ sse }}', {openWhenHidden: true})">{{ live | safe }}</div>
 <div id="niri-keys" hidden role="dialog" aria-label="keyboard shortcuts"></div>
 <footer id="niri-foot"><div id="niri-menu" hidden><form class="send-box" onsubmit="return false"><div class="send-chips"></div><input type="hidden"><input placeholder="Type a follow-up, a note, or search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="the menu: a note, or a search"></form><p hidden></p><div class="choices" role="listbox"></div></div><span class="nf-here"><button type="button" class="act nf-menu">Actions <kbd>⌘</kbd><kbd>K</kbd></button><span class="nf-place"></span></span></footer>
 {% endblock %}
@@ -240,7 +240,12 @@
       if (on && (on.offsetLeft < el.scrollLeft || on.offsetLeft + on.offsetWidth > el.scrollLeft + el.clientWidth)) el.scrollLeft = on.offsetLeft - (el.clientWidth - on.offsetWidth) / 2;
     };
     // Shift-click on a document's tab focuses it, or leaves its focus (n3 #2677).
-    document.addEventListener('click', (e) => { const b = e.target.closest?.('#stack-tabs .stack-tab'); if (!b) return; if (e.shiftKey && /^s\d+$/.test(b.dataset.id)) focusOn(b.dataset.id); else go(b.dataset.id); });
+    // Each click in the tab bar goes in the page's diagnostics (n3 #2731).
+    document.addEventListener('click', (e) => {
+      const b = e.target.closest?.('#stack-tabs .stack-tab');
+      if (e.target.closest?.('#stack-tabs')) window.n3Note?.(`click in the tabs on ${b ? b.dataset.id : e.target.nodeName}${e.shiftKey ? ', with Shift' : ''}`);
+      if (!b) return; if (e.shiftKey && /^s\d+$/.test(b.dataset.id)) focusOn(b.dataset.id); else go(b.dataset.id);
+    });
     const mark = (scroll, slide, near) => {
       const all = cols();
       // the column you were in has gone (cleared): the one now in its place
@@ -637,6 +642,7 @@
     const focused = () => terms().find((x) => /^s\d+$/.test(x)) || '';
     const focusOn = (id) => {
       const s = id ? stackOf(colOf(id))[0] || '' : '', rest = terms().filter((x) => !/^s\d+$/.test(x));
+      window.n3Note?.(`focus on ${id || 'nothing'}: document ${s || 'none'}`);
       location.href = '/?f=' + encodeURIComponent((s && s !== focused() ? [...rest, s] : rest).join(','));
     };
     const newTask = (show = true) => {
