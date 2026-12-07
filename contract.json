@@ -16,6 +16,7 @@
     {"id": "clear.any", "says": "a thread still waiting on the engine has Clear thread in its menu, and C clears it"},
     {"id": "stash.returns", "says": "a thread stashed until a time leaves the board, and comes back when a new card arrives in it"},
     {"id": "tag.filter", "says": "a thread tagged x is on the board filtered by x, and a thread without it is not"},
+    {"id": "stream.short", "says": "a page asks for its live stream with no signals in the address, however many columns it shows, so the board never refuses a stream it asks for again"},
     {"id": "stream.diag", "says": "a page logs each step of its live stream, as the browser saw it, to local/client.log on the board's host"},
     {"id": "new.folds", "says": "a request sent from the New box folds the box once the board has it"},
     {"id": "tag.zoom", "says": "a thread's tag, and Only tagged in the Filter menu, show the tag's threads, stashed ones too, and not its cleared ones"},

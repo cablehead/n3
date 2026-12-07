@@ -332,6 +332,20 @@ def tag_filter(b, port):
     assert not on_board(port, z, "contractx"), "the untagged thread is on the filtered board"
 
 
+def stream_short(b, port):
+    for i in range(3): request(port, f"a thread with its own boxes {i}")
+    pg = page(b, port)
+    asked = []
+    pg.on("request", lambda r: asked.append(r.url) if "/sse" in r.url else None)
+    pg.wait_for_timeout(1500)
+    pg.evaluate("() => { const el = document.querySelector('[data-init*=\"@get(\"]'); el.setAttribute('data-init', el.getAttribute('data-init')); }")
+    until(lambda: (pg.wait_for_timeout(200), len(asked) > 0)[1], "the page didn't ask for its stream again")
+    for u in asked:
+        sent = urllib.parse.parse_qs(urllib.parse.urlparse(u).query).get("datastar", ["{}"])[0]
+        assert json.loads(sent) == {}, f"the stream's address carries signals: {sent[:200]}"
+    pg.close()
+
+
 def stream_diag(b, port):
     request(port, "a thread on the board")
     log = os.path.join(N3, "local", "client.log")
@@ -918,7 +932,7 @@ def real_store(b, port):
 
 
 CHECKS = {"board.draws": board_draws, "send.new": send_new, "share.target": share_target, "penstar.page": penstar_page, "iphone.page": iphone_page, "respond.inflight": respond_inflight, "ask.pick": ask_pick,
-          "followup.menu": followup_menu, "clear.leaves": clear_leaves, "stash.returns": stash_returns, "tag.filter": tag_filter, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag,
+          "followup.menu": followup_menu, "clear.leaves": clear_leaves, "stash.returns": stash_returns, "tag.filter": tag_filter, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
           "focus.document": focus_document, "stack.diff": stack_diff, "tab.focus": tab_focus, "takeout.menu": takeout_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.query": place_query, "clip.link": clip_link, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "annotate": annotate, "thread.tab": thread_tab,
           "doc.title": doc_title, "live.column": live_column, "live.move": live_move, "rec.take": rec_take, "video.inline": video_inline, "clip.versions": clip_versions, "design.draws": design_draws, "treemap.draws": treemap_draws, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "real.store": real_store}
 
