@@ -467,6 +467,18 @@ def add_menu(b, port):
     until(lambda: pg.evaluate("(() => { const r = [...document.querySelectorAll('#niri-menu .choice')].find((e) => e.textContent.trim().startsWith('Add to Add-to document')); if (r) r.click(); return !!r; })()"), "no row for the document")
     until(lambda: on_board(port, t, f"s{s}"), "the thread isn't in the document")
     pg.close()
+    # a picked clip joins the document picked, and stays in its own (n3 #2772)
+    a = document(port, "Clip's own document")
+    x = next(d for d in json.loads(http(port, "/stacks.json")) if str(d["id"]) == a)["clips"][0]
+    pg = page(b, port, f"?f=s{a}#col-s{a}")
+    pg.click(f"#c-{x} .card-head .who"); pg.wait_for_timeout(300)
+    menu_click(pg, "Add to document")
+    pg.wait_for_timeout(500); pg.focus("#niri-menu input:not([type=hidden])"); pg.keyboard.type("add-to")
+    until(lambda: pg.evaluate("(() => { const r = [...document.querySelectorAll('#niri-menu .choice')].find((e) => e.textContent.trim().startsWith('Add to Add-to document')); if (r) r.click(); return !!r; })()"), "no row for the document, with a clip picked")
+    clips = lambda i: next(d for d in json.loads(http(port, "/stacks.json")) if str(d["id"]) == i)["clips"]
+    until(lambda: x in clips(s), f"the clip isn't in the document: {clips(s)}")
+    assert x in clips(a), "the clip left its own document"
+    pg.close()
 
 
 def paste_menu(b, port):

@@ -408,12 +408,14 @@
       if (sleeping) { rows = [...times, ...cols().filter((x) => x !== c && x.dataset.lane !== 'stack' && ['moving', 'needs'].includes(x.dataset.lane)).map(after)]; sel = 0; const head = menuEl.querySelector(':scope > p'); head.hidden = false; head.textContent = `Sleep #${c.dataset.thread}`; draw(); return; }
       // Tag… lists the tags in use, and what you type as a new one; the
       // column's own tags come first, to take off (n3 #541)
-      // Add to document… lists the documents the thread isn't in, narrowed by
-      // what you type; the thread joins the one picked (n3 #149)
+      // Add to document… lists the documents the picked clip, or else the
+      // thread, isn't in, narrowed by what you type; it joins the one picked
+      // (n3 #149). A clip added is in both documents, one clip (n3 #2772).
       if (adding && c) {
-        const inn = [...c.querySelectorAll(':scope > .stack-head .badge.fork a')].map((l) => l.pathname.match(/\d+/)[0]);
-        rows = docs.filter((d) => !inn.includes(String(d.id)) && (!t || hit(d.name))).map((d) => ({label: `Add to ${d.name}`, run: () => fetch(`/tasks/${c.dataset.thread}`, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({stack: String(d.id)})})}));
-        sel = 0; const head = menuEl.querySelector(':scope > p'); head.hidden = false; head.textContent = `Add thread #${c.dataset.thread} to a document`; draw(); return;
+        const k = clipOf(c), id = k ? +k.id.slice(2) : null, post = (url, body) => fetch(url, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(body)});
+        const inn = k ? docs.filter((d) => d.clips.includes(id)).map((d) => String(d.id)) : [...c.querySelectorAll(':scope > .stack-head .badge.fork a')].map((l) => l.pathname.match(/\d+/)[0]);
+        rows = docs.filter((d) => !inn.includes(String(d.id)) && (!t || hit(d.name))).map((d) => ({label: `Add to ${d.name}`, run: () => (k ? post(`/stacks/${d.id}`, {clips: [...d.clips, id]}) : post(`/tasks/${c.dataset.thread}`, {stack: String(d.id)}))}));
+        sel = 0; const head = menuEl.querySelector(':scope > p'); head.hidden = false; head.textContent = k ? `Add clip #${id} to a document` : `Add thread #${c.dataset.thread} to a document`; draw(); return;
       }
       if (tagging && c) {
         const own = (c.dataset.tags || '').split(' ').filter(Boolean);
@@ -718,7 +720,7 @@
       // the settled card and clears it; not, it asks about what is still open
       {label: 'Clear if settled', applies: (c) => c && kindOf(c) === 'thread' && !tagsOf(c).includes('cleared'), run: (c) => fetch(`/followup/${c.dataset.thread}`, {method: 'POST', headers: {'Content-Type': 'application/json', 'datastar-request': 'true'}, body: JSON.stringify({[`fu${c.dataset.thread}`]: 'Clear if settled.'})})},
       {label: 'Tag\u2026', keep: true, found: true, applies: (c) => !!c, run: () => { tagging = true; mIn.value = ''; build(); }},
-      {label: 'Add to document\u2026', keep: true, found: true, applies: (c) => c && kindOf(c) === 'thread', run: () => { adding = true; mIn.value = ''; build(); fetch('/stacks.json').then((r) => r.json()).then((d) => { docs = d; if (adding) build(); }).catch(() => {}); }},
+      {label: 'Add to document\u2026', keep: true, found: true, applies: (c) => c && (kindOf(c) === 'thread' || !!clipOf(c)), run: () => { adding = true; mIn.value = ''; build(); fetch('/stacks.json').then((r) => r.json()).then((d) => { docs = d; if (adding) build(); }).catch(() => {}); }},
       // the picked clip, out of its document: kept in the store, and Find
       // stack's hit on its words puts it back (n3 #1151, #1326)
       {label: 'Drop clip', applies: (c) => !!clipOf(c), run: (c) => {
