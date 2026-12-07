@@ -700,6 +700,9 @@
       {label: (c) => `Unstash ${kindOf(c)}`, applies: (c) => tagsOf(c).includes('stashed'), run: (c) => untag(c, 'stashed')},
       {name: 'clear', say: 'Clear', key: 'C', label: (c) => `Clear ${kindOf(c)}`, applies: (c) => c && !tagsOf(c).includes('cleared'), run: (c) => clear(c)},
       {label: (c) => `Bring the ${kindOf(c)} back`, applies: (c) => tagsOf(c).includes('cleared'), run: (c) => untag(c, 'cleared')},
+      // a follow-up asking the engine to check the thread: settled, it posts
+      // the settled card and clears it; not, it asks about what is still open
+      {label: 'Clear if settled', applies: (c) => c && kindOf(c) === 'thread' && !tagsOf(c).includes('cleared'), run: (c) => fetch(`/followup/${c.dataset.thread}`, {method: 'POST', headers: {'Content-Type': 'application/json', 'datastar-request': 'true'}, body: JSON.stringify({[`fu${c.dataset.thread}`]: 'Clear if settled.'})})},
       {label: 'Tag\u2026', keep: true, found: true, applies: (c) => !!c, run: () => { tagging = true; mIn.value = ''; build(); }},
       {label: 'Add to document\u2026', keep: true, found: true, applies: (c) => c && kindOf(c) === 'thread', run: () => { adding = true; mIn.value = ''; build(); fetch('/stacks.json').then((r) => r.json()).then((d) => { docs = d; if (adding) build(); }).catch(() => {}); }},
       // the picked clip, out of its document: kept in the store, and Find
