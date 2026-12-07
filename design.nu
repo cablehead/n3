@@ -179,6 +179,10 @@ export def stories [slug: string]: nothing -> list {
         (req "Show me everything a card can say." 15)
         (resp ($b + 1) $MD_SAMPLE 10)
       ] }}
+      {label: "diagrams sit side by side when they fit, and a treemap fills the line" frames: {|b| [
+        (req "How are the two documents laid out?" 9)
+        (resp ($b + 1) "Each document is a column of its clips:\n\n```mermaid\nflowchart TB\n  A[\"Routes\"] --> B[\"Brand\"] --> C[\"Links\"]\n```\n\n```mermaid\nflowchart TB\n  D[\"How a thread gets into a stack\"] --> E[\"Link types\"]\n```\n\nThe change's new lines, by file:\n\n```mermaid\ntreemap-beta\n\"Daemon\"\n  \"peer.rs\": 222\n  \"accept.rs\": 76\n\"Tests\"\n  \"live.rs\": 179\n```" 7)
+      ] }}
       # each boundary object a card is made of, with the lint the card check
       # runs on it before a card is posted (n3 #1272, #1294)
       {label: "prose: whole sentences that say the thing" html: (lint-code prose)}

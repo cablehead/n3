@@ -87,7 +87,11 @@ def md-mermaid [trusted: bool]: string -> string {
   $diagrams | enumerate | reduce --fold ($drawn | get __html) {|d, html|
     # no drawer installed: the diagram shows as its source
     let run = if ($mermaid | path exists) { do { $d.item | ^$mermaid $"d-($d.item | hash md5 | str substring 0..<10)" } | complete } else { {exit_code: 1 stdout: ""} }
-    let out = if $run.exit_code == 0 and ($run.stdout | str starts-with "<") { $"<figure class=\"diagram\">($run.stdout)</figure>" } else { $"<pre>($d.item | esc-html)</pre>" }
+    # Mermaid draws at width 100% with its own width as a max-width; the
+    # diagram takes that width as its own, so it can sit beside another
+    # (n3 #2761), and board.css shrinks it to fit a narrower card.
+    let svg = $run.stdout | str replace -r '^<svg([^>]*?) width="100%"([^>]*?) style="max-width: ([\d.]+)px;"' '<svg$1 width="$3"$2'
+    let out = if $run.exit_code == 0 and ($svg | str starts-with "<") { $"<figure class=\"diagram\">($svg)</figure>" } else { $"<pre>($d.item | esc-html)</pre>" }
     $html | str replace $"<p>N3DIAGRAM($d.index)</p>" $out
   }
 }

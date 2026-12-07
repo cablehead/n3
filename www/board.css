@@ -261,7 +261,10 @@ figure.video figcaption { margin-top: var(--size--2); font-size: var(--font-size
 .text.md img { vertical-align: bottom; max-width: 100%; max-height: 480px; width: auto; height: auto; object-fit: contain; border-radius: 4px; border: var(--border-width-1) solid var(--neutral-4); }
 /* Pictures next to each other share a row, as many as fit: the ones in
    one paragraph, and paragraphs that hold only pictures, one after another. */
-.text.md p:has(> img) { display: inline-flex; flex-wrap: wrap; gap: 0.5rem; align-items: flex-start; vertical-align: top; margin: 0 0.5rem 0.5rem 0; }
+/* Pictures and diagrams flow in a row (n3 #2761): each sits beside the one
+   before when both fit, and wraps under it when not. A treemap has no width
+   of its own, so it fills the line. */
+.text.md :is(p:has(> img), figure.diagram:not(:has(> .treemap))) { display: inline-flex; flex-wrap: wrap; gap: var(--size--1); align-items: flex-start; vertical-align: top; max-width: 100%; margin: 0 var(--size--1) var(--size--1) 0; }
 .card-images .file-plate { align-self: flex-start; display: inline-flex; align-items: baseline; gap: 8px; max-width: 100%; padding: 6px 10px; border-radius: 4px; border: var(--border-width-1) solid var(--neutral-4); background: var(--neutral-2); color: var(--neutral-12); text-decoration: none; }
 .card-images .file-plate .file-name { font-family: var(--font-mono); overflow-wrap: anywhere; }
 .card-images .file-plate .file-size { color: var(--neutral-10); white-space: nowrap; }

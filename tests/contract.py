@@ -21,7 +21,7 @@ FRESH, REAL = 3098, 3099
 def start(store, port, log):
     p = subprocess.Popen([HTTP_NU, "--datastar", "--services", "--store", store, f"127.0.0.1:{port}", "serve.nu"],
                          cwd=N3, stdout=open(log, "w"), stderr=subprocess.STDOUT,
-                         env={**os.environ, "N3_NAMER": os.path.join(N3, "tests", "namer.sh"), "N3_REC": os.path.join(N3, "tests", "rec.sh"), "N3_HAIKU": os.path.join(N3, "tests", "haiku.sh")})
+                         env={**os.environ, "N3_NAMER": os.path.join(N3, "tests", "namer.sh"), "N3_REC": os.path.join(N3, "tests", "rec.sh"), "N3_HAIKU": os.path.join(N3, "tests", "haiku.sh"), **({"N3_MERMAID": mermaid_drawer()} if mermaid_drawer() else {})})
     for _ in range(240):
         try:
             urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=30).read(); return p
@@ -918,6 +918,24 @@ def treemap_draws(b, port):
     assert got["size"] == got["card"] and got["shown"], f"a box's words aren't the card's own text size in a narrow column: {got}"
 
 
+def visuals_row(b, port):
+    if mermaid_drawer() is None: return  # diagrams are drawn only where n3-mermaid is built
+    t = request(port, "How are the two documents laid out?")
+    fence = lambda src: "```mermaid\n" + src + "\n```"
+    respond(port, t, {"text": "Each document is a column:\n\n" + fence('flowchart TB\n  A["Routes"] --> B["Links"]') + "\n\n" + fence('flowchart TB\n  C["Brand"] --> D["Link types"]')
+                      + "\n\nNew lines by file:\n\n" + fence('treemap-beta\n"Daemon"\n  "peer.rs": 222\n"Tests"\n  "live.rs": 179')})
+    pg = page(b, port, f"#t-{t}")
+    got = pg.evaluate("""(t) => {
+      const figs = [...document.querySelectorAll(`#nc-${t} .text.md figure.diagram`)];
+      return figs.map((f) => { const r = f.getBoundingClientRect(), p = f.parentElement.getBoundingClientRect(); return {top: Math.round(r.top), left: Math.round(r.left), w: Math.round(r.width), pw: Math.round(p.width), treemap: !!f.querySelector('.treemap')}; });
+    }""", t)
+    pg.close()
+    assert len(got) == 3, f"the card doesn't show two diagrams and a treemap: {got}"
+    a, c, tm = got
+    assert a["top"] == c["top"] and c["left"] > a["left"] + a["w"] - 1, f"the two diagrams aren't side by side: {got}"
+    assert tm["treemap"] and tm["w"] >= tm["pw"] - 1, f"the treemap doesn't fill the line: {got}"
+
+
 def real_store(b, port):
     html = http(port, "/")
     assert 'class="niri-col' in html, "the page has no columns"
@@ -934,7 +952,7 @@ def real_store(b, port):
 CHECKS = {"board.draws": board_draws, "send.new": send_new, "share.target": share_target, "penstar.page": penstar_page, "iphone.page": iphone_page, "respond.inflight": respond_inflight, "ask.pick": ask_pick,
           "followup.menu": followup_menu, "clear.leaves": clear_leaves, "stash.returns": stash_returns, "tag.filter": tag_filter, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
           "focus.document": focus_document, "stack.diff": stack_diff, "tab.focus": tab_focus, "takeout.menu": takeout_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.query": place_query, "clip.link": clip_link, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "annotate": annotate, "thread.tab": thread_tab,
-          "doc.title": doc_title, "live.column": live_column, "live.move": live_move, "rec.take": rec_take, "video.inline": video_inline, "clip.versions": clip_versions, "design.draws": design_draws, "treemap.draws": treemap_draws, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "real.store": real_store}
+          "doc.title": doc_title, "live.column": live_column, "live.move": live_move, "rec.take": rec_take, "video.inline": video_inline, "clip.versions": clip_versions, "design.draws": design_draws, "treemap.draws": treemap_draws, "visuals.row": visuals_row, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "real.store": real_store}
 
 
 def main():
