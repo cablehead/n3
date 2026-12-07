@@ -91,7 +91,7 @@ def board-view [rows: list, f: list]: nothing -> record {
     rows: $cs
     counts: (view counts ($rows | where kind == task | where {|t| not $t.meta.cleared } | each {|t| {lane: $t.meta.lane} }))
     cols: (if ($cs | is-empty) { '<div id="niri-cols"><p class="sv-help">No open threads.</p></div>' } else { $"<div id=\"niri-cols\">($cs | get html | str join "\n")</div>" })
-    tabs: ({tabs: $tabs} | .mj render $tabs_tpl)
+    tabs: ({tabs: $tabs focus: ($f | where {|x| not $x.not and $x.tag =~ '^s\d+$' } | get 0?.tag | default '')} | .mj render $tabs_tpl)
   }
 }
 def brand-row [b: record]: nothing -> record { {id: brand kind: brand ms: 0 tags: [] html: ($b.brand.css? | default "") meta: ($b.brand | default {} | reject -o css)} }
@@ -221,7 +221,7 @@ def design-page [b: record, slug: string, --bare]: nothing -> string {
     design stories $slug | enumerate | each {|e|
       if ($e.item.html? != null) { {label: $e.item.label html: $e.item.html} } else {
         let d = design board (900000 + ($e.index + 1) * 1000) (do $e.item.frames (900000 + ($e.index + 1) * 1000))
-        let v = cols $d []
+        let v = cols $d (if $e.item.focus? == null { [] } else { filter-of (do $e.item.focus (900000 + ($e.index + 1) * 1000)) })
         {label: $e.item.label html: (if ($e.item.part? | default "") == "tabs" { $'<div class="bar">($v.tabs)</div>' } else { ($e.item.controls? | default "") + $v.cols })}
       }
     }

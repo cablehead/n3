@@ -1,7 +1,8 @@
 {#- The tabs (n3 #635), newest first, a document as new as its newest column: one per document shown, with
     how many of the threads shown are in it, then one per thread shown that
     is in no document, by its name (n3 #1365). The board page marks the tab of
-    the column you're in. -#}
+    the column you're in. A document in focus has its tab pressed, and
+    Shift-click on a document's tab focuses it, or leaves its focus (n3 #2677). -#}
 <span id="stack-tabs" class="stack-tabs" aria-label="open documents">
-{%- for t in tabs %}<button type="button" class="stack-tab" data-id="{{ t.id }}" title="{{ t.name }}{% if t.n %}: {{ t.n }} open thread{{ '' if t.n == 1 else 's' }}{% endif %}">{{ t.short }}{% if t.n %}<span class="n">{{ t.n }}</span>{% endif %}</button>{% endfor -%}
+{%- for t in tabs %}<button type="button" class="stack-tab" data-id="{{ t.id }}"{% if t.id == focus %} aria-pressed="true"{% endif %} title="{{ t.name }}{% if t.n %}: {{ t.n }} open thread{{ '' if t.n == 1 else 's' }}{% endif %}{% if t.id == focus %}; Shift-click leaves the focus{% elif t.id is startingwith('s') %}; Shift-click focuses it{% endif %}">{{ t.short }}{% if t.n %}<span class="n">{{ t.n }}</span>{% endif %}</button>{% endfor -%}
 </span>

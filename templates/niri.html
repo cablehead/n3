@@ -239,7 +239,8 @@
       const on = el.querySelector('[aria-current]');
       if (on && (on.offsetLeft < el.scrollLeft || on.offsetLeft + on.offsetWidth > el.scrollLeft + el.clientWidth)) el.scrollLeft = on.offsetLeft - (el.clientWidth - on.offsetWidth) / 2;
     };
-    document.addEventListener('click', (e) => { const b = e.target.closest?.('#stack-tabs .stack-tab'); if (b) go(b.dataset.id); });
+    // Shift-click on a document's tab focuses it, or leaves its focus (n3 #2677).
+    document.addEventListener('click', (e) => { const b = e.target.closest?.('#stack-tabs .stack-tab'); if (!b) return; if (e.shiftKey && /^s\d+$/.test(b.dataset.id)) focusOn(b.dataset.id); else go(b.dataset.id); });
     const mark = (scroll, slide, near) => {
       const all = cols();
       // the column you were in has gone (cleared): the one now in its place
