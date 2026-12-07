@@ -286,13 +286,13 @@ def plain []: string -> string {
   str replace --all --regex '\[([^\]]*)\]\([^)]*\)' '$1' | str replace --all --regex '[*_`]' ''
 }
 
-# A bare ticket or PR number in prose, not a link.
+# A bare thread, clip, ticket or PR number in prose, not a link.
 def bare-codes []: string -> list<record<n: int, code: string>> {
   card-lines
   | where {|l| not $l.fenced and not ($l.text | str starts-with '# ') }
   | each {|l|
     $l.text | str replace --all --regex '\[[^\]]*\]\([^)]*\)' '' | str replace --all --regex '`[^`]*`' ''
-    | parse --regex '(?<code>\bHER-\d{3,5}\b|\bPR #?\d{3,5}\b|(?<![\w/&])#\d{3,5}\b)'
+    | parse --regex '(?<code>\bHER-\d{3,5}\b|\b(?:PR|[Cc]lip|[Ss]tack|[Dd]ocument) #?\d{2,5}\b|(?<![\w/&])#\d{3,5}\b)'
     | each {|m| {n: $l.n, code: $m.code} }
   }
   | flatten
