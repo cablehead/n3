@@ -514,6 +514,31 @@ def place_query(b, port):
     pg.close()
 
 
+def clip_link(b, port):
+    clips = [json.loads(http(port, "/clips", {"text": f"## Clip {i}\n\n" + "A line of the document. " * 40}))["id"] for i in range(12)]
+    s = str(json.loads(http(port, "/stacks", {"name": "A long document", "clips": [int(c) for c in clips]}))["id"])
+    far = clips[-2]
+    here = request(port, "gnu contract: the thread with a link to a clip")
+    k = respond(port, here, {"text": f"See [the clip](/stacks/{s}/#c-{far}).", "status": "done"})
+    pg = page(b, port, f"#col-{here}")
+    until(lambda: pg.evaluate("document.querySelector('.niri-col.here')?.dataset.thread") == here, "the page didn't open at the thread with the link")
+    at_clip = lambda: pg.evaluate(f"""(() => {{ const k = document.querySelector('#nc-s{s} #c-{far}'), c = document.getElementById('nc-s{s}');
+      if (!k || !c || !c.classList.contains('here') || !k.classList.contains('picked')) return false;
+      const r = k.getBoundingClientRect(), v = (c.querySelector('.stack-clips') || c).getBoundingClientRect();
+      return r.top < v.bottom && r.bottom > v.top; }})()""")
+    # the document is on the board: the link goes to its column, at the clip
+    pg.click(f'#c-{k} a[href="/stacks/{s}/#c-{far}"]'); pg.wait_for_timeout(800)
+    until(at_clip, "a link to a clip in an open document didn't go to the clip")
+    assert f"at=k{far}" in pg.evaluate("location.href"), "the clip isn't the place in the address"
+    # the document is closed: the link opens it, at the clip
+    pg.go_back(); pg.wait_for_timeout(500)
+    http(port, "/tag", {"target": f"s{s}", "tag": "stashed", "on": True})
+    until(lambda: not pg.evaluate(f"!!document.getElementById('nc-s{s}')"), "the stashed document stayed on the board")
+    pg.click(f'#c-{k} a[href="/stacks/{s}/#c-{far}"]')
+    until(at_clip, "a link to a clip in a closed document didn't open it at the clip")
+    pg.close()
+
+
 def clip_joins(b, port):
     t = request(port, "eland contract: a thread that adds a clip")
     s = str(json.loads(http(port, "/stacks", {"name": "Clip joins document", "clips": []}))["id"])
@@ -819,7 +844,7 @@ def real_store(b, port):
 
 CHECKS = {"board.draws": board_draws, "send.new": send_new, "share.target": share_target, "penstar.page": penstar_page, "iphone.page": iphone_page, "respond.inflight": respond_inflight, "ask.pick": ask_pick,
           "followup.menu": followup_menu, "clear.leaves": clear_leaves, "stash.returns": stash_returns, "tag.filter": tag_filter,
-          "focus.document": focus_document, "takeout.menu": takeout_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.query": place_query, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "annotate": annotate, "thread.tab": thread_tab,
+          "focus.document": focus_document, "takeout.menu": takeout_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.query": place_query, "clip.link": clip_link, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "annotate": annotate, "thread.tab": thread_tab,
           "doc.title": doc_title, "live.column": live_column, "live.move": live_move, "rec.take": rec_take, "video.inline": video_inline, "clip.versions": clip_versions, "design.draws": design_draws, "treemap.draws": treemap_draws, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "real.store": real_store}
 
 

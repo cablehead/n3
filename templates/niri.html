@@ -761,13 +761,14 @@
     });
     // a link to a task (/requests/#t-N, as cards write them) or to a stack
     // (/stacks/N/) goes to its column here when it has one, rather than
-    // leaving the page (n2 #12485, #14813); a closed stack opens
+    // leaving the page (n2 #12485, #14813); a closed stack opens. A link to
+    // a clip in a stack (/stacks/N/#c-M) goes on to the clip (n3 #2615).
     document.addEventListener('click', (e) => {
       const a = e.target.closest?.('a[href]'); if (!a || a.origin !== location.origin || e.metaKey || e.ctrlKey || e.shiftKey) return;
-      const t = a.pathname === '/requests/' && a.hash.match(/^#t-(\d+)$/), s = a.pathname.match(/^\/stacks\/(\d+)\/$/);
+      const t = a.pathname === '/requests/' && a.hash.match(/^#t-(\d+)$/), s = a.pathname.match(/^\/stacks\/(\d+)\/$/), clip = s && a.hash.match(/^#c-(\d+)$/);
       // #N can be any card: its column is the one it's in, and the card is
       // where the column slides to, up or down (n3 #243)
-      const card = t ? [...document.querySelectorAll(`.niri-col #c-${t[1]}`)].find((k) => k.closest('.niri-col').dataset.thread === t[1]) || document.querySelector(`.niri-col #c-${t[1]}`) : null;
+      const card = t ? [...document.querySelectorAll(`.niri-col #c-${t[1]}`)].find((k) => k.closest('.niri-col').dataset.thread === t[1]) || document.querySelector(`.niri-col #c-${t[1]}`) : clip ? document.querySelector(`#nc-s${s[1]} #c-${clip[1]}`) : null;
       const id = card ? card.closest('.niri-col').dataset.thread : t ? t[1] : s ? `s${s[1]}` : null;
       if (!id) return;
       // The move is a step in the browser's own history (n3 #451): where
@@ -779,7 +780,7 @@
         e.preventDefault(); e.stopPropagation();
         follow(card ? `k${card.id.slice(2)}` : id);
       }
-      else if (s) { e.preventDefault(); e.stopPropagation(); openStack(s[1]); }
+      else if (s) { e.preventDefault(); e.stopPropagation(); openStack(s[1], clip ? () => follow(`k${clip[1]}`) : null); }
       // a thread kept off the page, cleared or in stashed documents only: it
       // comes back, its documents unstashed, and the page goes to it as a step Back
       // undoes (n3 #531)
