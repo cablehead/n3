@@ -336,7 +336,7 @@ export def stories [slug: string]: nothing -> list {
 # The filter stories: each the address's filter, as serve.nu reads it.
 export const FILTERS = [
   {label: "the usual board: not cleared, not stashed" q: "-cleared,-stashed"}
-  {label: "one project: n3's threads and documents still open" q: "n3,-cleared,-stashed"}
+  {label: "a tag picked: n3's threads and documents, stashed ones too" q: "n3,-cleared"}
   {label: "a focus (F): one document and its open threads, the chip named for it" q: "s212,-cleared,-stashed"}
   {label: "everything put away for one project" q: "xs,stashed"}
   {label: "no filter: every thread and document" q: ""}

@@ -10,7 +10,7 @@ WORK_DIR holds the two stores and the servers' logs; its path must stay
 short, as an xs store's socket can't be made at a path over about 104
 characters on macOS. The results go to WORK_DIR/results.json.
 """
-import json, os, re, shutil, subprocess, sys, time, urllib.request
+import json, os, re, shutil, subprocess, sys, time, urllib.parse, urllib.request
 from playwright.sync_api import sync_playwright
 
 N3, WORK = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2])
@@ -330,6 +330,27 @@ def tag_filter(b, port):
     http(port, "/tag", {"target": a, "tag": "contractx"})
     until(lambda: on_board(port, a, "contractx"), "the tagged thread isn't on the filtered board")
     assert not on_board(port, z, "contractx"), "the untagged thread is on the filtered board"
+
+
+def tag_zoom(b, port):
+    a, s, c = (request(port, f"a {k} task tagged contractz") for k in ("open", "stashed", "cleared"))
+    for t in (a, s, c): http(port, "/tag", {"target": t, "tag": "contractz"})
+    http(port, "/tag", {"target": s, "tag": "stashed"}); http(port, "/clear/" + c, {})
+    until(lambda: not on_board(port, s) and not on_board(port, c), "the stashed and cleared threads are still on the usual board")
+    def shows(pg, how):
+        pg.wait_for_url(re.compile(r"[?&]f=.*contractz"), timeout=15000); pg.wait_for_selector(f"#nc-{a}", timeout=15000)
+        f = urllib.parse.unquote(urllib.parse.urlparse(pg.url).query)
+        assert sorted(f.removeprefix("f=").split(",")) == ["-cleared", "contractz"], f"{how} sets the filter {f}"
+        assert pg.locator(f"#nc-{s}").count() == 1, f"{how} doesn't show the stashed thread"
+        assert pg.locator(f"#nc-{c}").count() == 0, f"{how} shows the cleared thread"
+    pg = page(b, port)
+    pg.click(f"#nc-{a} a.badge.tag[href*=contractz]"); shows(pg, "the tag's link")
+    pg.goto(f"http://127.0.0.1:{port}/"); pg.wait_for_selector(".niri-col", timeout=15000); pg.wait_for_timeout(1200)
+    menu_click(pg, "Filter")
+    pg.keyboard.type("contractz"); pg.wait_for_timeout(500)
+    until(lambda: pg.evaluate("() => { const r = [...document.querySelectorAll('#niri-menu .choice')].find((e) => e.textContent.trim().startsWith('Only tagged contractz')); if (r) r.click(); return !!r; }"), "the Filter menu has no Only tagged contractz: ")
+    shows(pg, "Only tagged in the Filter menu")
+    pg.close()
 
 
 def document(port, name, clips=1, task=None):
@@ -845,7 +866,7 @@ def real_store(b, port):
 
 
 CHECKS = {"board.draws": board_draws, "send.new": send_new, "share.target": share_target, "penstar.page": penstar_page, "iphone.page": iphone_page, "respond.inflight": respond_inflight, "ask.pick": ask_pick,
-          "followup.menu": followup_menu, "clear.leaves": clear_leaves, "stash.returns": stash_returns, "tag.filter": tag_filter,
+          "followup.menu": followup_menu, "clear.leaves": clear_leaves, "stash.returns": stash_returns, "tag.filter": tag_filter, "tag.zoom": tag_zoom,
           "focus.document": focus_document, "takeout.menu": takeout_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.query": place_query, "clip.link": clip_link, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "annotate": annotate, "thread.tab": thread_tab,
           "doc.title": doc_title, "live.column": live_column, "live.move": live_move, "rec.take": rec_take, "video.inline": video_inline, "clip.versions": clip_versions, "design.draws": design_draws, "treemap.draws": treemap_draws, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "real.store": real_store}
 

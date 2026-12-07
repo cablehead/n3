@@ -16,6 +16,7 @@
     {"id": "clear.any", "says": "a thread still waiting on the engine has Clear thread in its menu, and C clears it"},
     {"id": "stash.returns", "says": "a thread stashed until a time leaves the board, and comes back when a new card arrives in it"},
     {"id": "tag.filter", "says": "a thread tagged x is on the board filtered by x, and a thread without it is not"},
+    {"id": "tag.zoom", "says": "a thread's tag, and Only tagged in the Filter menu, show the tag's threads, stashed ones too, and not its cleared ones"},
     {"id": "focus.document", "says": "a document's focus shows the document and its threads, and nothing else"},
     {"id": "takeout.menu", "says": "\"Take out of\" in a thread's menu takes it out of the document it was sent from"},
     {"id": "keys.jlast", "says": "J on a column's last card, cut off at the bottom, scrolls it back into full view"},

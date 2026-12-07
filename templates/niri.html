@@ -414,6 +414,7 @@
       // Filter… changes the board's filter; the address carries it, so Back
       // undoes a change (n3 #541). What's applied comes first, each to take
       // off, then the way back to the usual board, then tags to add (n3 #631).
+      // A tag picked on the usual board shows its stashed threads too (n3 #2673).
       if (filtering) {
         const chip = document.getElementById('filter-chips'), now = (chip?.dataset.f || '').split(',').filter(Boolean);
         const to = (ts) => { location.href = '/?f=' + encodeURIComponent(ts.join(',')); };
@@ -422,7 +423,7 @@
         rows = [
           ...now.filter((x) => !t || hit(say(x))).map((x) => ({label: `Take off: ${say(x)}`, run: () => to(now.filter((y) => y !== x))})),
           ...(usual ? [] : [{label: 'Back to the usual board', run: () => { location.href = '/'; }}]),
-          ...known.filter((g) => !now.includes(g) && !now.includes('-' + g) && (!t || hit(g))).flatMap((g) => [{label: `Only tagged ${g}`, run: () => to([...now, g])}, {label: `Hide ${g}`, run: () => to([...now, '-' + g])}]),
+          ...known.filter((g) => !now.includes(g) && !now.includes('-' + g) && (!t || hit(g))).flatMap((g) => [{label: `Only tagged ${g}`, run: () => to([...now.filter((x) => !(usual && x === '-stashed')), g])}, {label: `Hide ${g}`, run: () => to([...now, '-' + g])}]),
         ];
         sel = 0; const head = menuEl.querySelector(':scope > p'); head.hidden = false; head.textContent = `Filter: ${chip?.textContent.replace(/\u25be/, '').trim() || 'Open'}`; draw(); return;
       }
