@@ -874,6 +874,11 @@
     // button takes no focus, so the box would lose it on mousedown, fold up,
     // hide Send, and the click would land on nothing (n2 #2478).
     area?.addEventListener('mousedown', (e) => { if (e.target.closest('.send-box button')) e.preventDefault(); });
+    // A send folds the box. Its input is disabled while the send is out, and
+    // a disabled input loses focus, so the box folded only when the server
+    // answered after that (n3 #2679). Letting go of the focus at once folds it
+    // every time, once the answer empties it.
+    area?.addEventListener('submit', () => { if (document.documentElement.classList.contains('fold')) setTimeout(() => input()?.blur()); });
     // The box stays open while it holds anything unsent: data-class:sf-open
     // on the area, from its signals (request_area.html).
     const word = () => { const i = input(); if (i) i.placeholder = (area.matches(':focus-within') || area.classList.contains('sf-open')) ? 'New request' : 'New'; };
