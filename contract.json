@@ -52,6 +52,7 @@
     {"id": "telemetry.beat", "says": "each heartbeat carries the page's telemetry (its size, columns, elements, and how long each H or L took to reach the screen, and each step of it), kept as an ephemeral n3.telemetry frame that only a follower of the store sees"},
     {"id": "media.vendored", "says": "the board serves Media Chrome itself, at /static/media-chrome.js, so a clip's video player needs no CDN"},
     {"id": "video.inline", "says": "a video plays on its card in the Mux player (play, the scrubber, the time and full screen), in Safari too, with a link to download it: one sent with a request, or one a card's Markdown shows"},
+    {"id": "video.keys", "says": "a take's recording, played on its card, shows each key pressed during the take as a key cap over the video at the moment it was pressed: the cap drops in, strikes as a typewriter key does, and fades; pausing holds the caps, and a seek clears them"},
     {"id": "clip.versions", "says": "an edited clip's header says which version shows, and [ and ] step back and forward through its versions"},
     {"id": "table.sort", "says": "a click on a table's header sorts its rows by that column, prices and numbers by value with an empty cell last, and a second click reverses them"},
     {"id": "settings.wrap", "says": "settings draws a card per section, each setting named beside its control, and puts two cards in a row when the page is wide"},

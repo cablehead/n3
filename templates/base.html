@@ -536,6 +536,57 @@
       }
     }).observe(document.body, {childList: true, subtree: true});
   })();
+  // Key caps over a take (n3 #2867): a recording named screen.mp4 keeps its
+  // log of keys, events.jsonl, beside it (tools/n3-rec). As the video plays,
+  // each key pressed drops in as a cap at the moment it was pressed, in a row
+  // above the player's bar; pausing holds the caps, and a seek clears them.
+  (() => {
+    const NAMES = {51: '⌫', 36: '↩', 76: '↩', 48: '⇥', 53: 'esc', 123: '←', 124: '→', 125: '↓', 126: '↑', 117: '⌦'};
+    const MODS = [['ctrl', '⌃'], ['alt', '⌥'], ['shift', '⇧'], ['meta', '⌘']];
+    // Space is a wide blank cap, and a capital letter says Shift itself
+    const label = (e) => {
+      const base = NAMES[e.code] || e.key, mods = e.mods || [];
+      if (e.code === 49 && !mods.length) return ' ';
+      if (!mods.length || (mods.join() === 'shift' && base.length === 1)) return base;
+      return MODS.filter(([m]) => mods.includes(m)).map(([, c]) => c).join('') + (base.length === 1 ? base.toUpperCase() : base);
+    };
+    // the caps in the row glide to their new places as one comes or goes
+    const flip = (row, change) => {
+      const was = new Map([...row.children].map((k) => [k, k.getBoundingClientRect().left]));
+      change();
+      for (const [k, x] of was) { const dx = k.isConnected ? x - k.getBoundingClientRect().left : 0; if (dx) k.animate([{translate: `${dx}px 0`}, {translate: '0 0'}], {duration: 150, easing: 'ease-out'}); }
+    };
+    const cap = (row, text) => flip(row, () => {
+      const k = document.createElement('kbd'); k.className = text === ' ' ? 'keycap space' : 'keycap'; k.textContent = text;
+      k.addEventListener('animationend', () => flip(row, () => k.remove()));
+      row.append(k);
+    });
+    const takes = new WeakMap(); // a take's video -> its keys and row
+    const load = (v, src) => fetch(new URL('events.jsonl', src)).then((r) => (r.ok ? r.text() : '')).then((t) => {
+      const keys = t.split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((e) => e.type === 'key' && e.down).map((e) => ({t: e.t / 1000, text: label(e)}));
+      const mc = v.closest('media-controller'); if (!keys.length || !mc) return null;
+      const row = document.createElement('div'); row.className = 'keycaps'; row.setAttribute('noautohide', '');
+      mc.insertBefore(row, mc.querySelector('media-control-bar'));
+      return {keys, row, last: null};
+    }).catch(() => null);
+    document.addEventListener('play', async (e) => {
+      const v = e.target; if (!(v instanceof HTMLVideoElement)) return;
+      const src = new URL(v.currentSrc || v.src, location.href); if (!src.pathname.endsWith('/screen.mp4')) return;
+      if (!takes.has(v)) takes.set(v, load(v, src));
+      const take = await takes.get(v); if (!take) return;
+      take.row.classList.remove('paused');
+      const tick = () => {
+        if (v.paused || v.ended) return;
+        const now = v.currentTime;
+        if (take.last !== null) for (const k of take.keys) if (k.t > take.last && k.t <= now) cap(take.row, k.text);
+        take.last = now; requestAnimationFrame(tick);
+      };
+      take.last = v.currentTime; requestAnimationFrame(tick);
+    }, true);
+    const on = (v, f) => takes.get(v)?.then((t) => t && f(t));
+    document.addEventListener('pause', (e) => on(e.target, (t) => t.row.classList.add('paused')), true);
+    document.addEventListener('seeking', (e) => on(e.target, (t) => { t.last = null; t.row.replaceChildren(); }), true);
+  })();
   // Unsent text: the pencil in the status row shows while any send box holds
   // text (or images) you haven't sent, with how many when more than one.
   // Each click goes to the next one: opens its fold if it's in one, scrolls

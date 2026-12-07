@@ -236,6 +236,23 @@ figure.video video { display: block; width: 100%; max-height: 480px; }
 figure.video media-controller:fullscreen video { max-height: none; height: 100%; }
 figure.video media-control-bar { width: 100%; }
 figure.video media-time-range { flex: 1; }
+/* key caps over a take as it plays (n3 #2867, base.html): each key drops
+   in, strikes as a typewriter key does, and fades, in a row centred above
+   the bar. A cap is sized to the video, so it reads the same in a card and
+   full screen. Caps are dark in either theme, as a video's light or dark
+   screen sits under them. */
+figure.video media-controller { container-type: inline-size; }
+.keycaps { --cap: clamp(var(--size-2), 4.8cqi, var(--size-6)); --cap-lit: var(--neutral-8); --cap-face: var(--neutral-9); --cap-side: var(--neutral-12); --cap-ink: var(--neutral-12-on); align-self: stretch; display: flex; justify-content: center; align-items: end; gap: var(--size--1); padding-block: var(--size-0); pointer-events: none; }
+.keycap { box-sizing: border-box; display: grid; place-items: center; min-inline-size: var(--cap); block-size: var(--cap); padding-inline: calc(var(--cap) / 4); border-radius: calc(var(--cap) / 6); background: linear-gradient(var(--cap-lit) 55%, var(--cap-face) 55%); color: var(--cap-ink); font: calc(var(--cap) / 2) / 1 var(--font-slab-serif); box-shadow: 0 calc(var(--cap) / 10) 0 var(--cap-side), var(--shadow-3); animation: keycap 0.75s linear both; }
+html.dark .keycaps { --cap-lit: var(--neutral-5); --cap-face: var(--neutral-4); --cap-side: var(--neutral-1); --cap-ink: var(--neutral-1-on); }
+.keycap.space { min-inline-size: calc(var(--cap) * 3); }
+.keycaps.paused .keycap { animation-play-state: paused; }
+@keyframes keycap {
+  0% { opacity: 0; transform: translateY(-37%) scale(1.3); }
+  9%, 20% { opacity: 1; transform: translateY(7%); box-shadow: 0 calc(var(--cap) / 30) 0 var(--cap-side), var(--shadow-3); }
+  21%, 80% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: none; }
+}
 figure.video figcaption { margin-top: var(--size--2); font-size: var(--font-size--1); text-align: right; }
 .card a > img, .md a > img { cursor: zoom-in; }
 /* a diagram or a picture, zoomed (n3 #311): one container for both */

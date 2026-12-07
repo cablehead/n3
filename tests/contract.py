@@ -815,8 +815,25 @@ def rec_take(b, port):
     pg2.close(); pg.close()
 
 
+def video_keys(b, port):
+    # the /design take: www/design-take/screen.mp4, with its key log beside it
+    pg = b.new_page(viewport={"width": 1400, "height": 900})
+    pg.goto(f"http://127.0.0.1:{port}/design/attachments"); pg.wait_for_selector("figure.video video", timeout=15000)
+    v = pg.locator("figure.video video").last.element_handle()
+    caps = lambda: pg.evaluate("(v) => [...v.closest('media-controller').querySelectorAll('.keycaps > .keycap')].map((k) => k.textContent)", v)
+    pg.evaluate("(v) => { v.muted = true; v.play(); }", v)
+    until(lambda: caps() == ["l"], "the take's first key, l at 0.5s, didn't drop in as a key cap")
+    assert pg.evaluate("(v) => v.currentTime", v) >= 0.45, "a key cap came before its key was pressed"
+    until(lambda: "\u2318K" in caps(), "Command-K didn't show as one cap, \u2318K")
+    pg.evaluate("(v) => v.pause()", v); pg.wait_for_timeout(1000)
+    assert "\u2318K" in caps(), "pausing didn't hold the key caps"
+    pg.evaluate("(v) => { v.currentTime = 0.2; }", v)
+    until(lambda: caps() == [], "a seek didn't clear the key caps")
+    pg.close()
+
+
 def video_inline(b, port):
-    data = open(os.path.join(N3, "www", "design-sample.mp4"), "rb").read()
+    data = open(os.path.join(N3, "www", "design-take", "screen.mp4"), "rb").read()
     req = urllib.request.Request(f"http://127.0.0.1:{port}/upload?name=clip.mp4", data=data, method="POST", headers={"Content-Type": "video/mp4"})
     url = json.loads(urllib.request.urlopen(req, timeout=30).read())["url"]
     text = "Watch this recording."
@@ -993,7 +1010,7 @@ def real_store(b, port):
 CHECKS = {"board.draws": board_draws, "send.new": send_new, "share.target": share_target, "penstar.page": penstar_page, "iphone.page": iphone_page, "respond.inflight": respond_inflight, "ask.pick": ask_pick,
           "followup.menu": followup_menu, "clear.leaves": clear_leaves, "stash.returns": stash_returns, "tag.filter": tag_filter, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
           "focus.document": focus_document, "stack.diff": stack_diff, "tab.focus": tab_focus, "takeout.menu": takeout_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.head": keys_head, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.query": place_query, "clip.link": clip_link, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "annotate": annotate, "thread.tab": thread_tab,
-          "doc.title": doc_title, "live.column": live_column, "live.move": live_move, "rec.take": rec_take, "video.inline": video_inline, "clip.versions": clip_versions, "design.draws": design_draws, "treemap.draws": treemap_draws, "visuals.row": visuals_row, "treemap.zoom": treemap_zoom, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "real.store": real_store}
+          "doc.title": doc_title, "live.column": live_column, "live.move": live_move, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "design.draws": design_draws, "treemap.draws": treemap_draws, "visuals.row": visuals_row, "treemap.zoom": treemap_zoom, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "real.store": real_store}
 
 
 def main():
