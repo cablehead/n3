@@ -95,6 +95,7 @@ export const CATALOG = [
   {slug: "fork" title: "fork" desc: "a new thread started from a card in another: the cards it came from shown above it."}
   {slug: "attachments" title: "attachments" desc: "pictures and files sent with a request: a picture drawn, a file as a plate to download."}
   {slug: "send-box" title: "send box" desc: "the box you write in: a new request, a follow-up, a note on an ask."}
+  {slug: "stack-diff" title: "document diff" desc: "two documents compared, clip by clip: in a changed clip, the words taken out struck through and the words put in marked; a clip in only one of them shown whole, put in or taken out."}
   {slug: "tabs" title: "tabs" desc: "one tab per document shown, with its open threads counted, then one per thread in no document, by its name; the tab of the column you're in is marked on the board."}
   {slug: "filter" title: "filter" desc: "the top bar's filter: the tags the board shows, and those it hides."}
   {slug: "settings" title: "settings" desc: "settings: one card per section, each setting named on the left with its control on the right, two cards to a row when there's room."}
@@ -317,6 +318,20 @@ export def stories [slug: string]: nothing -> list {
           {name: "note" html: "<small>Copies in these apps stay in the panel for a minute. Private keys, login tokens, card numbers and sign-in codes aren't saved from any app.</small>"}
         ]}
       ])}
+    ]
+    "stack-diff" => [
+      {label: "a document against its rewrite, at /diff/<a>/<b>/: a clip with words changed, a list item taken out, a clip only the rewrite has, and one it dropped" diff: {
+        a: {id: 990100 name: "Keys" clips: [
+          {id: 990101 text: "## Keys\n\nn3 keys each message by its name, so a renamed message loses its translations."}
+          {id: 990102 text: "## Steps\n\n- Read the names\n- Match each to its key\n- Write the table"}
+          {id: 990103 text: "## Open\n\nWhether plural forms get keys of their own."}
+        ]}
+        b: {id: 990200 name: "Keys, rewritten" clips: [
+          {id: 990201 text: "## Keys\n\nn3 keys each message by a stable id, so a renamed message keeps its translations."}
+          {id: 990202 text: "## Steps\n\n- Read the names\n- Write the table"}
+          {id: 990204 text: "## Plurals\n\nEach plural form is a message of its own, with its own key."}
+        ]}
+      }}
     ]
     "tabs" => [
       {label: "documents shown, newest first, each counting its open threads; an xs PR's tab is cut to its number; then a thread in no document, by its name" part: "tabs" frames: {|b| [

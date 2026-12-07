@@ -8,6 +8,7 @@ use http-nu/datastar *
 use fold.nu
 use view.nu
 use design.nu
+use diff.nu
 use columns.nu
 use penstar/penstar.nu
 use iphone/iphone.nu
@@ -21,6 +22,7 @@ let doc_card_tpl = .mj compile ($TPL | path join doc_card.html)
 let experiment_tpl = .mj compile ($TPL | path join experiment.html)
 let tabs_tpl = .mj compile ($TPL | path join tabs.html)
 let design_tpl = .mj compile ($TPL | path join design.html)
+let diff_tpl = .mj compile ($TPL | path join stack_diff.html)
 
 # The notify actor (actors/notify.nu), registered with the store when its
 # script changes, with this machine's deno and n3's push sender filled in;
@@ -219,7 +221,7 @@ def design-page [b: record, slug: string, --bare]: nothing -> string {
     $design.FILTERS | each {|x| {label: $"($x.label): `/?f=($x.q)`" html: $'<div class="bar">(chips (filter-of $x.q) ($b.stacks | values | reduce --fold {} {|t, acc| $acc | insert $"s($t.id)" $t.name }))</div>'} }
   } else {
     design stories $slug | enumerate | each {|e|
-      if ($e.item.html? != null) { {label: $e.item.label html: $e.item.html} } else {
+      if ($e.item.html? != null) { {label: $e.item.label html: $e.item.html} } else if ($e.item.diff? != null) { {label: $e.item.label html: (diff-cards $e.item.diff.a $e.item.diff.b)} } else {
         let d = design board (900000 + ($e.index + 1) * 1000) (do $e.item.frames (900000 + ($e.index + 1) * 1000))
         let v = cols $d (if $e.item.focus? == null { [] } else { filter-of (do $e.item.focus (900000 + ($e.index + 1) * 1000)) })
         {label: $e.item.label html: (if ($e.item.part? | default "") == "tabs" { $'<div class="bar">($v.tabs)</div>' } else { ($e.item.controls? | default "") + $v.cols })}
@@ -233,6 +235,34 @@ def design-page [b: record, slug: string, --bare]: nothing -> string {
     catalog: ($design.CATALOG) slug: $slug entry: $entry stories: $stories bare: $bare
     slugs: ($design.CATALOG | get slug | to json -r) slug_js: ($slug | to json -r)
   } | .mj render $design_tpl
+}
+# Two documents compared (n3 #2716), as clip cards: each pair of clips
+# with the words taken out struck through and the words put in marked, and
+# a clip in only one of them whole, said to be taken out or put in. a and
+# b: {id, name, clips: [{id, text}]}; a made-up clip (/design) has an id
+# past any real one.
+def diff-cards [a: record, b: record]: nothing -> string {
+  let word = {changed: "changed clip" same: "clip" added: "clip put in" removed: "clip taken out"}
+  let cards = diff stack-diff $a.clips $b.clips | each {|p|
+    let id = $p.b? | default $p.a?
+    let doc = if $p.b? == null { $a.id } else { $b.id }
+    let raw = $p.text | view esc-html | str replace -a "\n" "&#10;"
+    let c = {id: ($id | into string) kind: response noun: ($word | get $p.change) status: done at: "" label: $"#($id)" href: $"/stacks/($doc)/#c-($id)" html: $p.html raw: $raw}
+    $'<div class="clip-diff" data-change="($p.change)">({c: $c} | .mj render $doc_card_tpl)</div>'
+  }
+  $'<div class="stack-diff">($cards | str join)</div>'
+}
+def diff-page [b: record, ia: int, ib: int]: nothing -> string {
+  let doc = {|i| let st = $b.stacks | get -o ($i | into string); if $st == null { null } else { {id: $i name: $st.name clips: ($st.clips | each {|c| {id: $c text: (.cas ($b.clips | get ($c | into string) | get hash) | into string)} })} } }
+  let a = do $doc $ia
+  let z = do $doc $ib
+  if $a == null or $z == null { return null }
+  {
+    title: $"n3: ($a.name) and ($z.name)" description: "two documents compared" current: "" rev: $CSS_REV pages: [] nav_rev: "" brand: "n3"
+    brand_css: ($b.brand.css? | default "") brand_pick: (if $b.brand?.hue? == null { null } else { $b.brand | select hue chroma } | to json -r) own_stream: true datastar: $DATASTAR_JS_PATH icons: (view icons) sid: "" page_script: ""
+    glance: "" brand_link: "<a id=\"brand-name\" href=\"/\" class=\"brand\">n3</a>" disk: "" rename_area: "" rename_box: ""
+    a: $a b: $z cards: (diff-cards $a $z)
+  } | .mj render $diff_tpl
 }
 def page [fq: any = null]: nothing -> string {
   let f = filter-of $fq
@@ -631,6 +661,11 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
     }
     ["GET" "/tags.json"] => { let b = board; $b.tags? | default {} | values | flatten | append [stashed cleared] | uniq | sort | to json -r }
     ["GET" "/search"] => { search (board) ($req.query.q? | default "") | to json -r | metadata set { merge {'http.response': {headers: {content-type: "application/json"}}} } }
+    ["GET" $d] if ($req.path =~ '^/diff/\d+/\d+/?$') => {
+      let ids = $req.path | parse -r '^/diff/(?<a>\d+)/(?<b>\d+)' | first
+      let html = diff-page (board) ($ids.a | into int) ($ids.b | into int)
+      if $html == null { "No such document" | metadata set { merge {'http.response': {status: 404}} } } else { $html }
+    }
     ["GET" "/stacks.json"] => { (board).stacks | values | sort-by id | to json }
     # a clip's versions, each drawn, oldest first, for stepping back through
     # them (n3 #1108): all at once, so each step after the first is instant

@@ -11,6 +11,17 @@
    neutral-2, a response neutral-1, a response still working info (blue:
    processing), an ask waiting on you warn (amber: it needs you). */
 .card.response { background: var(--neutral-1); }
+/* A document diff (n3 #2716): a clip in only one of the two documents is
+   one put in (ok) or taken out (error); in a changed clip, the words taken
+   out are struck through and the words put in marked, and a fence or table
+   changed whole sits in a block of the same colour. */
+.clip-diff[data-change="added"] .card.response { background: var(--ok-2); }
+.clip-diff[data-change="removed"] .card.response { background: var(--error-2); }
+:is(.stack-diff, .diff-key) del { background: var(--error-3); color: inherit; }
+:is(.stack-diff, .diff-key) ins { background: var(--ok-3); color: inherit; text-decoration: none; }
+.stack-diff .diff-block { padding: 0 var(--size--1); border-radius: var(--radius-1, 4px); }
+.stack-diff .diff-block[data-change="del"] { background: var(--error-2); text-decoration: line-through; }
+.stack-diff .diff-block[data-change="ins"] { background: var(--ok-2); }
 /* Card header: kind, id and state on the left, how long ago on the right. */
 /* The header is the card's status row: a band across the top, edge to edge
    inside the card's border, with how long ago at its right. */

@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{#- /diff/<a>/<b>/ (n3 #2716): two documents compared, clip by clip, as
+    serve.nu's diff-cards draws them. Its own CSS is layout only. -#}
+{% block head %}
+<link rel="stylesheet" href="/static/board.css?v={{ rev }}">
+<style>
+  body { grid-template-columns: minmax(0, 1fr); }
+  body > nav { display: none; }
+  .diff-main { width: min(48rem, 100%); margin: 0 auto; padding: var(--size-1); display: flex; flex-direction: column; gap: var(--size-0); }
+  .diff-main > h1 { margin: 0; font-size: var(--font-size-2); }
+  .diff-main > h1 + p { margin: 0; color: var(--neutral-1-dim); }
+</style>
+{% endblock %}
+{% block main %}
+<section class="diff-main">
+<h1><a href="/stacks/{{ a.id }}/">{{ a.name }}</a> and <a href="/stacks/{{ b.id }}/">{{ b.name }}</a></h1>
+<p class="diff-key">Each clip of <a href="/stacks/{{ b.id }}/">{{ b.name }}</a> against its pair in <a href="/stacks/{{ a.id }}/">{{ a.name }}</a>: the words taken out <del>struck through</del>, the words put in <ins>marked</ins>.</p>
+{{ cards | safe }}
+</section>
+{% endblock %}
