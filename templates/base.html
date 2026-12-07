@@ -866,11 +866,12 @@
         box = el.cloneNode(true);
         layer.setAttribute('aria-label', 'diff');
       } else {
+        // a diagram's SVG, or a treemap's boxes (n3 #2790), in the shape
+        // the card draws it
         box.className = 'diagram';
-        const svg = el.querySelector('svg').cloneNode(true);
-        const vb = svg.viewBox?.baseVal;
-        shape(vb?.width, vb?.height);
-        box.append(svg);
+        const d = el.firstElementChild, r = d.getBoundingClientRect();
+        shape(r.width, r.height);
+        box.append(d.cloneNode(true));
         layer.setAttribute('aria-label', 'diagram');
       }
       const close = document.createElement('button'); close.type = 'button'; close.className = 'zoom-close'; close.textContent = 'Close';

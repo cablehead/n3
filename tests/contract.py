@@ -936,6 +936,28 @@ def visuals_row(b, port):
     assert tm["treemap"] and tm["w"] >= tm["pw"] - 1, f"the treemap doesn't fill the line: {got}"
 
 
+def treemap_zoom(b, port):
+    if mermaid_drawer() is None: return  # diagrams are drawn only where n3-mermaid is built
+    t = request(port, "Where are the new lines?")
+    respond(port, t, {"text": "New lines by file:\n\n```mermaid\ntreemap-beta\n\"Daemon\"\n  \"peer.rs\": 222\n\"Tests\"\n  \"live.rs\": 179\n```"})
+    pg = page(b, port, f"#t-{t}")
+    errors = []
+    pg.on("pageerror", lambda e: errors.append(str(e)))
+    pg.click(f"#nc-{t} figure.diagram .treemap", position={"x": 5, "y": 5})
+    pg.wait_for_timeout(400)
+    got = pg.evaluate("""(t) => {
+      const z = document.querySelector('.zoom > figure > .treemap'), card = document.querySelector(`#nc-${t} figure.diagram .treemap`);
+      if (!z) return null;
+      const a = z.getBoundingClientRect(), c = card.getBoundingClientRect();
+      return {zw: a.width, zh: a.height, cw: c.width, ch: c.height, leaves: z.querySelectorAll('.tm-leaf').length};
+    }""", t)
+    pg.close()
+    assert not errors, f"the click threw: {errors}"
+    assert got, "a click on the treemap opened no zoom"
+    assert got["zw"] > got["cw"] and got["leaves"] == 2, f"the zoomed treemap isn't bigger, with its boxes: {got}"
+    assert abs(got["zw"] / got["zh"] - got["cw"] / got["ch"]) < 0.05, f"the zoomed treemap isn't the card's shape: {got}"
+
+
 def real_store(b, port):
     html = http(port, "/")
     assert 'class="niri-col' in html, "the page has no columns"
@@ -952,7 +974,7 @@ def real_store(b, port):
 CHECKS = {"board.draws": board_draws, "send.new": send_new, "share.target": share_target, "penstar.page": penstar_page, "iphone.page": iphone_page, "respond.inflight": respond_inflight, "ask.pick": ask_pick,
           "followup.menu": followup_menu, "clear.leaves": clear_leaves, "stash.returns": stash_returns, "tag.filter": tag_filter, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
           "focus.document": focus_document, "stack.diff": stack_diff, "tab.focus": tab_focus, "takeout.menu": takeout_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.query": place_query, "clip.link": clip_link, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "annotate": annotate, "thread.tab": thread_tab,
-          "doc.title": doc_title, "live.column": live_column, "live.move": live_move, "rec.take": rec_take, "video.inline": video_inline, "clip.versions": clip_versions, "design.draws": design_draws, "treemap.draws": treemap_draws, "visuals.row": visuals_row, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "real.store": real_store}
+          "doc.title": doc_title, "live.column": live_column, "live.move": live_move, "rec.take": rec_take, "video.inline": video_inline, "clip.versions": clip_versions, "design.draws": design_draws, "treemap.draws": treemap_draws, "visuals.row": visuals_row, "treemap.zoom": treemap_zoom, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "real.store": real_store}
 
 
 def main():
