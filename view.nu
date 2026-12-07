@@ -37,8 +37,8 @@ def ago-text [ms: int]: nothing -> string {
   if $s < 60 { $"($s)s ago" } else if $s < 3600 { $"($m)m (do $two $sec)s ago" } else if $s < 86400 { $"($h)h (do $two $m)m (do $two $sec)s ago" } else { $"($d)d ($h)h ago" }
 }
 
-# A card's Markdown as n2 draws it: a ```mermaid fence becomes an SVG,
-# drawn on the server by n3-mermaid (tools/n3-mermaid, built to bin/), or
+# A card's Markdown as n2 draws it: a ```mermaid fence becomes an SVG, or
+# a treemap's HTML, drawn on the server by n3-mermaid (tools/n3-mermaid, built to bin/), or
 # the program N3_MERMAID names.
 # A ```diff fence, drawn: each line marked as added, removed, a hunk's
 # head or a file's, and the lines added and removed counted above it
@@ -87,7 +87,7 @@ def md-mermaid [trusted: bool]: string -> string {
   $diagrams | enumerate | reduce --fold ($drawn | get __html) {|d, html|
     # no drawer installed: the diagram shows as its source
     let run = if ($mermaid | path exists) { do { $d.item | ^$mermaid $"d-($d.item | hash md5 | str substring 0..<10)" } | complete } else { {exit_code: 1 stdout: ""} }
-    let out = if $run.exit_code == 0 and ($run.stdout | str starts-with "<svg") { $"<figure class=\"diagram\">($run.stdout)</figure>" } else { $"<pre>($d.item | esc-html)</pre>" }
+    let out = if $run.exit_code == 0 and ($run.stdout | str starts-with "<") { $"<figure class=\"diagram\">($run.stdout)</figure>" } else { $"<pre>($d.item | esc-html)</pre>" }
     $html | str replace $"<p>N3DIAGRAM($d.index)</p>" $out
   }
 }

@@ -812,21 +812,23 @@ def treemap_draws(b, port):
     if drawer is None: return  # diagrams are drawn only where n3-mermaid is built
     src = 'treemap-beta\n"Server"\n    "sync.rs": 310\n    "store.rs": 140\n"Tests"\n    "sync_tests.rs": 420\n'
     run = subprocess.run([drawer, "d-tm"], input=src, capture_output=True, text=True)
-    svg = run.stdout
-    assert 'aria-roledescription="treemap"' in svg, f"the drawer drew no treemap: {run.stderr.strip()[:200]}"
-    assert 'class="treemapLeaf section1"' in svg and 'class="treemapLeaf section2"' in svg, "a box isn't marked with its section"
-    ctx = b.new_context(); pg = ctx.new_page()
-    pg.set_content(f'<link rel="stylesheet" href="http://127.0.0.1:{port}/static/stellar.css"><link rel="stylesheet" href="http://127.0.0.1:{port}/static/board.css"><figure class="diagram">{svg}</figure>')
+    html = run.stdout
+    assert html.startswith('<div class="treemap"'), f"the drawer drew no HTML treemap: {run.stderr.strip()[:200]}"
+    assert 'class="tm-leaf k1"' in html and 'class="tm-leaf k2"' in html, "a box isn't marked with its section"
+    ctx = b.new_context(viewport={"width": 480, "height": 800}); pg = ctx.new_page()
+    pg.set_content(f'<link rel="stylesheet" href="http://127.0.0.1:{port}/static/stellar.css"><link rel="stylesheet" href="http://127.0.0.1:{port}/static/board.css"><figure class="diagram">{html}</figure>')
     pg.wait_for_load_state("load")
     got = pg.evaluate("""() => {
-      const svg = document.querySelector('figure.diagram svg');
-      const as = (v) => { const r = document.createElementNS('http://www.w3.org/2000/svg', 'rect'); r.style.fill = v; svg.appendChild(r); const c = getComputedStyle(r).fill; r.remove(); return c; };
-      const leaf = svg.querySelector('.treemapLeaf.section2'), label = leaf.parentElement.querySelector('.treemapLabel');
-      return {box: getComputedStyle(leaf).fill, palette: as('var(--chart-qualitative-2)'), words: getComputedStyle(label).fill, on: as('var(--chart-qualitative-2-on)')};
+      const as = (v, prop) => { const d = document.createElement('div'); d.style[prop] = v; document.body.appendChild(d); const c = getComputedStyle(d)[prop]; d.remove(); return c; };
+      const leaf = document.querySelector('.treemap > .tm-leaf.k2'), name = leaf.querySelector('.tm-name');
+      return {box: getComputedStyle(leaf).backgroundColor, palette: as('var(--chart-qualitative-2)', 'backgroundColor'),
+              words: getComputedStyle(name).color, on: as('var(--chart-qualitative-2-on)', 'color'),
+              size: getComputedStyle(name).fontSize, card: as('var(--font-size--1)', 'fontSize'), shown: name.getBoundingClientRect().width > 0};
     }""")
     ctx.close()
     assert got["box"] == got["palette"], f"a box in the second section isn't the palette's second colour: {got}"
     assert got["words"] == got["on"], f"a box's words aren't the colour drawn on it: {got}"
+    assert got["size"] == got["card"] and got["shown"], f"a box's words aren't the card's own text size in a narrow column: {got}"
 
 
 def real_store(b, port):

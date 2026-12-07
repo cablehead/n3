@@ -53,7 +53,7 @@
     {"id": "iphone.page", "says": "a request from an iPhone (its user agent names iPhone) gets n3's own iPhone page, which links the manifest; pai-sho's share extension, and any other browser, still gets the board"},
     {"id": "penstar.page", "says": "a request from the Penstar (its user agent names N10Pro) gets n3's own Penstar page, with the connection status turning live; any other browser still gets the board"},
     {"id": "design.draws", "says": "every /design page draws"},
-    {"id": "treemap.draws", "says": "where n3-mermaid is built, a card's treemap (Mermaid's treemap-beta) draws each section's boxes in the board's chart palette, with their words in the colour drawn on it"},
+    {"id": "treemap.draws", "says": "where n3-mermaid is built, a card's treemap (Mermaid's treemap-beta) is HTML: each section's boxes in the board's chart palette, their words in the colour drawn on it, at the card's own text size even in a narrow column"},
     {"id": "real.store", "says": "the board draws from a copy of the real store, a new /sse connection gets its columns, and a new thread is drawn"}
   ]
 }

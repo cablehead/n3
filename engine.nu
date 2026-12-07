@@ -396,7 +396,7 @@ def lint-diagram []: record<n: int, src: string> -> list<string> {
   let drawer = $env.N3_MERMAID? | default ($here | path join bin n3-mermaid)
   if not ($drawer | path exists) { return [] }
   let run = do { $d.src | ^$drawer check } | complete
-  if $run.exit_code == 0 and ($run.stdout | str starts-with "<svg") { return [] }
+  if $run.exit_code == 0 and ($run.stdout | str starts-with "<") { return [] }
   let why = $run.stdout + $run.stderr | lines | where {|l| $l | str trim | is-not-empty } | first | default "no picture"
   [$"diagram: line ($d.n): the board can't draw it: ($why | str substring 0..<120)"]
 }

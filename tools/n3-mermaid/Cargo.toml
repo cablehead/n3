@@ -2,7 +2,7 @@
 name = "n3-mermaid"
 version = "0.1.0"
 edition = "2021"
-description = "Draws one Mermaid diagram to SVG for n2: its text on stdin, the SVG on stdout, or what is wrong with it on stderr."
+description = "Draws one Mermaid diagram to SVG for n2, or a treemap to HTML: its text on stdin, the drawing on stdout, or what is wrong with it on stderr."
 license = "MIT OR Apache-2.0"
 publish = false
 
@@ -10,6 +10,8 @@ publish = false
 # Flowcharts, sequence diagrams, pie charts, bar charts (xychart), Gantt charts and treemaps to SVG, and no
 # more: the default features add ELK layout (EPL-2.0) and math rendering.
 merman = { version = "0.9.2", default-features = false, features = ["svg", "diagram-flowchart", "diagram-sequence", "diagram-pie", "diagram-xychart", "diagram-gantt", "diagram-treemap"] }
+# the treemap's layout, read as JSON
+serde_json = "1"
 
 [profile.release]
 strip = true

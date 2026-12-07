@@ -42,7 +42,7 @@ N3_SIGN="Apple Development: <you>" tools/n3-rec/build.sh
 
 ### Diagrams
 
-n3 renders Mermaid diagrams inside cards as SVG on the server through `n3-mermaid`: flowcharts, sequence diagrams, pie and bar charts, Gantt charts and treemaps. Its Rust source lives in `tools/n3-mermaid` and uses [merman](https://crates.io/crates/merman). n3 runs without it by showing each diagram as its source text.
+n3 renders Mermaid diagrams inside cards on the server through `n3-mermaid`: flowcharts, sequence diagrams, pie and bar charts and Gantt charts as SVG, and treemaps as HTML. Its Rust source lives in `tools/n3-mermaid` and uses [merman](https://crates.io/crates/merman). n3 runs without it by showing each diagram as its source text.
 
 Build `n3-mermaid` on each machine with Rust 1.95 or later, and again whenever `tools/n3-mermaid` changes.
 

@@ -596,6 +596,7 @@ name = "n3-mermaid"
 version = "0.1.0"
 dependencies = [
  "merman",
+ "serde_json",
 ]
 
 [[package]]

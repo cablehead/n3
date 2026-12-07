@@ -1,5 +1,5 @@
 //! One Mermaid diagram to SVG, for n2's cards and pages: the diagram's text
-//! on stdin, the SVG on stdout. The first argument, if any, is the diagram's
+//! on stdin, the SVG on stdout. A treemap comes out as HTML instead. The first argument, if any, is the diagram's
 //! id: its markers and styles are named by it, so several diagrams on one
 //! page do not take each other's. A diagram that cannot be drawn exits 1 with
 //! what is wrong on stderr, which n2 shows in place of the picture, inside
@@ -26,13 +26,23 @@ fn main() -> ExitCode {
         eprintln!("could not read the diagram: {e}");
         return ExitCode::FAILURE;
     }
+    if text.trim_start().starts_with("treemap") {
+        return match treemap_html(&text) {
+            Ok(html) if io::stdout().write_all(html.as_bytes()).is_ok() => ExitCode::SUCCESS,
+            Ok(_) => ExitCode::FAILURE,
+            Err(e) => {
+                eprintln!("{e}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     let mut svg_request = SvgRequest::default();
     svg_request.options.diagram_id = std::env::args().nth(1);
     svg_request.environment = SvgEnvironment::deterministic().with_text_measurement_policy(arial_widths());
     let request = RenderRequest::svg(&text, OperationControl::new(), svg_request);
     match Renderer::new().render(request) {
         Ok(RenderOutput::Svg(Some(svg))) => {
-            let svg = treemap_sections(&thin_crowded_labels(&bars_from_zero_side_by_side(&widen_labels(svg.svg()), &text)));
+            let svg = thin_crowded_labels(&bars_from_zero_side_by_side(&widen_labels(svg.svg()), &text));
             if io::stdout().write_all(svg.as_bytes()).is_err() {
                 return ExitCode::FAILURE;
             }
@@ -197,81 +207,6 @@ fn thin_crowded_labels(svg: &str) -> String {
     out
 }
 
-/// A treemap (treemap-beta) colours each section, and each box in it, by an
-/// `hsl()` fill of its own, and its words by an inline `fill`, so the board's
-/// stylesheet can't give them its chart palette. Mark each box with its
-/// section's class (`sectionN`, as merman marks the section), found by the
-/// fill they share, and drop the words' fills, inline and in the style
-/// block, so the page colours them all (n3 #2579).
-fn treemap_sections(svg: &str) -> String {
-    if !svg.contains("aria-roledescription=\"treemap\"") { return svg.to_string() }
-    let tag_at = |at: usize| -> (usize, usize) {
-        let start = svg[..at].rfind('<').unwrap_or(at);
-        let end = svg[at..].find('>').map(|e| at + e + 1).unwrap_or(svg.len());
-        (start, end)
-    };
-    let attr = |tag: &str, name: &str| -> Option<String> {
-        let k = tag.find(&format!(" {name}=\""))? + name.len() + 3;
-        Some(tag[k..].split('"').next()?.to_string())
-    };
-    // each section's fill, and its class
-    let mut sections: Vec<(String, String)> = Vec::new();
-    let mut at = 0;
-    while let Some(k) = svg[at..].find("class=\"treemapSection section").map(|k| at + k) {
-        let (s, e) = tag_at(k);
-        let tag = &svg[s..e];
-        if let (Some(class), Some(fill)) = (attr(tag, "class"), attr(tag, "fill")) {
-            if let Some(name) = class.split(' ').find(|c| c.starts_with("section")) {
-                sections.push((fill, name.to_string()));
-            }
-        }
-        at = e;
-    }
-    // the style block colours the words too, by the diagram's id, which
-    // outranks the page's rules: drop its fills for the treemap's classes
-    let restyled;
-    let svg = match (svg.find("<style>"), svg.find("</style>")) {
-        (Some(a), Some(b)) if a < b => {
-            let rules: Vec<String> = svg[a + 7..b].split('}').map(|rule| {
-                let Some((sel, body)) = rule.split_once('{') else { return rule.to_string() };
-                if !sel.contains(".treemap") { return rule.to_string() }
-                let kept: Vec<&str> = body.split(';').filter(|d| !d.trim().starts_with("fill")).collect();
-                format!("{sel}{{{}", kept.join(";"))
-            }).collect();
-            restyled = format!("{}{}{}", &svg[..a + 7], rules.join("}"), &svg[b..]);
-            restyled.as_str()
-        }
-        _ => svg,
-    };
-    let mut out = String::with_capacity(svg.len());
-    let mut last = 0;
-    let mut at = 0;
-    while let Some(k) = svg[at..].find("<").map(|k| at + k) {
-        let e = svg[k..].find('>').map(|e| k + e + 1).unwrap_or(svg.len());
-        let tag = &svg[k..e];
-        let mut new = None;
-        if tag.contains("class=\"treemapLeaf\"") {
-            if let Some(fill) = attr(tag, "fill") {
-                if let Some((_, name)) = sections.iter().find(|(f, _)| *f == fill) {
-                    new = Some(tag.replace("class=\"treemapLeaf\"", &format!("class=\"treemapLeaf {name}\"")));
-                }
-            }
-        } else if tag.starts_with("<text") && tag.contains("class=\"treemap") {
-            if let Some(style) = attr(tag, "style") {
-                let kept: Vec<&str> = style.split(';').filter(|d| !d.trim().starts_with("fill")).collect();
-                new = Some(tag.replace(&format!(" style=\"{style}\""), &format!(" style=\"{}\"", kept.join(";"))));
-            }
-        }
-        if let Some(n) = new {
-            out.push_str(&svg[last..k]);
-            out.push_str(&n);
-            last = e;
-        }
-        at = e;
-    }
-    out.push_str(&svg[last..]);
-    out
-}
 
 /// Raises the div's `width` and `max-width` to `width` where they are
 /// narrower; leaves every other style alone.
@@ -335,4 +270,69 @@ fn arial_widths() -> TextMeasurementPolicy {
     let identity = TextMeasurementProfileIdentity::new(id, "1").expect("a valid version");
     let measurer = DeterministicTextMeasurer::default().with_width_callback(arial_width_px);
     TextMeasurementPolicy::uniform(TextMeasurementProfile::new(identity, measurer))
+}
+
+/// A treemap as HTML: a box for each section and each part, placed where
+/// merman's layout puts it, in percent of the whole, so the words are the
+/// page's own text at its own size, not a picture scaled down to fit a
+/// narrow column (n3 #2640). Each box carries its top section's place in
+/// the chart palette (`k1` to `k12`), and its name and value as a title.
+fn treemap_html(text: &str) -> Result<String, String> {
+    let request = RenderRequest::layout_json(text, OperationControl::new(), SvgRequest::default());
+    let out = match Renderer::new().render(request) {
+        Ok(RenderOutput::LayoutJson(Some(out))) => out,
+        Ok(_) => return Err("not a treemap".into()),
+        Err(e) => return Err(e.to_string()),
+    };
+    let t = &out.layout().as_value()["layout"]["TreemapDiagram"];
+    struct B { name: String, value: f64, x0: f64, y0: f64, x1: f64, y1: f64, depth: i64, leaf: bool }
+    let boxes = |key: &str, leaf: bool| -> Vec<B> {
+        t[key].as_array().map(|a| a.iter().map(|v| B {
+            name: v["name"].as_str().unwrap_or("").to_string(),
+            value: v["value"].as_f64().unwrap_or(0.0),
+            x0: v["x0"].as_f64().unwrap_or(0.0), y0: v["y0"].as_f64().unwrap_or(0.0),
+            x1: v["x1"].as_f64().unwrap_or(0.0), y1: v["y1"].as_f64().unwrap_or(0.0),
+            depth: v["depth"].as_i64().unwrap_or(1), leaf,
+        }).collect()).unwrap_or_default()
+    };
+    // the root section is the whole, its own header empty: leave it out
+    let all: Vec<B> = boxes("sections", false).into_iter().filter(|b| b.depth > 0).chain(boxes("leaves", true)).collect();
+    if all.is_empty() { return Err("the treemap has nothing in it".into()) }
+    let (fx0, fy0) = all.iter().fold((f64::MAX, f64::MAX), |a, b| (a.0.min(b.x0), a.1.min(b.y0)));
+    let (fx1, fy1) = all.iter().fold((f64::MIN, f64::MIN), |a, b| (a.0.max(b.x1), a.1.max(b.y1)));
+    let (fw, fh) = (fx1 - fx0, fy1 - fy0);
+    let tops: Vec<&B> = all.iter().filter(|b| !b.leaf && b.depth == 1).collect();
+    let k = |b: &B| {
+        let (cx, cy) = ((b.x0 + b.x1) / 2.0, (b.y0 + b.y1) / 2.0);
+        tops.iter().position(|s| s.x0 <= cx && cx <= s.x1 && s.y0 <= cy && cy <= s.y1).unwrap_or(0) % 12 + 1
+    };
+    let show = t["show_values"].as_bool().unwrap_or(true);
+    let mut html = format!("<div class=\"treemap\" role=\"img\" aria-label=\"{}\" style=\"--tm-aspect: {:.0} / {:.0}\">",
+        esc(t["title"].as_str().unwrap_or("treemap")), fw, fh);
+    for b in &all {
+        let value = if show { format!("<span class=\"tm-value\">{}</span>", thousands(b.value)) } else { String::new() };
+        html.push_str(&format!(
+            "<div class=\"{} k{}\" style=\"--x: {:.3}; --y: {:.3}; --w: {:.3}; --h: {:.3}\" title=\"{}: {}\"><span class=\"tm-name\">{}</span>{}</div>",
+            if b.leaf { "tm-leaf" } else { "tm-section" }, k(b),
+            (b.x0 - fx0) / fw * 100.0, (b.y0 - fy0) / fh * 100.0, (b.x1 - b.x0) / fw * 100.0, (b.y1 - b.y0) / fh * 100.0,
+            esc(&b.name), thousands(b.value), esc(&b.name), value));
+    }
+    html.push_str("</div>");
+    Ok(html)
+}
+
+/// A value as the treemap shows it: whole numbers with commas (1,355).
+fn thousands(v: f64) -> String {
+    if v.fract() != 0.0 { return format!("{v}") }
+    let digits = format!("{}", v.abs() as u64);
+    let mut out = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i) % 3 == 0 { out.push(',') }
+        out.push(c);
+    }
+    if v < 0.0 { format!("-{out}") } else { out }
+}
+
+fn esc(s: &str) -> String {
+    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
 }
