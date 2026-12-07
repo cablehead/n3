@@ -93,7 +93,7 @@ def board-view [rows: list, f: list]: nothing -> record {
     rows: $cs
     counts: (view counts ($rows | where kind == task | where {|t| not $t.meta.cleared } | each {|t| {lane: $t.meta.lane} }))
     cols: (if ($cs | is-empty) { '<div id="niri-cols"><p class="sv-help">No open threads.</p></div>' } else { $"<div id=\"niri-cols\">($cs | get html | str join "\n")</div>" })
-    tabs: ({tabs: $tabs focus: ($f | where {|x| not $x.not and $x.tag =~ '^s\d+$' } | get 0?.tag | default '')} | .mj render $tabs_tpl)
+    tabs: ({tabs: $tabs focus: ($f | where {|x| not $x.not and $x.tag =~ '^s?\d+$' } | get 0?.tag | default '')} | .mj render $tabs_tpl)
   }
 }
 def brand-row [b: record]: nothing -> record { {id: brand kind: brand ms: 0 tags: [] html: ($b.brand.css? | default "") meta: ($b.brand | default {} | reject -o css)} }
@@ -107,7 +107,8 @@ def live-rows []: nothing -> list {
 }
 def cols [b: record, f: list]: nothing -> record { board-view (columns rows $b $column_tpl $doc_card_tpl | append (columns titles-row $b)) $f }
 # a document's name for each s<n>, for the filter chip
-def names-of [rows: list]: nothing -> record { $rows | where kind == stack | reduce --fold {} {|r, acc| $acc | insert $r.id $r.meta.name } }
+# what a filter term names: a document by its name, a thread by its title
+def names-of [rows: list]: nothing -> record { $rows | where kind == stack | reduce --fold ($rows | where id == titles | get 0?.meta | default {}) {|r, acc| $acc | upsert $r.id $r.meta.name } }
 # The patches that bring a page's columns from was (their ids) to rows
 # (in order now), for the columns in ids, which an event changed. One still
 # shown is morphed in place, and the page puts its columns in order by
@@ -204,7 +205,7 @@ def glance [counts: record]: nothing -> string { {counts: $counts home: "/"} | .
 # clicking it opens the Actions menu's Filter mode, which changes it
 def chips [f: list, names: record]: nothing -> string {
   let terms = $f | each {|x| if $x.not { $"-($x.tag)" } else { $x.tag } }
-  let say = {|g| if $g =~ '^s\d+$' { $names | get -o $g | default $g } else { $g } }
+  let say = {|g| if $g =~ '^s?\d+$' { $names | get -o $g | default $g } else { $g } }
   # what differs: each term beyond the usual, and each usual one left out
   let extra = $terms | where $it not-in [-cleared -stashed] | each {|x| if ($x | str starts-with "-") { $"not (do $say ($x | str substring 1..))" } else { do $say $x } }
   let dropped = [cleared stashed] | where {|g| $"-($g)" not-in $terms and $g not-in $terms }

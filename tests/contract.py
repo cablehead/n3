@@ -431,6 +431,19 @@ def tab_focus(b, port):
     pg.wait_for_selector(tab + '[aria-pressed="true"]', timeout=15000)
     pg.click(tab, modifiers=["Shift"])
     pg.wait_for_url(lambda u: f"s{s}" not in u, timeout=15000)
+    # a thread in no document has a tab of its own: Shift-click shows it alone (n3 #2677)
+    o, z = request(port, "a thread to focus alone"), request(port, "a thread focus hides")
+    tab = f'#stack-tabs .stack-tab[data-id="{o}"]'
+    pg.wait_for_selector(tab, timeout=15000)
+    pg.click(tab, modifiers=["Shift"])
+    terms = lambda u: urllib.parse.unquote(urllib.parse.urlparse(u).query).removeprefix("f=").split(",")
+    pg.wait_for_url(lambda u: o in terms(u), timeout=15000)
+    pg.wait_for_selector(tab + '[aria-pressed="true"]', timeout=15000)
+    shown = lambda: pg.evaluate("[...document.querySelectorAll('#niri-cols > .niri-col:not(.gone)')].map((c) => c.dataset.thread)")
+    until(lambda: shown() == [o], f"the thread's focus shows {shown()}, not the thread alone")
+    pg.click(tab, modifiers=["Shift"])
+    pg.wait_for_url(lambda u: o not in terms(u), timeout=15000)
+    until(lambda: z in shown(), "leaving the thread's focus didn't bring the board back")
     pg.close()
 
 

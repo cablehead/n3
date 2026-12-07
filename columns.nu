@@ -29,8 +29,9 @@ export def thread-tags [b: record, t: record]: nothing -> list {
   let any = $docs | flatten | where $it not-in [stashed cleared]
   let every = if ($docs | is-empty) { [] } else { [stashed cleared] | where {|x| $docs | all {|d| $x in $d } } }
   # and the documents themselves: a document's id is a tag its threads
-  # hold, so focus is the filter with that id in it (n3 #633)
-  $own | append $any | append $every | append $t.stacks | uniq
+  # hold, so focus is the filter with that id in it (n3 #633); and the
+  # thread's own id, so focus on a thread alone is the same (n3 #2677)
+  $own | append $any | append $every | append $t.stacks | append ($t.request.id | into string) | uniq
 }
 
 # The rows for the columns named in only (thread numbers, s<n> for a

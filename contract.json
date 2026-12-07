@@ -20,7 +20,7 @@
     {"id": "stream.diag", "says": "a page logs each step of its live stream, as the browser saw it, to local/client.log on the board's host"},
     {"id": "new.folds", "says": "a request sent from the New box folds the box once the board has it"},
     {"id": "tag.zoom", "says": "a thread's tag, and Only tagged in the Filter menu, show the tag's threads, stashed ones too, and not its cleared ones"},
-    {"id": "tab.focus", "says": "Shift-click on a document's tab focuses it, with its tab pressed, and Shift-click again leaves the focus"},
+    {"id": "tab.focus", "says": "Shift-click on a document's tab focuses it, with its tab pressed, and Shift-click again leaves the focus; Shift-click on the tab of a thread in no document shows that thread alone, the same way"},
     {"id": "stack.diff", "says": "/diff/<a>/<b>/ compares two documents clip by clip: in a changed clip the words taken out and put in are marked, and a clip in only one of them shows whole, taken out or put in"},
     {"id": "focus.document", "says": "a document's focus shows the document and its threads, and nothing else"},
     {"id": "takeout.menu", "says": "\"Take out of\" in a thread's menu takes it out of the document it was sent from"},

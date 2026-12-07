@@ -248,7 +248,7 @@
     document.addEventListener('click', (e) => {
       const b = e.target.closest?.('#stack-tabs .stack-tab');
       if (e.target.closest?.('#stack-tabs')) window.n3Note?.(`click in the tabs on ${b ? b.dataset.id : e.target.nodeName}${e.shiftKey ? ', with Shift' : ''}`);
-      if (!b) return; if (e.shiftKey && /^s\d+$/.test(b.dataset.id)) focusOn(b.dataset.id); else go(b.dataset.id);
+      if (!b) return; if (e.shiftKey) focusOn(b.dataset.id, true); else go(b.dataset.id);
     });
     const mark = (scroll, slide, near) => {
       const all = cols();
@@ -428,7 +428,7 @@
       if (filtering) {
         const chip = document.getElementById('filter-chips'), now = (chip?.dataset.f || '').split(',').filter(Boolean);
         const to = (ts) => { location.href = '/?f=' + encodeURIComponent(ts.join(',')); };
-        const say = (x) => { const g = x.replace(/^-/, ''), d = /^s\d+$/.test(g) ? colOf(g)?.querySelector('.stack-head b')?.textContent || `document ${g.slice(1)}` : g; return x.startsWith('-') ? `not ${d}` : d; };
+        const say = (x) => { const g = x.replace(/^-/, ''), d = /^s?\d+$/.test(g) ? colOf(g)?.querySelector('.stack-head b')?.textContent || (g.startsWith('s') ? `document ${g.slice(1)}` : `thread #${g}`) : g; return x.startsWith('-') ? `not ${d}` : d; };
         const usual = now.length === 2 && now.includes('-cleared') && now.includes('-stashed');
         rows = [
           ...now.filter((x) => !t || hit(say(x))).map((x) => ({label: `Take off: ${say(x)}`, run: () => to(now.filter((y) => y !== x))})),
@@ -643,10 +643,12 @@
     // and its threads, as the filter already narrows them. F adds the picked
     // column's document; Esc, or focusing again, takes it off.
     const terms = () => (document.getElementById('filter-chips')?.dataset.f || '').split(',').filter(Boolean);
-    const focused = () => terms().find((x) => /^s\d+$/.test(x)) || '';
-    const focusOn = (id) => {
-      const s = id ? stackOf(colOf(id))[0] || '' : '', rest = terms().filter((x) => !/^s\d+$/.test(x));
-      window.n3Note?.(`focus on ${id || 'nothing'}: document ${s || 'none'}`);
+    // a document's id, or a thread's (n3 #2677): F on a thread in no document,
+    // or Shift-click on its tab, focuses the thread alone
+    const focused = () => terms().find((x) => /^s?\d+$/.test(x)) || '';
+    const focusOn = (id, self = false) => {
+      const s = !id ? '' : self ? id : stackOf(colOf(id))[0] || id, rest = terms().filter((x) => !/^s?\d+$/.test(x));
+      window.n3Note?.(`focus on ${id || 'nothing'}: ${s || 'none'}`);
       location.href = '/?f=' + encodeURIComponent((s && s !== focused() ? [...rest, s] : rest).join(','));
     };
     const newTask = (show = true) => {
