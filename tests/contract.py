@@ -473,6 +473,22 @@ def paste_menu(b, port):
     pg.close()
 
 
+def keys_head(b, port):
+    ids = [json.loads(http(port, "/clips", {"text": f"## Clip {i}\n\nA line."}))["id"] for i in range(3)]
+    s = str(json.loads(http(port, "/stacks", {"name": "Keys to the head", "clips": [int(i) for i in ids]}))["id"])
+    pg = page(b, port, f"?f=s{s}#col-s{s}")
+    picked = lambda: pg.evaluate(f"document.querySelector('#nc-s{s} :is(.card, .stack-head).picked')?.id")
+    pg.click(f"#c-{ids[2]} .card-head .who"); until(lambda: picked() == f"c-{ids[2]}", f"a click didn't pick the last clip: {picked()}")
+    pg.keyboard.press("Shift+K"); until(lambda: picked() == f"c-{ids[0]}", f"Shift+K didn't pick the first clip: {picked()}")
+    pg.keyboard.press("Shift+K"); until(lambda: picked() == f"sh-{s}", f"a second Shift+K didn't pick the document: {picked()}")
+    # a redraw from the live stream can drop the column's mark for a moment, until the page marks it again
+    looks = lambda: pg.evaluate(f"[...document.querySelectorAll('#nc-s{s} > .stack-clips > .doc-card > .card')].map((k) => [getComputedStyle(k).opacity, getComputedStyle(k).boxShadow !== 'none'])")
+    until(lambda: (lambda l: l and all(o == "1" and sh for o, sh in l))(looks()), f"with the document picked, not every clip shows as picked: {looks()}")
+    pg.keyboard.press("j"); until(lambda: picked() == f"c-{ids[0]}", f"J from the document didn't pick its first clip: {picked()}")
+    pg.keyboard.press("k"); until(lambda: picked() == f"sh-{s}", f"K from the first clip didn't pick the document: {picked()}")
+    pg.close()
+
+
 def keys_jk(b, port):
     t = request(port, "a task with cards to step through")
     for i in range(3): respond(port, t, {"text": f"Card {i}.", "status": "done"})
@@ -973,7 +989,7 @@ def real_store(b, port):
 
 CHECKS = {"board.draws": board_draws, "send.new": send_new, "share.target": share_target, "penstar.page": penstar_page, "iphone.page": iphone_page, "respond.inflight": respond_inflight, "ask.pick": ask_pick,
           "followup.menu": followup_menu, "clear.leaves": clear_leaves, "stash.returns": stash_returns, "tag.filter": tag_filter, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
-          "focus.document": focus_document, "stack.diff": stack_diff, "tab.focus": tab_focus, "takeout.menu": takeout_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.query": place_query, "clip.link": clip_link, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "annotate": annotate, "thread.tab": thread_tab,
+          "focus.document": focus_document, "stack.diff": stack_diff, "tab.focus": tab_focus, "takeout.menu": takeout_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.head": keys_head, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.query": place_query, "clip.link": clip_link, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "annotate": annotate, "thread.tab": thread_tab,
           "doc.title": doc_title, "live.column": live_column, "live.move": live_move, "rec.take": rec_take, "video.inline": video_inline, "clip.versions": clip_versions, "design.draws": design_draws, "treemap.draws": treemap_draws, "visuals.row": visuals_row, "treemap.zoom": treemap_zoom, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "real.store": real_store}
 
 

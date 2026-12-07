@@ -462,13 +462,14 @@ figure.diff pre code > span.file { color: var(--neutral-1-dim); font-weight: 600
 .niri-col.here { margin-bottom: 0; border-radius: 0; background: var(--primary-4); box-shadow: var(--shadow-3); clip-path: inset(0 -2rem); }
 /* the picked column's picked card, as a stack page picks a clip: the
    others dimmed, it raised (n2 #13723) */
-.niri-col.here .card:not(.picked) { opacity: 0.6; }
+/* With a document's head picked, the whole document is: every clip shows as picked (n3 #2698). */
+.niri-col.here:not(:has(> .stack-head.picked)) .card:not(.picked) { opacity: 0.6; }
 /* a column is two rows: a document's title, or a thread's documents and
    tags, then its clips or cards scrolling under it, so the first row stays
    in view without being pinned (n3 #778, #964) */
 .niri-col:is(.stack-col, .thread) { display: flex; flex-direction: column; overflow: hidden; }
 .niri-col:is(.stack-col, .thread) > :is(.stack-clips, .thread-cards) { flex: 1; min-height: 0; overflow-y: auto; }
-.niri-col.here :is(.card, .stack-head).picked { box-shadow: var(--shadow-2); }
+.niri-col.here :is(.card, .stack-head).picked, .niri-col.here:has(> .stack-head.picked) > .stack-clips > .doc-card > .card { box-shadow: var(--shadow-2); }
 /* room left around a card the movement keys bring into view (n3 #945) */
 .niri-col .card { scroll-margin-block: var(--size-1); }
 

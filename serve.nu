@@ -224,7 +224,9 @@ def design-page [b: record, slug: string, --bare]: nothing -> string {
       if ($e.item.html? != null) { {label: $e.item.label html: $e.item.html} } else if ($e.item.diff? != null) { {label: $e.item.label html: (diff-cards $e.item.diff.a $e.item.diff.b)} } else {
         let d = design board (900000 + ($e.index + 1) * 1000) (do $e.item.frames (900000 + ($e.index + 1) * 1000))
         let v = cols $d (if $e.item.focus? == null { [] } else { filter-of (do $e.item.focus (900000 + ($e.index + 1) * 1000)) })
-        {label: $e.item.label html: (if ($e.item.part? | default "") == "tabs" { $'<div class="bar">($v.tabs)</div>' } else { ($e.item.controls? | default "") + $v.cols })}
+        # a story with pick: head shows its document as you see it with the head picked (n3 #2698)
+        let cols = if ($e.item.pick? | default "") == "head" { $v.cols | str replace 'niri-col' 'niri-col here' | str replace 'class="stack-head"' 'class="stack-head picked"' } else { $v.cols }
+        {label: $e.item.label html: (if ($e.item.part? | default "") == "tabs" { $'<div class="bar">($v.tabs)</div>' } else { ($e.item.controls? | default "") + $cols })}
       }
     }
   }
