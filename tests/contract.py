@@ -589,6 +589,7 @@ def board_name(b, port):
     page_html = lambda: http(port, "/")
     until(lambda: "<title>Contract host</title>" in page_html(), "the tab title isn't the new name")
     assert 'id="brand-name" href="/" class="brand">Contract host<' in page_html(), "the top bar doesn't show the new name"
+    assert 'class="brand">Contract host</a><button type="button" id="brand"' in page_html(), "the name and colour square isn't right after the name"
     # a colour change keeps the name
     http(port, "/brand", {"hue": 200, "chroma": 0.02, "css": ":root { --neutral-1: #f4f6f7; } :root.dark { --neutral-1: #101314; }"})
     until(lambda: "<title>Contract host</title>" in page_html(), "changing the colour lost the name")
