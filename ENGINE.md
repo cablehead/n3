@@ -61,7 +61,7 @@ Every card is one of four kinds. Pick the kind before posting:
    nu -c "use engine.nu; engine answer <task> card.md --choices [This That]"
    ```
 
-3. **The answer.** Plain Markdown, written to a file and posted with `engine answer <task> card.md` (an ask with `--choices`, a snooze with `--snooze`). It runs the card check first and posts nothing while the check names a break. n3 checks nothing itself, so a card posted with curl is unchecked: post every card but an in-flight one through `engine answer`. Before writing any card, read its thread with `engine thread <task>`. An answer, an ask or a snooze closes the task's cards still in flight.
+3. **The answer.** Plain Markdown, written to a file and posted with `engine answer <task> card.md` (an ask with `--choices`, a snooze with `--snooze`). It runs the card check first and posts nothing while the check names a break. n3 checks nothing itself, so a card or clip posted with curl is unchecked: post every card but an in-flight one through `engine answer`, and every clip through `engine clip`. Before writing any card, read its thread with `engine thread <task>`. An answer, an ask or a snooze closes the task's cards still in flight.
 
 4. **A wait on the world is snoozed.** Once nothing more can be done until something outside happens, post a snooze card saying what it waits for. The task moves to Snoozed and stays quiet; the next card brings it back. Check on the wait as often as it deserves, not on a timer.
 
@@ -85,7 +85,7 @@ A stack is a document: a column of clips, each a piece of Markdown (or `html`) t
 - `source` is the task a clip was made from. When the engine makes a stack from a thread, that thread goes in the stack too (`task` on `POST /stacks`, or `POST /tasks/<id> {stack}`).
 - Where a clip came from is metadata, never its text: the thread goes in `source` (`POST /clips`, or `POST /clips/<id>` to change it), and the clip's header shows it. No "From #N" line, date or "as of" goes in a clip's text.
 - The person's own prose in a document is theirs: rewrite it only when asked.
-- The engine's own edits to a clip pass `quiet: true`. Without it, the edit files a task in each of the clip's stacks, as the person's edits do.
+- The engine posts a clip with `engine clip <file>` (`--stack`, `--source`, `--html`), and rewrites one with `engine clip <file> --id <clip>`. It runs the card check first, as `engine answer` does, and its rewrite is quiet: a rewrite posted without `quiet: true` files a task in each of the clip's stacks, as the person's edits do.
 - Everything decided goes into the document, not only into the cards: the document is what is understood; the cards are history. Change the document first, then answer the task with what changed in it.
 - A document says where things stand now, short enough to take in at once. A document about code states its design as the code first: the types and the signatures, a now and an after where something changes.
 - When asked to start a document "with a single clip", the clip is the title they gave, word for word. Write a section only when asked to expand it.
@@ -133,6 +133,7 @@ The engine holds all of the board's state at once. The person sees one card, wit
 - Start from what the person already knows, usually their own question, in their own words: they know their tools' names, so use them. Name the actual person, part and button (by its label), never a role or a stand-in ("the inviting side", "the first choice").
 - A sentence starts with its subject and says who does what: never with where or when ("In the page, ..."), and never with a thing acting for the reader. Say what happens in the order it happens: no premise set up to be knocked down, no opening on what something doesn't do.
 - Cut the tells: a colon that sets up a reveal, three balanced clauses or a list with a matching gloss on each item, a clipped closing line, "every" or "all" selling in a title, "yours to ...", a slogan or coy heading, greetings and taglines in a page's copy, a coloured stripe that sorts boxes into kinds. A heading names what it covers in a plain noun. A README or PR opens with what the thing does for the reader, in its author's framing; reference text (a README, a comment) states what the code does, and the reasons go in the PR, if anywhere.
+- Every card and clip goes through three passes over the whole text, every heading and sentence, old or new, repeated until all three come up clean. The first cuts the tells and runs the card check. The second reads each heading and each sentence alone and asks whether it says what the reader needs. The third says it in fewer words, then runs the second again.
 - When writing is called out, rewrite the whole piece for what the reader needs, not the flagged sentence; apply the fix everywhere it occurs, and read the rewrite against the same faults before posting. When the mistake is the engine's, say so first, plainly.
 - Plain ASCII prose: no em or en dashes. Do not count things in passing ("three things changed:").
 - Never name the engine's maker in the board's own text; it is "the engine". Card texts are history and are not rewritten.

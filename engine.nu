@@ -431,6 +431,30 @@ export def answer [
   http post --insecure --content-type application/json $"($s.url)/respond/($task)" $body
 }
 
+# Post a clip as answer posts a card: the card check first, and nothing is
+# posted while it names a break. A new clip goes in --stack, made from the
+# thread --source; with --id it rewrites that clip instead, quietly, as the
+# engine's own edits are, so the rewrite files no task in the clip's stacks.
+export def clip [
+  file: path
+  --stack: int    # the document a new clip goes in
+  --source: int   # the thread the clip was made from
+  --id: int       # rewrite this clip
+  --html          # the clip is HTML, not Markdown
+] {
+  let s = settings
+  let text = open --raw $file
+  let breaks = $text | card-breaks
+  $breaks | each {|b| print $"($file) ($b)" }
+  if ($breaks | is-not-empty) { error make {msg: "the card check found breaks; nothing was posted"} }
+  let src = if $source == null { {} } else { {source: $source} }
+  if $id != null {
+    http post --insecure --content-type application/json $"($s.url)/clips/($id)" ({clip_text: $text quiet: true} | merge $src)
+  } else {
+    http post --insecure --content-type application/json $"($s.url)/clips" ({text: $text type: (if $html { "html" } else { "Markdown" }) stack: $stack} | merge $src)
+  }
+}
+
 # The contract (contract.json): tests/contract.py checks each promise in
 # WebKit on a throwaway n3 with a fresh store (port 3098), and the last on a
 # copy of the real store (3099), then stops both. Its stores and logs are
