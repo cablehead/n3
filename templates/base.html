@@ -295,10 +295,7 @@
     // A page whose stream carries the heartbeat (data-stream on the body)
     // times the round trip through that stream: POST a nonce, wait for it
     // to come back out on the stream. No echo for 9s: the stream is stuck,
-    // so say so. The page never opens a second stream: Datastar's retry
-    // reconnects this one by itself, and a second request (a new URL each
-    // time) was never cancelled, so a page piled them up, each old one
-    // drawing its stale view when it reconnected (n2 #11060).
+    // so say so, and ask for it again (reopen, below).
     const streams = document.body.hasAttribute('data-stream');
     const beats = new Map(); let lastEcho = performance.now(), beatMs = null;
     // An echo marks the page live at once (edge-triggered), as does the beat
@@ -339,10 +336,16 @@
     // A page whose stream carries the heartbeat needs nothing else: the
     // beat's echo is its liveness and its round trip. Only a page with a
     // stream of its own that does not (the scroll test) still pings.
+    // Stuck, the page asks for its stream again. Setting the element's
+    // data-init again reruns it, and Datastar aborts a stream when the same
+    // element asks for the same address, so the dead one goes rather than
+    // piling up beside the new (n2 #11060). After a restart, Safari left a
+    // page's stream neither failed nor retried for over a minute (n3 #2696).
+    const reopen = () => { const el = document.querySelector('[data-init*="@get("]'); if (el) el.setAttribute('data-init', el.getAttribute('data-init')); };
     const beatTick = () => {
       beat();
       if (misses >= 2) return;
-      if (performance.now() - lastEcho > 9000) { show('slow', 'stream stuck'); lastEcho = performance.now(); }
+      if (performance.now() - lastEcho > 9000) { show('slow', 'stream stuck'); lastEcho = performance.now(); reopen(); }
     };
     // Slow: a round trip over 300ms still works, but you'd feel it.
     const show = (state, text, t) => { el.dataset.state = state; word.textContent = text; ms.textContent = t == null ? '' : `${t}ms`; };
