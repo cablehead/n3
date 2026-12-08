@@ -66,6 +66,7 @@
     {"id": "visuals.row", "says": "pictures and diagrams in a card sit side by side when they fit, each at its own width, and wrap under each other when not; a treemap fills the line"},
     {"id": "treemap.zoom", "says": "a click on a treemap in a card opens it to fill the window, as a diagram does, its boxes in the same shape"},
     {"id": "treemap.draws", "says": "where n3-mermaid is built, a card's treemap (Mermaid's treemap-beta) is HTML: each section's boxes in the board's chart palette, their words in the colour drawn on it, at the card's own text size even in a narrow column"},
+    {"id": "timeline.draws", "says": "a timeline in an html clip (a day report's) draws each dot and hour at its share of its row's track, indents a name a step for each level of --d, and parts chains with a rule across the rows"},
     {"id": "start.kept", "says": "a board started again begins from the fold it kept at its last start, reads only the events after it, and draws the threads from before and after"},
     {"id": "real.store", "says": "the board draws from a copy of the real store, a new /sse connection gets its columns, and a new thread is drawn"}
   ]

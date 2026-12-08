@@ -1110,6 +1110,28 @@ def visuals_row(b, port):
     assert tm["treemap"] and tm["w"] >= tm["pw"] - 1, f"the treemap doesn't fill the line: {got}"
 
 
+# a timeline (n3 #2885), as an html clip writes it: each dot at its --t
+# share of its row's track, and a name indented by its --d
+def timeline_draws(b, port):
+    html = ('<div class="timeline"><div><span></span><span class="tl-track"><time style="--t: 50">12:00</time></span><span></span></div>'
+            '<div><a href="#">A thread</a><span class="tl-track"><i style="--t: 25"></i></span><span>done</span></div><hr>'
+            '<div><a href="#" style="--d: 1">A tangent</a><span class="tl-track"><i style="--t: 75"></i></span><span>cleared</span></div></div>')
+    ctx = b.new_context(viewport={"width": 600, "height": 400}); pg = ctx.new_page()
+    pg.set_content(f'<link rel="stylesheet" href="http://127.0.0.1:{port}/static/stellar.css"><link rel="stylesheet" href="http://127.0.0.1:{port}/static/board.css"><div style="width: 500px">{html}</div>')
+    pg.wait_for_load_state("load")
+    got = pg.evaluate("""() => {
+      const at = (e) => { const t = e.parentElement.getBoundingClientRect(), r = e.getBoundingClientRect(); return Math.round(100 * (r.left + r.width / 2 - t.left) / t.width); };
+      const names = [...document.querySelectorAll('.timeline > div > a')].map((a) => parseFloat(getComputedStyle(a).paddingLeft));
+      const rows = [...document.querySelectorAll('.timeline > div > a')].map((a) => Math.round(a.getBoundingClientRect().top));
+      return {dots: [...document.querySelectorAll('.tl-track > i')].map(at), hour: at(document.querySelector('.tl-track > time')), names, rows,
+              rule: document.querySelector('.timeline > hr').getBoundingClientRect().width, width: document.querySelector('.timeline').getBoundingClientRect().width};
+    }""")
+    ctx.close()
+    assert got["dots"] == [25, 75] and got["hour"] == 50, f"a dot or an hour isn't at its --t share of the track: {got}"
+    assert got["names"][0] == 0 and got["names"][1] > 0, f"a name with --d isn't indented: {got}"
+    assert got["rows"][1] > got["rows"][0] and got["rule"] >= got["width"] - 1, f"the rows don't stack, or the rule doesn't span them: {got}"
+
+
 def treemap_zoom(b, port):
     if mermaid_drawer() is None: return  # diagrams are drawn only where n3-mermaid is built
     t = request(port, "Where are the new lines?")
@@ -1148,7 +1170,7 @@ def real_store(b, port):
 CHECKS = {"board.draws": board_draws, "send.new": send_new, "share.target": share_target, "penstar.page": penstar_page, "iphone.page": iphone_page, "respond.inflight": respond_inflight, "ask.pick": ask_pick,
           "followup.menu": followup_menu, "clear.leaves": clear_leaves, "stash.returns": stash_returns, "tag.filter": tag_filter, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
           "focus.document": focus_document, "stack.diff": stack_diff, "tab.focus": tab_focus, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.head": keys_head, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.query": place_query, "clip.link": clip_link, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "annotate": annotate, "thread.tab": thread_tab,
-          "doc.title": doc_title, "doc.projected": doc_projected, "live.column": live_column, "live.move": live_move, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "design.draws": design_draws, "treemap.draws": treemap_draws, "visuals.row": visuals_row, "treemap.zoom": treemap_zoom, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "start.kept": start_kept, "real.store": real_store}
+          "doc.title": doc_title, "doc.projected": doc_projected, "live.column": live_column, "live.move": live_move, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "design.draws": design_draws, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "treemap.zoom": treemap_zoom, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "start.kept": start_kept, "real.store": real_store}
 
 
 def main():

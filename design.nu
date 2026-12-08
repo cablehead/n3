@@ -235,6 +235,21 @@ export def stories [slug: string]: nothing -> list {
         {topic: "n3.clip" meta: {type: "html" text: "**[xs PR #214](https://github.com/cablehead/xs/pull/214): docs: the page's contents on the right of a wide window**\n\nTry it: on a preview of its branch, in a window over 1300 px wide.\n\n<p data-pr=\"xs #214\" data-state=\"open\" data-checks=\"running\"><span class=\"badge st-info\">open</span> <span class=\"added\">+48</span> <span class=\"removed\">&minus;3</span></p>\n\n- Checks: <span class=\"badge st-ok\">5 passed</span> <span class=\"badge st-info\">2 running</span>\n- Branch: `docs-toc`, into `main`" at: (ago 10)}}
         {topic: "n3.stack" meta: {name: "xs #214 docs: the page's contents on the right" clips: [($b + 1)] at: (ago 10)}}
       ] }}
+      # a timeline, as a day report draws one (n3 #2885)
+      {label: "a timeline in a clip: a row for each thread, a dot for each thing sent to it, a tangent indented under the thread it came from, a rule between chains" frames: {|b| [
+        {topic: "n3.clip" meta: {type: "html" text: r#'<h2>A morning on the board</h2>
+<div class="timeline">
+<div><span></span><span class="tl-track"><time style="--t: 25">10:00</time><time style="--t: 50">11:00</time><time style="--t: 75">12:00</time></span><span></span></div>
+<div><a href="/requests/#t-900">Tablet app choice</a><span class="tl-track"><i style="--t: 3"></i><i style="--t: 9"></i><i style="--t: 31"></i></span><span>done</span></div>
+<div><a href="/requests/#t-901" style="--d: 1">Sending files to the tablet</a><span class="tl-track"><i style="--t: 12"></i><i style="--t: 14"></i><i style="--t: 40"></i></span><span>ask waiting</span></div>
+<hr>
+<div><a href="/requests/#t-902">Keys for the whole stack</a><span class="tl-track"><i style="--t: 52"></i><i style="--t: 61"></i></span><span>done</span></div>
+<div><a href="/requests/#t-903" style="--d: 1">Menu key</a><span class="tl-track"><i style="--t: 66"></i><i style="--t: 80"></i></span><span>cleared</span></div>
+<div><a href="/requests/#t-904" style="--d: 1">Fading a pick</a><span class="tl-track"><i style="--t: 85"></i></span><span>in flight</span></div>
+<div><a href="/requests/#t-905" style="--d: 2">Motion tokens</a><span class="tl-track"><i style="--t: 92"></i><i style="--t: 97"></i></span><span>done</span></div>
+</div>'# at: (ago 20)}}
+        {topic: "n3.stack" meta: {name: "Day reports" clips: [($b + 1)] at: (ago 10)}}
+      ] }}
     ]
     # the PR states clip, moved here from the pr card document (n3 #1331)
     "pr-card" => [
