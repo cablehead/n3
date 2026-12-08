@@ -134,6 +134,7 @@
     const at = document.getElementById('at'), send = document.getElementById('send'), undo = document.getElementById('undo');
     const ctx = ink.getContext('2d'), dpr = window.devicePixelRatio || 1;
     const PALM = 800;
+    const DEVICE = /Supernote/.test(navigator.userAgent) ? 'Supernote' : 'Penstar';
     const pg = pager(pages, doc);
     let line = null, swipe = null, penUp = -Infinity;
     const strokes = [];
@@ -234,9 +235,9 @@
         }
         const nums = ks.map(k => k + 1), list = nums.length === 1 ? `page ${nums[0]}` : `pages ${nums.slice(0, -1).join(', ')} and ${nums.at(-1)}`;
         const [to, body] = {
-          thread: [`/followup/${id}`, {[`fu${id}`]: `Marked up ${list} of this thread on the Penstar.`, [`fu${id}_images`]: urls.join(' ')}],
-          stack: [`/request?page=${encodeURIComponent(`/stacks/${id}/`)}`, {input: `Marked up ${list} of "${name}" on the Penstar.`, input_images: urls.join(' ')}],
-          new: ['/request', {input: 'Wrote a new request on the Penstar.', input_images: urls.join(' ')}],
+          thread: [`/followup/${id}`, {[`fu${id}`]: `Marked up ${list} of this thread on the ${DEVICE}.`, [`fu${id}_images`]: urls.join(' ')}],
+          stack: [`/request?page=${encodeURIComponent(`/stacks/${id}/`)}`, {input: `Marked up ${list} of "${name}" on the ${DEVICE}.`, input_images: urls.join(' ')}],
+          new: ['/request', {input: `Wrote a new request on the ${DEVICE}.`, input_images: urls.join(' ')}],
         }[kind];
         const r = await fetch(to, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(body)});
         if (!r.ok) throw new Error(`request ${r.status}`);

@@ -116,6 +116,7 @@ def share_target(b, port):
 
 
 PENSTAR_UA = "Mozilla/5.0 (Linux; Android 14; N10Pro Build/UQ1A.240205.004.B1; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/116.0.0.0 Safari/537.36"
+SUPERNOTE_UA = "Mozilla/5.0 (Linux; Android 11; Supernote Nomad Build/RQ2A.210505.003; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/109.0.5414.117 Safari/537.36"
 DALVIK_UA = "Dalvik/2.1.0 (Linux; U; Android 14; N10Pro Build/UQ1A.240205.004.B1)"
 
 
@@ -130,11 +131,18 @@ def share_screenshots(b, port):
 
 def penstar_page(b, port):
     assert "niri-col" in http(port, "/"), "the board isn't drawn for other browsers"
-    ctx = b.new_context(user_agent=PENSTAR_UA, viewport={"width": 930, "height": 1240})
-    pg = ctx.new_page(); pg.goto(f"http://127.0.0.1:{port}/")
-    assert pg.query_selector(".niri-col") is None and pg.query_selector("ul.stacks") is not None, "the Penstar got the board"
-    pg.wait_for_function("document.getElementById('conn').dataset.state === 'live'", timeout=8000)
-    ctx.close()
+    for ua in (PENSTAR_UA, SUPERNOTE_UA):
+        ctx = b.new_context(user_agent=ua, viewport={"width": 930, "height": 1240})
+        pg = ctx.new_page(); pg.goto(f"http://127.0.0.1:{port}/")
+        assert pg.query_selector(".niri-col") is None and pg.query_selector("ul.stacks") is not None, f"the board went to {ua}"
+        pg.wait_for_function("document.getElementById('conn').dataset.state === 'live'", timeout=8000)
+        if ua == SUPERNOTE_UA:
+            # a page the Supernote sends says it came from the Supernote
+            pg.goto(f"http://127.0.0.1:{port}/new"); box = pg.wait_for_selector("#ink").bounding_box()
+            pg.mouse.move(box["x"] + 100, box["y"] + 300); pg.mouse.down(); pg.mouse.move(box["x"] + 400, box["y"] + 360); pg.mouse.up()
+            pg.click("#send"); pg.wait_for_function("document.getElementById('at').textContent.startsWith('sent')", timeout=20000)
+            until(lambda: next((c for c in cards(port) if c["text"] == "Wrote a new request on the Supernote."), None), "the Supernote's page didn't say where it came from")
+        ctx.close()
 
 
 def penstar_count(b, port):
