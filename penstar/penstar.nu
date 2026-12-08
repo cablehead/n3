@@ -5,9 +5,9 @@
 #
 # The page lists the threads, then the stacks that hold clips, the one
 # changed last first (n3 #2979, #2999). ?t=<id> opens a thread and ?s=<id>
-# a stack, as one page to read and write on in ink; Send posts the marked
-# stretches as pictures through the board's own /upload, then /followup
-# for a thread or /request for a stack.
+# a stack, in pages to turn and write on in ink; Send posts the marked
+# pages as pictures through the board's own /upload, then /followup for a
+# thread or /request for a stack.
 use ../fold.nu
 use ../view.nu
 
