@@ -114,9 +114,32 @@ def penstar_page(b, port):
     assert "niri-col" in http(port, "/"), "the board isn't drawn for other browsers"
     ctx = b.new_context(user_agent=PENSTAR_UA, viewport={"width": 930, "height": 1240})
     pg = ctx.new_page(); pg.goto(f"http://127.0.0.1:{port}/")
-    assert pg.query_selector(".niri-col") is None and "Hello, Penstar" in pg.content(), "the Penstar got the board"
+    assert pg.query_selector(".niri-col") is None and pg.query_selector("ul.stacks") is not None, "the Penstar got the board"
     pg.wait_for_function("document.getElementById('conn').dataset.state === 'live'", timeout=8000)
     ctx.close()
+
+
+def penstar_read(b, port):
+    s = document(port, "Penstar read", clips=6)
+    ctx = b.new_context(user_agent=PENSTAR_UA, viewport={"width": 930, "height": 1240})
+    pg = ctx.new_page(); pg.goto(f"http://127.0.0.1:{port}/")
+    pg.click(f'a[href="/?s={s}"]'); pg.wait_for_selector("#ink")
+    at = lambda: pg.inner_text("#at")
+    assert at().startswith("page 1 of ") and not at().endswith(" 1"), f"the stack isn't in pages: {at()}"
+    first = pg.evaluate("document.querySelector('.clip').getBoundingClientRect().left")
+    pg.click("#next"); assert at().startswith("page 2 of "), at()
+    assert pg.evaluate("document.querySelector('.clip').getBoundingClientRect().left") < first, "Next didn't turn the page"
+    assert pg.is_disabled("#send"), "Send is on with nothing marked"
+    box = pg.query_selector("#ink").bounding_box()
+    pg.mouse.move(box["x"] + 100, box["y"] + 100); pg.mouse.down(); pg.mouse.move(box["x"] + 400, box["y"] + 160); pg.mouse.up()
+    pg.click("#send"); pg.wait_for_function("document.getElementById('at').textContent.startsWith('sent')", timeout=20000)
+    ctx.close()
+    c = until(lambda: next((c for c in cards(port) if c["text"] == 'Marked up page 2 of "Penstar read" on the Penstar.'), None), "the marked page wasn't filed")
+    assert c.get("page") == f"/stacks/{s}/" and len(c.get("images") or []) == 1, c
+    png = urllib.request.urlopen(f"http://127.0.0.1:{port}{c['images'][0]}", timeout=10).read()
+    assert png[:8] == b"\x89PNG\r\n\x1a\n" and len(png) > 20000, f"the page's picture is {len(png)} bytes"
+    # the columns actor draws the stack a moment after the fold has the card
+    until(lambda: f'id="nc-{c["id"]}"' in http(port, f"/?f=s{s}"), "the filed thread didn't join the stack", timeout=15)
 
 
 
@@ -1167,7 +1190,7 @@ def real_store(b, port):
     until(lambda: on_board(port, t), "a new thread on the real store wasn't drawn: is the columns actor still running?")
 
 
-CHECKS = {"board.draws": board_draws, "send.new": send_new, "share.target": share_target, "penstar.page": penstar_page, "iphone.page": iphone_page, "respond.inflight": respond_inflight, "ask.pick": ask_pick,
+CHECKS = {"board.draws": board_draws, "send.new": send_new, "share.target": share_target, "penstar.page": penstar_page, "penstar.read": penstar_read, "iphone.page": iphone_page, "respond.inflight": respond_inflight, "ask.pick": ask_pick,
           "followup.menu": followup_menu, "clear.leaves": clear_leaves, "stash.returns": stash_returns, "tag.filter": tag_filter, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
           "focus.document": focus_document, "stack.diff": stack_diff, "tab.focus": tab_focus, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.head": keys_head, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.query": place_query, "clip.link": clip_link, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "annotate": annotate, "thread.tab": thread_tab,
           "doc.title": doc_title, "doc.projected": doc_projected, "live.column": live_column, "live.move": live_move, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "design.draws": design_draws, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "treemap.zoom": treemap_zoom, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "start.kept": start_kept, "real.store": real_store}

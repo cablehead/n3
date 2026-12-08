@@ -62,6 +62,7 @@
     {"id": "share.target", "says": "the board links a web app manifest whose share target takes files; a share posted to it becomes a new request with the shared words, and each file attached"},
     {"id": "iphone.page", "says": "a request from an iPhone (its user agent names iPhone) gets n3's own iPhone page, which links the manifest and shows one thread alone, the one ?at= names or the newest: its cards oldest first and the box to follow up; pai-sho's share extension, and any other browser, still gets the board"},
     {"id": "penstar.page", "says": "a request from the Penstar (its user agent names N10Pro) gets n3's own Penstar page, with the connection status turning live; any other browser still gets the board"},
+    {"id": "penstar.read", "says": "the Penstar's page lists the stacks, opens one in pages that Back and Next turn, takes ink on a page, and Send files a request sent from that stack, with a picture of each marked page, text and ink, so its thread joins the stack"},
     {"id": "design.draws", "says": "every /design page draws"},
     {"id": "visuals.row", "says": "pictures and diagrams in a card sit side by side when they fit, each at its own width, and wrap under each other when not; a treemap fills the line"},
     {"id": "treemap.zoom", "says": "a click on a treemap in a card opens it to fill the window, as a diagram does, its boxes in the same shape"},
