@@ -24,8 +24,11 @@ const TPL = path self templates
 const THREADS = 12
 
 # The Penstar names itself N10Pro, in its browser and in Pai Sho's web view.
+# A Supernote (Ratta's e-ink tablets; a Manta names itself "Supernote Nomad",
+# Android 11, Chrome 109) gets the same pages.
 export def is-penstar [req: record]: nothing -> bool {
-  $req.headers | get -o user-agent | default "" | str contains "N10Pro"
+  let ua = $req.headers | get -o user-agent | default ""
+  ($ua | str contains "N10Pro") or ($ua | str contains "Supernote")
 }
 
 def hhmm [at: string]: nothing -> string {
