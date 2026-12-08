@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>n3: stream test</title>
+<style>
+  /* One number, as large as the screen takes, black on white for e-ink. */
+  html, body { margin: 0; height: 100%; background: #fff; color: #000; }
+  #n { display: flex; align-items: center; justify-content: center; height: 100%; font: 400 min(62vh, 70vw)/1 Georgia, serif; font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<div id="n" role="status">--</div>
+<script>
+  // The board counts up once a second over one stream, from 01 each time
+  // the stream opens; -- while it is down. The browser opens it again on
+  // its own after a drop.
+  const n = document.getElementById('n');
+  const es = new EventSource('/count/sse');
+  es.onmessage = (e) => { n.textContent = e.data; };
+  es.onerror = () => { n.textContent = '--'; };
+</script>
+</body>
+</html>

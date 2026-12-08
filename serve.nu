@@ -301,7 +301,8 @@ def form-parts [body: binary, ctype: string]: nothing -> list {
   } | compact
 }
 # Each page load and each live stream, one line apiece in local/access.log:
-# the time, the method and path, and the user agent. Every request reaches the
+# the time, the method and path, the user agent, and the last event's id when
+# a stream opens again (Last-Event-ID). Every request reaches the
 # board from 127.0.0.1 (pai-sho forwards a peer's), so the user agent is what
 # tells the devices apart.
 const ACCESS = path self local/access.log
@@ -309,7 +310,8 @@ def access [req: record] {
   let q = $req.query | url build-query
   let path = if ($q | is-empty) { $req.path } else { $"($req.path)?($q)" }
   let ua = $req.headers | get -o user-agent | default "-"
-  try { mkdir ($ACCESS | path dirname); $"(date now | format date '%Y-%m-%dT%H:%M:%S%z') ($req.method) ($path) ($ua)\n" | save --append $ACCESS }
+  let last = $req.headers | get -o last-event-id | if $in == null { "" } else { $" last-event-id=($in)" }
+  try { mkdir ($ACCESS | path dirname); $"(date now | format date '%Y-%m-%dT%H:%M:%S%z') ($req.method) ($path)($last) ($ua)\n" | save --append $ACCESS }
 }
 def rec-running []: nothing -> bool { $TAKES | path join current | path exists }
 def proc-alive [pid: string]: nothing -> bool { $pid != "" and (^ps -p $pid | complete).exit_code == 0 }
@@ -445,6 +447,11 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
         try { mkdir ($DIR | path join local); $log | each {|x| $"($x.t) ($m.page? | default '?') ($x.e)\n" } | str join | save --append ($DIR | path join local client.log) }
       }
       null | metadata set { merge {'http.response': {status: 204}} }
+    }
+    # the Penstar's stream test, a count once a second (penstar.nu, /count)
+    ["GET" "/count/sse"] => {
+      access $req
+      generate {|i| if $i > 1 { sleep 1sec }; {out: {id: ($i | into string) data: ($i mod 100 | fill -a r -c '0' -w 2)} next: ($i + 1)} } 1 | to sse
     }
     ["GET" "/ping"] | ["HEAD" "/ping"] => { null | metadata set { merge {'http.response': {status: 204 headers: {'cache-control': 'no-store'}}} } }
     ["GET" $f] if ($f | str starts-with "/static/") => { .static ($DIR | path join www) ($req.path | str replace "/static/" "/") }

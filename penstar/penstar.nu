@@ -8,6 +8,14 @@
 # a stack, in pages to turn and write on in ink; Send posts the marked
 # pages as pictures through the board's own /upload, then /followup for a
 # thread or /request for a stack.
+#
+# /count is a test of a stream the Penstar holds open (n3 #3077): a number
+# that fills the page, which the board counts up once a second over
+# /count/sse, from 01 each time the stream opens. The stream is on the
+# board's own routes (serve.nu), as serve.nu reads what this module answers
+# whole before handing it on. Each event's id is the
+# seconds since it opened, so a stream that drops and opens again names how
+# long the last one lasted (its Last-Event-ID, in local/access.log).
 use ../fold.nu
 use ../view.nu
 
@@ -72,6 +80,7 @@ export def route [req: record]: nothing -> any {
         {threads: (threads $b) stacks: $stacks} | .mj ($TPL | path join index.html)
       }
     }
+    ["GET" "/count"] => { open --raw ($TPL | path join count.html) | metadata set { merge {'http.response': {headers: {'content-type': 'text/html; charset=utf-8' 'cache-control': 'no-store'}}} } }
     _ => null
   }
 }
