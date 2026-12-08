@@ -3,6 +3,7 @@
   "short_name": "n3",
   "start_url": "/",
   "display": "standalone",
+  "paisho_screenshots": true,
   "share_target": {
     "action": "/share",
     "method": "POST",
