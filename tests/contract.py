@@ -596,7 +596,7 @@ def add_menu(b, port):
     s = document(port, "Add-to document")
     t = request(port, "a task to add to a document")
     pg = page(b, port, f"#col-{t}")
-    menu_click(pg, "Add to document")
+    menu_click(pg, "Add to\u2026")
     pg.wait_for_timeout(500); pg.focus("#niri-menu input:not([type=hidden])"); pg.keyboard.type("add-to")
     until(lambda: pg.evaluate("(() => { const r = [...document.querySelectorAll('#niri-menu .choice')].find((e) => e.textContent.trim().startsWith('Add to Add-to document')); if (r) r.click(); return !!r; })()"), "no row for the document")
     until(lambda: on_board(port, t, f"s{s}"), "the thread isn't in the document")
@@ -606,12 +606,24 @@ def add_menu(b, port):
     x = next(d for d in json.loads(http(port, "/stacks.json")) if str(d["id"]) == a)["clips"][0]
     pg = page(b, port, f"?f=s{a}#col-s{a}")
     pg.click(f"#c-{x} .card-head .who"); pg.wait_for_timeout(300)
-    menu_click(pg, "Add to document")
+    menu_click(pg, "Add to\u2026")
     pg.wait_for_timeout(500); pg.focus("#niri-menu input:not([type=hidden])"); pg.keyboard.type("add-to")
     until(lambda: pg.evaluate("(() => { const r = [...document.querySelectorAll('#niri-menu .choice')].find((e) => e.textContent.trim().startsWith('Add to Add-to document')); if (r) r.click(); return !!r; })()"), "no row for the document, with a clip picked")
     clips = lambda i: next(d for d in json.loads(http(port, "/stacks.json")) if str(d["id"]) == i)["clips"]
     until(lambda: x in clips(s), f"the clip isn't in the document: {clips(s)}")
     assert x in clips(a), "the clip left its own document"
+    pg.close()
+    # a document picked whole adds its clips to the end of the one picked, and keeps them (n3 #2949)
+    w = document(port, "Whole document added", clips=2)
+    ws = clips(w)
+    pg = page(b, port, f"?f=s{w}#col-s{w}")
+    pg.click(f"#c-{ws[0]} .card-head .who"); pg.wait_for_timeout(200); pg.keyboard.press("k")
+    until(lambda: pg.query_selector(f"#nc-s{w} > .stack-head.picked"), "K from the first clip didn't pick the document whole")
+    menu_click(pg, "Add to\u2026")
+    pg.wait_for_timeout(500); pg.focus("#niri-menu input:not([type=hidden])"); pg.keyboard.type("add-to")
+    until(lambda: pg.evaluate("(() => { const r = [...document.querySelectorAll('#niri-menu .choice')].find((e) => e.textContent.trim().startsWith('Add to Add-to document')); if (r) r.click(); return !!r; })()"), "no row for the document, with a document picked whole")
+    until(lambda: clips(s)[-2:] == ws, f"the document's clips aren't at the end of the other: {clips(s)}")
+    assert clips(w) == ws, f"the document added lost its clips: {clips(w)}"
     pg.close()
 
 
@@ -760,10 +772,10 @@ def focus_link(b, port):
     assert not on_board(port, str(n["id"]), f"s{s}"), "a thread started with N joined the document"
     pg.click(f"#c-{clip} .card-head .who"); pg.wait_for_timeout(300)
     pg.keyboard.press("Meta+k"); pg.wait_for_timeout(500); pg.keyboard.type("lynx contract: asked about it"); pg.wait_for_timeout(300)
-    pg.evaluate("[...document.querySelectorAll('#niri-menu .choice')].find((e) => e.textContent.startsWith('Ask about'))?.click()")
-    a = until(lambda: next((c for c in cards(port) if c["text"] == "lynx contract: asked about it"), None), "the Ask about request wasn't stored")
-    assert a.get("focus") == f"/{s}/{clip}@1" and a.get("about"), f"Ask about kept {a.get('focus')!r}, about {a.get('about')!r}"
-    until(lambda: on_board(port, str(a["id"]), f"s{s}"), "a thread started with Ask about didn't join the document")
+    pg.evaluate("[...document.querySelectorAll('#niri-menu .choice')].find((e) => e.textContent.startsWith('Fork'))?.click()")
+    a = until(lambda: next((c for c in cards(port) if c["text"] == "lynx contract: asked about it"), None), "the Fork request wasn't stored")
+    assert a.get("focus") == f"/{s}/{clip}@1" and a.get("about"), f"Fork kept {a.get('focus')!r}, about {a.get('about')!r}"
+    until(lambda: on_board(port, str(a["id"]), f"s{s}"), "a thread started with Fork didn't join the document")
     pg.close()
 
 

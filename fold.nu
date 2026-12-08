@@ -6,7 +6,7 @@
 #   n3.request  {text, re?, page?, focus?, about?, from?, at}  a new task, or
 #               a follow-up; focus is what had focus when it was sent, as
 #               /<document>/<clip>@<version> or /<document>/<thread>/<card>;
-#               about, that it was sent with Ask about
+#               about, that it was sent with Fork from a document's clip
 #               (re); from: the card a new task was forked from
 #   n3.respond  {task, text, status?, steps?, choices?, card, at}  card:
 #               the id the response gets as a card (n3 #661)

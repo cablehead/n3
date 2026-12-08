@@ -380,7 +380,7 @@
       const acts0 = c?.querySelector('.sv-thread-acts');
       const fu = acts0?.querySelector('.followup-box form.send-box'), fuIn = fu?.querySelector('input:not([type=hidden])');
       // a stack has no box of its own: what you type there becomes a new task
-      // (Ask about), so pictures pasted here go with the request box (n2 #14823)
+      // (Fork), so pictures pasted here go with the request box (n2 #14823)
       link(card && box ? form : fu || (c?.dataset.lane === 'stack' ? document.querySelector('.request-area form.send-box') : null));
       if (!(card && box) && fu && t) rows.push({label: `Follow up \u201c${cut(t)}\u201d`, run: () => { put(fuIn, t); fu.requestSubmit(); }});
       // a stack has no follow-up box: what you type there is a new task about
@@ -399,7 +399,7 @@
         fetch(`/request?focus=${encodeURIComponent(pg)}&about=1`, {method: 'POST', headers: {'Content-Type': 'application/json', 'datastar-request': 'true'}, body: JSON.stringify({input: x, input_images: images})});
         if (images) { window.n3ChipsSent?.(held.form); put(held, ''); }
       };
-      if (c?.dataset.lane === 'stack' && t) rows.push({label: `Ask about ${about(pickedCard())} \u201c${cut(t)}\u201d`, run: () => askNew(t)});
+      if (c?.dataset.lane === 'stack' && t) rows.push({label: `Fork ${about(pickedCard())} \u201c${cut(t)}\u201d`, run: () => askNew(t)});
       const btns = acts0 ? [...acts0.querySelectorAll('button.act')].filter((b) => !/_open = !/.test(b.getAttribute('data-on:click__prevent') || '')) : [];
       const times = btns.filter((b) => /_open/.test(b.getAttribute('data-show') || '')).map((b) => ({label: 'Sleep ' + b.textContent.trim(), run: () => b.click()}));
       // Sleep… opens its times as a menu of their own (n2 #12530); Esc goes back
@@ -409,14 +409,19 @@
       if (sleeping) { rows = [...times, ...cols().filter((x) => x !== c && x.dataset.lane !== 'stack' && ['moving', 'needs'].includes(x.dataset.lane)).map(after)]; sel = 0; const head = menuEl.querySelector(':scope > p'); head.hidden = false; head.textContent = `Sleep #${c.dataset.thread}`; draw(); return; }
       // Tag… lists the tags in use, and what you type as a new one; the
       // column's own tags come first, to take off (n3 #541)
-      // Add to document… lists the documents the picked clip, or else the
-      // thread, isn't in, narrowed by what you type; it joins the one picked
-      // (n3 #149). A clip added is in both documents, one clip (n3 #2772).
+      // Add to… lists the documents the picked clip, or else the thread or
+      // the document picked whole, isn't in, narrowed by what you type; it
+      // joins the one picked (n3 #149), and stays where it was. A clip added
+      // is in both documents, one clip (n3 #2772); a document added puts its
+      // clips at the end of the other's (n3 #2949).
       if (adding && c) {
         const k = clipOf(c), id = k ? +k.id.slice(2) : null, post = (url, body) => fetch(url, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(body)});
-        const inn = k ? docs.filter((d) => d.clips.includes(id)).map((d) => String(d.id)) : [...c.querySelectorAll(':scope > .stack-head .badge.fork a')].map((l) => l.pathname.match(/\d+/)[0]);
-        rows = docs.filter((d) => !inn.includes(String(d.id)) && (!t || hit(d.name))).map((d) => ({label: `Add to ${d.name}`, run: () => (k ? post(`/stacks/${d.id}`, {clips: [...d.clips, id]}) : post(`/tasks/${c.dataset.thread}`, {stack: String(d.id)}))}));
-        sel = 0; const head = menuEl.querySelector(':scope > p'); head.hidden = false; head.textContent = k ? `Add clip #${id} to a document` : `Add thread #${c.dataset.thread} to a document`; draw(); return;
+        const doc = !k && kindOf(c) === 'document', own = doc ? c.dataset.thread.slice(1) : null;
+        const these = doc ? [...c.querySelectorAll(':scope > .stack-clips > .doc-card > .card')].map((e) => +e.id.slice(2)) : [];
+        const inn = k ? docs.filter((d) => d.clips.includes(id)).map((d) => String(d.id)) : doc ? [own] : [...c.querySelectorAll(':scope > .stack-head .badge.fork a')].map((l) => l.pathname.match(/\d+/)[0]);
+        rows = docs.filter((d) => !inn.includes(String(d.id)) && !d.of && (!t || hit(d.name))).map((d) => ({label: `Add to ${d.name}`, run: () => (k ? post(`/stacks/${d.id}`, {clips: [...d.clips, id]}) : doc ? post(`/stacks/${d.id}`, {clips: [...d.clips, ...these.filter((i) => !d.clips.includes(i))]}) : post(`/tasks/${c.dataset.thread}`, {stack: String(d.id)}))}));
+        const name = c.querySelector(':scope > .stack-head b')?.textContent.trim() || '';
+        sel = 0; const head = menuEl.querySelector(':scope > p'); head.hidden = false; head.textContent = k ? `Add clip #${id} to a document` : doc ? `Add ${name} to a document` : `Add thread #${c.dataset.thread} to a document`; draw(); return;
       }
       // Move to… sends what's picked to the end of another stack, out of its
       // own (n3 #2921): a thread's card, or the whole thread with its head or
@@ -495,13 +500,13 @@
       if (times.length) acts.unshift({label: 'Sleep\u2026', keep: true, run: () => { sleeping = true; mIn.value = ''; build(); }});
       // A PR's stack, once all its checks have passed, offers its squash
       // merge first, from any of its clips: sent to the engine as a task of
-      // the stack, the same as Ask about (n3 #343). Its status clip says
+      // the stack, the same as Fork (n3 #343). Its status clip says
       // which PR, and where it stands, in data-pr, data-state, data-checks.
       // While its checks are still running it offers the same, done once they
       // pass (n3 #405); with a check failed, neither.
       const pr = c?.dataset.lane === 'stack' ? c.querySelector('[data-pr][data-state=open]:not([data-scheduled]):is([data-checks=green], [data-checks=running])') : null;
       // What you type goes with it, as a note on a choice does: typed, the row
-      // comes first, ahead of Ask about (n3 #411).
+      // comes first, ahead of Fork (n3 #411).
       if (pr) { const m = pr.dataset.checks === 'green' ? `Squash merge ${pr.dataset.pr}` : `Squash merge ${pr.dataset.pr} when its checks pass`; if (t) rows.unshift({label: `${m} + \u201c${cut(t)}\u201d`, run: () => askNew(`${m}, ${t}`)}); else acts.unshift({label: m, run: () => askNew(m)}); }
       // every action from the one list that applies to this column (n3 #1167)
       for (const x of ACTIONS) {
@@ -686,7 +691,7 @@
       const f = document.querySelector('.request-area form.send-box'), a = f?.getAttribute('data-on:submit');
       // and what had focus, as one path (n3 #1392): /<document>/<clip>@<version>
       // in a document, /<document>/<thread>/<card> in a thread (the document
-      // only when it is in one); only Ask about joins that document
+      // only when it is in one); only Fork joins that document
       const c = colOf(here), k = pickedCard(), card = k?.classList.contains('card') ? k.id.slice(2) : '', sk = stackOf(c)[0];
       const v = k?.querySelector(':scope > .card-head .ver')?.dataset.verN || '1';
       const pg = !c ? '' : c.dataset.lane === 'stack' ? `/${here.slice(1)}` + (card ? `/${card}@${v}` : '') : `/${sk ? sk.slice(1) + '/' : ''}${here}` + (card && card !== here ? `/${card}` : '');
@@ -749,7 +754,7 @@
       // the settled card and clears it; not, it asks about what is still open
       {label: 'Clear if settled', applies: (c) => c && kindOf(c) === 'thread' && !tagsOf(c).includes('cleared'), run: (c) => fetch(`/followup/${c.dataset.thread}`, {method: 'POST', headers: {'Content-Type': 'application/json', 'datastar-request': 'true'}, body: JSON.stringify({[`fu${c.dataset.thread}`]: 'Clear if settled.'})})},
       {label: 'Tag\u2026', keep: true, found: true, applies: (c) => !!c, run: () => { tagging = true; mIn.value = ''; build(); }},
-      {label: 'Add to document\u2026', keep: true, found: true, applies: (c) => c && (kindOf(c) === 'thread' || !!clipOf(c)), run: () => { adding = true; mIn.value = ''; build(); fetch('/stacks.json').then((r) => r.json()).then((d) => { docs = d; if (adding) build(); }).catch(() => {}); }},
+      {label: 'Add to\u2026', keep: true, found: true, applies: (c) => !!c && !c.querySelector(':scope > .stack-clips.stack-diff'), run: () => { adding = true; mIn.value = ''; build(); fetch('/stacks.json').then((r) => r.json()).then((d) => { docs = d; if (adding) build(); }).catch(() => {}); }},
       {label: 'Move to\u2026', keep: true, found: true, applies: (c) => !!c && !c.querySelector(':scope > .stack-clips.stack-diff'), run: () => { moving = true; mIn.value = ''; build(); fetch('/stacks.json').then((r) => r.json()).then((d) => { docs = d; if (moving) build(); }).catch(() => {}); }},
       // the picked clip, out of its document: kept in the store, and Find
       // stack's hit on its words puts it back (n3 #1151, #1326)

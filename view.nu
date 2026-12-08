@@ -131,7 +131,7 @@ export def stacks-of [b: record, q: record, --depth: int = 0]: nothing -> list {
   let col = $q.page? | default "" | parse -r '[?&]column=(?<c>s?\d+)' | get 0?.c
   let sn = $q.page? | default "" | parse -r '^/stacks/(?<n>\d+)/' | get 0?.n
   let page = if $sn != null and ($col == null or $col == $"s($sn)") { $sn } else { null }
-  # a new thread joins the document it was asked about (Ask about); one
+  # a new thread joins the document it was forked from (Fork); one
   # started with N only notes what had focus (n3 #1392)
   let about = if ($q.about? | default false) and $q.focus_doc? != null { [$q.focus_doc] } else { [] }
   let own = [$page] | compact | append $about | append ($q.stacks? | default [])
