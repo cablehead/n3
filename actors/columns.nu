@@ -10,10 +10,19 @@
 use N3_DIR/fold.nu
 use N3_DIR/view.nu
 use N3_DIR/columns.nu
+# Its fold, kept (n3 #2824): in n3_board for the server's routes, as of the
+# frame it last folded, at; and, once it has read the store, in a file named
+# for the store's first frame, so the next start begins from it and reads
+# only the frames after at. A file from another fold.nu, or whose frame isn't
+# in this store (a copy made before it), is not used.
+let kept = try { "N3_DIR/local/fold" | path join $"(.cat --limit 1 | get 0.id).json" } catch { null }
+let version = open --raw N3_DIR/fold.nu | hash md5
+let saved = try { let k = open $kept; if $k.fold != $version { null } else { .get $k.at | ignore; $k } } catch { null }
 {
-  start: "first"
-  run: {|frame, state|
-    let s = $state | default {b: (fold empty) live: false prints: {}}
+  start: ($saved.at? | default "first")
+  # the closure sees none of the lets above, so what it needs is in its state
+  initial: {b: ($saved.b? | default (fold empty)) live: false prints: {} at: $saved.at? kept: $kept version: $version}
+  run: {|frame, s|
     let tpl = {|| {col: (.mj compile "N3_DIR/templates/column.html") doc: (.mj compile "N3_DIR/templates/doc_card.html")} }
     # write rows: each replaces the row with its id; the brand is a row too
     let put = {|b, ids|
@@ -30,6 +39,12 @@ use N3_DIR/columns.nu
       stor create --table-name n3_cols --columns {id: str kind: str ms: int tags: str html: str meta: str} | ignore
       do $put $s.b null
       .append n3.cols --ttl ephemeral --meta {all: true} | ignore
+      try { stor delete --table-name n3_board | ignore } catch { null }
+      stor create --table-name n3_board --columns {at: str b: str} | ignore
+      if $s.at? != null {
+        stor insert --table-name n3_board --data-record {at: $s.at b: ($s.b | to json -r)} | ignore
+        if $s.kept != null { try { mkdir ($s.kept | path dirname); {fold: $s.version at: $s.at b: $s.b} | to json -r | save -f $s.kept } catch { null } }
+      }
       # and each thread in no document that has no name yet is named
       for q in ($s.b.cards | values | where re == "" | where {|q| ($s.b.titles? | default {} | get -o ($q.id | into string)) == null }) {
         let k = $q.id | into string
@@ -40,7 +55,9 @@ use N3_DIR/columns.nu
     }
     if not ($frame.topic | str starts-with "n3.") or $frame.topic in [n3.cols n3.upload n3.title.want n3.telemetry] { return {next: $s} }
     let b = $s.b | fold step $frame
-    if not $s.live { return {next: ($s | update b $b)} }
+    if not $s.live { return {next: ($s | update b $b | update at $frame.id)} }
+    let row = {at: $frame.id b: ($b | to json -r)}
+    if $s.at == null { stor insert --table-name n3_board --data-record $row } else { stor update --table-name n3_board --update-record $row } | ignore
     let prints = do $with_brand $b
     let ids = columns changed $s.prints $prints
     if ($ids | is-not-empty) {
@@ -53,6 +70,6 @@ use N3_DIR/columns.nu
     let k = try { columns settled $b $frame } catch { null }
     let ask = if $k == null { null } else { try { columns title-ask $b $k } catch { null } }
     if $ask != null { $ask | .append n3.title.want --ttl ephemeral --meta {task: $k old: ($b.titles? | default {} | get -o $k | default "")} | ignore }
-    {next: {b: $b live: true prints: $prints}}
+    {next: ($s | merge {b: $b prints: $prints at: $frame.id})}
   }
 }

@@ -67,7 +67,14 @@ let CSS_REV = open --raw ($DIR | path join www board.css) | hash md5 | str subst
 def css-link []: nothing -> string { $'<link id="board-css" rel="stylesheet" href="/static/board.css?v=($CSS_REV)">' }
 # a new id each start, as n2's boot id: a page on an old stream reopens it
 let BOOT = random chars --length 8
-def board []: nothing -> record { .cat | reduce --fold (fold empty) {|f, b| $b | fold step $f } }
+# The board, folded: the columns actor keeps its fold in n3_board, as of a
+# frame (n3 #2824), so this folds only the frames after that one; before the
+# actor has one, the whole store
+def board []: nothing -> record {
+  let r = try { stor open | query db "select at, b from n3_board" | get 0? } catch { null }
+  if $r == null { return (.cat | reduce --fold (fold empty) {|f, b| $b | fold step $f }) }
+  .cat --after $r.at | reduce --fold ($r.b | from json) {|f, b| $b | fold step $f }
+}
 # The board is a filter of tags, from the address: ?f=nushell,-cleared,-stashed
 # (a leading - is "not"); with none given, not cleared and not stashed
 def filter-of [q: any]: nothing -> list {
@@ -92,19 +99,17 @@ def board-view [rows: list, f: list]: nothing -> record {
   {
     rows: $cs
     counts: (view counts ($rows | where kind == task | where {|t| not $t.meta.cleared } | each {|t| {lane: $t.meta.lane} }))
-    cols: (if ($cs | is-empty) { '<div id="niri-cols"><p class="sv-help">No open threads.</p></div>' } else { $"<div id=\"niri-cols\">($cs | get html | str join "\n")</div>" })
+    # no rows at all: the columns actor is still reading the store, after a start
+    cols: (if ($rows | is-empty) { '<div id="niri-cols"><p class="sv-help" id="starting">Reading the board.</p></div>' } else if ($cs | is-empty) { '<div id="niri-cols"><p class="sv-help">No open threads.</p></div>' } else { $"<div id=\"niri-cols\">($cs | get html | str join "\n")</div>" })
     tabs: ({tabs: $tabs focus: ($f | where {|x| not $x.not and $x.tag =~ '^s?\d+$' } | get 0?.tag | default '')} | .mj render $tabs_tpl)
   }
 }
-def brand-row [b: record]: nothing -> record { {id: brand kind: brand ms: 0 tags: [] html: ($b.brand.css? | default "") meta: ($b.brand | default {} | reject -o css)} }
-# the rows the columns actor keeps (n3_cols); before it has drawn them,
-# rows drawn from the board here
+# the rows the columns actor keeps (n3_cols); none until it has drawn them,
+# and then its n3.cols {all: true} sends each open page the whole board
 def live-rows []: nothing -> list {
-  let rows = try { stor open | query db "select * from n3_cols" } catch { [] }
-  if ($rows | is-not-empty) { return ($rows | each {|r| $r | update tags { from json } | update meta { from json } }) }
-  let b = board
-  columns rows $b $column_tpl $doc_card_tpl | append (brand-row $b) | append (columns titles-row $b)
+  try { stor open | query db "select * from n3_cols" } catch { [] } | each {|r| $r | update tags { from json } | update meta { from json } }
 }
+# a made-up board drawn whole, for /design's stories
 def cols [b: record, f: list]: nothing -> record { board-view (columns rows $b $column_tpl $doc_card_tpl | append (columns titles-row $b)) $f }
 # a document's name for each s<n>, for the filter chip
 # what a filter term names: a document by its name, a thread by its title

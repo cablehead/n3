@@ -22,11 +22,13 @@ def start(store, port, log):
     p = subprocess.Popen([HTTP_NU, "--datastar", "--services", "--store", store, f"127.0.0.1:{port}", "serve.nu"],
                          cwd=N3, stdout=open(log, "w"), stderr=subprocess.STDOUT,
                          env={**os.environ, "N3_NAMER": os.path.join(N3, "tests", "namer.sh"), "N3_REC": os.path.join(N3, "tests", "rec.sh"), "N3_HAIKU": os.path.join(N3, "tests", "haiku.sh"), **({"N3_MERMAID": mermaid_drawer()} if mermaid_drawer() else {})})
+    # until it answers with the board drawn, not still reading the store
     for _ in range(240):
         try:
-            urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=30).read(); return p
+            if b'id="starting"' not in urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=30).read(): return p
         except Exception:
-            time.sleep(0.5)
+            pass
+        time.sleep(0.5)
     p.kill(); raise RuntimeError(f"n3 on {port} didn't answer; see {log}")
 
 
@@ -251,6 +253,29 @@ def code_colours(b, port):
           return {plain: col(document.querySelector('pre code.language-js')), keyword: col(of('const')), string: col(of("'center'")), number: col(of('3'))}; }""")
         assert len({c["plain"], c["keyword"], c["string"], c["number"]}) == 4, f"in {scheme} the code's colours were {c}"
         pg.close()
+
+
+def start_kept(b, port):
+    # a board started again begins from the fold it kept at its last start,
+    # reading only the events after it (n3 #2824): its own store and port
+    store, log, k = os.path.join(WORK, "kept"), os.path.join(WORK, "kept.log"), 3096
+    shutil.rmtree(store, ignore_errors=True)
+    p = start(store, k, log)
+    try:
+        t = request(k, "a thread before the second start")
+        p.terminate(); p.wait()
+        p = start(store, k, log)
+        u = request(k, "a thread after the second start")
+        p.terminate(); p.wait()
+        p = start(store, k, log)
+        frames = [json.loads(l) for l in subprocess.run(["curl", "-s", "--unix-socket", os.path.join(store, "sock"), "http://l/"], capture_output=True, text=True).stdout.splitlines()]
+        began = [f["meta"].get("start") for f in frames if f["topic"] == "xs.actor.n3cols.active"][-1]
+        assert isinstance(began, dict) and began.get("after"), f"the third start began from {began!r}, not after a kept fold"
+        html = http(k, "/")
+        for x in (t, u): assert f'id="nc-{x}"' in html, f"thread {x} isn't drawn after the third start"
+        assert {t, u} <= {str(c["id"]) for c in cards(k)}, "/cards.json is missing a thread after the third start"
+    finally:
+        p.kill()
 
 
 def telemetry_beat(b, port):
@@ -1048,7 +1073,7 @@ def real_store(b, port):
 CHECKS = {"board.draws": board_draws, "send.new": send_new, "share.target": share_target, "penstar.page": penstar_page, "iphone.page": iphone_page, "respond.inflight": respond_inflight, "ask.pick": ask_pick,
           "followup.menu": followup_menu, "clear.leaves": clear_leaves, "stash.returns": stash_returns, "tag.filter": tag_filter, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
           "focus.document": focus_document, "stack.diff": stack_diff, "tab.focus": tab_focus, "takeout.menu": takeout_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.head": keys_head, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.query": place_query, "clip.link": clip_link, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "annotate": annotate, "thread.tab": thread_tab,
-          "doc.title": doc_title, "live.column": live_column, "live.move": live_move, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "design.draws": design_draws, "treemap.draws": treemap_draws, "visuals.row": visuals_row, "treemap.zoom": treemap_zoom, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "real.store": real_store}
+          "doc.title": doc_title, "live.column": live_column, "live.move": live_move, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "design.draws": design_draws, "treemap.draws": treemap_draws, "visuals.row": visuals_row, "treemap.zoom": treemap_zoom, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "start.kept": start_kept, "real.store": real_store}
 
 
 def main():
