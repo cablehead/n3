@@ -59,7 +59,7 @@
     {"id": "table.sort", "says": "a click on a table's header sorts its rows by that column, prices and numbers by value with an empty cell last, and a second click reverses them"},
     {"id": "settings.wrap", "says": "settings draws a card per section, each setting named beside its control, and puts two cards in a row when the page is wide"},
     {"id": "proofread", "says": "Proofread in the Cmd+K menu sends what you typed to the proofread action; Haiku's edit streams into the menu as it is written, and Enter puts the edit in the box in place of yours"},
-    {"id": "share.target", "says": "the board links a web app manifest whose share target takes files; a share posted to it becomes a new request with the shared words, and each file attached"},
+    {"id": "share.target", "says": "the board links a web app manifest whose share target takes files; a share posted to it becomes a new request with the shared words, and each file attached, a text file as well as a picture"},
     {"id": "share.screenshots", "says": "the board's manifest asks Pai Sho for new screenshots (paisho_screenshots), which reach it through its share target; the Penstar's page links that manifest too, so Pai Sho on the Penstar finds it"},
     {"id": "iphone.page", "says": "a request from an iPhone (its user agent names iPhone) gets n3's own iPhone page, which links the manifest and shows one thread alone, the one ?at= names or the newest: its cards oldest first and the box to follow up; pai-sho's share extension, and any other browser, still gets the board"},
     {"id": "penstar.page", "says": "a request from the Penstar (its user agent names N10Pro) gets n3's own Penstar page, with the connection status turning live; any other browser still gets the board"},

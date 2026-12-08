@@ -105,6 +105,14 @@ def share_target(b, port):
     images = card.get("images") or []
     assert len(images) == 1 and images[0].endswith("/IMG_0001.jpeg"), images
     assert urllib.request.urlopen(f"http://127.0.0.1:{port}{images[0]}", timeout=30).read() == photo, "the shared file changed on the way"
+    # a file whose bytes all read as text, as a shared note's do
+    note = f"a note shared as a file {time.time()}\n".encode()
+    body = (f"--{boundary}\r\nContent-Disposition: form-data; name=\"{field}\"; filename=\"note.txt\"\r\nContent-Type: text/plain\r\n\r\n").encode() + note + f"\r\n--{boundary}--\r\n".encode()
+    req = urllib.request.Request(f"http://127.0.0.1:{port}{target['action']}", data=body, method="POST",
+                                 headers={"Content-Type": f"multipart/form-data; boundary={boundary}"})
+    urllib.request.urlopen(req, timeout=30).read()
+    card = until(lambda: next((c for c in cards(port) if c["text"] == "Shared note.txt" and (c.get("images") or [""])[0].endswith("/note.txt")
+                               and urllib.request.urlopen(f"http://127.0.0.1:{port}{c['images'][0]}", timeout=30).read() == note), None), "a shared text file didn't become a request")
 
 
 PENSTAR_UA = "Mozilla/5.0 (Linux; Android 14; N10Pro Build/UQ1A.240205.004.B1; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/116.0.0.0 Safari/537.36"

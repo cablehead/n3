@@ -495,7 +495,8 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
     # (pai-sho's share sheet, or a browser's) becomes a new request with its
     # words, and its files attached as uploads.
     ["POST" "/share"] => {
-      let parts = form-parts $body ($req.headers | get -o content-type | default "")
+      # a body whose bytes all read as text (a shared text file) arrives as a string
+      let parts = form-parts ($body | default "" | into binary) ($req.headers | get -o content-type | default "")
       let urls = $parts | where {|p| $p.filename != "" and ($p.data | bytes length) > 0 } | each {|p|
         let name = $p.filename | str replace -a -r '[^A-Za-z0-9._-]' '_'
         let f = $p.data | .append n3.upload --meta {name: $name type: (if $p.type == "" { "application/octet-stream" } else { $p.type })}
