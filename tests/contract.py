@@ -121,26 +121,35 @@ def penstar_page(b, port):
 
 def penstar_read(b, port):
     s = document(port, "Penstar read", clips=6)
+    t = request(port, "Penstar thread to read")
+    respond(port, t, {"text": "An answer the Penstar shows.", "status": "done"})
     ctx = b.new_context(user_agent=PENSTAR_UA, viewport={"width": 930, "height": 1240})
     pg = ctx.new_page(); pg.goto(f"http://127.0.0.1:{port}/")
+    assert pg.query_selector(f'a[href="/?t={t}"]') is not None, "the thread isn't listed"
     pg.click(f'a[href="/?s={s}"]'); pg.wait_for_selector("#ink")
-    at = lambda: pg.inner_text("#at")
-    assert at().startswith("page 1 of ") and not at().endswith(" 1"), f"the stack isn't in pages: {at()}"
-    first = pg.evaluate("document.querySelector('.clip').getBoundingClientRect().left")
-    pg.click("#next"); assert at().startswith("page 2 of "), at()
-    assert pg.evaluate("document.querySelector('.clip').getBoundingClientRect().left") < first, "Next didn't turn the page"
+    # one page that scrolls, a screen at a time by the page keys
+    pg.keyboard.press("ArrowRight")
+    assert pg.evaluate("scrollY") > 600, "the page key didn't turn the page"
+    pg.keyboard.press("ArrowLeft"); assert pg.evaluate("scrollY") == 0, "the page key didn't turn back"
     assert pg.is_disabled("#send"), "Send is on with nothing marked"
-    box = pg.query_selector("#ink").bounding_box()
-    pg.mouse.move(box["x"] + 100, box["y"] + 100); pg.mouse.down(); pg.mouse.move(box["x"] + 400, box["y"] + 160); pg.mouse.up()
-    pg.click("#send"); pg.wait_for_function("document.getElementById('at').textContent.startsWith('sent')", timeout=20000)
-    ctx.close()
-    c = until(lambda: next((c for c in cards(port) if c["text"] == 'Marked up page 2 of "Penstar read" on the Penstar.'), None), "the marked page wasn't filed")
+    def mark():
+        box = pg.query_selector("#ink").bounding_box()
+        pg.mouse.move(box["x"] + 100, 400); pg.mouse.down(); pg.mouse.move(box["x"] + 400, 460); pg.mouse.up()
+        pg.click("#send"); pg.wait_for_function("document.getElementById('said').textContent === 'sent'", timeout=20000)
+    mark()
+    c = until(lambda: next((c for c in cards(port) if c["text"] == 'Marked up "Penstar read" on the Penstar.'), None), "the marked stack wasn't filed")
     assert c.get("page") == f"/stacks/{s}/" and len(c.get("images") or []) == 1, c
     png = urllib.request.urlopen(f"http://127.0.0.1:{port}{c['images'][0]}", timeout=10).read()
-    assert png[:8] == b"\x89PNG\r\n\x1a\n" and len(png) > 20000, f"the page's picture is {len(png)} bytes"
+    assert png[:8] == b"\x89PNG\r\n\x1a\n" and len(png) > 20000, f"the marks' picture is {len(png)} bytes"
     # the columns actor draws the stack a moment after the fold has the card
     until(lambda: f'id="nc-{c["id"]}"' in http(port, f"/?f=s{s}"), "the filed thread didn't join the stack", timeout=15)
-
+    # a thread reads with its answers, and marks on it are a follow-up
+    pg.goto(f"http://127.0.0.1:{port}/?t={t}"); pg.wait_for_selector("#ink")
+    assert "An answer the Penstar shows." in pg.inner_text("#doc"), "the thread's answer isn't shown"
+    mark()
+    ctx.close()
+    f = until(lambda: next((c for c in cards(port) if c.get("re") == t and c["text"] == "Marked up this thread on the Penstar."), None), "the marked thread wasn't followed up")
+    assert len(f.get("images") or []) == 1, f
 
 
 IPHONE_UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148"

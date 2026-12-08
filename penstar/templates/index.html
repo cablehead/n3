@@ -3,13 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{% if stack %}{{ stack.name }}{% else %}n3{% endif %}</title>
+<title>{% if read %}{{ read.name }}{% else %}n3{% endif %}</title>
 <style>
   /* Black on white, no colour and nothing that moves: the Penstar's e-ink
      screen redraws each change, so the page changes as little as it can. */
   body { margin: 0; background: #fff; color: #000; font: 20px/1.5 system-ui, sans-serif; }
-  header { display: flex; align-items: center; gap: 16px; padding: 12px 16px; border-bottom: 1px solid #000; }
+  header { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 16px; padding: 12px 16px; border-bottom: 1px solid #000; background: #fff; }
   header .name { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  header .said { font-size: 16px; white-space: nowrap; }
+  header button { font: inherit; font-size: 18px; color: #000; background: #fff; border: 2px solid #000; border-radius: 6px; padding: 6px 16px; }
+  header button:disabled { border-style: dashed; color: #666; }
   a { color: #000; }
   /* The connection: a dot, a word and the round trip. The dot is filled
      while the board answers, hollow otherwise; the word is bold when down. */
@@ -17,128 +20,98 @@
   .conn .dot { width: 10px; height: 10px; border-radius: 50%; border: 2px solid #000; box-sizing: border-box; }
   .conn[data-state="live"] .dot, .conn[data-state="slow"] .dot { background: #000; }
   .conn[data-state="down"] { font-weight: 700; }
-  /* The stacks, newest first, each a large tap target. */
+  /* The threads, then the stacks, the one changed last first, each a large tap target. */
+  main > h2 { margin: 0; padding: 24px 16px 8px; font-size: 18px; border-bottom: 1px solid #000; }
   .stacks { list-style: none; margin: 0; padding: 0; }
   .stacks a { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 16px; border-bottom: 1px solid #000; text-decoration: none; font-size: 24px; }
   .stacks small { font-size: 16px; white-space: nowrap; }
-  /* A stack to read: the screen between the header and the footer is one
-     page; the clips flow into page-wide columns, and a turn shows the next. */
-  body.read { height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
-  #pages { flex: 1; position: relative; overflow: hidden; }
-  #ink { position: absolute; inset: 0; touch-action: none; }
-  footer { display: flex; align-items: center; gap: 12px; padding: 8px 16px; border-top: 1px solid #000; font-size: 18px; }
-  footer .at { flex: 1; text-align: center; font-variant-numeric: tabular-nums; }
-  footer button { font: inherit; color: #000; background: #fff; border: 2px solid #000; border-radius: 6px; padding: 8px 18px; }
-  footer button:disabled { border-style: dashed; color: #666; }
+  /* A stack or a thread to read: one page that scrolls, with the ink over it. */
+  #paper { position: relative; min-height: 100vh; }
+  #ink { position: absolute; left: 0; top: 0; width: 100%; touch-action: none; }
+  #ink path { fill: none; stroke: #000; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
 </style>
 <style id="doc-css">
-  #doc { box-sizing: border-box; height: 100%; padding: 32px 48px; column-width: calc(var(--w) - 96px); column-gap: 96px; column-fill: auto; font: 21px/1.55 Georgia, serif; color: #000; background: #fff; }
+  #doc { box-sizing: border-box; padding: 32px 48px; font: 21px/1.55 Georgia, serif; color: #000; background: #fff; }
   #doc .clip + .clip { border-top: 1px solid #000; margin-top: 24px; padding-top: 8px; }
-  #doc h1, #doc h2, #doc h3 { font-family: system-ui, sans-serif; line-height: 1.25; break-after: avoid; }
+  #doc h1, #doc h2, #doc h3 { font-family: system-ui, sans-serif; line-height: 1.25; }
   #doc img, #doc svg, #doc video { max-width: 100%; height: auto; }
-  #doc figure { margin: 16px 0; break-inside: avoid; }
+  #doc figure { margin: 16px 0; }
   #doc pre { white-space: pre-wrap; font-size: 16px; }
   #doc table { border-collapse: collapse; font-size: 17px; }
   #doc th, #doc td { border: 1px solid #000; padding: 4px 8px; text-align: left; }
   #doc a { color: #000; }
+  #doc .who { font: 700 16px/1.4 system-ui, sans-serif; margin: 0 0 4px; }
+  #doc .steps { list-style: none; padding: 0; font-size: 18px; }
+  #doc .choices { font-size: 18px; }
 </style>
 </head>
-<body{% if stack %} class="read"{% endif %}>
+<body>
 <header>
-  {% if stack %}<a href="/">Stacks</a>{% endif %}
-  <strong class="name">{% if stack %}{{ stack.name }}{% else %}n3{% endif %}</strong>
+  {% if read %}<a href="/">n3</a>{% endif %}
+  <strong class="name">{% if read %}{{ read.name }}{% else %}n3{% endif %}</strong>
+  {% if read %}<span class="said" id="said" role="status"></span><button id="undo" disabled>Undo</button><button id="send" disabled>Send</button>{% endif %}
   <span id="conn" class="conn" role="status" aria-live="polite"><span class="dot"></span><span class="word">connecting</span><span class="ms"></span></span>
 </header>
-{% if stack %}
-<main id="pages" data-stack="{{ stack.id }}" data-name="{{ stack.name }}">
-  <article id="doc">{% for c in clips %}<section class="clip" id="c-{{ c.id }}">{{ c.html | safe }}</section>{% endfor %}<span id="end"></span></article>
-  <canvas id="ink"></canvas>
+{% if read %}
+<main id="paper" data-kind="{{ read.kind }}" data-id="{{ read.id }}" data-name="{{ read.name }}">
+  <article id="doc">{% for c in sections %}<section class="clip" id="c-{{ c.id }}">{% if c.label %}<p class="who">{{ c.label }}</p>{% endif %}{{ c.html | safe }}</section>{% endfor %}</article>
+  <svg id="ink" xmlns="http://www.w3.org/2000/svg"></svg>
 </main>
-<footer>
-  <button id="prev">Back</button>
-  <span class="at" id="at" role="status"></span>
-  <button id="next">Next</button>
-  <button id="undo">Undo</button>
-  <button id="send" disabled>Send</button>
-</footer>
 <script>
-  // Reading and marking up a stack (n3 #2979). The pen draws on the page;
-  // Back and Next, or the arrow and page keys, turn it. Each page keeps its
-  // own strokes. Send draws each marked page, text and ink, into a PNG,
-  // uploads them, and files a request sent from this stack, so its thread
-  // joins it. Once a pen has drawn, a finger no longer does: it is a palm.
+  // Reading and marking up a stack or a thread (n3 #2979, #2996, #2999).
+  // The page scrolls; a finger drags it, and the Penstar's page keys turn
+  // it a screen at a time (below). The pen writes: each stroke a path over the text, kept
+  // where it was written. Send draws each stretch of the page that has ink,
+  // text and ink together, into a PNG, uploads them, and files them: on a
+  // thread as a follow-up, on a stack as a request sent from it, so its
+  // thread joins it.
   (() => {
-    const pages = document.getElementById('pages'), doc = document.getElementById('doc'), ink = document.getElementById('ink');
-    const at = document.getElementById('at'), send = document.getElementById('send');
-    const ctx = ink.getContext('2d'), dpr = window.devicePixelRatio || 1;
-    let W = 0, H = 0, page = 0, count = 1, line = null, sawPen = false, sent = '';
+    const paper = document.getElementById('paper'), doc = document.getElementById('doc'), ink = document.getElementById('ink');
+    const said = document.getElementById('said'), send = document.getElementById('send'), undo = document.getElementById('undo');
+    const NS = 'http://www.w3.org/2000/svg', dpr = window.devicePixelRatio || 1;
     const strokes = [];
-    const marked = () => strokes.map((s, i) => s && s.length ? i : -1).filter(i => i >= 0);
-    const stroke = (c, s) => {
-      c.beginPath(); c.moveTo(s[0], s[1]);
-      for (let i = 2; i < s.length; i += 2) c.lineTo(s[i], s[i + 1]);
-      if (s.length === 2) c.lineTo(s[0] + 0.1, s[1]);
-      c.stroke();
-    };
-    const pen = c => { c.lineWidth = 2.5; c.lineCap = 'round'; c.lineJoin = 'round'; c.strokeStyle = '#000'; };
-    const redraw = () => {
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H); pen(ctx);
-      (strokes[page] || []).forEach(s => stroke(ctx, s));
-    };
-    const show = () => {
-      doc.style.transform = `translateX(${-page * W}px)`;
-      at.textContent = sent || `page ${page + 1} of ${count}`;
-      document.getElementById('prev').disabled = page === 0;
-      document.getElementById('next').disabled = page === count - 1;
-      send.disabled = marked().length === 0;
-      redraw();
-    };
-    const go = p => { page = Math.max(0, Math.min(count - 1, p)); sent = ''; show(); };
-    const layout = () => {
-      W = pages.clientWidth; H = pages.clientHeight;
-      doc.style.setProperty('--w', `${W}px`);
-      ink.width = Math.round(W * dpr); ink.height = Math.round(H * dpr);
-      ink.style.width = `${W}px`; ink.style.height = `${H}px`;
-      const end = document.getElementById('end').getBoundingClientRect().left - doc.getBoundingClientRect().left;
-      count = Math.max(1, Math.floor(end / W) + 1);
-      page = Math.min(page, count - 1); show();
-    };
-    document.getElementById('prev').onclick = () => go(page - 1);
-    document.getElementById('next').onclick = () => go(page + 1);
-    document.getElementById('undo').onclick = () => { (strokes[page] || []).pop(); show(); };
-    document.addEventListener('keydown', e => {
-      if (['ArrowRight', 'ArrowDown', 'PageDown'].includes(e.key)) go(page + 1);
-      if (['ArrowLeft', 'ArrowUp', 'PageUp'].includes(e.key)) go(page - 1);
-    });
-    const point = e => { const r = ink.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+    let line = null, drag = null;
+    const fit = () => { ink.setAttribute('height', paper.offsetHeight); ink.style.height = `${paper.offsetHeight}px`; };
+    const show = () => { send.disabled = undo.disabled = strokes.length === 0; };
+    const d = s => 'M' + s.map((v, i) => (i % 2 ? ',' : i ? ' L' : '') + v.toFixed(1)).join('');
+    const at = e => { const r = paper.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
     ink.addEventListener('pointerdown', e => {
-      if (e.pointerType === 'pen') sawPen = true;
-      if (e.pointerType === 'touch' && sawPen) return;
-      line = point(e); (strokes[page] = strokes[page] || []).push(line);
-      ink.setPointerCapture(e.pointerId); redraw();
+      if (e.pointerType === 'touch') drag = e.clientY;
+      try { ink.setPointerCapture(e.pointerId); } catch {}
+      if (drag !== null) return;
+      const path = document.createElementNS(NS, 'path');
+      line = {points: at(e), path}; ink.append(path); path.setAttribute('d', d(line.points));
+      said.textContent = '';
     });
     ink.addEventListener('pointermove', e => {
+      if (drag !== null) { window.scrollBy(0, drag - e.clientY); drag = e.clientY; return; }
       if (!line) return;
       const es = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
-      const n = line.length;
-      (es.length ? es : [e]).forEach(x => line.push(...point(x)));
-      ctx.beginPath(); ctx.moveTo(line[n - 2], line[n - 1]);
-      for (let i = n; i < line.length; i += 2) ctx.lineTo(line[i], line[i + 1]);
-      ctx.stroke();
+      (es.length ? es : [e]).forEach(x => line.points.push(...at(x)));
+      line.path.setAttribute('d', d(line.points));
     });
-    const lift = () => { if (line) { line = null; show(); } };
+    const lift = () => { if (line) { strokes.push(line); line = null; show(); } drag = null; };
     ink.addEventListener('pointerup', lift);
     ink.addEventListener('pointercancel', lift);
+    undo.onclick = () => { const s = strokes.pop(); if (s) s.path.remove(); show(); };
 
-    // A page as a picture: the document, moved to that page, drawn into an
-    // SVG image as the browser lays it out, then its strokes on top.
-    const picture = async k => {
+    // The stretches of the page with ink: each stroke's top and bottom, a
+    // third of a screen around them, merged where they meet.
+    const stretches = () => {
+      const pad = window.innerHeight / 3, h = paper.offsetHeight;
+      const spans = strokes.map(s => { const ys = s.points.filter((v, i) => i % 2); return [Math.max(0, Math.min(...ys) - pad), Math.min(h, Math.max(...ys) + pad)]; }).sort((a, b) => a[0] - b[0]);
+      return spans.reduce((out, s) => { const l = out[out.length - 1]; if (l && s[0] <= l[1]) l[1] = Math.max(l[1], s[1]); else out.push(s); return out; }, []);
+    };
+    // A stretch as a picture: the document drawn into an SVG image as the
+    // browser lays it out, moved up to the stretch, then the ink on top.
+    const picture = async ([y0, y1]) => {
+      const W = paper.offsetWidth, H = Math.round(y1 - y0);
       const box = document.createElement('div');
       box.style.cssText = `width:${W}px;height:${H}px;overflow:hidden;background:#fff`;
       const css = document.createElement('style'); css.textContent = document.getElementById('doc-css').textContent;
-      const copy = doc.cloneNode(true); copy.style.transform = `translateX(${-k * W}px)`;
+      const copy = doc.cloneNode(true); copy.style.marginTop = `${-y0}px`;
       box.append(css, copy);
-      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W * dpr}" height="${H * dpr}" viewBox="0 0 ${W} ${H}"><foreignObject width="${W}" height="${H}">${new XMLSerializer().serializeToString(box)}</foreignObject></svg>`;
+      const svg = `<svg xmlns="${NS}" width="${W * dpr}" height="${H * dpr}" viewBox="0 0 ${W} ${H}"><foreignObject width="${W}" height="${H}">${new XMLSerializer().serializeToString(box)}</foreignObject></svg>`;
       const img = new Image();
       img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
       await img.decode();
@@ -146,41 +119,59 @@
       const g = c.getContext('2d');
       g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
       g.drawImage(img, 0, 0, c.width, c.height);
-      g.setTransform(dpr, 0, 0, dpr, 0, 0); pen(g);
-      strokes[k].forEach(s => stroke(g, s));
+      g.setTransform(dpr, 0, 0, dpr, 0, -y0 * dpr);
+      g.lineWidth = 2.5; g.lineCap = 'round'; g.lineJoin = 'round'; g.strokeStyle = '#000';
+      strokes.forEach(s => g.stroke(new Path2D(d(s.points))));
       return new Promise(r => c.toBlob(r, 'image/png'));
     };
     send.onclick = async () => {
-      const ks = marked(), id = pages.dataset.stack, name = pages.dataset.name;
-      send.disabled = true; at.textContent = 'sending';
+      const {kind, id, name} = paper.dataset;
+      send.disabled = undo.disabled = true; said.textContent = 'sending';
       try {
-        const urls = [];
-        for (const k of ks) {
-          const r = await fetch(`/upload?name=${encodeURIComponent(`stack-${id}-page-${k + 1}.png`)}`, {method: 'POST', headers: {'content-type': 'image/png'}, body: await picture(k)});
+        const urls = [], spans = stretches();
+        for (const [i, s] of spans.entries()) {
+          const r = await fetch(`/upload?name=${encodeURIComponent(`${kind}-${id}-marks-${i + 1}.png`)}`, {method: 'POST', headers: {'content-type': 'image/png'}, body: await picture(s)});
           if (!r.ok) throw new Error(`upload ${r.status}`);
           urls.push((await r.json()).url);
         }
-        const nums = ks.map(k => k + 1), list = nums.length === 1 ? `page ${nums[0]}` : `pages ${nums.slice(0, -1).join(', ')} and ${nums.at(-1)}`;
-        const r = await fetch(`/request?page=${encodeURIComponent(`/stacks/${id}/`)}`, {method: 'POST', headers: {'content-type': 'application/json'},
-          body: JSON.stringify({input: `Marked up ${list} of "${name}" on the Penstar.`, input_images: urls.join(' ')})});
+        const r = kind === 'thread'
+          ? await fetch(`/followup/${id}`, {method: 'POST', headers: {'content-type': 'application/json'},
+              body: JSON.stringify({[`fu${id}`]: 'Marked up this thread on the Penstar.', [`fu${id}_images`]: urls.join(' ')})})
+          : await fetch(`/request?page=${encodeURIComponent(`/stacks/${id}/`)}`, {method: 'POST', headers: {'content-type': 'application/json'},
+              body: JSON.stringify({input: `Marked up "${name}" on the Penstar.`, input_images: urls.join(' ')})});
         if (!r.ok) throw new Error(`request ${r.status}`);
-        ks.forEach(k => { strokes[k] = []; });
-        sent = `sent ${list}`;
+        strokes.splice(0).forEach(s => s.path.remove());
+        said.textContent = 'sent';
       } catch (e) {
-        sent = `not sent: ${e.message}`;
+        said.textContent = `not sent: ${e.message}`;
       }
       show();
     };
-    window.addEventListener('resize', layout);
-    document.fonts.ready.then(layout);
-    layout();
+    window.addEventListener('resize', fit);
+    document.fonts.ready.then(fit);
+    fit();
   })();
 </script>
 {% else %}
 <main>
+  <h2>Threads</h2>
+  <ul class="stacks">{% for t in threads %}<li><a href="/?t={{ t.id }}"><span>{{ t.name }}</span><small>{{ t.stands }}, {{ t.when }}</small></a></li>{% endfor %}</ul>
+  <h2>Stacks</h2>
   <ul class="stacks">{% for s in stacks %}<li><a href="/?s={{ s.id }}"><span>{{ s.name }}</span><small>{{ s.n }} {% if s.n == 1 %}clip{% else %}clips{% endif %}</small></a></li>{% endfor %}</ul>
 </main>
 {% endif %}
+<script>
+  // The Penstar's page keys turn the page a screen at a time: its quick
+  // buttons set to Next Pg or Right send a key that goes down, Prev Pg or
+  // Left one that goes up. A screen's turn keeps its last line in view.
+  document.addEventListener('keydown', e => {
+    const dir = {ArrowRight: 1, ArrowDown: 1, PageDown: 1, ArrowLeft: -1, ArrowUp: -1, PageUp: -1}[e.key];
+    if (!dir) return;
+    e.preventDefault();
+    const top = document.querySelector('header').offsetHeight;
+    window.scrollBy({top: dir * (window.innerHeight - top - 32), behavior: 'instant'});
+  });
+</script>
 <script>
   // The board's connection signal, without a stream: a ping every 3s, timed.
   // "live" or "slow" (over 300ms), with the round trip; "not connected" after

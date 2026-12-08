@@ -3,18 +3,52 @@
 # request whose user agent is the Penstar's; a request it has no route for
 # returns null, and goes on to the board's own routes (/ping, /static, ...).
 #
-# The page lists the stacks that hold clips, newest first; ?s=<id> opens
-# one to read and mark up in ink, a screen at a time (n3 #2979). Send posts
-# each marked page as a picture, through the board's own /upload and
-# /request.
+# The page lists the threads, then the stacks that hold clips, the one
+# changed last first (n3 #2979, #2999). ?t=<id> opens a thread and ?s=<id>
+# a stack, as one page to read and write on in ink; Send posts the marked
+# stretches as pictures through the board's own /upload, then /followup
+# for a thread or /request for a stack.
 use ../fold.nu
 use ../view.nu
 
 const TPL = path self templates
+const THREADS = 12
 
 # The Penstar names itself N10Pro, in its browser and in Pai Sho's web view.
 export def is-penstar [req: record]: nothing -> bool {
   $req.headers | get -o user-agent | default "" | str contains "N10Pro"
+}
+
+def hhmm [at: string]: nothing -> string {
+  if $at == "" { "" } else { $at | into datetime | date to-timezone local | format date "%H:%M" }
+}
+
+# The threads not cleared or stashed, the one with the newest card first,
+# each with its name and where it stands: its last card an ask waiting on
+# the person, still in flight, or answered.
+def threads [b: record]: nothing -> list {
+  $b.cards | values | group-by {|c| if $c.re == "" { $c.id | into string } else { $c.re } } | items {|k, cs|
+    let first = $b.cards | get -o $k
+    let tags = $b.tags? | default {} | get -o $k | default []
+    if $first == null or $first.cleared or "cleared" in $tags or "stashed" in $tags { return null }
+    let last = $cs | sort-by id | last
+    let stands = if $last.kind == response and ($last.choices | is-not-empty) and $last.answer == "" { "asks you" } else if $last.status == "in-flight" { "working" } else if $last.kind == request { "sent" } else { "answered" }
+    let name = $b.titles? | default {} | get -o $k | default ($first.text | lines | get 0? | default "" | str substring 0..<80)
+    {id: $k name: $name at: $last.at stands: $stands when: (hhmm $last.at)}
+  } | compact | sort-by at --reverse | first $THREADS
+}
+
+# A thread's cards as the reader's sections: who sent each and when, its
+# text, the pictures sent with it, its steps and its choices.
+def thread-cards [b: record, id: string]: nothing -> list {
+  $b.cards | values | where {|c| ($c.id | into string) == $id or $c.re == $id } | sort-by id | each {|c|
+    let who = if $c.kind == request { "You" } else { "Engine" }
+    let steps = $c.steps | each {|s| $"<li>(if $s.done { '&#10003;' } else { '&#9744;' }) ($s.label | view esc-html)</li>" } | str join ""
+    let pics = $c.images | each {|u| $"<img src=\"($u)\" alt=\"sent with it\">" } | str join ""
+    let choices = if ($c.choices | is-empty) { "" } else { $"<p class=\"choices\">Choices: ($c.choices | each { view esc-html } | str join ' | ')(if $c.answer != '' { $' (picked: ($c.answer | view esc-html))' } else { '' })</p>" }
+    let html = ($c.text | view clip-html) + (if $steps == "" { "" } else { $"<ul class=\"steps\">($steps)</ul>" }) + $pics + $choices
+    {id: $c.id label: $"($who), (hhmm $c.at)" html: $html}
+  }
 }
 
 export def route [req: record]: nothing -> any {
@@ -22,15 +56,20 @@ export def route [req: record]: nothing -> any {
     ["GET" "/"] => {
       let b = fold board
       let s = $req.query.s? | default "" | parse -r '^(?<n>\d+)$' | get 0?.n
+      let t = $req.query.t? | default "" | parse -r '^(?<n>\d+)$' | get 0?.n
       let stack = if $s == null { null } else { $b.stacks | get -o $s }
-      if $stack == null {
-        let stacks = $b.stacks | values | where {|s| $s.clips | is-not-empty } | sort-by at --reverse | each {|s| {id: $s.id name: $s.name n: ($s.clips | length)} }
-        {stacks: $stacks} | .mj ($TPL | path join index.html)
-      } else {
+      let first = if $t == null { null } else { $b.cards | get -o $t }
+      if $stack != null {
         let clips = $stack.clips | each {|i| $b.clips | get -o ($i | into string) } | compact | each {|c|
-          {id: $c.id html: (.cas $c.hash | default "" | into string | view clip-html ($c.type? | default ''))}
+          {id: $c.id label: "" html: (.cas $c.hash | default "" | into string | view clip-html ($c.type? | default ''))}
         }
-        {stack: {id: $stack.id name: $stack.name} clips: $clips} | .mj ($TPL | path join index.html)
+        {read: {kind: stack id: $stack.id name: $stack.name} sections: $clips} | .mj ($TPL | path join index.html)
+      } else if $first != null and $first.re == "" {
+        let name = $b.titles? | default {} | get -o $t | default ($first.text | lines | get 0? | default "" | str substring 0..<80)
+        {read: {kind: thread id: $t name: $name} sections: (thread-cards $b $t)} | .mj ($TPL | path join index.html)
+      } else {
+        let stacks = $b.stacks | values | where {|s| $s.clips | is-not-empty } | sort-by at --reverse | each {|s| {id: $s.id name: $s.name n: ($s.clips | length)} }
+        {threads: (threads $b) stacks: $stacks} | .mj ($TPL | path join index.html)
       }
     }
     _ => null
