@@ -129,9 +129,15 @@ def iphone_page(b, port):
     shared = urllib.request.urlopen(req, timeout=30).read().decode()
     assert "niri-col" in shared and 'rel="manifest"' in shared, "pai-sho's share extension didn't get the board and its manifest"
     ctx = b.new_context(user_agent=IPHONE_UA, viewport={"width": 393, "height": 852})
-    pg = ctx.new_page(); pg.goto(f"http://127.0.0.1:{port}/")
-    assert pg.query_selector(".niri-col") is None and "Hello, iPhone" in pg.content(), "the iPhone got the board"
+    t = request(port, "a thread to read on a phone")
+    respond(port, t, {"text": "**An answer to read on a phone.**", "status": "done"})
+    pg = ctx.new_page(); pg.goto(f"http://127.0.0.1:{port}/?at={t}")
+    assert pg.query_selector(".niri-col") is None, "the iPhone got the board"
     assert pg.query_selector('link[rel="manifest"]') is not None, "the iPhone page links no manifest"
+    # one thread alone (n3 #2475): its cards, oldest first, and the box to follow up
+    texts = pg.eval_on_selector_all("#thread .card", "(cs) => cs.map((c) => c.textContent)")
+    assert len(texts) == 2 and "a thread to read on a phone" in texts[0] and "An answer to read on a phone" in texts[1], f"the iPhone page doesn't show the thread: {texts}"
+    assert pg.query_selector("#thread .lone-follow form.send-box") is not None, "the iPhone page has no box to follow up"
     ctx.close()
 
 def send_new(b, port):

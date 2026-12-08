@@ -1,0 +1,14 @@
+{#- One thread alone on a page, as a phone shows it (n3 #2475): its name,
+    its cards oldest first, each open ask with its box for a note and its
+    choices to tap, and under the newest card the box to follow up. On the
+    board these sit in the Actions bar; here they sit where they apply.
+    Rendered with t, a thread as view.nu's threads gives it, and title,
+    its name. -#}
+{%- from "cards.html" import card %}
+<main class="thread lone-thread" id="thread" data-thread="{{ t.request.id }}" data-lane="{{ t.lane }}" {{ t.area | safe }}>
+<h1 class="lone-title">{{ title }} <span>#{{ t.request.id }}</span></h1>
+{%- for c in (t.before or []) + [t.request] + t.responses %}{{ card(c) }}{% endfor %}
+{%- if t.followup_box %}
+<div class="lone-follow">{{ t.followup_box | safe }}</div>
+{%- endif %}
+</main>

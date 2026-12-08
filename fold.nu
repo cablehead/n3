@@ -202,3 +202,11 @@ export def tasks []: record -> list {
   }
 }
 
+# The board, folded: the columns actor keeps its fold in n3_board, as of a
+# frame (n3 #2824), so this folds only the frames after that one; before the
+# actor has one, the whole store
+export def board []: nothing -> record {
+  let r = try { stor open | query db "select at, b from n3_board" | get 0? } catch { null }
+  if $r == null { return (.cat | reduce --fold (empty) {|f, b| $b | step $f }) }
+  .cat --after $r.at | reduce --fold ($r.b | from json) {|f, b| $b | step $f }
+}

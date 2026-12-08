@@ -95,6 +95,7 @@ export const CATALOG = [
   {slug: "fork" title: "fork" desc: "a new thread started from a card in another: the cards it came from shown above it."}
   {slug: "attachments" title: "attachments" desc: "pictures and files sent with a request: a picture drawn, a file as a plate to download."}
   {slug: "send-box" title: "send box" desc: "the box you write in: a new request, a follow-up, a note on an ask."}
+  {slug: "phone-thread" title: "phone thread" desc: "one thread alone, as the iPhone page shows it: its name, its cards oldest first, and the box to follow up kept at the bottom of the screen."}
   {slug: "stack-diff" title: "document diff" desc: "two documents compared, clip by clip: in a changed clip, the words taken out struck through and the words put in marked; a clip in only one of them shown whole, put in or taken out."}
   {slug: "tabs" title: "tabs" desc: "one tab per document shown, with its open threads counted, then one per thread in no document, by its name; the tab of the column you're in is marked on the board."}
   {slug: "filter" title: "filter" desc: "the top bar's filter: the tags the board shows, and those it hides."}
@@ -313,6 +314,13 @@ export def stories [slug: string]: nothing -> list {
         (req "Which browsers support anchor positioning?" 50)
         (resp ($b + 1) "**All of them, for about a year.** It places one element against another in CSS alone." 45)
         (req "Use it for the Actions menu." 10 --from ($b + 2))
+      ] }}
+    ]
+    "phone-thread" => [
+      {label: "a finished thread at a phone's width: its name, its cards, and the box to follow up under them" phone: {|b| $b + 1} frames: {|b| [
+        (req "Why does the tab strip jump when I press l?" 30)
+        (resp ($b + 1) "**The strip scrolls the new tab into view before it has its width.** It now waits a frame, so the tab lands where it stays." 25)
+        {topic: "n3.title" meta: {task: ($b + 1) name: "Tab strip jump"}}
       ] }}
     ]
     "attachments" => [

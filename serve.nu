@@ -6,6 +6,7 @@
 #   http-nu --datastar --services --tls cert.pem --store ./store 127.0.0.1:3093 serve.nu
 use http-nu/datastar *
 use fold.nu
+use fold.nu [board]
 use view.nu
 use design.nu
 use diff.nu
@@ -67,14 +68,6 @@ let CSS_REV = open --raw ($DIR | path join www board.css) | hash md5 | str subst
 def css-link []: nothing -> string { $'<link id="board-css" rel="stylesheet" href="/static/board.css?v=($CSS_REV)">' }
 # a new id each start, as n2's boot id: a page on an old stream reopens it
 let BOOT = random chars --length 8
-# The board, folded: the columns actor keeps its fold in n3_board, as of a
-# frame (n3 #2824), so this folds only the frames after that one; before the
-# actor has one, the whole store
-def board []: nothing -> record {
-  let r = try { stor open | query db "select at, b from n3_board" | get 0? } catch { null }
-  if $r == null { return (.cat | reduce --fold (fold empty) {|f, b| $b | fold step $f }) }
-  .cat --after $r.at | reduce --fold ($r.b | from json) {|f, b| $b | fold step $f }
-}
 # The board is a filter of tags, from the address: ?f=nushell,-cleared,-stashed
 # (a leading - is "not"); with none given, not cleared and not stashed
 def filter-of [q: any]: nothing -> list {
@@ -232,7 +225,9 @@ def design-page [b: record, slug: string, --bare]: nothing -> string {
         let v = cols $d (if $e.item.focus? == null { [] } else { filter-of (do $e.item.focus (900000 + ($e.index + 1) * 1000)) })
         # a story with pick: head shows its document as you see it with the head picked (n3 #2698)
         let cols = if ($e.item.pick? | default "") == "head" { $v.cols | str replace 'niri-col' 'niri-col here' | str replace 'class="stack-head"' 'class="stack-head picked"' } else { $v.cols }
-        {label: $e.item.label html: (if ($e.item.part? | default "") == "tabs" { $'<div class="bar">($v.tabs)</div>' } else { ($e.item.controls? | default "") + $cols })}
+        # phone: a thread alone, as the iPhone page draws it (n3 #2475)
+        let html = if $e.item.phone? != null { $'<div class="phone-frame">(iphone draw $d (do $e.item.phone (900000 + ($e.index + 1) * 1000)))</div>' } else if ($e.item.part? | default "") == "tabs" { $'<div class="bar">($v.tabs)</div>' } else { ($e.item.controls? | default "") + $cols }
+        {label: $e.item.label html: $html}
       }
     }
   }
@@ -363,7 +358,7 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
     if $r != null { access $req; return $r }
   }
   if (iphone is-iphone $req) {
-    let r = iphone route $req
+    let r = iphone route $req {|| live-rows } $CSS_REV
     if $r != null { access $req; return $r }
   }
   match [$req.method ($req.path | str replace -r '/\d+$' '/:id')] {

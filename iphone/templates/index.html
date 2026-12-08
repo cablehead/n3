@@ -5,17 +5,59 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>n3</title>
 <link rel="manifest" href="/static/manifest.webmanifest">
-<link rel="stylesheet" href="/static/stellar.css">
+<script>
+  // Light or dark, as the phone is set, following it live.
+  (() => {
+    const mq = matchMedia('(prefers-color-scheme: dark)');
+    const apply = () => document.documentElement.classList.toggle('dark', mq.matches);
+    apply(); mq.addEventListener('change', apply);
+  })();
+</script>
+<link rel="stylesheet" href="/static/stellar.css?v={{ rev }}">
+<link rel="stylesheet" href="/static/notes.css?v={{ rev }}">
+<link rel="stylesheet" href="/static/board.css?v={{ rev }}">
+<style id="brand-css">{{ brand_css | safe }}</style>
+<script type="module" src="{{ datastar }}"></script>
+<script type="module" src="/static/media-chrome.js"></script>
 <style>
-  body { margin: 0; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); font-family: var(--font-sans); background: var(--neutral-2); color: var(--neutral-2-on); }
-  header { padding: var(--size-0) var(--size-1); border-bottom: var(--border-width-1) solid var(--neutral-4); }
-  main { padding: var(--size-1); }
+  /* Layout only: the page is the thread, edge to edge, clear of the
+     phone's notch and home bar. */
+  body { margin: 0; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); background: var(--neutral-2); }
+  .phone-head { position: sticky; top: 0; z-index: 2; padding: var(--size--1) var(--size-0); border-bottom: var(--border-width-1) solid var(--neutral-4); background: var(--neutral-2); }
+  #live > .lone-thread { padding: var(--size-0); margin: 0; }
 </style>
 </head>
 <body>
-<header><strong>n3</strong></header>
-<main>
-  <h1>Hello, iPhone</h1>
-</main>
+<header class="phone-head"><a href="/" class="brand">n3</a></header>
+<div id="live" data-init="@get('{{ sse }}', {retry: 'always', openWhenHidden: true})">{{ thread | safe }}</div>
+<script>
+  (() => {
+    // A link to a thread, as cards write them (/requests/#t-N), opens that
+    // thread here.
+    document.addEventListener('click', (e) => {
+      const a = e.target.closest('a[href]'); if (!a || a.origin !== location.origin) return;
+      const t = a.pathname === '/requests/' && a.hash.match(/^#t-(\d+)$/);
+      if (t) { e.preventDefault(); location.href = `/?at=${t[1]}`; }
+    });
+    // copy on a card: its raw text to the clipboard; the button says
+    // "copied" for a moment, or "copy failed" if the clipboard refuses.
+    document.addEventListener('click', (e) => {
+      const b = e.target.closest('.copy-act'); if (!b) return;
+      const done = (word) => { b.textContent = word; setTimeout(() => { b.textContent = 'copy'; }, 1200); };
+      navigator.clipboard?.writeText(b.dataset.raw).then(() => done('copied'), () => done('copy failed')) ?? done('copy failed');
+    });
+    // How long ago, in minutes, hours or days, kept current each minute
+    // and on each redraw.
+    const ago = (ms) => {
+      const s = Math.max(0, Math.floor((Date.now() - ms) / 1000)), m = Math.floor(s / 60), h = Math.floor(m / 60), d = Math.floor(h / 24);
+      return s < 60 ? 'just now' : m < 60 ? `${m}m ago` : h < 24 ? `${h}h ago` : `${d}d ago`;
+    };
+    const tick = () => document.querySelectorAll('time[data-ms]').forEach((t) => { const v = ago(Number(t.dataset.ms)); if (t.textContent !== v) t.textContent = v; });
+    tick(); setInterval(tick, 30000);
+    // the thread opens at its newest card, at the bottom
+    scrollTo(0, document.body.scrollHeight);
+    new MutationObserver(tick).observe(document.getElementById('live'), {childList: true, subtree: true});
+  })();
+</script>
 </body>
 </html>
