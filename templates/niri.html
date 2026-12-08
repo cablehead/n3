@@ -863,13 +863,14 @@
     // each redraw from the stream: keep the view on the thread you are in
     // The columns in order, newest first, by data-ms: a column the server
     // morphed in place with a new time moves to its place here (n3 #933).
-    // Moving a node keeps it on the page, so it leaves no ghost.
+    // Moving a node keeps it on the page, so it leaves no ghost. The browser
+    // scrolls a moved node back to its top, so its scroll is put back (n3 #3252).
     const order = () => {
       const row = box.querySelector('#niri-cols'); if (!row) return;
       const cs = [...row.children].filter((c) => c.matches('.niri-col:not(.gone)'));
       const want = [...cs].sort((a, b) => (+b.dataset.ms || 0) - (+a.dataset.ms || 0));
       if (want.every((c, i) => c === cs[i])) return;
-      want.forEach((c, i) => { if (row.children[i] !== c) row.insertBefore(c, row.children[i]); });
+      want.forEach((c, i) => { if (row.children[i] !== c) { const s = scroller(c), y = s.scrollTop; row.insertBefore(c, row.children[i]); s.scrollTop = y; } });
     };
     // A redraw that changes only classes (the stream's first patch, morphing
     // in the columns the page already drew) takes off the column's here and

@@ -1070,6 +1070,21 @@ def live_move(b, port):
     n = pg.evaluate(f"document.querySelectorAll('#niri-cols > .niri-col:not(.gone)[data-thread=\"{a}\"]').length")
     assert n == 1, f"the thread is on the page {n} times"
     assert pg.evaluate("window.__dup") == 0, "two columns had the same id"
+    # a document moves to the front when a clip in it changes, and keeps
+    # the place you scrolled it to (n3 #3252)
+    clips = [json.loads(http(port, "/clips", {"text": f"## Clip {i}\n\n" + "A line of the clip. " * 40}))["id"] for i in range(8)]
+    s = json.loads(http(port, "/stacks", {"name": "A document that moves", "clips": clips}))["id"]
+    until(lambda: pg.evaluate(f"!!document.querySelector('#nc-s{s} .stack-clips')"), "the document wasn't drawn")
+    request(port, "a thread newer than the document")
+    until(lambda: first() != f"s{s}", "the newer thread isn't first")
+    pg.wait_for_timeout(800)
+    y = pg.evaluate(f"(() => {{ const l = document.querySelector('#nc-s{s} .stack-clips'); l.scrollTop = 300; return l.scrollTop; }})()")
+    assert y == 300, f"the document doesn't scroll: it went to {y}"
+    http(port, f"/clips/{clips[-1]}", {"clip_text": "## Clip 7\n\nIt changed.", "quiet": True})
+    until(lambda: first() == f"s{s}", "the document with a changed clip didn't move to the front", timeout=5)
+    pg.wait_for_timeout(800)
+    y = pg.evaluate(f"document.querySelector('#nc-s{s} .stack-clips').scrollTop")
+    assert y == 300, f"the document moved to the front, and its scroll went from 300 to {y}"
     pg.close()
 
 
