@@ -54,7 +54,11 @@ def until(test, what, timeout=8):
 
 def request(port, text, page=""):
     http(port, "/request" + (f"?page={urllib.request.quote(page, safe='')}" if page else ""), {"input": text})
-    return until(lambda: next((str(c["id"]) for c in cards(port) if c["text"] == text and not c.get("re")), None), f"request not stored: {text}")
+    t = until(lambda: next((str(c["id"]) for c in cards(port) if c["text"] == text and not c.get("re")), None), f"request not stored: {text}")
+    # and drawn: /cards.json answers from the fold at once, and the columns
+    # actor draws the column a moment later (n3 #2824)
+    until(lambda: f'id="nc-{t}"' in http(port, f"/?f={t}"), f"request not drawn: {text}")
+    return t
 
 
 def respond(port, task, body):
