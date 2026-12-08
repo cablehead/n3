@@ -125,6 +125,7 @@
     const at = document.getElementById('at'), send = document.getElementById('send'), undo = document.getElementById('undo');
     const ctx = ink.getContext('2d'), dpr = window.devicePixelRatio || 1;
     const PALM = 800;
+    const DEVICE = /Supernote/.test(navigator.userAgent) ? 'Supernote' : 'Penstar';
     const pg = pager(pages, doc);
     let line = null, swipe = null, penUp = -Infinity;
     const strokes = [];
@@ -186,6 +187,19 @@
       box.style.cssText = `width:${W}px;height:${H}px;overflow:hidden;background:#fff`;
       const css = document.createElement('style'); css.textContent = document.getElementById('doc-css').textContent;
       const copy = doc.cloneNode(true); copy.style.transform = `translateX(${-k * W}px)`;
+      // An SVG image loads no files, and an image that doesn't load takes no
+      // room: each takes the size it has on the screen, as an empty picture,
+      // and those on this page their pixels, so the picture is in the pages
+      // the screen is.
+      const live = doc.querySelectorAll('img'), x0 = doc.getBoundingClientRect().left;
+      copy.querySelectorAll('img').forEach((im, i) => {
+        const r = live[i].getBoundingClientRect();
+        im.style.width = `${r.width}px`; im.style.height = `${r.height}px`;
+        im.src = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
+        if (Math.floor((r.left - x0) / W) !== k) return;
+        const c = document.createElement('canvas'); c.width = Math.round(r.width * dpr); c.height = Math.round(r.height * dpr);
+        try { c.getContext('2d').drawImage(live[i], 0, 0, c.width, c.height); im.src = c.toDataURL('image/png'); } catch {}
+      });
       box.append(css, copy);
       const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W * dpr}" height="${H * dpr}" viewBox="0 0 ${W} ${H}"><foreignObject width="${W}" height="${H}">${new XMLSerializer().serializeToString(box)}</foreignObject></svg>`;
       const img = new Image();
@@ -212,9 +226,9 @@
         const nums = ks.map(k => k + 1), list = nums.length === 1 ? `page ${nums[0]}` : `pages ${nums.slice(0, -1).join(', ')} and ${nums.at(-1)}`;
         const r = kind === 'thread'
           ? await fetch(`/followup/${id}`, {method: 'POST', headers: {'content-type': 'application/json'},
-              body: JSON.stringify({[`fu${id}`]: `Marked up ${list} of this thread on the Penstar.`, [`fu${id}_images`]: urls.join(' ')})})
+              body: JSON.stringify({[`fu${id}`]: `Marked up ${list} of this thread on the ${DEVICE}.`, [`fu${id}_images`]: urls.join(' ')})})
           : await fetch(`/request?page=${encodeURIComponent(`/stacks/${id}/`)}`, {method: 'POST', headers: {'content-type': 'application/json'},
-              body: JSON.stringify({input: `Marked up ${list} of "${name}" on the Penstar.`, input_images: urls.join(' ')})});
+              body: JSON.stringify({input: `Marked up ${list} of "${name}" on the ${DEVICE}.`, input_images: urls.join(' ')})});
         if (!r.ok) throw new Error(`request ${r.status}`);
         ks.forEach(k => { strokes[k] = []; });
         pg.note = `sent ${list}`;
