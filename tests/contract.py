@@ -161,8 +161,10 @@ def penstar_read(b, port):
     # the list is in pages: a swipe turns it, even one that starts on a link, which it doesn't open
     assert at().startswith("page 1 of ") and not at().endswith(" 1"), f"the list isn't in pages: {at()}"
     swipe("#pages a", 700, 300); pg.evaluate("document.querySelector('#pages a').click()"); pg.wait_for_timeout(300)
-    assert at().startswith("page 2 of ") and pg.url == home, f"the swipe didn't turn the list, or opened a link: {at()} {pg.url}"
+    assert at().startswith("page 2 of ") and pg.url.split("#")[0] == home, f"the swipe didn't turn the list, or opened a link: {at()} {pg.url}"
     assert pg.evaluate("scrollY") == 0, "the list scrolled"
+    # the address keeps the page, so a reload opens on it again (n3 #3105)
+    pg.reload(); pg.wait_for_function("document.getElementById('at').textContent.startsWith('page 2 of ')", timeout=5000)
     pg.keyboard.press("ArrowLeft"); assert at().startswith("page 1 of "), f"the page key didn't turn the list back: {at()}"
     for _ in range(10):
         if 0 <= pg.evaluate(f"document.querySelector('a[href=\"/?s={s}\"]').getBoundingClientRect().left") < 930: break
@@ -177,6 +179,9 @@ def penstar_read(b, port):
     assert pg.evaluate("scrollY") == 0, "the page scrolled"
     pg.keyboard.press("ArrowLeft"); assert at().startswith("page 1 of "), f"the page key didn't turn back: {at()}"
     pg.keyboard.press("ArrowRight"); assert at().startswith("page 2 of "), f"the page key didn't turn the page: {at()}"
+    assert pg.url.endswith(f"/?s={s}#p=2"), f"the address doesn't keep the page: {pg.url}"
+    pg.reload(); pg.wait_for_selector("#ink")
+    pg.wait_for_function("document.getElementById('at').textContent.startsWith('page 2 of ')", timeout=5000)
     assert pg.is_disabled("#send"), "Send is on with nothing marked"
     def mark():
         box = pg.query_selector("#ink").bounding_box()

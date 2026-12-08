@@ -65,23 +65,32 @@
   // wide, shown a page at a time. A finger's swipe turns the page, to the
   // left or up for the next and to the right or down for the one before; so
   // do the Penstar's page keys, its quick buttons set to Next Pg or Right,
-  // Prev Pg or Left. The header says which page of how many.
+  // Prev Pg or Left. The header says which page of how many. The address
+  // keeps the page (#p=3), so a reload opens on it again (n3 #3105).
   function pager(box, flow) {
     const at = document.getElementById('at');
     const p = {page: 0, count: 1, W: 0, H: 0, note: '', sized: () => {}, shown: () => {}};
+    // the page the address asks for, until the first turn: a layout before
+    // the fonts load counts fewer pages, and mustn't lose it
+    let want = Math.max(0, +((location.hash.match(/^#p=(\d+)$/) || [])[1] || 1) - 1);
     p.show = () => {
       flow.style.transform = `translateX(${-p.page * p.W}px)`;
       at.textContent = p.note || `page ${p.page + 1} of ${p.count}`;
       p.shown();
     };
-    p.go = n => { n = Math.max(0, Math.min(p.count - 1, n)); if (n !== p.page) { p.page = n; p.note = ''; p.show(); } };
+    p.go = n => {
+      n = Math.max(0, Math.min(p.count - 1, n)); want = null;
+      if (n === p.page) return;
+      p.page = n; p.note = ''; p.show();
+      history.replaceState(null, '', location.pathname + location.search + (n ? `#p=${n + 1}` : ''));
+    };
     p.layout = () => {
       p.W = box.clientWidth; p.H = box.clientHeight;
       flow.style.setProperty('--w', `${p.W}px`); flow.style.setProperty('--h', `${p.H}px`);
       p.sized();
       const end = flow.querySelector('.end').getBoundingClientRect().left - flow.getBoundingClientRect().left;
       p.count = Math.max(1, Math.floor(end / p.W) + 1);
-      p.page = Math.min(p.page, p.count - 1); p.show();
+      p.page = Math.min(want ?? p.page, p.count - 1); p.show();
     };
     // A swipe from (x0, y0) to (x1, y1) turns the page when it goes far
     // enough, mostly across or mostly down; true when it turned.
