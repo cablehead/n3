@@ -4,7 +4,7 @@
 # (/ping, /static, ...).
 #
 # The page shows one thread (n3 #2475): the one its address names, as the
-# board's does (?at=N for a thread, ?at=kN for a card), else the newest
+# board's does (/<thread>, or /<thread>/<card>, n3 #3191), else the newest
 # thread the board shows. Its stream redraws the thread whenever the
 # columns actor says it changed.
 use http-nu/datastar *
@@ -22,11 +22,11 @@ export def is-iphone [req: record]: nothing -> bool {
   $req.headers | get -o user-agent | default "" | str contains "iPhone"
 }
 
-# The thread an address names: at=N or at=kN, a card anywhere in it; else
-# the newest thread of rows (the board's columns, as serve.nu keeps them)
-# that is not cleared or stashed.
-def thread-of [b: record, at: any, rows: list]: nothing -> any {
-  let n = $at | default "" | into string | parse -r '^k?(?<n>\d+)$' | get 0?.n
+# The thread a path names, /N or /N/M, by its card; else the newest thread
+# of rows (the board's columns, as serve.nu keeps them) that is not cleared
+# or stashed.
+def thread-of [b: record, path: string, rows: list]: nothing -> any {
+  let n = $path | parse -r '^/(?:\d+/)?(?<n>\d+)$' | get 0?.n
   let c = if $n == null { null } else { $b.cards | get -o $n }
   if $c != null { return (if $c.re == "" { $c.id | into string } else { $c.re | into string }) }
   $rows | where kind == task | where {|r| "cleared" not-in $r.tags and "stashed" not-in $r.tags } | sort-by ms --reverse | get 0?.id
@@ -43,11 +43,11 @@ export def draw [b: record, id: any]: nothing -> string {
 }
 
 export def route [req: record, rows: closure, rev: string]: nothing -> any {
-  match [$req.method $req.path] {
+  match [$req.method ($req.path | str replace -r '^/\d+(/\d+)?$' '/')] {
     ["GET" "/"] => {
       let b = fold board
       let rs = do $rows
-      let id = thread-of $b ($req.query.at? | default null) $rs
+      let id = thread-of $b $req.path $rs
       let brand = $rs | where kind == brand | get 0?.html | default ""
       {thread: (draw $b $id) sse: $"/iphone/sse?at=($id | default '')" datastar: $DATASTAR_JS_PATH rev: $rev brand_css: $brand} | .mj ($TPL | path join index.html)
     }

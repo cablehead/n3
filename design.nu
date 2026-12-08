@@ -142,7 +142,7 @@ export def stories [slug: string]: nothing -> list {
       {label: "settled: the thread closed, each tangent closed or open in a linked thread" frames: {|b| [
         (req "Why are there From lines at the end of clips?" 40)
         (resp ($b + 1) "**They repeat each clip's source, so they're gone; the header shows it.**" 30)
-        (resp ($b + 1) "**Settled.**\n\n- From lines out of clip text: closed\n- the rule for clip sources: closed\n- links a clip carries: open in [#1383](/requests/#t-1383)" 5 --status settled)
+        (resp ($b + 1) "**Settled.**\n\n- From lines out of clip text: closed\n- the rule for clip sources: closed\n- links a clip carries: open in [#1383](/1383)" 5 --status settled)
       ] }}
       {label: "done: the answer leads with what changes for you" frames: {|b| [
         (req "How are Nushell's docs served?" 30)
@@ -240,13 +240,13 @@ export def stories [slug: string]: nothing -> list {
         {topic: "n3.clip" meta: {type: "html" text: r#'<h2>A morning on the board</h2>
 <div class="timeline">
 <div><span></span><span class="tl-track"><time style="--t: 25">10:00</time><time style="--t: 50">11:00</time><time style="--t: 75">12:00</time></span><span></span></div>
-<div><a href="/requests/#t-900">Tablet app choice</a><span class="tl-track"><i style="--t: 3"></i><i style="--t: 9"></i><i style="--t: 31"></i></span><span>done</span></div>
-<div><a href="/requests/#t-901" style="--d: 1">Sending files to the tablet</a><span class="tl-track"><i style="--t: 12"></i><i style="--t: 14"></i><i style="--t: 40"></i></span><span>ask waiting</span></div>
+<div><a href="/900">Tablet app choice</a><span class="tl-track"><i style="--t: 3"></i><i style="--t: 9"></i><i style="--t: 31"></i></span><span>done</span></div>
+<div><a href="/901" style="--d: 1">Sending files to the tablet</a><span class="tl-track"><i style="--t: 12"></i><i style="--t: 14"></i><i style="--t: 40"></i></span><span>ask waiting</span></div>
 <hr>
-<div><a href="/requests/#t-902">Keys for the whole stack</a><span class="tl-track"><i style="--t: 52"></i><i style="--t: 61"></i></span><span>done</span></div>
-<div><a href="/requests/#t-903" style="--d: 1">Menu key</a><span class="tl-track"><i style="--t: 66"></i><i style="--t: 80"></i></span><span>cleared</span></div>
-<div><a href="/requests/#t-904" style="--d: 1">Fading a pick</a><span class="tl-track"><i style="--t: 85"></i></span><span>in flight</span></div>
-<div><a href="/requests/#t-905" style="--d: 2">Motion tokens</a><span class="tl-track"><i style="--t: 92"></i><i style="--t: 97"></i></span><span>done</span></div>
+<div><a href="/902">Keys for the whole stack</a><span class="tl-track"><i style="--t: 52"></i><i style="--t: 61"></i></span><span>done</span></div>
+<div><a href="/903" style="--d: 1">Menu key</a><span class="tl-track"><i style="--t: 66"></i><i style="--t: 80"></i></span><span>cleared</span></div>
+<div><a href="/904" style="--d: 1">Fading a pick</a><span class="tl-track"><i style="--t: 85"></i></span><span>in flight</span></div>
+<div><a href="/905" style="--d: 2">Motion tokens</a><span class="tl-track"><i style="--t: 92"></i><i style="--t: 97"></i></span><span>done</span></div>
 </div>'# at: (ago 20)}}
         {topic: "n3.stack" meta: {name: "Day reports" clips: [($b + 1)] at: (ago 10)}}
       ] }}

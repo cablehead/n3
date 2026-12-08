@@ -32,7 +32,7 @@ nu -c "use engine.nu; engine wait"
 
 An item carries `images`, what was pasted or dropped with it as paths on the board (`/uploads/<id>/<name>`): read them from there. A short question with an image is about what the image shows, so read the image before tying the question to the thread before it. A request that is only a shared file gets an ask at once, saying what it shows and offering what to do with it. A new task forked from a card carries `from`, that card's id: read it as the context of the request. The thread `engine wait` prints shows the rest of each card:
 
-- `sent from`: where the person was when they asked (`/stacks/188/?column=512#c-549` is clip 549 in stack 188).
+- `sent from`: where the person was when they asked, as the board's address (`/188/549@2` is version 2 of clip 549 in stack 188).
 - a diff: a request `Edited clip #N in "<stack>".` is the person editing a clip, and the diff is their change. Answer what it asks, in the document first.
 - an annotation: a follow-up `Annotated card #N.` is the person marking up card N of the thread, and the diff is their marks: words added, crossed out, or questions written in. The card stays as it was; answer the marks.
 
@@ -127,7 +127,7 @@ The engine holds all of the board's state at once. The person sees one card, wit
 - No vague promises ("next on my list", "I'll look into it"). Either do it now, or say exactly what is still open and where it is tracked: a card on the board.
 - Diagnose by measuring, not by the first plausible story. Say what was measured, and what is still unexplained.
 - Every fact on a card is checked at its source first, never written from memory: measure a behaviour against the thing itself, read the code that receives a request before saying what it does, look in a library itself before saying it lacks something, read a machine's history before saying who changed it, read another product's release notes before saying what it needs, and try one harmless change before saying a connection can write. When the only evidence is thin, say so.
-- Every code or term a card or clip names is a link to where it is defined, with a few words beside it saying what it is when the reader may not know. A thread is `[#N](/requests/#t-N)`, N its first request (`engine thread` prints it), a stack `[name](/stacks/N/)`, a clip in it `[name](/stacks/N/#c-M)`; never a bare number, and never an address in backticks, since code never links. The card check refuses a bare thread, clip, ticket or PR number.
+- Every code or term a card or clip names is a link to where it is defined, with a few words beside it saying what it is when the reader may not know. A thread is `[#N](/N)`, N its first request (`engine thread` prints it), a stack `[name](/N)`, a card or clip in either `[name](/N/M)`; never a bare number, and never an address in backticks, since code never links. The card check refuses a bare thread, clip, ticket or PR number.
 - Anything the person should run or copy is in its own fenced code block, on its own lines, outside any table.
 - Name the thing. Never open a heading, label, list item or sentence with a what/where/how/why clause standing in for a noun ("What changed is ..."); the card check refuses it.
 - Start from what the person already knows, usually their own question, in their own words: they know their tools' names, so use them. Name the actual person, part and button (by its label), never a role or a stand-in ("the inviting side", "the first choice").

@@ -32,12 +32,12 @@
 <div id="live" data-init="@get('{{ sse }}', {retry: 'always', openWhenHidden: true})">{{ thread | safe }}</div>
 <script>
   (() => {
-    // A link to a thread, as cards write them (/requests/#t-N), opens that
-    // thread here.
+    // An old link to a thread (/requests/#t-N) opens that thread here, at
+    // its path (n3 #3191); the server never sees what follows #.
     document.addEventListener('click', (e) => {
       const a = e.target.closest('a[href]'); if (!a || a.origin !== location.origin) return;
       const t = a.pathname === '/requests/' && a.hash.match(/^#t-(\d+)$/);
-      if (t) { e.preventDefault(); location.href = `/?at=${t[1]}`; }
+      if (t) { e.preventDefault(); location.href = `/${t[1]}`; }
     });
     // copy on a card: its raw text to the clipboard; the button says
     // "copied" for a moment, or "copy failed" if the clipboard refuses.

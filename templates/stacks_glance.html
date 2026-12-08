@@ -1,9 +1,8 @@
 {#- n2 at a glance, on every page under the status row: what needs your
     attention, what has finished, what is moving, as counts in their state
-    colours. Each opens the host's home (the requests page, unless local/n2.nuon
-    names another) on that status. The requests page
-    sends it again on every change; other pages with the nav, every 25s. -#}
+    colours. Each links the first column with that status (n3 #3191). The
+    board's stream sends it again on every change. -#}
 <div id="sv-glance" class="sv-glance">
 {%- for g in [{"k": "needs", "l": "needs you"}, {"k": "finished", "l": "finished"}, {"k": "moving", "l": "moving"}] %}{% set c = counts[g.k] %}
-<a href="{{ home }}#s-{{ g.k }}" class="glance {{ g.k }}{% if c %} has{% endif %}" data-stack="{{ g.k }}" title="{{ c }} {{ g.l }}"><span class="g-n">{{ c }}</span><span class="g-l">{{ g.l }}</span></a>
+<a href="/{{ first[g.k] }}" class="glance {{ g.k }}{% if c %} has{% endif %}" data-stack="{{ g.k }}" title="{{ c }} {{ g.l }}"><span class="g-n">{{ c }}</span><span class="g-l">{{ g.l }}</span></a>
 {%- endfor %}</div>

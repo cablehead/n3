@@ -66,13 +66,13 @@
   // left or up for the next and to the right or down for the one before; so
   // do the Penstar's page keys, its quick buttons set to Next Pg or Right,
   // Prev Pg or Left. The header says which page of how many. The address
-  // keeps the page (#p=3), so a reload opens on it again (n3 #3105).
+  // keeps the page (?p=3), so a reload opens on it again (n3 #3105).
   function pager(box, flow) {
     const at = document.getElementById('at');
     const p = {page: 0, count: 1, W: 0, H: 0, note: '', sized: () => {}, shown: () => {}};
     // the page the address asks for, until the first turn: a layout before
     // the fonts load counts fewer pages, and mustn't lose it
-    let want = Math.max(0, +((location.hash.match(/^#p=(\d+)$/) || [])[1] || 1) - 1);
+    let want = Math.max(0, +(new URLSearchParams(location.search).get('p') || 1) - 1);
     p.show = () => {
       flow.style.transform = `translateX(${-p.page * p.W}px)`;
       at.textContent = p.note || `page ${p.page + 1} of ${p.count}`;
@@ -82,7 +82,7 @@
       n = Math.max(0, Math.min(p.count - 1, n)); want = null;
       if (n === p.page) return;
       p.page = n; p.note = ''; p.show();
-      history.replaceState(null, '', location.pathname + location.search + (n ? `#p=${n + 1}` : ''));
+      history.replaceState(null, '', location.pathname + (n ? `?p=${n + 1}` : ''));
     };
     p.layout = () => {
       p.W = box.clientWidth; p.H = box.clientHeight;
@@ -230,9 +230,9 @@
 <main id="pages" class="list">
   <div id="flow">
     <h2>Threads</h2>
-    <ul class="stacks">{% for t in threads %}<li><a href="/?t={{ t.id }}"><span>{{ t.name }}</span><small>{{ t.stands }}, {{ t.when }}</small></a></li>{% endfor %}</ul>
+    <ul class="stacks">{% for t in threads %}<li><a href="/{{ t.id }}"><span>{{ t.name }}</span><small>{{ t.stands }}, {{ t.when }}</small></a></li>{% endfor %}</ul>
     <h2>Stacks</h2>
-    <ul class="stacks">{% for s in stacks %}<li><a href="/?s={{ s.id }}"><span>{{ s.name }}</span><small>{{ s.n }} {% if s.n == 1 %}clip{% else %}clips{% endif %}</small></a></li>{% endfor %}</ul>
+    <ul class="stacks">{% for s in stacks %}<li><a href="/{{ s.id }}"><span>{{ s.name }}</span><small>{{ s.n }} {% if s.n == 1 %}clip{% else %}clips{% endif %}</small></a></li>{% endfor %}</ul>
     <span class="end"></span>
   </div>
 </main>

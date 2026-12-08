@@ -152,7 +152,7 @@ def penstar_read(b, port):
     respond(port, t, {"text": "An answer the Penstar shows.", "status": "done"})
     ctx = b.new_context(user_agent=PENSTAR_UA, viewport={"width": 930, "height": 1240})
     pg = ctx.new_page(); home = f"http://127.0.0.1:{port}/"; pg.goto(home)
-    assert pg.query_selector(f'a[href="/?t={t}"]') is not None, "the thread isn't listed"
+    assert pg.query_selector(f'a[href="/{t}"]') is not None, "the thread isn't listed"
     at = lambda: pg.inner_text("#at")
     def swipe(sel, x0, x1):
         pg.evaluate("""([sel, x0, x1]) => { const el = document.querySelector(sel);
@@ -161,15 +161,15 @@ def penstar_read(b, port):
     # the list is in pages: a swipe turns it, even one that starts on a link, which it doesn't open
     assert at().startswith("page 1 of ") and not at().endswith(" 1"), f"the list isn't in pages: {at()}"
     swipe("#pages a", 700, 300); pg.evaluate("document.querySelector('#pages a').click()"); pg.wait_for_timeout(300)
-    assert at().startswith("page 2 of ") and pg.url.split("#")[0] == home, f"the swipe didn't turn the list, or opened a link: {at()} {pg.url}"
+    assert at().startswith("page 2 of ") and pg.url.split("?")[0] == home, f"the swipe didn't turn the list, or opened a link: {at()} {pg.url}"
     assert pg.evaluate("scrollY") == 0, "the list scrolled"
     # the address keeps the page, so a reload opens on it again (n3 #3105)
     pg.reload(); pg.wait_for_function("document.getElementById('at').textContent.startsWith('page 2 of ')", timeout=5000)
     pg.keyboard.press("ArrowLeft"); assert at().startswith("page 1 of "), f"the page key didn't turn the list back: {at()}"
     for _ in range(10):
-        if 0 <= pg.evaluate(f"document.querySelector('a[href=\"/?s={s}\"]').getBoundingClientRect().left") < 930: break
+        if 0 <= pg.evaluate(f"document.querySelector('a[href=\"/{s}\"]').getBoundingClientRect().left") < 930: break
         pg.keyboard.press("ArrowRight")
-    pg.click(f'a[href="/?s={s}"]'); pg.wait_for_selector("#ink")
+    pg.click(f'a[href="/{s}"]'); pg.wait_for_selector("#ink")
     assert at().startswith("page 1 of ") and not at().endswith(" 1"), f"the stack isn't in pages: {at()}"
     left = lambda: pg.evaluate("document.querySelector('.clip').getBoundingClientRect().left")
     first = left()
@@ -179,7 +179,7 @@ def penstar_read(b, port):
     assert pg.evaluate("scrollY") == 0, "the page scrolled"
     pg.keyboard.press("ArrowLeft"); assert at().startswith("page 1 of "), f"the page key didn't turn back: {at()}"
     pg.keyboard.press("ArrowRight"); assert at().startswith("page 2 of "), f"the page key didn't turn the page: {at()}"
-    assert pg.url.endswith(f"/?s={s}#p=2"), f"the address doesn't keep the page: {pg.url}"
+    assert pg.url.endswith(f"/{s}?p=2"), f"the address doesn't keep the page: {pg.url}"
     pg.reload(); pg.wait_for_selector("#ink")
     pg.wait_for_function("document.getElementById('at').textContent.startsWith('page 2 of ')", timeout=5000)
     assert pg.is_disabled("#send"), "Send is on with nothing marked"
@@ -195,7 +195,7 @@ def penstar_read(b, port):
     # the columns actor draws the stack a moment after the fold has the card
     until(lambda: f'id="nc-{c["id"]}"' in http(port, f"/?f=s{s}"), "the filed thread didn't join the stack", timeout=15)
     # a thread reads with its answers, and marks on it are a follow-up
-    pg.goto(f"http://127.0.0.1:{port}/?t={t}"); pg.wait_for_selector("#ink")
+    pg.goto(f"http://127.0.0.1:{port}/{t}"); pg.wait_for_selector("#ink")
     assert "An answer the Penstar shows." in pg.inner_text("#doc"), "the thread's answer isn't shown"
     mark()
     ctx.close()
@@ -214,7 +214,7 @@ def iphone_page(b, port):
     ctx = b.new_context(user_agent=IPHONE_UA, viewport={"width": 393, "height": 852})
     t = request(port, "a thread to read on a phone")
     respond(port, t, {"text": "**An answer to read on a phone.**", "status": "done"})
-    pg = ctx.new_page(); pg.goto(f"http://127.0.0.1:{port}/?at={t}")
+    pg = ctx.new_page(); pg.goto(f"http://127.0.0.1:{port}/{t}")
     assert pg.query_selector(".niri-col") is None, "the iPhone got the board"
     assert pg.query_selector('link[rel="manifest"]') is not None, "the iPhone page links no manifest"
     # one thread alone (n3 #2475): its cards, oldest first, and the box to follow up
@@ -831,23 +831,45 @@ def answer_card(b, port):
     pg.close()
 
 
-def place_query(b, port):
+def place_path(b, port):
     there = request(port, "ibex contract: the thread a link goes to")
     here = request(port, "ibex contract: the thread with the link")
-    k = respond(port, here, {"text": f"See [#{there}](/requests/#t-{there}).", "status": "done"})
-    pg = page(b, port, f"#col-{here}")
+    k = respond(port, here, {"text": f"See [#{there}](/{there}).", "status": "done"})
+    pg = page(b, port, f"{here}")
     until(lambda: pg.evaluate("document.querySelector('.niri-col.here')?.dataset.thread") == here, "the page didn't open at the thread with the link")
-    pg.click(f'#c-{k} a[href="/requests/#t-{there}"]'); pg.wait_for_timeout(800)
+    pg.click(f'#c-{k} a[href="/{there}"]'); pg.wait_for_timeout(800)
     until(lambda: pg.evaluate("document.querySelector('.niri-col.here')?.dataset.thread") == there, "the link didn't go to its thread")
     url = pg.evaluate("location.href")
-    assert "at=" in url and "#" not in url, f"the place isn't in the query string: {url}"
+    assert url.split(str(port), 1)[1].startswith(f"/{there}") and "at=" not in url and "#" not in url, f"the place isn't the address's path: {url}"
     pg.go_back(); pg.wait_for_timeout(800)
     until(lambda: pg.evaluate("document.querySelector('.niri-col.here')?.dataset.thread") == here, "Back didn't return to the card the link was on")
+    until(lambda: pg.evaluate("location.pathname") == f"/{here}/{k}", f"Back's address isn't the card the link was on: {pg.evaluate('location.pathname')}")
     # B is the browser's Back, from the keyboard (n3 #1635)
     pg.go_forward(); pg.wait_for_timeout(800)
     until(lambda: pg.evaluate("document.querySelector('.niri-col.here')?.dataset.thread") == there, "Forward didn't go to the link's thread again")
     pg.keyboard.press("b"); pg.wait_for_timeout(800)
     until(lambda: pg.evaluate("document.querySelector('.niri-col.here')?.dataset.thread") == here, "B didn't go back as the browser's Back does")
+    # the link opened in a new tab opens at its place, the filter kept in the query
+    tab = b.new_page(viewport={"width": 1300, "height": 800})
+    tab.goto(f"http://127.0.0.1:{port}/{here}/{k}?f=-cleared,-stashed"); tab.wait_for_selector(".niri-col")
+    until(lambda: tab.evaluate("document.querySelector('.card.picked')?.id") == f"c-{k}", "a new tab at a card's path didn't open at the card")
+    tab.close(); pg.close()
+
+
+def place_old(b, port):
+    t = request(port, "yak contract: a thread an old link names")
+    k = respond(port, t, {"text": "An answer an old link names.", "status": "done"})
+    other = request(port, "yak contract: a newer thread")
+    for old, want in [(f"requests/#t-{t}", f"/{t}/{t}"), (f"?at=k{k}", f"/{t}/{k}"), (f"#k-{k}", f"/{t}/{k}")]:
+        pg = page(b, port, old)
+        until(lambda: pg.evaluate("document.querySelector('.niri-col.here')?.dataset.thread") == t, f"/{old} didn't open at its thread")
+        until(lambda: pg.evaluate("location.pathname + location.hash") == want, f"/{old} didn't become the path {want}: {pg.evaluate('location.href')}")
+        pg.close()
+    clip = json.loads(http(port, "/clips", {"text": "## A clip an old link names"}))["id"]
+    s = str(json.loads(http(port, "/stacks", {"name": "Old link document", "clips": [int(clip)]}))["id"])
+    pg = page(b, port, f"stacks/{s}/#c-{clip}")
+    until(lambda: pg.evaluate("document.querySelector('.niri-col.here')?.dataset.thread") == f"s{s}", "an old link to a clip didn't open its document")
+    until(lambda: pg.evaluate("location.pathname + location.hash") == f"/{s}/{clip}", f"an old link to a clip didn't become its path: {pg.evaluate('location.href')}")
     pg.close()
 
 
@@ -856,7 +878,7 @@ def clip_link(b, port):
     s = str(json.loads(http(port, "/stacks", {"name": "A long document", "clips": [int(c) for c in clips]}))["id"])
     far = clips[-2]
     here = request(port, "gnu contract: the thread with a link to a clip")
-    k = respond(port, here, {"text": f"See [the clip](/stacks/{s}/#c-{far}).", "status": "done"})
+    k = respond(port, here, {"text": f"See [the clip](/{s}/{far}).", "status": "done"})
     pg = page(b, port, f"#col-{here}")
     until(lambda: pg.evaluate("document.querySelector('.niri-col.here')?.dataset.thread") == here, "the page didn't open at the thread with the link")
     at_clip = lambda: pg.evaluate(f"""(() => {{ const k = document.querySelector('#nc-s{s} #c-{far}'), c = document.getElementById('nc-s{s}');
@@ -864,14 +886,14 @@ def clip_link(b, port):
       const r = k.getBoundingClientRect(), v = (c.querySelector('.stack-clips') || c).getBoundingClientRect();
       return r.top < v.bottom && r.bottom > v.top; }})()""")
     # the document is on the board: the link goes to its column, at the clip
-    pg.click(f'#c-{k} a[href="/stacks/{s}/#c-{far}"]'); pg.wait_for_timeout(800)
+    pg.click(f'#c-{k} a[href="/{s}/{far}"]'); pg.wait_for_timeout(800)
     until(at_clip, "a link to a clip in an open document didn't go to the clip")
-    assert f"at=k{far}" in pg.evaluate("location.href"), "the clip isn't the place in the address"
+    assert pg.evaluate("location.pathname") == f"/{s}/{far}", "the clip isn't the place in the address"
     # the document is closed: the link opens it, at the clip
     pg.go_back(); pg.wait_for_timeout(500)
     http(port, "/tag", {"target": f"s{s}", "tag": "stashed", "on": True})
     until(lambda: not pg.evaluate(f"!!document.getElementById('nc-s{s}')"), "the stashed document stayed on the board")
-    pg.click(f'#c-{k} a[href="/stacks/{s}/#c-{far}"]')
+    pg.click(f'#c-{k} a[href="/{s}/{far}"]')
     until(at_clip, "a link to a clip in a closed document didn't open it at the clip")
     pg.close()
 
@@ -1264,7 +1286,7 @@ def real_store(b, port):
 
 CHECKS = {"board.draws": board_draws, "send.new": send_new, "share.target": share_target, "share.screenshots": share_screenshots, "penstar.page": penstar_page, "penstar.count": penstar_count, "penstar.read": penstar_read, "iphone.page": iphone_page, "respond.inflight": respond_inflight, "ask.pick": ask_pick,
           "followup.menu": followup_menu, "clear.leaves": clear_leaves, "stash.returns": stash_returns, "tag.filter": tag_filter, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
-          "focus.document": focus_document, "stack.diff": stack_diff, "tab.focus": tab_focus, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.head": keys_head, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.query": place_query, "clip.link": clip_link, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "annotate": annotate, "thread.tab": thread_tab,
+          "focus.document": focus_document, "stack.diff": stack_diff, "tab.focus": tab_focus, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.head": keys_head, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "annotate": annotate, "thread.tab": thread_tab,
           "doc.title": doc_title, "doc.projected": doc_projected, "live.column": live_column, "live.move": live_move, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "design.draws": design_draws, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "treemap.zoom": treemap_zoom, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "start.kept": start_kept, "real.store": real_store}
 
 

@@ -109,16 +109,16 @@ def sent-from [page: string]: nothing -> record {
   let what = if $is_stack { $"document #($col)" } else { $"#($col)" }
   {
     page: $page
-    page_href: (if $is_stack { $"/stacks/($col | str substring 1..)/" } else { $"/requests/#t-($col)" })
+    page_href: $"/($col | str replace 's' '')(if $card == null { '' } else { $'/($card)' })"
     page_label: (if $card == null or $card == ($col | str replace "s" "") { $what } else { $"($what), (if $is_stack { 'clip' } else { 'card' }) #($card)" })
   }
 }
 
 # Where a request was sent from, as its focus path (n3 #1392), linked to
-# the document it starts in, else the thread
+# that place (n3 #3191): the path without a clip's @version. An older one
+# put a thread's document first, /<document>/<thread>/<card>.
 def focus-from [c: record]: nothing -> record {
-  let first = $c.focus | parse -r '^/(?<n>\d+)' | get 0?.n
-  {page: $c.focus page_label: $c.focus page_href: (if $c.focus_doc? != null { $"/stacks/($c.focus_doc)/" } else if $first != null { $"/requests/#t-($first)" } else { "" })}
+  {page: $c.focus page_label: $c.focus page_href: ($c.focus | str replace -r '@\d+$' '' | str replace -r '^/\d+(/\d+/\d+)$' '$1')}
 }
 
 # The stacks a task is in, as "s<id>": the one it was sent from (its page),
@@ -189,7 +189,7 @@ export def threads [--all, --only: list<string>]: record -> list {
     let src = if $t.request.from? == null { null } else { $b.cards | get -o ($t.request.from | into string) }
     let root = if $src == null { null } else if $src.re == "" { $src.id } else { $src.re | into int }
     let before = if $src == null { [] } else { $b.cards | values | where {|c| ($c.id == $root or $c.re == ($root | into string)) and $c.id <= $src.id } | sort-by id | each {|c| card-view $c } }
-    let fork = if $src == null { {} } else { {from: $src.id from_href: $"/requests/#t-($root)" from_label: $"#($root), card #($src.id)"} }
+    let fork = if $src == null { {} } else { {from: $src.id from_href: $"/($root)/($src.id)" from_label: $"#($root), card #($src.id)"} }
     let finished = $t.lane in [finished snoozed] and not ($t.asleep and $t.ask_lane == needs)
     let asking = $t.ask_lane == needs
     # a follow-up can be sent while a card is in flight, queued for the
@@ -230,8 +230,8 @@ def clip-card [c: record]: nothing -> record {
     ver: ($c.versions? | default [] | length | if $in > 1 { {of: $in url: $"/clips/($c.id)/versions/"} } else { null })
     edit: {url: $"/clips/($c.id)" sig: clip_text mode: save}
     # where it came from, kept with it, not in its text
-    page: (if $c.source? == null { "" } else { $"/requests/#t-($c.source)" })
-    page_href: (if $c.source? == null { "" } else { $"/requests/#t-($c.source)" })
+    page: (if $c.source? == null { "" } else { $"/($c.source)" })
+    page_href: (if $c.source? == null { "" } else { $"/($c.source)" })
     page_label: (if $c.source? == null { "" } else { $"#($c.source)" })
     # only a clip made as html (a PR's status) draws its HTML; any other
     # shows it as text, as examples in a clip must (n3 #15110)
@@ -266,7 +266,7 @@ export def clip-version [n: int]: record -> record {
     let d = ^diff -U2 $a $z | complete | get stdout | lines | skip 2 | where {|l| not ($l | str starts-with '\') } | str join "\n"
     rm -f $a $z; $d
   }
-  let by = if $v.source? == null { "" } else { $" by <a href=\"/requests/#t-($v.source)\">#($v.source)</a>" }
+  let by = if $v.source? == null { "" } else { $" by <a href=\"/($v.source)\">#($v.source)</a>" }
   let when = try { $v.at | into datetime | format date "%b %-d, %H:%M" } catch { "" }
   let made = if $by == "" and $when == "" { "" } else { $", made($by)(if $when == '' { '' } else { $' on ($when)' })" }
   let note = $"<p class=\"ver-note\">Version ($n) of ($vs | length)($made)</p>"

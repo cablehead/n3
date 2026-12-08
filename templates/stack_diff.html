@@ -13,8 +13,8 @@
 {% endblock %}
 {% block main %}
 <section class="diff-main">
-<h1><a href="/stacks/{{ a.id }}/">{{ a.name }}</a> and <a href="/stacks/{{ b.id }}/">{{ b.name }}</a></h1>
-<p class="diff-key">Each clip of <a href="/stacks/{{ b.id }}/">{{ b.name }}</a> against its pair in <a href="/stacks/{{ a.id }}/">{{ a.name }}</a>: the words taken out <del>struck through</del>, the words put in <ins>marked</ins>.</p>
+<h1><a href="/{{ a.id }}">{{ a.name }}</a> and <a href="/{{ b.id }}">{{ b.name }}</a></h1>
+<p class="diff-key">Each clip of <a href="/{{ b.id }}">{{ b.name }}</a> against its pair in <a href="/{{ a.id }}">{{ a.name }}</a>: the words taken out <del>struck through</del>, the words put in <ins>marked</ins>.</p>
 {{ cards | safe }}
 </section>
 {% endblock %}

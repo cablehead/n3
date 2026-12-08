@@ -4,8 +4,9 @@
 # returns null, and goes on to the board's own routes (/ping, /static, ...).
 #
 # The page lists the threads, then the stacks that hold clips, the one
-# changed last first, a page at a time (n3 #2979, #2996, #2999). ?t=<id> opens a thread and ?s=<id>
-# a stack, in pages to turn and write on in ink; Send posts the marked
+# changed last first, a page at a time (n3 #2979, #2996, #2999). /<id>
+# opens a thread or a stack, as the board's own address does (n3 #3191),
+# in pages to turn and write on in ink; Send posts the marked
 # pages as pictures through the board's own /upload, then /followup for a
 # thread or /request for a stack.
 #
@@ -60,19 +61,22 @@ def thread-cards [b: record, id: string]: nothing -> list {
 }
 
 export def route [req: record]: nothing -> any {
-  match [$req.method $req.path] {
+  # /<stack>, or a card or clip in it, /<stack>/<clip>: a document, else
+  # the thread its card is in
+  let n = $req.path | parse -r '^/(?<n>\d+)(?:/\d+)?$' | get 0?.n
+  match [$req.method (if $n == null { $req.path } else { "/" })] {
     ["GET" "/"] => {
       let b = fold board
-      let s = $req.query.s? | default "" | parse -r '^(?<n>\d+)$' | get 0?.n
-      let t = $req.query.t? | default "" | parse -r '^(?<n>\d+)$' | get 0?.n
-      let stack = if $s == null { null } else { $b.stacks | get -o $s }
-      let first = if $t == null { null } else { $b.cards | get -o $t }
+      let stack = if $n == null { null } else { $b.stacks | get -o $n }
+      let card = if $n == null { null } else { $b.cards | get -o $n }
+      let t = if $card == null { null } else if $card.re == "" { $n } else { $card.re }
       if $stack != null {
         let clips = $stack.clips | each {|i| $b.clips | get -o ($i | into string) } | compact | each {|c|
           {id: $c.id label: "" html: (.cas $c.hash | default "" | into string | view clip-html ($c.type? | default ''))}
         }
         {read: {kind: stack id: $stack.id name: $stack.name} sections: $clips} | .mj ($TPL | path join index.html)
-      } else if $first != null and $first.re == "" {
+      } else if $t != null {
+        let first = $b.cards | get -o $t
         let name = $b.titles? | default {} | get -o $t | default ($first.text | lines | get 0? | default "" | str substring 0..<80)
         {read: {kind: thread id: $t name: $name} sections: (thread-cards $b $t)} | .mj ($TPL | path join index.html)
       } else {

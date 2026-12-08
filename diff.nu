@@ -188,7 +188,7 @@ export def cards [a: record, b: record, doc: closure]: nothing -> list<string> {
     let id = $p.b? | default $p.a?
     let from = if $p.b? == null { $a.id } else { $b.id }
     let raw = $p.text | esc-html | str replace -a "\n" "&#10;"
-    let c = {id: ($id | into string) kind: response noun: ($word | get $p.change) status: done at: "" label: $"#($id)" href: $"/stacks/($from)/#c-($id)" html: $p.html raw: $raw}
+    let c = {id: ($id | into string) kind: response noun: ($word | get $p.change) status: done at: "" label: $"#($id)" href: $"/($from)/($id)" html: $p.html raw: $raw}
     $'<div class="clip-diff" data-change="($p.change)">(do $doc $c)</div>'
   }
 }

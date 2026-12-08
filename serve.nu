@@ -196,8 +196,12 @@ def search [b: record, q: string]: nothing -> list {
     }
   }
 }
-# the counts at the top, from the threads cols already built (n3 #746)
-def glance [counts: record]: nothing -> string { {counts: $counts home: "/"} | .mj render $glance_tpl }
+# the counts at the top, from the threads cols already built (n3 #746); each
+# links the first column with its status, as a place (n3 #3191)
+def glance [v: record]: nothing -> string {
+  let tasks = $v.rows | where kind == task
+  {counts: $v.counts first: ([needs finished moving] | reduce --fold {} {|k, acc| $acc | insert $k ($tasks | where {|r| $r.meta.lane? == $k } | get 0?.id | default "") })} | .mj render $glance_tpl
+}
 # the filter, as one chip in the top bar (n3 #631): named for how it differs
 # from the usual board (not cleared, not stashed), "Open" when it doesn't;
 # clicking it opens the Actions menu's Filter mode, which changes it
@@ -261,7 +265,7 @@ def page [fq: any = null]: nothing -> string {
   {
     title: $name description: "" current: "/" rev: $CSS_REV pages: [] nav_rev: "" brand: $name
     brand_css: $brand.html brand_pick: (if $brand.meta.hue? == null { null } else { $brand.meta | select hue chroma } | to json -r) own_stream: false datastar: $DATASTAR_JS_PATH icons: (view icons) sid: "" page_script: "/static/push.js"
-    glance: (glance $v.counts) request_area: (view busy-area input) request_box: (view send-box input "/request?focus=" "New request")
+    glance: (glance $v) request_area: (view busy-area input) request_box: (view send-box input "/request?focus=" "New request")
     brand_link: $"<a id=\"brand-name\" href=\"/\" class=\"brand\">($name)</a>" disk: "" rename_area: "" rename_box: ""
     live: $v.cols tabs_html: $v.tabs sse: $"/sse?f=(filter-of $fq | each {|x| if $x.not { $'-($x.tag)' } else { $x.tag } } | str join ',' | url encode)" filter_html: (chips $f (names-of $rows))
   } | .mj render $page_tpl
@@ -347,12 +351,34 @@ def rec-toggle []: nothing -> record {
   }
 }
 
+# An old address's place, as a path (n3 #3191): /?at=, the Penstar's /?s=
+# and /?t=, /requests/ and /stacks/N/; null for any other address. The
+# filter stays, and the browser carries what was after # across.
+def old-place [req: record]: nothing -> any {
+  let q = $req.query
+  let f = if ($q.f? | default "") == "" { "" } else { $"?f=($q.f)" }
+  let sn = $req.path | parse -r '^/stacks/(?<n>\d+)/?$' | get 0?.n
+  if $sn != null { return $"/($sn)($f)" }
+  if $req.path == "/requests/" { return $"/($f)" }
+  if $req.path != "/" { return null }
+  let at = $q.at? | default ($q.s? | default ($q.t? | default "")) | parse -r '^(?<k>[ks]?)(?<n>\d+)$' | get 0?
+  if $at == null { return null }
+  if $at.k != "k" { return $"/($at.n)($f)" }
+  # a card in its thread; a clip in the first document holding it
+  let b = board
+  let c = $b.cards | get -o $at.n
+  let col = if $c != null { if $c.re == "" { $at.n } else { $c.re } } else { $b.stacks | values | where {|s| ($at.n | into int) in $s.clips } | get 0?.id }
+  if $col == null { $"/($f)" } else { $"/($col)/($at.n)($f)" }
+}
+
 def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_images" | default "" | split row " " | where {|u| ($u | str starts-with "/uploads/") or ($u | str starts-with "/takes/") } }
 
 {|req|
   let body = $in
   let raw = try { $body | default "" | if ($in | describe) == binary { decode utf-8 } else { into string } } catch { "" }
   let id = $req.path | parse -r '^/[a-z]+/(?<id>\d+)$' | get 0?.id
+  let to = if $req.method == "GET" { old-place $req } else { null }
+  if $to != null { access $req; return (null | metadata set { merge {'http.response': {status: 302 headers: {location: $to}}} }) }
   # the Penstar and an iPhone each get n3 of their own (penstar/, iphone/);
   # what they have no route for comes on to the board's routes below
   if (penstar is-penstar $req) {
@@ -363,8 +389,10 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
     let r = iphone route $req {|| live-rows } $CSS_REV
     if $r != null { access $req; return $r }
   }
+  # a place on the board (n3 #3191): /<stack> or /<stack>/<clip>, a thread
+  # or a document and a card or clip in it, the filter in ?f=
+  if $req.method == "GET" and $req.path =~ '^/(\d+(/\d+)?)?$' { access $req; return (page ($req.query | get -o f)) }
   match [$req.method ($req.path | str replace -r '/\d+$' '/:id')] {
-    ["GET" "/"] => { access $req; page ($req.query | get -o f) }
     # the board's old addresses: in cards' "sent from" links, and the stream
     # a page opened before they moved
     ["GET" "/prototypes/niri/sse"] => { null | metadata set { merge {'http.response': {status: 301 headers: {location: ($"/sse?($req.query | url build-query)" | str replace -r '\?$' '')}}} } }
@@ -394,7 +422,7 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
       let f = filter-of ($req.query | get -o f)
       let first = live-rows
       let v = board-view $first $f
-      let whole = {|v, rows| [(css-link | to datastar-patch-elements) ($v.tabs | to datastar-patch-elements) ($v.cols | to datastar-patch-elements) (glance $v.counts | to datastar-patch-elements) (brand-style $rows | to datastar-patch-elements)] }
+      let whole = {|v, rows| [(css-link | to datastar-patch-elements) ($v.tabs | to datastar-patch-elements) ($v.cols | to datastar-patch-elements) (glance $v | to datastar-patch-elements) (brand-style $rows | to datastar-patch-elements)] }
       # then, on each change the columns actor announces, only what changed
       let start = $v.rows | get id
       null | interleave {
@@ -405,7 +433,7 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
         let order = $v.rows | get id
         let ids = $fr.meta.ids? | default []
         let out = if ($fr.meta.all? | default false) or ($was | is-empty) or ($order | is-empty) { do $whole $v $rows } else {
-          patches $v.rows $was $ids | append [($v.tabs | to datastar-patch-elements) (glance $v.counts | to datastar-patch-elements)] | append (if "brand" in $ids { [(brand-style $rows | to datastar-patch-elements)] } else { [] })
+          patches $v.rows $was $ids | append [($v.tabs | to datastar-patch-elements) (glance $v | to datastar-patch-elements)] | append (if "brand" in $ids { [(brand-style $rows | to datastar-patch-elements)] } else { [] })
         }
         {out: $out next: {order: $order fresh: false}}
       } | flatten | prepend (do $whole $v $first)
@@ -643,9 +671,11 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
       ok
     }
     # what keeps a thread off the page (n3 #531): cleared, or every stack it's
-    # stashed; a link to it brings it back by undoing that
+    # stashed; a link to it brings it back by undoing that. A document's id
+    # answers {stack}: the page opens it (n3 #3191)
     ["GET" "/reach/:id"] => {
       let b = board
+      if ($b.stacks | get -o $id) != null { return ({stack: $id} | to json -r) }
       let c = $b.cards | get -o $id
       if $c == null { return ({} | to json -r) }
       let root = if $c.re == "" { $c } else { $b.cards | get -o $c.re }

@@ -33,14 +33,14 @@
 {#- a stack (n2 #13155): its clips in order, a document; each clip edits in
     place (Cmd+Enter), saved over it -#}
 <section class="niri-col stack-col" id="nc-s{{ s.id }}" data-thread="s{{ s.id }}" data-ms="{{ col.ms }}" data-lane="stack" data-n="{{ s.n }}" data-tags="{{ s.tags | join(' ') }}">
-<p class="stack-head" id="sh-{{ s.id }}"><b>{{ s.name }}</b> <span>document #s{{ s.id }}, {{ s.n }} clip{{ "" if s.n == 1 else "s" }}{% if s.of %}, <a href="/stacks/{{ s.of.ids[1] }}/">{{ s.of.b }}</a> against <a href="/stacks/{{ s.of.ids[0] }}/">{{ s.of.a }}</a>{% endif %}</span>{% for g in s.tags %} <a class="badge tag" href="/?f={{ g }}{% if g != "cleared" %},-cleared{% endif %}" title="the threads and documents tagged {{ g }}, stashed ones too">{{ g }}</a>{% endfor %}{% if s.hold %} <span class="badge">{{ s.hold }}</span>{% endif %}</p>
+<p class="stack-head" id="sh-{{ s.id }}"><b>{{ s.name }}</b> <span>document #s{{ s.id }}, {{ s.n }} clip{{ "" if s.n == 1 else "s" }}{% if s.of %}, <a href="/{{ s.of.ids[1] }}">{{ s.of.b }}</a> against <a href="/{{ s.of.ids[0] }}">{{ s.of.a }}</a>{% endif %}</span>{% for g in s.tags %} <a class="badge tag" href="/?f={{ g }}{% if g != "cleared" %},-cleared{% endif %}" title="the threads and documents tagged {{ g }}, stashed ones too">{{ g }}</a>{% endfor %}{% if s.hold %} <span class="badge">{{ s.hold }}</span>{% endif %}</p>
 <div class="stack-clips{% if s.of %} stack-diff{% endif %}">{%- for h in s.clips %}{{ h | safe }}{% endfor %}</div>
 </section>
 {%- else %}{% set t = col.t %}
 <section class="thread niri-col" id="nc-{{ t.request.id }}" data-thread="{{ t.request.id }}" data-ms="{{ col.ms }}" data-lane="{{ t.lane }}" data-n="{{ t.responses | length }}"{% if t.stack %} data-stack="{{ t.stack }}"{% endif %} data-tags="{{ t.tags | join(' ') }}">
 {#- its head, as a document's: its name, then the documents it is in (n3 #389) and its tags;
     K from the first card picks it, and with it the whole thread (n3 #2865) #}
-<p class="stack-head" id="sh-{{ t.request.id }}"><b>{{ t.title }}</b> <span>thread #{{ t.request.id }}, {{ (t.responses | length) + 1 }} card{{ "" if not t.responses else "s" }}</span> {% for k in t.stack_links %}<span class="badge fork">in document <a href="/stacks/{{ k.id }}/">{{ k.name }}</a></span> {% endfor %}{% for g in t.tags %}<a class="badge tag" href="/?f={{ g }}{% if g != "cleared" %},-cleared{% endif %}" title="the threads and documents tagged {{ g }}, stashed ones too">{{ g }}</a> {% endfor %}{% if t.hold %}<span class="badge">{{ t.hold }}</span>{% endif %}</p>
+<p class="stack-head" id="sh-{{ t.request.id }}"><b>{{ t.title }}</b> <span>thread #{{ t.request.id }}, {{ (t.responses | length) + 1 }} card{{ "" if not t.responses else "s" }}</span> {% for k in t.stack_links %}<span class="badge fork">in document <a href="/{{ k.id }}">{{ k.name }}</a></span> {% endfor %}{% for g in t.tags %}<a class="badge tag" href="/?f={{ g }}{% if g != "cleared" %},-cleared{% endif %}" title="the threads and documents tagged {{ g }}, stashed ones too">{{ g }}</a> {% endfor %}{% if t.hold %}<span class="badge">{{ t.hold }}</span>{% endif %}</p>
 <div class="thread-cards">
 {%- for c in (t.before or []) + [t.request] + t.responses %}{{ card(c) }}{% endfor %}
 {{ thread_acts(t) }}</div></section>

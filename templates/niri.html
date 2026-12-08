@@ -182,7 +182,7 @@
     // opened with is read before anything is written over it.
     let moved = false;
     addEventListener('keydown', () => { moved = true; }, true); addEventListener('pointerdown', () => { moved = true; }, true);
-    const keepSpot = () => { if (!moved || !here) return; const a = addr(spotAt()); if (a !== location.pathname + location.search + location.hash) history.replaceState(history.state, '', a); };
+    const keepSpot = () => { if (!moved || !here) return; const a = addr(spotPath()); if (a !== location.pathname + location.search + location.hash) history.replaceState(history.state, '', a); };
     const markCard = () => { const k = pickedCard(); for (const x of box.querySelectorAll(':is(.card, .stack-head).picked')) if (x !== k) x.classList.remove('picked'); k?.classList.add('picked'); keepSpot(); };
     const remember = () => { seenAt = {}; for (const c of cols()) seenAt[c.dataset.thread] = at(c); markCard(); };
     // the footer's Actions and place, and the menu, follow the picked column
@@ -304,7 +304,7 @@
       // with its status, in the counts' words: a snoozed column looks like
       // any other otherwise (n2 #12250)
       const said = {needs: 'needs you', finished: 'finished', moving: 'moving', snoozed: 'snoozed'};
-      if (c) { const a = document.createElement('a'); a.href = `/requests/#t-${c.dataset.thread}`; a.textContent = `#${c.dataset.thread}`; placeEl.append(`${i + 1} of ${all.length} `, a, said[c.dataset.lane] ? `, ${said[c.dataset.lane]}` : ''); }
+      if (c) { const a = document.createElement('a'); a.href = pathOf(c.dataset.thread); a.textContent = `#${c.dataset.thread}`; placeEl.append(`${i + 1} of ${all.length} `, a, said[c.dataset.lane] ? `, ${said[c.dataset.lane]}` : ''); }
     };
     // The menu (Cmd+K, or Actions in the footer; n2 #11996). Everything in it
     // works a control the page already has, so there is one of each: the
@@ -463,13 +463,12 @@
       // A tag picked on the usual board shows its stashed threads too (n3 #2673).
       if (filtering) {
         const chip = document.getElementById('filter-chips'), now = (chip?.dataset.f || '').split(',').filter(Boolean);
-        const to = (ts) => { location.href = '/?f=' + encodeURIComponent(ts.join(',')); };
         const say = (x) => { const g = x.replace(/^-/, ''), d = /^s?\d+$/.test(g) ? colOf(g)?.querySelector('.stack-head b')?.textContent || (g.startsWith('s') ? `document ${g.slice(1)}` : `thread #${g}`) : g; return x.startsWith('-') ? `not ${d}` : d; };
         const usual = now.length === 2 && now.includes('-cleared') && now.includes('-stashed');
         rows = [
-          ...now.filter((x) => !t || hit(say(x))).map((x) => ({label: `Take off: ${say(x)}`, run: () => to(now.filter((y) => y !== x))})),
-          ...(usual ? [] : [{label: 'Back to the usual board', run: () => { location.href = '/'; }}]),
-          ...known.filter((g) => !now.includes(g) && !now.includes('-' + g) && (!t || hit(g))).flatMap((g) => [{label: `Only tagged ${g}`, run: () => to([...now.filter((x) => !(usual && x === '-stashed')), g])}, {label: `Hide ${g}`, run: () => to([...now, '-' + g])}]),
+          ...now.filter((x) => !t || hit(say(x))).map((x) => ({label: `Take off: ${say(x)}`, run: () => filterTo(now.filter((y) => y !== x))})),
+          ...(usual ? [] : [{label: 'Back to the usual board', run: () => { location.href = location.pathname; }}]),
+          ...known.filter((g) => !now.includes(g) && !now.includes('-' + g) && (!t || hit(g))).flatMap((g) => [{label: `Only tagged ${g}`, run: () => filterTo([...now.filter((x) => !(usual && x === '-stashed')), g])}, {label: `Hide ${g}`, run: () => filterTo([...now, '-' + g])}]),
         ];
         sel = 0; const head = menuEl.querySelector(':scope > p'); head.hidden = false; head.textContent = `Filter: ${chip?.textContent.replace(/\u25be/, '').trim() || 'Open'}`; draw(); return;
       }
@@ -685,16 +684,17 @@
     const focusOn = (id, self = false) => {
       const s = !id ? '' : self ? id : stackOf(colOf(id))[0] || id, rest = terms().filter((x) => !/^s?\d+$/.test(x));
       window.n3Note?.(`focus on ${id || 'nothing'}: ${s || 'none'}`);
-      location.href = '/?f=' + encodeURIComponent((s && s !== focused() ? [...rest, s] : rest).join(','));
+      filterTo(s && s !== focused() ? [...rest, s] : rest);
     };
+    // a new filter is a new page, at the same place (n3 #3191)
+    const filterTo = (ts) => { location.href = location.pathname + '?f=' + encodeURIComponent(ts.join(',')).replace(/%2C/g, ','); };
     const newTask = (show = true) => {
       const f = document.querySelector('.request-area form.send-box'), a = f?.getAttribute('data-on:submit');
-      // and what had focus, as one path (n3 #1392): /<document>/<clip>@<version>
-      // in a document, /<document>/<thread>/<card> in a thread (the document
-      // only when it is in one); only Fork joins that document
-      const c = colOf(here), k = pickedCard(), card = k?.classList.contains('card') ? k.id.slice(2) : '', sk = stackOf(c)[0];
+      // and what had focus, as its place (n3 #1392, #3191): /<stack>/<clip>,
+      // with @<version> for a document's clip; only Fork joins that document
+      const c = colOf(here), k = pickedCard(), card = k?.classList.contains('card') ? k.id.slice(2) : '';
       const v = k?.querySelector(':scope > .card-head .ver')?.dataset.verN || '1';
-      const pg = !c ? '' : c.dataset.lane === 'stack' ? `/${here.slice(1)}` + (card ? `/${card}@${v}` : '') : `/${sk ? sk.slice(1) + '/' : ''}${here}` + (card && card !== here ? `/${card}` : '');
+      const pg = !c ? '' : pathOf(here, card) + (card && c.dataset.lane === 'stack' ? `@${v}` : '');
       if (a) f.setAttribute('data-on:submit', a.replace(/\/request\?(?:page|focus)=[^']*/, `/request?focus=${encodeURIComponent(pg)}`));
       if (show) window.n3New?.();
       return pg;
@@ -810,64 +810,22 @@
       const r = ACTIONS.find((x) => x.key === k), c = colOf(here); if (!r || (r.applies && !r.applies(c))) return;
       e.preventDefault(); r.run(c);
     });
-    // a link to a task (/requests/#t-N, as cards write them) or to a stack
-    // (/stacks/N/) goes to its column here when it has one, rather than
-    // leaving the page (n2 #12485, #14813); a closed stack opens. A link to
-    // a clip in a stack (/stacks/N/#c-M) goes on to the clip (n3 #2615).
-    document.addEventListener('click', (e) => {
-      const a = e.target.closest?.('a[href]'); if (!a || a.origin !== location.origin || e.metaKey || e.ctrlKey || e.shiftKey) return;
-      const t = a.pathname === '/requests/' && a.hash.match(/^#t-(\d+)$/), s = a.pathname.match(/^\/stacks\/(\d+)\/$/), clip = s && a.hash.match(/^#c-(\d+)$/);
-      // #N can be any card: its column is the one it's in, and the card is
-      // where the column slides to, up or down (n3 #243)
-      const card = t ? [...document.querySelectorAll(`.niri-col #c-${t[1]}`)].find((k) => k.closest('.niri-col').dataset.thread === t[1]) || document.querySelector(`.niri-col #c-${t[1]}`) : clip ? document.querySelector(`#nc-s${s[1]} #c-${clip[1]}`) : null;
-      const id = card ? card.closest('.niri-col').dataset.thread : t ? t[1] : s ? `s${s[1]}` : null;
-      if (!id) return;
-      // The move is a step in the browser's own history (n3 #451): where
-      // you are goes into this entry's address first, then the link's place
-      // becomes a new one through the hash, so Back returns you here and
-      // Forward goes again. #k-N is a card, #col-X a column: neither is an
-      // element's id, so the browser doesn't jump on its own.
-      if (cols().some((c) => c.dataset.thread === id)) {
-        e.preventDefault(); e.stopPropagation();
-        follow(card ? `k${card.id.slice(2)}` : id);
-      }
-      else if (s) { e.preventDefault(); e.stopPropagation(); openStack(s[1], clip ? () => follow(`k${clip[1]}`) : null); }
-      // a thread kept off the page, cleared or in stashed documents only: it
-      // comes back, its documents unstashed, and the page goes to it as a step Back
-      // undoes (n3 #531)
-      else if (t) {
-        e.preventDefault(); e.stopPropagation();
-        fetch(`/reach/${t[1]}`).then((r) => r.json()).then((w) => {
-          if (!w.thread) return;
-          const there = () => follow(w.card !== w.thread ? `k${w.card}` : w.thread);
-          const o = new MutationObserver(() => { if (cols().some((c) => c.dataset.thread === w.thread)) { o.disconnect(); there(); } });
-          o.observe(box, {childList: true, subtree: true});
-          if (w.cleared) fetch(`/clear/${w.thread}?undo=1`, {method: 'POST'});
-          for (const sk of w.stashed) fetch('/tag', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({target: sk, tag: 'stashed', on: false})});
-        });
-      }
-    }, true);
-    // the counts at the top (needs you, finished, moving) link here as
-    // #s-<status>: go to the first column with that status (n2 #11808)
-    const toStatus = (hash) => { const m = hash.match(/^#s-(\w+)$/); const c = m && cols().find((c) => c.dataset.lane === m[1]); if (c) go(c.dataset.thread); };
-    // a link to a task, #t-N (an old /#t-N link lands here when this is
-    // home), picks its column (n2 #12485)
-    const toTask = (hash) => { const m = hash.match(/^#t-(\d+)$/); if (m && cols().some((c) => c.dataset.thread === m[1])) go(m[1]); };
-    // Where you are, kept in the address's query string as at= (n3 #1457):
-    // kN for a card, else the column (N, or sN for a document). The server
-    // receives it, so a reload or a bookmark opens there. An old link's
-    // #k-N or #col-X still works, and becomes at= once you move.
-    const spotAt = () => { const k = pickedCard(); return k?.classList.contains('card') ? `k${k.id.slice(2)}` : here; };
-    const addr = (at) => { const q = new URLSearchParams(location.search); q.set('at', at); return `${location.pathname}?${q}`.replace(/%2C/g, ','); };
-    const fromHash = (h) => { const k = h.match(/^#k-(\d+)$/), c = h.match(/^#col-(s?\d+)$/); return k ? `k${k[1]}` : c ? c[1] : ''; };
+    // Where you are, kept in the address's path (n3 #1457, #3191): /<stack>
+    // for a column, /<stack>/<clip> for a card or clip in it. A document's
+    // column is s<id> on the page, plain <id> in the path. The server
+    // receives the path, so a reload or a bookmark opens there.
+    const pathOf = (id, k) => `/${id.replace(/^s/, '')}` + (k ? `/${k}` : '');
+    const spotPath = () => { const k = pickedCard(); return pathOf(here, k?.classList.contains('card') ? k.id.slice(2) : ''); };
+    const addr = (p) => p + location.search;
     // following a link is a step: where you are now stays in this entry,
     // and the link's place is a new one, so Back returns here (n3 #451)
-    const follow = (at) => { history.replaceState(history.state, '', addr(spotAt())); history.pushState(null, '', addr(at)); toSpot(at); };
-    // an address's place: its card, slid to, or its column
-    const toSpot = (at, jump) => {
-      const k = at.match(/^k(\d+)$/), c = at.match(/^(s?\d+)$/);
-      if (c && cols().some((x) => x.dataset.thread === c[1])) { go(c[1]); return; }
-      const card = k && document.querySelector(`.niri-col #c-${k[1]}`); if (!card) return;
+    const follow = (p) => { history.replaceState(history.state, '', addr(spotPath())); history.pushState(null, '', addr(p)); toSpot(p); };
+    // a path's place: its card, slid to, or its column
+    const toSpot = (p, jump) => {
+      const m = p.match(/^\/(\d+)(?:\/(\d+))?$/); if (!m) return;
+      const col = cols().find((x) => x.dataset.thread === m[1] || x.dataset.thread === `s${m[1]}`);
+      const card = m[2] && (col?.querySelector(`#c-${m[2]}`) || document.querySelector(`.niri-col #c-${m[2]}`));
+      if (!card) { if (col) go(col.dataset.thread); return; }
       // into another column, the card is jumped to, not slid to: the row's
       // own slide to that column cancelled a slide inside it in WebKit, so a
       // page opened at a card (a notification's link) stayed at the column's
@@ -875,8 +833,45 @@
       const id = card.closest('.niri-col').dataset.thread, moved = id !== here; go(id);
       cardPick = card.id; markCard(); card.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: jump || moved ? 'auto' : 'smooth'});
     };
-    addEventListener('hashchange', () => toSpot(fromHash(location.hash)));
-    addEventListener('popstate', () => toSpot(new URLSearchParams(location.search).get('at') || fromHash(location.hash)));
+    // a card by its number alone, as an old link names one (#N can be any
+    // card, n3 #243): in its own column first, else wherever it is
+    const cardPath = (n) => { const k = [...document.querySelectorAll(`.niri-col #c-${n}`)].find((k) => k.closest('.niri-col').dataset.thread === n) || document.querySelector(`.niri-col #c-${n}`); return k ? pathOf(k.closest('.niri-col').dataset.thread, n) : `/${n}`; };
+    // An old address's place after #: #k-N or #t-N a card, #col-X a column,
+    // #c-M a clip in the document a /stacks/N/ link was sent on to. The page
+    // takes it as its path, once.
+    const oldPath = (h) => {
+      const m = h.match(/^#(k|t|col|c)-(s?\d+)$/); if (!m) return '';
+      return m[1] === 'col' ? pathOf(m[2]) : m[1] === 'c' && /^\/\d+$/.test(location.pathname) ? `${location.pathname}/${m[2]}` : cardPath(m[2]);
+    };
+    // a link to a place (/N or /N/M, a card on this page as #c-M, or an old
+    // /requests/#t-N, /stacks/N/ or /stacks/N/#c-M) goes there on this page,
+    // rather than leaving it (n2 #12485, #14813, n3 #2615); a closed document
+    // opens, and a thread kept off the page, cleared or in stashed documents
+    // only, comes back, its documents unstashed (n3 #531). Each is a step
+    // Back undoes (n3 #451).
+    const linkPath = (a) => {
+      const s = a.pathname.match(/^\/stacks\/(\d+)\/$/), c = a.hash.match(/^#c-(\d+)$/);
+      if (s) return `/${s[1]}` + (c ? `/${c[1]}` : '');
+      if (a.hash && [location.pathname, '/requests/'].includes(a.pathname)) return oldPath(a.hash);
+      return /^\/\d+(\/\d+)?$/.test(a.pathname) ? a.pathname : '';
+    };
+    document.addEventListener('click', (e) => {
+      const a = e.target.closest?.('a[href]'); if (!a || a.origin !== location.origin || e.metaKey || e.ctrlKey || e.shiftKey) return;
+      const p = linkPath(a); if (!p) return;
+      e.preventDefault(); e.stopPropagation();
+      const [, n, k] = p.match(/^\/(\d+)(?:\/(\d+))?$/);
+      if (cols().some((c) => c.dataset.thread === n || c.dataset.thread === `s${n}`)) { follow(p); return; }
+      fetch(`/reach/${n}`).then((r) => r.json()).then((w) => {
+        if (w.stack) { openStack(w.stack, () => follow(p)); return; }
+        if (!w.thread) return;
+        const to = k ? p : pathOf(w.thread, w.card !== w.thread ? w.card : '');
+        const o = new MutationObserver(() => { if (cols().some((c) => c.dataset.thread === w.thread)) { o.disconnect(); follow(to); } });
+        o.observe(box, {childList: true, subtree: true});
+        if (w.cleared) fetch(`/clear/${w.thread}?undo=1`, {method: 'POST'});
+        for (const sk of w.stashed) fetch('/tag', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({target: sk, tag: 'stashed', on: false})});
+      });
+    }, true);
+    addEventListener('popstate', () => toSpot(location.pathname));
     // each redraw from the stream: keep the view on the thread you are in
     // The columns in order, newest first, by data-ms: a column the server
     // morphed in place with a new time moves to its place here (n3 #933).
@@ -896,9 +891,8 @@
       order(); under(records); mark(true);
     }).observe(box, {childList: true, subtree: true, attributes: true, attributeFilter: ['data-ms', 'class']});
     mark(true);
-    toStatus(location.hash);
-    toTask(location.hash);
-    toSpot(new URLSearchParams(location.search).get('at') || fromHash(location.hash), true);
+    const old = oldPath(location.hash); if (old) history.replaceState(history.state, '', addr(old));
+    toSpot(location.pathname, true);
   })();
 </script>
 {% endblock %}
