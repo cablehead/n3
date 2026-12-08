@@ -207,12 +207,12 @@ export def stories [slug: string]: nothing -> list {
         {topic: "n3.stack" meta: {name: "http-nu internationalisation" clips: [($b + 1) ($b + 2)] at: (ago 20)}}
         {topic: "n3.tag" meta: {target: $"s($b + 3)" tag: "http-nu" on: true}}
       ] }}
-      {label: "the document picked, with K from its first clip or a second Shift+K: every clip shows as picked" pick: head frames: {|b| [
+      {label: "the document picked, with Shift+K, or K from its first clip: every clip shows as picked" pick: head frames: {|b| [
         {topic: "n3.clip" meta: {type: "Markdown" text: "## Dates and numbers\n\nDanish writes 1.234,5 where English writes 1,234.5." at: (ago 20)}}
         {topic: "n3.clip" meta: {type: "Markdown" text: "## Keys\n\nA message's key is either its text in the base language or a name." at: (ago 20)}}
         {topic: "n3.stack" meta: {name: "http-nu internationalisation" clips: [($b + 1) ($b + 2)] at: (ago 20)}}
       ] }}
-      {label: "a thread picked whole, with K from its first card or a second Shift+K: every card shows as picked" pick: head frames: {|b| [
+      {label: "a thread picked whole, with Shift+K, or K from its first card: every card shows as picked" pick: head frames: {|b| [
         (req "Why does the tab strip jump when I press l?" 30)
         (resp ($b + 1) "**The strip scrolls the new tab into view before it has its width.** It now waits a frame." 25)
       ] }}

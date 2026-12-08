@@ -656,9 +656,7 @@
       const c = colOf(here); if (!c) return;
       const cards = cardsOf(c), from = pickedCard();
       let to = cards[Math.max(0, Math.min(cards.length - 1, cards.indexOf(from) + d))];
-      // Shift+K picks a column's first clip or card, and from there the
-      // column itself, its head, as K from the first does (n3 #2698, #2865)
-      if (d === -Infinity && to?.classList.contains('stack-head') && cards[1] && from !== cards[1]) to = cards[1];
+      // Shift+K picks the column itself, its head, at once (n3 #2925)
       if (!to) return;
       cardPick = to.id; markCard();
       // the picked card comes fully into view, as far as it fits, even when
@@ -737,7 +735,7 @@
       {label: 'First column', key: '\u21e7H', menu: false, run: () => { const n = col(-Infinity); if (n) go(n.dataset.thread); }},
       {label: 'Last column', key: '\u21e7L', menu: false, run: () => { const n = col(Infinity); if (n) go(n.dataset.thread); }},
       {label: 'Last card', key: '\u21e7J', menu: false, run: () => step(Infinity)},
-      {label: 'First card, then the whole document or thread', key: '\u21e7K', menu: false, run: () => step(-Infinity)},
+      {label: 'The whole document or thread', key: '\u21e7K', menu: false, run: () => step(-Infinity)},
       // Stash and clear, for a thread or a document, are tags (n3 #541):
       // stash for what you'll come back to, clear for what's done; each
       // undoes itself when the column already has it
