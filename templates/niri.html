@@ -326,7 +326,7 @@
       // its chips are that box's: none carried over from another (n2 #12848)
       window.n3ChipsDraw?.(menuEl.querySelector('form'));
     };
-    let rows = [], sel = 0, sleeping = false, finding = false, tagging = false, filtering = false, adding = false, known = [], docs = [];
+    let rows = [], sel = 0, sleeping = false, finding = false, tagging = false, filtering = false, adding = false, moving = false, known = [], docs = [];
     // Proofread (n3 #1414): what you typed goes to the proofread action, and
     // its edit streams into the menu as Haiku writes it; Enter puts the edit
     // in the box in place of yours, and Keep mine leaves yours
@@ -417,6 +417,34 @@
         const inn = k ? docs.filter((d) => d.clips.includes(id)).map((d) => String(d.id)) : [...c.querySelectorAll(':scope > .stack-head .badge.fork a')].map((l) => l.pathname.match(/\d+/)[0]);
         rows = docs.filter((d) => !inn.includes(String(d.id)) && (!t || hit(d.name))).map((d) => ({label: `Add to ${d.name}`, run: () => (k ? post(`/stacks/${d.id}`, {clips: [...d.clips, id]}) : post(`/tasks/${c.dataset.thread}`, {stack: String(d.id)}))}));
         sel = 0; const head = menuEl.querySelector(':scope > p'); head.hidden = false; head.textContent = k ? `Add clip #${id} to a document` : `Add thread #${c.dataset.thread} to a document`; draw(); return;
+      }
+      // Move to… sends what's picked to the end of another stack, out of its
+      // own (n3 #2921): a thread's card, or the whole thread with its head or
+      // first card picked, to another thread, where the cards stand in the
+      // order they were sent; a clip, or a document picked whole, to another
+      // document, and a document a move leaves empty is cleared
+      if (moving && c) {
+        const post = (url, body) => fetch(url, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(body)});
+        const whole = !!c.querySelector(':scope > .stack-head.picked'), name = (x) => x.querySelector(':scope > .stack-head b')?.textContent.trim() || '';
+        let head;
+        if (kindOf(c) === 'thread') {
+          // a forked thread shows the cards it came from above its own first card: those aren't its to move
+          const first = c.querySelector(`#c-${c.dataset.thread}`), k = whole ? null : pickedCard();
+          const own = k && first && (k === first || first.compareDocumentPosition(k) & Node.DOCUMENT_POSITION_FOLLOWING);
+          const id = own ? k.id.slice(2) : c.dataset.thread, all = id === c.dataset.thread;
+          rows = cols().filter((x) => x !== c && x.dataset.lane !== 'stack' && (!t || hit(name(x)) || x.dataset.thread.includes(t))).map((x) => ({label: `Move to #${x.dataset.thread}: ${cut(name(x))}`, run: () => post(`/cards/${id}`, {to: +x.dataset.thread}).then(() => { if (all) go(x.dataset.thread); })}));
+          head = all ? `Move thread #${id} to a thread` : `Move card #${id} to a thread`;
+        } else {
+          const k = whole ? null : clipOf(c), own = c.dataset.thread.slice(1), ids = [...c.querySelectorAll(':scope > .stack-clips > .doc-card > .card')].map((e) => +e.id.slice(2)), these = k ? [+k.id.slice(2)] : ids;
+          rows = docs.filter((d) => String(d.id) !== own && !d.of && (!t || hit(d.name))).map((d) => ({label: `Move to ${d.name}`, run: async () => {
+            await post(`/stacks/${d.id}`, {clips: [...d.clips, ...these.filter((i) => !d.clips.includes(i))]});
+            const left = ids.filter((i) => !these.includes(i));
+            await post(`/stacks/${own}`, {clips: left});
+            if (!left.length) { await tag(c, 'cleared', true); go(`s${d.id}`); }
+          }}));
+          head = k ? `Move clip #${these[0]} to a document` : `Move ${name(c)} to a document`;
+        }
+        sel = 0; const h = menuEl.querySelector(':scope > p'); h.hidden = false; h.textContent = head; draw(); return;
       }
       if (tagging && c) {
         const own = (c.dataset.tags || '').split(' ').filter(Boolean);
@@ -551,7 +579,7 @@
     // what you typed stays in the box when the menu closes (a click on the
     // page, the record button), and goes once a row has used it (n2 #12800)
     const run = (n) => { const r = rows[n]; if (!r?.run) return; if (!r.keep) close(); r?.run(); if (!r?.keep) mIn.value = ''; };
-    const open = (mode) => { menuEl.hidden = false; sleeping = mode === 'sleep'; finding = mode === 'find'; tagging = adding = false; filtering = mode === 'filter'; build(); mIn.focus({preventScroll: true}); fetch('/tags.json').then((r) => r.json()).then((g) => { known = g; if (tagging || filtering) build(); }).catch(() => {}); };
+    const open = (mode) => { menuEl.hidden = false; sleeping = mode === 'sleep'; finding = mode === 'find'; tagging = adding = moving = false; filtering = mode === 'filter'; build(); mIn.focus({preventScroll: true}); fetch('/tags.json').then((r) => r.json()).then((g) => { known = g; if (tagging || filtering) build(); }).catch(() => {}); };
     document.addEventListener('click', (e) => { if (e.target.closest?.('#filter-add')) { open('filter'); menuEl.classList.add('from-chip'); } });
     // Close stack takes the stack and its tasks off the page, and the column
     // next to it is picked; Open stack brings it back, picked, once the page
@@ -722,6 +750,7 @@
       {label: 'Clear if settled', applies: (c) => c && kindOf(c) === 'thread' && !tagsOf(c).includes('cleared'), run: (c) => fetch(`/followup/${c.dataset.thread}`, {method: 'POST', headers: {'Content-Type': 'application/json', 'datastar-request': 'true'}, body: JSON.stringify({[`fu${c.dataset.thread}`]: 'Clear if settled.'})})},
       {label: 'Tag\u2026', keep: true, found: true, applies: (c) => !!c, run: () => { tagging = true; mIn.value = ''; build(); }},
       {label: 'Add to document\u2026', keep: true, found: true, applies: (c) => c && (kindOf(c) === 'thread' || !!clipOf(c)), run: () => { adding = true; mIn.value = ''; build(); fetch('/stacks.json').then((r) => r.json()).then((d) => { docs = d; if (adding) build(); }).catch(() => {}); }},
+      {label: 'Move to\u2026', keep: true, found: true, applies: (c) => !!c && !c.querySelector(':scope > .stack-clips.stack-diff'), run: () => { moving = true; mIn.value = ''; build(); fetch('/stacks.json').then((r) => r.json()).then((d) => { docs = d; if (moving) build(); }).catch(() => {}); }},
       // the picked clip, out of its document: kept in the store, and Find
       // stack's hit on its words puts it back (n3 #1151, #1326)
       {label: 'Drop clip', applies: (c) => !!clipOf(c), run: (c) => {

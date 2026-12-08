@@ -17,6 +17,10 @@
 #               a time, and unstashing (n3 #531)
 #   n3.task     {task, stack, out?}  joins a task to a stack, or takes it
 #                              out (out: true); a task can be in several
+#   n3.move     {card, to}  the card goes to the thread of card to; a
+#               thread's first card takes the whole thread, and its
+#               documents (n3 #2921). Each card keeps its id, so a thread's
+#               cards stay in the order they were sent.
 #
 # Clips and stacks, kept as Stacks2 keeps them in xs: a clip's text is its
 # frame's content, in the CAS, and a change to it is a new frame whose
@@ -51,6 +55,8 @@ def focus-doc [b: record, focus: string]: nothing -> any {
 }
 def put [c: record]: record -> record { let b = $in; $b | update cards ($b.cards | upsert ($c.id | into string) $c) }
 def card [id]: record -> any { $in.cards | get -o ($id | into string) }
+# the thread a card is in: its first card's id, as a card's re names it
+def thread-of [c: record]: nothing -> string { if $c.re == "" { $c.id | into string } else { $c.re } }
 
 # each clip's thread joins the stack the clip is put in, however it got
 # there, unless the thread was taken out of it (n3 #1538, #1664)
@@ -70,9 +76,18 @@ export def step [f: record]: record -> record {
   match $f.topic {
     # a follow-up to a task that doesn't exist is ignored, as /design's made-up
     # cards send (n3 #806)
-    "n3.request" => { if $m.re? != null and ($b | card $m.re) == null { return $b }; $b | update n { $in + 1 } | put (do $new request $m.re?) }
+    # a follow-up or a response sent to a card goes to its thread, which is
+    # another than it was sent to once the card has moved (n3 #2921)
+    "n3.request" => {
+      if $m.re? == null { return ($b | update n { $in + 1 } | put (do $new request null)) }
+      let r = $b | card $m.re
+      if $r == null { return $b }
+      $b | update n { $in + 1 } | put (do $new request (thread-of $r))
+    }
     "n3.respond" => {
-      if ($b | card $m.task) == null { return $b }
+      let r = $b | card $m.task
+      if $r == null { return $b }
+      let m = $m | update task (thread-of $r)
       # an answer, an ask or a snooze closes the task's cards still in flight,
       # as on n2
       let b = if ($m.status? | default "") == "in-flight" { $b } else {
@@ -90,6 +105,18 @@ export def step [f: record]: record -> record {
     # Sleep, before it was a stash with a time (n3 #531)
     "n3.sleep" => { $b | step {topic: "n3.tag" meta: {target: ($m.task | into string) tag: stashed on: true until: $m.until}} }
     "n3.wake" => { $b | step {topic: "n3.tag" meta: {target: ($m.task | into string) tag: stashed on: false}} }
+    "n3.move" => {
+      let c = $b | card $m.card
+      let to = $b | card $m.to
+      if $c == null or $to == null { return $b }
+      let from = thread-of $c
+      let to = thread-of $to
+      if $from == $to { return $b }
+      if $c.re != "" { return ($b | put ($c | update re $to)) }
+      let b = $b.cards | values | where {|x| (thread-of $x) == $from } | reduce --fold $b {|x, acc| $acc | put ($x | update re $to) }
+      let t = $b | card $to
+      $b | put ($t | upsert stacks ($t.stacks? | default [] | append ($c.stacks? | default []) | uniq))
+    }
     "n3.task" => {
       let c = $b | card $m.task
       let s = $m.stack? | default "" | into string | str replace -r '^s' ''

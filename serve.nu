@@ -544,7 +544,13 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
       .append n3.task --meta {task: ($id | into int) stack: ($s.stack | default "" | into string) out: ($s.out? | default false)} | ignore
       {id: $id stack: $s.stack} | to json
     }
-    ["POST" "/cards/:id"] => { .append n3.card --meta ($raw | from json | merge {id: ($id | into int)}) | ignore; {ok: true id: $id} | to json }
+    # the engine's update of its card; with {to}, the card moves to the
+    # thread of card to, a thread's first card with all of it (n3 #2921)
+    ["POST" "/cards/:id"] => {
+      let m = $raw | from json
+      if ($m.to? | default null) != null { .append n3.move --meta {card: ($id | into int) to: ($m.to | into int)} | ignore } else { .append n3.card --meta ($m | merge {id: ($id | into int)}) | ignore }
+      {ok: true id: $id} | to json
+    }
     ["GET" "/cards.json"] => { (board).cards | values | sort-by id | to json }
     # clips and stacks, as n2's: POST /clips {type?, text, stack?} makes a
     # clip and answers its id; POST /clips/<id> {clip_text} saves its text

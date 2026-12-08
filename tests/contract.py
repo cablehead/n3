@@ -532,6 +532,47 @@ def add_menu(b, port):
     pg.close()
 
 
+# Move to… sends what's picked to another stack, out of its own (n3 #2921)
+def move_menu(b, port):
+    def pick_row(pg, starts):
+        until(lambda: pg.evaluate("(s) => { const r = [...document.querySelectorAll('#niri-menu .choice')].find((e) => e.textContent.trim().startsWith(s)); if (r) r.click(); return !!r; }", starts), f"no row starting {starts!r}")
+    re_of = lambda i: next(c for c in cards(port) if str(c["id"]) == str(i)).get("re")
+    a = request(port, "a thread moved whole"); a2 = respond(port, a, {"text": "A card of the thread moved whole."})
+    t = request(port, "the thread the cards move to")
+    pg = page(b, port, f"#col-{a}")
+    # K from the first card picks the thread whole
+    pg.click(f"#c-{a} .card-head .who"); pg.wait_for_timeout(200); pg.keyboard.press("k")
+    until(lambda: pg.query_selector(f"#nc-{a} > .stack-head.picked"), "K from the first card didn't pick the thread whole")
+    menu_click(pg, "Move to"); pick_row(pg, f"Move to #{t}")
+    until(lambda: re_of(a) == t and re_of(a2) == t, f"the thread's cards aren't in #{t}: {re_of(a)}, {re_of(a2)}")
+    until(lambda: not pg.query_selector(f"#nc-{a}") and pg.query_selector(f"#nc-{t} #c-{a2}"), "the moved thread's column is still on the page, or its cards aren't in the other")
+    r = respond(port, a, {"text": "A response sent to the moved thread."})
+    until(lambda: re_of(r) == t, "a response sent to the moved thread didn't go to its new one")
+    pg.close()
+    c = request(port, "a thread one card leaves"); c2 = respond(port, c, {"text": "The card that moves alone."})
+    pg = page(b, port, f"#col-{c}")
+    pg.click(f"#c-{c2} .card-head .who"); pg.wait_for_timeout(300)
+    menu_click(pg, "Move to"); pick_row(pg, f"Move to #{t}")
+    until(lambda: re_of(c2) == t, "the picked card didn't move")
+    assert re_of(c) == "" and on_board(port, c), "the thread the card left moved too"
+    pg.close()
+    s, d = document(port, "Moved-from document", clips=2), document(port, "Moved-to document")
+    clips = lambda i: next(x for x in json.loads(http(port, "/stacks.json")) if str(x["id"]) == i)["clips"]
+    x, y = clips(s)
+    pg = page(b, port, f"?f=s{s}#col-s{s}")
+    pg.click(f"#c-{x} .card-head .who"); pg.wait_for_timeout(300)
+    menu_click(pg, "Move to"); pg.wait_for_timeout(500); pick_row(pg, "Move to Moved-to document")
+    until(lambda: clips(d)[-1:] == [x] and clips(s) == [y], f"the clip didn't move: {clips(s)}, {clips(d)}")
+    pg.close()
+    pg = page(b, port, f"?f=s{s}#col-s{s}")
+    pg.click(f"#c-{y} .card-head .who"); pg.wait_for_timeout(200); pg.keyboard.press("k")
+    until(lambda: pg.query_selector(f"#nc-s{s} > .stack-head.picked"), "K from the first clip didn't pick the document whole")
+    menu_click(pg, "Move to"); pg.wait_for_timeout(500); pick_row(pg, "Move to Moved-to document")
+    until(lambda: clips(d)[-2:] == [x, y] and clips(s) == [], f"the document's clips didn't move: {clips(s)}, {clips(d)}")
+    until(lambda: not on_board(port, f"s{s}"), "the emptied document is still on the board")
+    pg.close()
+
+
 def paste_menu(b, port):
     s = document(port, "A document to paste into")
     pg = page(b, port, f"#col-s{s}")
@@ -1101,7 +1142,7 @@ def real_store(b, port):
 
 CHECKS = {"board.draws": board_draws, "send.new": send_new, "share.target": share_target, "penstar.page": penstar_page, "iphone.page": iphone_page, "respond.inflight": respond_inflight, "ask.pick": ask_pick,
           "followup.menu": followup_menu, "clear.leaves": clear_leaves, "stash.returns": stash_returns, "tag.filter": tag_filter, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
-          "focus.document": focus_document, "stack.diff": stack_diff, "tab.focus": tab_focus, "takeout.menu": takeout_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.head": keys_head, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.query": place_query, "clip.link": clip_link, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "annotate": annotate, "thread.tab": thread_tab,
+          "focus.document": focus_document, "stack.diff": stack_diff, "tab.focus": tab_focus, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.head": keys_head, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.query": place_query, "clip.link": clip_link, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "annotate": annotate, "thread.tab": thread_tab,
           "doc.title": doc_title, "doc.projected": doc_projected, "live.column": live_column, "live.move": live_move, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "design.draws": design_draws, "treemap.draws": treemap_draws, "visuals.row": visuals_row, "treemap.zoom": treemap_zoom, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "start.kept": start_kept, "real.store": real_store}
 
 
