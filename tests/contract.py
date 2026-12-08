@@ -669,8 +669,9 @@ def move_menu(b, port):
 
 
 def paste_menu(b, port):
-    s = document(port, "A document to paste into")
-    pg = page(b, port, f"#col-s{s}")
+    t = request(port, "gnu contract: a thread to paste into")
+    respond(port, t, {"text": "Done.", "status": "done"})
+    pg = page(b, port, t)
     shown = lambda: pg.evaluate("(() => { const a = document.querySelector('.sf-row .request-area'); return getComputedStyle(a).display !== 'none' && a.getBoundingClientRect().width > 200; })()")
     pg.keyboard.press("Meta+k"); pg.wait_for_timeout(500)
     pg.evaluate("""() => { const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='), c => c.charCodeAt(0)); const dt = new DataTransfer(); dt.items.add(new File([png], 'image.png', {type: 'image/png'})); document.querySelector('#niri-menu input:not([type=hidden])').dispatchEvent(new ClipboardEvent('paste', {clipboardData: dt, bubbles: true, cancelable: true})); }""")
@@ -770,12 +771,42 @@ def focus_link(b, port):
     n = until(lambda: next((c for c in cards(port) if c["text"] == "lynx contract: started with N"), None), "the N request wasn't stored")
     assert n.get("focus") == f"/{s}/{clip}@1" and not n.get("about"), f"N kept {n.get('focus')!r}, about {n.get('about')!r}"
     assert not on_board(port, str(n["id"]), f"s{s}"), "a thread started with N joined the document"
-    pg.click(f"#c-{clip} .card-head .who"); pg.wait_for_timeout(300)
-    pg.keyboard.press("Meta+k"); pg.wait_for_timeout(500); pg.keyboard.type("lynx contract: asked about it"); pg.wait_for_timeout(300)
-    pg.evaluate("[...document.querySelectorAll('#niri-menu .choice')].find((e) => e.textContent.startsWith('Fork'))?.click()")
-    a = until(lambda: next((c for c in cards(port) if c["text"] == "lynx contract: asked about it"), None), "the Fork request wasn't stored")
-    assert a.get("focus") == f"/{s}/{clip}@1" and a.get("about"), f"Fork kept {a.get('focus')!r}, about {a.get('about')!r}"
-    until(lambda: on_board(port, str(a["id"]), f"s{s}"), "a thread started with Fork didn't join the document")
+    pg.close()
+
+
+def fork_action(b, port):
+    here = lambda: pg.evaluate("document.querySelector('.niri-col.here')?.dataset.thread")
+    shown = lambda f: pg.evaluate(f"[...document.querySelectorAll('#nc-{f} .thread-cards > .card')].map((k) => k.id)")
+    # a card mid-thread: the fork holds the thread up to it, and waits on no one
+    t = request(port, "okapi contract: a thread to fork")
+    k = respond(port, t, {"text": "The first answer.", "status": "done"})
+    respond(port, t, {"text": "The second answer.", "status": "done"})
+    pg = page(b, port, f"{t}/{k}")
+    pg.click(f"#nc-{t} #c-{k} .fork-act")
+    f = until(lambda: next((str(c["id"]) for c in cards(port) if c.get("from") == int(k) and not c.get("re")), None), "Fork on a card stored no fork")
+    until(lambda: here() == f, "Fork didn't go to the fork")
+    assert pg.evaluate("location.pathname").startswith(f"/{f}"), f"the fork's address is {pg.evaluate('location.pathname')}"
+    assert shown(f) == [f"c-{t}", f"c-{k}", f"c-{f}"], f"the fork holds {shown(f)}"
+    assert pg.evaluate(f"document.getElementById('nc-{f}').dataset.lane") == "finished", "a fork nobody wrote in waits on someone"
+    pg.go_back()
+    until(lambda: here() == t and pg.evaluate("location.pathname") == f"/{t}/{k}", "Back didn't return to the card forked")
+    pg.go_forward(); until(lambda: here() == f, "Forward didn't go to the fork again")
+    # the first words, from the Actions menu, are a follow-up on the fork;
+    # the fork's own frame is not one the engine reads
+    pg.keyboard.press("Meta+k"); pg.wait_for_timeout(500); pg.keyboard.type("okapi contract: in this direction"); pg.wait_for_timeout(300); pg.keyboard.press("Enter")
+    until(lambda: any(c.get("re") == f and c["text"] == "okapi contract: in this direction" for c in cards(port)), "the first Follow up in the fork wasn't stored on it")
+    frames = [json.loads(l) for l in subprocess.run(["curl", "-s", "--unix-socket", os.path.join(WORK, "fresh", "sock"), "http://l/"], capture_output=True, text=True).stdout.splitlines()]
+    assert any(x["topic"] == "n3.fork" and x["meta"]["from"] == int(k) for x in frames), "the fork isn't an n3.fork frame"
+    assert any(x["topic"] == "n3.request" and x["meta"].get("re") == int(f) and x["meta"]["text"] == "okapi contract: in this direction" for x in frames), "the first words aren't a follow-up on the fork"
+    # a document's clip: the fork holds the document up to it, and is in it
+    ids = [json.loads(http(port, "/clips", {"text": f"## Okapi clip {i}"}))["id"] for i in range(3)]
+    s = str(json.loads(http(port, "/stacks", {"name": "Okapi document", "clips": [int(i) for i in ids]}))["id"])
+    pg.close(); pg = page(b, port, f"{s}/{ids[1]}")
+    pg.click(f"#nc-s{s} #c-{ids[1]} .fork-act")
+    d = until(lambda: next((str(c["id"]) for c in cards(port) if c.get("from") == int(ids[1]) and not c.get("re")), None), "Fork on a clip stored no fork")
+    until(lambda: here() == d, "Fork on a clip didn't go to the fork")
+    assert shown(d) == [f"c-{ids[0]}", f"c-{ids[1]}", f"c-{d}"], f"the clip's fork holds {shown(d)}"
+    assert on_board(port, d, f"s{s}"), "the clip's fork isn't in its document"
     pg.close()
 
 
@@ -1286,7 +1317,7 @@ def real_store(b, port):
 
 CHECKS = {"board.draws": board_draws, "send.new": send_new, "share.target": share_target, "share.screenshots": share_screenshots, "penstar.page": penstar_page, "penstar.count": penstar_count, "penstar.read": penstar_read, "iphone.page": iphone_page, "respond.inflight": respond_inflight, "ask.pick": ask_pick,
           "followup.menu": followup_menu, "clear.leaves": clear_leaves, "stash.returns": stash_returns, "tag.filter": tag_filter, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
-          "focus.document": focus_document, "stack.diff": stack_diff, "tab.focus": tab_focus, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.head": keys_head, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "annotate": annotate, "thread.tab": thread_tab,
+          "focus.document": focus_document, "stack.diff": stack_diff, "tab.focus": tab_focus, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.head": keys_head, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "thread.tab": thread_tab,
           "doc.title": doc_title, "doc.projected": doc_projected, "live.column": live_column, "live.move": live_move, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "design.draws": design_draws, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "treemap.zoom": treemap_zoom, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "start.kept": start_kept, "real.store": real_store}
 
 

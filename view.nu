@@ -148,10 +148,9 @@ def card-view [c: record, edit?: record]: nothing -> record {
   # a clip's edit carries what changed, drawn under its line (n3 #255)
   let body = if $c.kind == response { {html: ($c.text | md-html)} } else if ($c.diff? | default "") != "" { {html: $"<p>($c.text | esc-html)</p>(diff-html $c.diff)"} } else { {text_html: ($c.text | esc-html)} }
   $c | merge $body | merge {
-    ms: $ms ago: (ago-text $ms) forks: [] steps_done: ($c.steps | where done | length)
+    ms: $ms ago: (ago-text $ms) steps_done: ($c.steps | where done | length)
     uploads: ($c.images? | default [] | append ($c.answer_images? | default []) | each {|u| let name = $u | path basename; {url: $u name: $name size: "" kind: (if ($name | str downcase) =~ '\.(png|jpe?g|gif|webp)$' { "image" } else if ($name | str downcase) =~ '\.(mp4|webm|mov)$' { "video" } else { "file" })} })
     raw: ($c.text | esc-html | str replace -a "\n" "&#10;")
-    quote: ($c.text | str replace -a -r '(?s)```.*?```' ' ' | str replace -a -r '[*`#>"]' '' | str replace -a -r '\s+' ' ' | str trim | if ($in | str length) > 80 { ($in | str substring 0..<80) + "..." } else { $in })
     picked: ($c.answer | split row "\n" | first) note: ($c.answer | split row "\n" | skip 1 | str join "\n" | str trim)
   }
   # n2's "sent from <page>" badge says what you had picked when you sent
@@ -159,7 +158,8 @@ def card-view [c: record, edit?: record]: nothing -> record {
   | merge (if ($c.focus? | default "") != "" { focus-from $c } else { sent-from $c.page })
   # an ask waiting on you carries its box; an answered one resets its signals
   | if ($c.choices | is-not-empty) and $c.answer == "" { merge {area: (busy-area $"ans($c.id)") reply_box: (send-box $"ans($c.id)" $"/answer/($c.id)" "Add a note, or say something else")} } else if ($c.choices | is-not-empty) { merge {area: (reset-signals {$"ans($c.id)": "" $"ans($c.id)_images": "" $"ans($c.id)_busy": false $"pick($c.id)": -1})} } else { $in }
-  | if $edit != null { insert edit $edit } else { $in }
+  # a fork's first card holds no words: named a fork, with nothing to annotate
+  | if $c.text == "" and $c.from? != null { insert noun fork } else if $edit != null { insert edit $edit } else { $in }
 }
 
 # Your answer to an ask, as a card of its own right after it (n3 #1482): the
@@ -171,11 +171,29 @@ def answer-view [c: record]: nothing -> record {
   let picked = $c.answer | split row "\n" | first
   {
     id: $"a($c.id)" kind: request re: $c.re noun: answer label: $"#($c.id)" href: $"#c-($c.id)" unstored: true
-    text: "" text_html: "" at: $at ms: $ms ago: (ago-text $ms) status: "" steps: [] steps_done: 0 forks: [] page: "" choices: []
-    raw: ($c.answer | esc-html | str replace -a "\n" "&#10;") quote: ""
+    text: "" text_html: "" at: $at ms: $ms ago: (ago-text $ms) status: "" steps: [] steps_done: 0 page: "" choices: []
+    raw: ($c.answer | esc-html | str replace -a "\n" "&#10;")
     answer_of: {choices: $c.choices picked: $picked note: ($c.answer | split row "\n" | skip 1 | str join "\n" | str trim) answer: $c.answer}
     uploads: ($c.answer_images? | default [] | each {|u| let name = $u | path basename; {url: $u name: $name size: "" kind: (if ($name | str downcase) =~ '\.(png|jpe?g|gif|webp)$' { "image" } else { "file" })} })
   }
+}
+
+# A fork's context (n3 #3222), as it is now: the stack it was forked from,
+# up to the card or clip it was forked from (a thread up to the card, or a
+# document up to the clip), after that stack's own context when it is a
+# fork too; and where it forked, linked to that place.
+export def forked [b: record, q: record, --depth: int = 0]: nothing -> record {
+  let from = $q.from? | default "" | into string
+  let doc = if ($b.clips | get -o $from) == null { null } else { $b.stacks | get -o ($q.focus_doc? | default "" | into string) }
+  if $doc != null {
+    let cs = $doc.clips | take until {|i| ($i | into string) == $from } | append ($from | into int) | each {|i| $b.clips | get -o ($i | into string) } | compact
+    return {before: $cs from_href: $"/($doc.id)/($from)" from_label: $"($doc.name), clip #($from)" page: ""}
+  }
+  let src = $b.cards | get -o $from
+  if $src == null or $depth > 3 { return {before: []} }
+  let root = if $src.re == "" { $src } else { $b.cards | get -o $src.re }
+  let cs = $b.cards | values | where {|c| ($c.id == $root.id or $c.re == ($root.id | into string)) and $c.id <= $src.id } | sort-by id
+  {before: ((forked $b $root --depth ($depth + 1)).before | append $cs) from_href: $"/($root.id)/($from)" from_label: $"#($root.id), card #($from)"}
 }
 
 # The open tasks as n2's threads gives them to the columns page.
@@ -183,13 +201,7 @@ export def threads [--all, --only: list<string>]: record -> list {
   let b = $in
   $b | fold tasks | where {|t| $all or not $t.request.cleared } | where {|t| $only == null or ($t.request.id | into string) in $only } | each {|t|
     let id = $t.request.id
-    # a fork shows the thread it came from inline, up to the card it was
-    # forked from, read from that thread as it is now; its own request says
-    # where it forked, linked to that thread
-    let src = if $t.request.from? == null { null } else { $b.cards | get -o ($t.request.from | into string) }
-    let root = if $src == null { null } else if $src.re == "" { $src.id } else { $src.re | into int }
-    let before = if $src == null { [] } else { $b.cards | values | where {|c| ($c.id == $root or $c.re == ($root | into string)) and $c.id <= $src.id } | sort-by id | each {|c| card-view $c } }
-    let fork = if $src == null { {} } else { {from: $src.id from_href: $"/($root)/($src.id)" from_label: $"#($root), card #($src.id)"} }
+    let fork = forked $b $t.request
     let finished = $t.lane in [finished snoozed] and not ($t.asleep and $t.ask_lane == needs)
     let asking = $t.ask_lane == needs
     # a follow-up can be sent while a card is in flight, queued for the
@@ -203,7 +215,8 @@ export def threads [--all, --only: list<string>]: record -> list {
     let ms = [(ms-of $latest.at)] | append $answered | math max
     let at = {|k, label| act $label --show $"$sleep($id)_open && !$sleep($id)_busy" --on $"$sleep($id)_busy = true; @post\('/tag?target=($id)&tag=stashed&' + window.n3Sleep.query\('($k)'\)\)" --prevent }
     {
-      request: (card-view $t.request $edit | merge $fork) responses: ($t.responses | each {|c| let v = card-view $c $edit; if ($c.choices | is-not-empty) and $c.answer != "" { [$v (answer-view $c)] } else { [$v] } } | flatten) before: $before
+      request: (card-view $t.request $edit | merge ($fork | reject before)) responses: ($t.responses | each {|c| let v = card-view $c $edit; if ($c.choices | is-not-empty) and $c.answer != "" { [$v (answer-view $c)] } else { [$v] } } | flatten)
+      before: ($fork.before | each {|c| if $c.kind? == null { clip-card $c } else { card-view $c } })
       lane: $t.lane asleep: $t.asleep asleep_ask: ($t.asleep and $t.ask_lane == needs) class: "" class_line: "" stacks: (stacks-of $b $t.request) stack: (stacks-of $b $t.request | str join " ")
       stack_links: (stacks-of $b $t.request | each {|k| let n = $k | str substring 1..; {id: $n name: ($b.stacks | get -o $n | get -o name | default $k)} })
       since_ms: $ms since_ago: (ago-text $ms)
@@ -225,7 +238,7 @@ def clip-card [c: record]: nothing -> record {
   # a made-up clip (/design) carries its text; a stored one is read from the store
   let text = if $c.text? != null { $c.text } else { .cas $c.hash | default "" | into string }
   {
-    id: ($c.id | into string) kind: response noun: clip status: done at: "" label: $"#($c.id)" href: $"#c-($c.id)" unstored: true
+    id: ($c.id | into string) kind: response noun: clip status: done at: "" label: $"#($c.id)" href: $"#c-($c.id)"
     # its versions, when it has more than one: [ and ] step through them (n3 #1108)
     ver: ($c.versions? | default [] | length | if $in > 1 { {of: $in url: $"/clips/($c.id)/versions/"} } else { null })
     edit: {url: $"/clips/($c.id)" sig: clip_text mode: save}
@@ -236,7 +249,6 @@ def clip-card [c: record]: nothing -> record {
     # only a clip made as html (a PR's status) draws its HTML; any other
     # shows it as text, as examples in a clip must (n3 #15110)
     html: ($text | clip-html ($c.type? | default '')) raw: ($text | esc-html | str replace -a "\n" "&#10;")
-    quote: ($text | str replace -a -r '(?s)```.*?```' ' ' | str replace -a -r '[*`#>"]' '' | str replace -a -r '\s+' ' ' | str trim | if ($in | str length) > 80 { ($in | str substring 0..<80) + "..." } else { $in })
   }
 }
 

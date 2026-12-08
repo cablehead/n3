@@ -485,13 +485,20 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
     ["GET" $f] if ($f | str starts-with "/static/") => { .static ($DIR | path join www) ($req.path | str replace "/static/" "/") }
     ["POST" "/request"] => {
       let s = $raw | signals $req
-      # a fork (the card's fork button sets input_from) keeps only the card
-      # it came from; the quote the button puts in the box is left out, as
-      # the page shows the thread it came from instead
-      let from = $s.input_from? | default "" | into string | parse -r '^(?<n>\d+)$' | get 0?.n | if $in == null { null } else { into int }
-      let text = $s.input? | default "" | str trim | if $from != null { str replace -r '^"[^"]*"\s*' '' } else { $in }
-      if $text != "" { .append n3.request --meta ({text: $text page: ($req.query.page? | default "") focus: ($req.query.focus? | default "") about: (($req.query.about? | default "") == "1") images: (images $s input) at: (now)} | if $from != null { insert from $from } else { $in }) | ignore }
-      {input: "" input_images: "" input_busy: false input_from: ""} | to datastar-patch-signals | to sse
+      let text = $s.input? | default "" | str trim
+      if $text != "" { .append n3.request --meta {text: $text page: ($req.query.page? | default "") focus: ($req.query.focus? | default "") images: (images $s input) at: (now)} | ignore }
+      {input: "" input_images: "" input_busy: false} | to datastar-patch-signals | to sse
+    }
+    # Fork (n3 #3222): a new thread from the card or clip id, forked in the
+    # stack ?in=, answered with its id. A clip's fork is in a document that
+    # holds it, the one it was forked in when that does.
+    ["POST" "/fork/:id"] => {
+      let b = board
+      if ($b.cards | get -o $id) == null and ($b.clips | get -o $id) == null { return ("No such card or clip" | metadata set { merge {'http.response': {status: 404}} }) }
+      let docs = if ($b.clips | get -o $id) == null { [] } else { $b.stacks | values | where {|s| ($id | into int) in $s.clips } | get id | each { into string } }
+      let doc = if ($req.query.in? | default "") in $docs { $req.query.in } else { $docs | get 0? }
+      .append n3.fork --meta ({from: ($id | into int) at: (now)} | if $doc != null { insert focus $"/($doc)/($id)" } else { $in }) | ignore
+      {id: ($b.n + 1)} | to json
     }
     ["POST" "/followup/:id"] => {
       let s = $raw | signals $req
@@ -541,7 +548,7 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
       let names = $parts | where filename != "" | get filename | str join ", "
       let text = if $words != "" { $words } else if $names != "" { $"Shared ($names)" } else { "" }
       if $text == "" and ($urls | is-empty) { return ("nothing shared" | metadata set { merge {'http.response': {status: 400}} }) }
-      .append n3.request --meta {text: $text page: "" focus: "" about: false images: $urls at: (now)} | ignore
+      .append n3.request --meta {text: $text page: "" focus: "" images: $urls at: (now)} | ignore
       {ok: true files: ($urls | length)} | to json
     }
     ["POST" "/upload"] => {

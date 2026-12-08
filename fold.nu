@@ -6,8 +6,12 @@
 #   n3.request  {text, re?, page?, focus?, about?, from?, at}  a new task, or
 #               a follow-up; focus is what had focus when it was sent, as
 #               /<document>/<clip>@<version> or /<document>/<thread>/<card>;
-#               about, that it was sent with Fork from a document's clip
-#               (re); from: the card a new task was forked from
+#               about, that it joins the document its focus is in (a
+#               fork's, or an old Fork's from a document's clip); from: the
+#               card an old task was forked from
+#   n3.fork     {from, focus?, at}  a new thread from the card or clip from,
+#               its first card holding no words, only from; a clip's has
+#               focus, /<document>/<clip>, and joins that document
 #   n3.respond  {task, text, status?, steps?, choices?, card, at}  card:
 #               the id the response gets as a card (n3 #661)
 #   n3.card     {id, text?, status?, steps?}   the engine updates its card
@@ -100,6 +104,8 @@ export def step [f: record]: record -> record {
       if $c == null { return $b }
       $b | put ($c | merge ($m | select -o text status steps | transpose k v | where v != null | transpose -rd | default {}))
     }
+    # a fork is a request with no words yet, and nothing for the engine
+    "n3.fork" => { $b | step {topic: "n3.request" meta: ($m | reject -o re text | insert about true)} }
     "n3.answer" => { let c = $b | card $m.card; if $c == null or $c.answer != "" { return $b }; $b | put ($c | update answer $m.answer | upsert answer_images ($m.images? | default []) | upsert answered_at ($m.at? | default $c.at)) }
     "n3.clear" => { let c = $b | card $m.task; if $c == null { return $b }; $b | put ($c | update cleared (not ($m.undo? | default false))) }
     # Sleep, before it was a stash with a time (n3 #531)
@@ -224,7 +230,8 @@ export def tasks []: record -> list {
     let last = $rs | last
     # stashed until something: the snoozed lane, and not the engine's yet
     let asleep = ($q.id | into string) in ($b.holds? | default {})
-    let lane = if $last == null { "moving" } else if ($last.choices | is-not-empty) and $last.answer == "" { "needs" } else if $last.kind == response and $last.status in ["done" "" "settled"] and ($last.choices | is-empty) { "finished" } else if $last.kind == response and $last.status == snoozed { "snoozed" } else { "moving" }
+    # a fork nobody has written in yet waits on no one
+    let lane = if $last == null and $q.text == "" { "finished" } else if $last == null { "moving" } else if ($last.choices | is-not-empty) and $last.answer == "" { "needs" } else if $last.kind == response and $last.status in ["done" "" "settled"] and ($last.choices | is-empty) { "finished" } else if $last.kind == response and $last.status == snoozed { "snoozed" } else { "moving" }
     {request: $q responses: $rs lane: (if $asleep { "snoozed" } else { $lane }) ask_lane: $lane asleep: $asleep}
   }
 }

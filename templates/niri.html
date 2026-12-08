@@ -379,27 +379,8 @@
       // clear or wake
       const acts0 = c?.querySelector('.sv-thread-acts');
       const fu = acts0?.querySelector('.followup-box form.send-box'), fuIn = fu?.querySelector('input:not([type=hidden])');
-      // a stack has no box of its own: what you type there becomes a new task
-      // (Fork), so pictures pasted here go with the request box (n2 #14823)
-      link(card && box ? form : fu || (c?.dataset.lane === 'stack' ? document.querySelector('.request-area form.send-box') : null));
+      link(card && box ? form : fu);
       if (!(card && box) && fu && t) rows.push({label: `Follow up \u201c${cut(t)}\u201d`, run: () => { put(fuIn, t); fu.requestSubmit(); }});
-      // a stack has no follow-up box: what you type there is a new task about
-      // it, sent at once and belonging to it (n2 #13315); the send waits a
-      // moment, for Datastar to take the box's new page (newTask)
-      // the request carries the picked clip (n2 #13723), so the row names it
-      const about = (k) => !k ? 'this document' : k.classList.contains('stack-head') ? `the document ${k.querySelector('b')?.textContent}` : k.querySelector('h1, h2, h3')?.textContent.trim() || `clip #${k.id.slice(2)}`;
-      // sent at once, without opening the request box in the middle of the
-      // screen, which flashed for a moment (n3 #434)
-      // (n3 #434): posted straight to /request, as the box would send it, with
-      // any pictures pasted into the menu, rather than through the request
-      // box, which opens while it holds text
-      const askNew = (x) => {
-        const pg = newTask(false), held = document.querySelector('.request-area form.send-box input[type=hidden]');
-        const images = held?.value || '';
-        fetch(`/request?focus=${encodeURIComponent(pg)}&about=1`, {method: 'POST', headers: {'Content-Type': 'application/json', 'datastar-request': 'true'}, body: JSON.stringify({input: x, input_images: images})});
-        if (images) { window.n3ChipsSent?.(held.form); put(held, ''); }
-      };
-      if (c?.dataset.lane === 'stack' && t) rows.push({label: `Fork ${about(pickedCard())} \u201c${cut(t)}\u201d`, run: () => askNew(t)});
       const btns = acts0 ? [...acts0.querySelectorAll('button.act')].filter((b) => !/_open = !/.test(b.getAttribute('data-on:click__prevent') || '')) : [];
       const times = btns.filter((b) => /_open/.test(b.getAttribute('data-show') || '')).map((b) => ({label: 'Sleep ' + b.textContent.trim(), run: () => b.click()}));
       // Sleep… opens its times as a menu of their own (n2 #12530); Esc goes back
@@ -560,8 +541,7 @@
     const reach = (h) => {
       if (cols().some((c) => c.dataset.thread === h.target)) { go(h.target); land(h); return; }
       if (h.target.startsWith('s')) { openStack(h.target.slice(1), () => land(h)); return; }
-      const o = new MutationObserver(() => { if (cols().some((c) => c.dataset.thread === h.target)) { o.disconnect(); go(h.target); } });
-      o.observe(box, {childList: true, subtree: true});
+      drawn(h.target, () => go(h.target));
       fetch(`/clear/${h.target}?undo=1`, {method: 'POST'});
     };
     // the picked row stays in view as Ctrl+N and Ctrl+P move it (n3 #1370)
@@ -612,8 +592,7 @@
     };
     // a document off the page: unstashed, then gone to once it's drawn (n3 #808)
     const openStack = (id, then) => {
-      const o = new MutationObserver(() => { if (document.getElementById(`nc-s${id}`)) { o.disconnect(); go(`s${id}`); then?.(); } });
-      o.observe(box, {childList: true, subtree: true});
+      drawn(`s${id}`, () => { go(`s${id}`); then?.(); });
       fetch('/tag', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({target: `s${id}`, tag: 'stashed', on: false})});
     };
     window.n3CmdK = () => (menuEl.hidden ? open() : close());
@@ -634,6 +613,14 @@
       else if (e.key === 'Escape') { e.preventDefault(); if (sleeping || finding || tagging || adding || filtering) { sleeping = finding = tagging = adding = filtering = false; mIn.value = ''; build(); } else close(); }
     });
     mIn.addEventListener('blur', () => setTimeout(() => { if (!menuEl.contains(document.activeElement)) close(); }));
+    // then, once column id is drawn: a column asked for arrives from the
+    // stream, maybe before the answer that asked for it
+    const drawn = (id, then) => {
+      const has = () => cols().some((c) => c.dataset.thread === id);
+      if (has()) { then(); return; }
+      const o = new MutationObserver(() => { if (has()) { o.disconnect(); then(); } });
+      o.observe(box, {childList: true, subtree: true});
+    };
     const go = (id, near) => { here = id; cardPick = ''; sessionStorage.setItem('niri-here', id); place = -1; mark(true, true, near); };
     // a click in a column picks it, and brings it into place, once the click
     // is done: picked on the press, the row slid away under the pointer and
@@ -688,16 +675,15 @@
     };
     // a new filter is a new page, at the same place (n3 #3191)
     const filterTo = (ts) => { location.href = location.pathname + '?f=' + encodeURIComponent(ts.join(',')).replace(/%2C/g, ','); };
-    const newTask = (show = true) => {
+    const newTask = () => {
       const f = document.querySelector('.request-area form.send-box'), a = f?.getAttribute('data-on:submit');
       // and what had focus, as its place (n3 #1392, #3191): /<stack>/<clip>,
-      // with @<version> for a document's clip; only Fork joins that document
+      // with @<version> for a document's clip; it joins no document
       const c = colOf(here), k = pickedCard(), card = k?.classList.contains('card') ? k.id.slice(2) : '';
       const v = k?.querySelector(':scope > .card-head .ver')?.dataset.verN || '1';
       const pg = !c ? '' : pathOf(here, card) + (card && c.dataset.lane === 'stack' ? `@${v}` : '');
       if (a) f.setAttribute('data-on:submit', a.replace(/\/request\?(?:page|focus)=[^']*/, `/request?focus=${encodeURIComponent(pg)}`));
-      if (show) window.n3New?.();
-      return pg;
+      window.n3New?.();
     };
     const act = (word) => [...(cols().find((x) => x.dataset.thread === here)?.querySelectorAll('.sv-thread-acts button.act') || [])].find((b) => b.textContent.trim().toLowerCase() === word);
     // D doubles the width of the column you're on, and D again puts it back
@@ -748,6 +734,9 @@
       // undoes itself when the column already has it
       {label: (c) => `Stash ${kindOf(c)}`, applies: (c) => c && !tagsOf(c).includes('stashed'), run: (c) => tag(c, 'stashed', true)},
       {label: (c) => `Unstash ${kindOf(c)}`, applies: (c) => tagsOf(c).includes('stashed'), run: (c) => untag(c, 'stashed')},
+      // Fork (n3 #3222): a new thread holding the card's or clip's stack up
+      // to it, gone to as a link is, once it's drawn; you write in it next
+      {name: 'fork', menu: false, run: (c, k) => fetch(`/fork/${k.id.slice(2)}?in=${c.dataset.thread.replace(/^s/, '')}`, {method: 'POST'}).then((r) => r.json()).then(({id}) => drawn(`${id}`, () => follow(pathOf(`${id}`))))},
       {name: 'clear', say: 'Clear', key: 'C', label: (c) => `Clear ${kindOf(c)}`, applies: (c) => c && !tagsOf(c).includes('cleared'), run: (c) => clear(c)},
       {label: (c) => `Bring the ${kindOf(c)} back`, applies: (c) => tagsOf(c).includes('cleared'), run: (c) => untag(c, 'cleared')},
       // a follow-up asking the engine to check the thread: settled, it posts
@@ -788,7 +777,7 @@
     // a column's button that names its action runs it, as the menu and keys do
     document.addEventListener('click', (e) => {
       const b = e.target.closest?.('[data-action]'), x = b && ACTIONS.find((a) => a.name === b.dataset.action), c = b?.closest('.niri-col');
-      if (x && (!x.applies || x.applies(c))) { e.preventDefault(); x.run(c); }
+      if (x && (!x.applies || x.applies(c))) { e.preventDefault(); x.run(c, b.closest('.card')); }
     });
     // ? shows them in an overlay of their own, apart from the menu (n2 #12995):
     // a table of each key and what it does; Esc, ? or a click outside closes it
@@ -865,8 +854,7 @@
         if (w.stack) { openStack(w.stack, () => follow(p)); return; }
         if (!w.thread) return;
         const to = k ? p : pathOf(w.thread, w.card !== w.thread ? w.card : '');
-        const o = new MutationObserver(() => { if (cols().some((c) => c.dataset.thread === w.thread)) { o.disconnect(); follow(to); } });
-        o.observe(box, {childList: true, subtree: true});
+        drawn(w.thread, () => follow(to));
         if (w.cleared) fetch(`/clear/${w.thread}?undo=1`, {method: 'POST'});
         for (const sk of w.stashed) fetch('/tag', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({target: sk, tag: 'stashed', on: false})});
       });

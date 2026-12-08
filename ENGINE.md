@@ -30,7 +30,7 @@ nu -c "use engine.nu; engine wait"
 | `followup` | a follow-up in a task | the task's first request (`re`) |
 | `answer` | the person picked a choice, or typed, on an ask | the task's first request (`re`) |
 
-An item carries `images`, what was pasted or dropped with it as paths on the board (`/uploads/<id>/<name>`): read them from there. A short question with an image is about what the image shows, so read the image before tying the question to the thread before it. A request that is only a shared file gets an ask at once, saying what it shows and offering what to do with it. A new task forked from a card carries `from`, that card's id: read it as the context of the request. The thread `engine wait` prints shows the rest of each card:
+An item carries `images`, what was pasted or dropped with it as paths on the board (`/uploads/<id>/<name>`): read them from there. A short question with an image is about what the image shows, so read the image before tying the question to the thread before it. A request that is only a shared file gets an ask at once, saying what it shows and offering what to do with it. A fork is a thread whose first card has no words, only `from`: the card or clip it was forked from, which `engine thread` names. Its context is that card's or clip's stack, up to it. The fork itself does not reach the engine; the person's first words in it come as a `followup` on it. The thread `engine wait` prints shows the rest of each card:
 
 - `sent from`: where the person was when they asked, as the board's address (`/188/549@2` is version 2 of clip 549 in stack 188).
 - a diff: a request `Edited clip #N in "<stack>".` is the person editing a clip, and the diff is their change. Answer what it asks, in the document first.

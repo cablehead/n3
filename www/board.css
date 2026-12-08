@@ -31,6 +31,9 @@
    the responses and follow-ups set in under their request. */
 :is(.thread, .cp-thread) .card { border: var(--border-width-1) solid var(--neutral-4); border-radius: 6px; }
 :is(.thread, .cp-thread) .card-head { border-bottom: var(--border-width-1) solid var(--neutral-4); border-radius: 5px 5px 0 0; }
+/* A card that is only its head, as a fork nobody has written in: the band
+   is the whole card. */
+:is(.thread, .cp-thread) .card-head:only-child { margin-bottom: calc(-1 * var(--size--1)); border-bottom: 0; border-radius: 5px; }
 :is(.thread, .cp-thread) .card.response, :is(.thread, .cp-thread) .card.request.followup { margin: 6px 0 0 var(--size-3); }
 /* A card in a document (```card): one answer on its own, framed as in a
    thread but not set in, since no request sits above it. */
@@ -305,12 +308,10 @@ figure.video figcaption { margin-top: var(--size--2); font-size: var(--font-size
 .card-images .file-plate .file-size { color: var(--neutral-10); white-space: nowrap; }
 .card-images .file-plate .file-act { color: var(--primary-9); text-decoration: underline; white-space: nowrap; }
 
-/* Forks: a badge both ways (forked from, forked), and the note above the
-   request box while you are writing one. */
+/* A badge that links to another place: forked from, sent from, in a
+   document. */
 .badge.fork { background: var(--neutral-1); color: var(--neutral-1-dim); font-weight: 400; }
 .badge.fork a { color: inherit; }
-.fork-note { margin: 0 0 6px; font-size: var(--font-size--1); color: var(--neutral-1-dim); }
-.fork-note .act { margin-left: 6px; }
 
 /* A transclusion: a card's text shown where it is referred to (a task
    summary's outcome), clipped, fading out, with a link to where it lives. */

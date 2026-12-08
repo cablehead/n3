@@ -92,7 +92,7 @@ export const CATALOG = [
   {slug: "annotate" title: "annotate" desc: "your marked-up copy of a card, sent back as a follow-up and kept beside it as what changed; the card stays as it was."}
   {slug: "clip-edit" title: "clip edit" desc: "your edit of a clip, filed as a task in the clip's document, with what changed."}
   {slug: "in-a-document" title: "in a document" desc: "a thread that belongs to a document, and carries tags: links to each."}
-  {slug: "fork" title: "fork" desc: "a new thread started from a card in another: the cards it came from shown above it."}
+  {slug: "fork" title: "fork" desc: "a new thread forked from a card or a clip: the stack it came from, up to that card or clip, shown above what is written in it."}
   {slug: "attachments" title: "attachments" desc: "pictures and files sent with a request: a picture drawn, a file as a plate to download."}
   {slug: "send-box" title: "send box" desc: "the box you write in: a new request, a follow-up, a note on an ask."}
   {slug: "phone-thread" title: "phone thread" desc: "one thread alone, as the iPhone page shows it: its name, its cards oldest first, and the box to follow up kept at the bottom of the screen."}
@@ -325,10 +325,18 @@ export def stories [slug: string]: nothing -> list {
       ] }}
     ]
     "fork" => [
-      {label: "forked from a card: the thread it came from, up to that card, then the new request" frames: {|b| [
+      {label: "forked from a card: the thread it came from, up to that card, then what was written in the fork" frames: {|b| [
         (req "Which browsers support anchor positioning?" 50)
         (resp ($b + 1) "**All of them, for about a year.** It places one element against another in CSS alone." 45)
-        (req "Use it for the Actions menu." 10 --from ($b + 2))
+        {topic: "n3.fork" meta: {from: ($b + 2) at: (ago 10)}}
+        (req "Use it for the Actions menu." 9 --re ($b + 3))
+      ] }}
+      {label: "forked from a document's clip, nothing written yet: the document up to that clip" frames: {|b| [
+        {topic: "n3.clip" meta: {type: "Markdown" text: "## Tabs\n\nOne per column, newest first." at: (ago 60)}}
+        {topic: "n3.clip" meta: {type: "Markdown" text: "## Focus\n\nF narrows the board to a document and its threads." at: (ago 60)}}
+        {topic: "n3.clip" meta: {type: "Markdown" text: "## Keys\n\nH and L move between columns." at: (ago 60)}}
+        {topic: "n3.stack" meta: {name: "Board window" clips: [($b + 1) ($b + 2) ($b + 3)] at: (ago 60)}}
+        {topic: "n3.fork" meta: {from: ($b + 2) focus: $"/($b + 4)/($b + 2)" at: (ago 5)}}
       ] }}
     ]
     "phone-thread" => [

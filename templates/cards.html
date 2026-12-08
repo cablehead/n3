@@ -4,8 +4,8 @@
     A card is a row from serve.nu's rows: {id, kind, text, at, status,
     steps, steps_done, choices, answer}, and edit {url, sig} on a card that
     can be edited and sent back as a follow-up. A card a document draws
-    (doc_card.html) has no time (at empty) and, if it is not in the store
-    (unstored), no fork. A response is one of:
+    (doc_card.html) has no time (at empty), and one not in the store
+    (unstored: an answer, drawn from its ask) no fork. A response is one of:
       in flight  status in-flight: a progress bar and a checklist of steps
       an ask     choices: buttons and a reply box until the first answer,
                  then read-only with that answer marked
@@ -73,12 +73,11 @@
 {%- if c.kind == "request" and c.re %} <span class="badge followup">follow-up</span>{% endif %}
 {%- if c.from %}{% if c.kind == "request" and c.re %} <span class="badge fork">annotates <a href="#c-{{ c.from }}">card #{{ c.from }}</a></span>{% else %} <span class="badge fork">forked from <a href="{{ c.from_href or ('/cards/' ~ c.from ~ '/') }}">{{ c.from_label or ('#' ~ c.from) }}</a></span>{% endif %}{% endif %}
 {%- if c.page and c.page not in ["/", "/requests/"] %} <span class="badge fork">sent from <a href="{{ c.page_href or c.page }}">{{ c.page_label or c.page }}</a></span>{% endif %}
-{%- for f in c.forks %} <span class="badge fork">forked: <a href="/cards/{{ f }}/">#{{ f }}</a></span>{% endfor %}
 {%- if flight %} <span class="badge flight">in flight</span>{% elif c.choices and not c.answer %} <span class="badge needs">waiting on you</span>{% elif c.choices %} <span class="badge closed">answer submitted</span>{% elif c.status == "settled" %} <span class="badge settled">settled</span>{% endif %}</span>
-<span class="head-right">{% if c.edit %}<button type="button" class="act" data-edit-url="{{ c.edit.url }}" data-edit-sig="{{ c.edit.sig }}"{% if c.edit.mode == "save" %} data-edit-mode="save" title="edit: this clip's text in place, saved over it (Cmd+Enter)"{% else %} title="annotate: mark up this card's text, to send back beside it as a follow-up (Cmd+Enter)"{% endif %}>{{ "edit" if c.edit.mode == "save" else "annotate" }}</button>{% endif %}{% if c.back_html %}<button type="button" class="act flip-act" title="flip: turn the card over to the engine's note on it, and back">flip</button>{% endif %}<button type="button" class="act copy-act" data-copy="{{ c.id }}" data-raw="{{ c.raw | safe }}" title="copy this card's raw text (Markdown and all)">copy</button>{% if not c.unstored %}<button type="button" class="act fork-act" data-quote="{{ c.quote }}" data-on:click="$input = '&quot;' + el.dataset.quote + '&quot; '; $input_from = '{{ c.id }}'; document.querySelector('.request-area input:not([type=hidden])')?.focus(); window.scrollTo({top: 0, behavior: 'smooth'})" title="fork: a new thread, starting with a quote of this card">fork</button>{% endif %}{% if c.at %}<time class="ago" datetime="{{ c.at }}" title="{{ c.at }}" data-ms="{{ c.ms }}">{{ c.ago }}</time>{% endif %}</span>
+<span class="head-right">{% if c.edit %}<button type="button" class="act" data-edit-url="{{ c.edit.url }}" data-edit-sig="{{ c.edit.sig }}"{% if c.edit.mode == "save" %} data-edit-mode="save" title="edit: this clip's text in place, saved over it (Cmd+Enter)"{% else %} title="annotate: mark up this card's text, to send back beside it as a follow-up (Cmd+Enter)"{% endif %}>{{ "edit" if c.edit.mode == "save" else "annotate" }}</button>{% endif %}{% if c.back_html %}<button type="button" class="act flip-act" title="flip: turn the card over to the engine's note on it, and back">flip</button>{% endif %}<button type="button" class="act copy-act" data-copy="{{ c.id }}" data-raw="{{ c.raw | safe }}" title="copy this card's raw text (Markdown and all)">copy</button>{% if not c.unstored %}<button type="button" class="act fork-act" data-action="fork" title="fork: a new thread holding its stack up to here, to go on from">fork</button>{% endif %}{% if c.at %}<time class="ago" datetime="{{ c.at }}" title="{{ c.at }}" data-ms="{{ c.ms }}">{{ c.ago }}</time>{% endif %}</span>
 </div>
 {%- if c.back_html %}<div class="text md back" hidden><p class="back-label">The back: the engine's note on this card</p>{{ c.back_html | safe }}</div>{% endif %}
-{%- if c.answer_of %}{% elif c.html %}<div class="text md">{{ c.html | safe }}</div>{% elif c.text_html %}<div class="text">{{ c.text_html | safe }}</div>{% else %}<div class="text">{{ c.text }}</div>{% endif %}
+{%- if c.answer_of %}{% elif c.html %}<div class="text md">{{ c.html | safe }}</div>{% elif c.text_html %}<div class="text">{{ c.text_html | safe }}</div>{% elif c.text %}<div class="text">{{ c.text }}</div>{% endif %}
 {#- Where the card's editor opens (n2 #1569): empty and hidden until "edit"
     or Cmd+Enter fills it (base.html); a live update leaves it as it is. -#}
 {%- if c.edit %}<form hidden data-ignore-morph aria-label="edit card {{ c.label or ("#" ~ c.id) }} as a follow-up"></form>{% endif %}

@@ -31,8 +31,11 @@ export def thread-tags [b: record, t: record]: nothing -> list {
   let every = if ($docs | is-empty) { [] } else { [stashed cleared] | where {|x| $docs | all {|d| $x in $d } } }
   # and the documents themselves: a document's id is a tag its threads
   # hold, so focus is the filter with that id in it (n3 #633); and the
-  # thread's own id, so focus on a thread alone is the same (n3 #2677)
-  $own | append $any | append $every | append $t.stacks | append ($t.request.id | into string) | uniq
+  # thread's own id, so focus on a thread alone is the same (n3 #2677); a
+  # fork of a card holds its thread's id too, so that focus shows its forks
+  let src = $b.cards | get -o ($t.request.from? | default "" | into string)
+  let from = if $src == null { [] } else if $src.re == "" { [($src.id | into string)] } else { [$src.re] }
+  $own | append $any | append $every | append $t.stacks | append ($t.request.id | into string) | append $from | uniq
 }
 
 # The rows for the columns named in only (thread numbers, s<n> for a
@@ -68,9 +71,12 @@ export def rows [b: record, col_tpl: any, doc_tpl: any, --only: list<string>]: n
   }
   let threads = $ts | each {|t|
     let k = $t.request.id | into string
-    let t = $t | insert tags (own-tags $b $k) | insert reach (thread-tags $b $t) | insert hold (hold-note $b $k) | insert title ($b.titles? | default {} | get -o $k | default (first-line $t.request.text))
+    # a fork's first card holds no words: its first follow-up's name it,
+    # and until then where it forked
+    let ask = first-line ([$t.request] | append $t.responses | where {|c| $c.kind == request and $c.text != "" } | get 0?.text | default $"Fork of ($t.request.from_label? | default '')")
+    let t = $t | insert tags (own-tags $b $k) | insert reach (thread-tags $b $t) | insert hold (hold-note $b $k) | insert title ($b.titles? | default {} | get -o $k | default $ask)
     {id: $k kind: task ms: $t.since_ms tags: $t.reach html: ({col: {kind: task ms: $t.since_ms t: $t}} | .mj render $col_tpl)
-     meta: {lane: $t.lane cleared: $t.request.cleared stacks: $t.stacks ask: (first-line $t.request.text)}}
+     meta: {lane: $t.lane cleared: $t.request.cleared stacks: $t.stacks ask: $ask}}
   }
   $stacks | append $threads
 }
@@ -137,10 +143,8 @@ export def prints [b: record]: nothing -> record {
   let tasks = $b | fold tasks | each {|t|
     let k = $t.request.id | into string
     let st = view stacks-of $b $t.request
-    # a fork shows the cards of the thread it came from
-    let src = if $t.request.from? == null { null } else { $b.cards | get -o ($t.request.from | into string) }
-    let root = if $src == null { "" } else if $src.re == "" { $src.id | into string } else { $src.re }
-    let from = if $root == "" { [] } else { $b.cards | values | where {|c| ($c.id | into string) == $root or $c.re == $root } }
+    # a fork shows the stack it came from, up to where it forked
+    let from = (view forked $b $t.request).before
     let names = $st | each {|s| $b.stacks | get -o ($s | str substring 1..) | get -o name }
     let src_of = {t: $t st: $st names: $names own: (own-tags $b $k) docs: ($st | each {|s| own-tags $b $s }) hold: (hold-note $b $k) from: $from title: ($b.titles? | default {} | get -o $k)}
     [$k ($src_of | to json -r | hash md5)]

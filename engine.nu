@@ -247,7 +247,7 @@ they last asked, near the top.
 ----------------------------------------------------------------------"
 
 # A card's thread, then the reminder: the request and every card after it,
-# oldest first, each in full. A task forked from a card (from) names it.
+# oldest first, each in full. A fork (from) names the card or clip it came from.
 export def thread [
   task: int
 ] {
@@ -259,7 +259,7 @@ export def thread [
   print $"THREAD #($root) \(($thread | length) cards\)"
   for c in $thread {
     print $"\n[(if $c.kind == request { 'PERSON' } else { 'ENGINE' }) #($c.id)](if ($c.status? | default '') != '' { $' ($c.status)' } else { '' })"
-    if ($c.from? | default null) != null and $c.id == $root { print $"\(forked from card #($c.from)\)" }
+    if ($c.from? | default null) != null and $c.id == $root { print $"\(forked from (if ($cards | any {|x| $x.id == $c.from }) { 'card' } else { 'clip' }) #($c.from)\)" }
     let at = if ($c.focus? | default "") != "" { $"($c.focus)(if ($c.about? | default false) { ', asked about it' } else { '' })" } else { $c.page? | default "" }
     if $at != "" { print $"\(sent from ($at)\)" }
     print ($c.text? | default "" | str trim)

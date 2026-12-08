@@ -512,10 +512,6 @@
       hidden.dispatchEvent(new Event('input', {bubbles: true}));
       list.forEach((h) => { h.sent = true; });
     }, true);
-    // A box's pictures sent some other way than its own submit (the Cmd+K
-    // menu posts a document's request itself, n3 #983): mark them sent, so
-    // the box's reset drops them rather than holding them again.
-    window.n3ChipsSent = (form) => (held[sigOf(form)] || []).forEach((h) => { h.sent = true; });
     // The box was reset: drop the chips that were sent.
     document.addEventListener('n3-chips-clear', (e) => {
       const form = e.target.closest?.('.send-box'); const sig = form && sigOf(form);
