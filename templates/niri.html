@@ -657,6 +657,8 @@
       const cards = cardsOf(c), from = pickedCard();
       let to = cards[Math.max(0, Math.min(cards.length - 1, cards.indexOf(from) + d))];
       // Shift+K picks the column itself, its head, at once (n3 #2925)
+      // J from the head picks the second clip or card, or the only one (n3 #2965)
+      if (d === 1 && from === cards[0] && from?.classList.contains('stack-head') && cards[2]) to = cards[2];
       if (!to) return;
       cardPick = to.id; markCard();
       // the picked card comes fully into view, as far as it fits, even when

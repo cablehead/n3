@@ -598,10 +598,14 @@ def keys_head(b, port):
     t = request(port, "a thread to pick whole")
     rs = [respond(port, t, {"text": f"Card {i}.", "status": "done"}) for i in range(2)]
     whole(b, port, t, [f"c-{x}" for x in [t, *rs]], f"#col-{t}")
+    # a document of one clip: J from the head picks that clip
+    one = json.loads(http(port, "/clips", {"text": "## The only clip\n\nA line."}))["id"]
+    s1 = str(json.loads(http(port, "/stacks", {"name": "One clip to the head", "clips": [int(one)]}))["id"])
+    whole(b, port, f"s{s1}", [f"c-{one}"], f"?f=s{s1}#col-s{s1}")
 
 
-# Shift+K to a column's first clip or card, then to its head; with the head
-# picked, every clip or card shows as picked; J and K step off and back on
+# Shift+K to a column's head; with the head picked, every clip or card shows
+# as picked; J steps off to the second, and K back on from the first
 def whole(b, port, col, ids, at):
     pg = page(b, port, at)
     head = "sh-" + col.removeprefix("s")
@@ -617,7 +621,9 @@ def whole(b, port, col, ids, at):
     # a redraw that resets the column's classes, as the stream's first patch can: the marks come back
     pg.evaluate(f"(() => {{ const c = document.getElementById('nc-{col}'); c.classList.remove('here'); c.querySelector('.stack-head').classList.remove('picked'); }})()")
     until(lambda: pg.evaluate(f"document.getElementById('nc-{col}').classList.contains('here')") and picked() == head, f"a redraw that reset the classes left {col} or its head unmarked")
-    pg.keyboard.press("j"); until(lambda: picked() == ids[0], f"J from the head didn't pick the first in {col}: {picked()}")
+    # J from the head skips the first, which showed as picked with the rest, unless it's the only one (n3 #2965)
+    pg.keyboard.press("j"); until(lambda: picked() == ids[min(1, len(ids) - 1)], f"J from the head didn't pick the second, or the only one, in {col}: {picked()}")
+    if len(ids) > 1: pg.keyboard.press("k"); until(lambda: picked() == ids[0], f"K from the second didn't pick the first in {col}: {picked()}")
     pg.keyboard.press("k"); until(lambda: picked() == head, f"K from the first didn't pick {col} whole: {picked()}")
     pg.close()
 
