@@ -9,7 +9,7 @@
   /* Black on white, no colour and nothing that moves: the Penstar's e-ink
      screen redraws each change, so the page changes as little as it can. */
   body { margin: 0; background: #fff; color: #000; font: 20px/1.5 system-ui, sans-serif; }
-  header { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 16px; padding: 12px 16px; border-bottom: 1px solid #000; background: #fff; }
+  header { display: flex; align-items: center; gap: 16px; padding: 12px 16px; border-bottom: 1px solid #000; background: #fff; }
   header .name { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   header .at { font-size: 16px; white-space: nowrap; font-variant-numeric: tabular-nums; }
   header button { font: inherit; font-size: 18px; color: #000; background: #fff; border: 2px solid #000; border-radius: 6px; padding: 6px 16px; }
@@ -21,15 +21,20 @@
   .conn .dot { width: 10px; height: 10px; border-radius: 50%; border: 2px solid #000; box-sizing: border-box; }
   .conn[data-state="live"] .dot, .conn[data-state="slow"] .dot { background: #000; }
   .conn[data-state="down"] { font-weight: 700; }
-  /* The threads, then the stacks, the one changed last first, each a large tap target. */
-  main > h2 { margin: 0; padding: 24px 16px 8px; font-size: 18px; border-bottom: 1px solid #000; }
+  /* The threads, then the stacks, the one changed last first, each a large
+     tap target, in columns a page wide like a document's. */
+  #flow { height: 100%; column-width: var(--w); column-gap: 0; column-fill: auto; }
+  #flow li { break-inside: avoid; }
+  #flow > h2 { break-after: avoid; }
+  #flow > h2 { margin: 0; padding: 24px 16px 8px; font-size: 18px; border-bottom: 1px solid #000; }
   .stacks { list-style: none; margin: 0; padding: 0; }
   .stacks a { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 16px; border-bottom: 1px solid #000; text-decoration: none; font-size: 24px; }
   .stacks small { font-size: 16px; white-space: nowrap; }
-  /* A stack or a thread to read: the screen below the header is one page;
-     the text flows into page-wide columns, and a turn shows the next. */
-  body.read { height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+  /* The screen below the header is one page; the list, or the text of a
+     stack or a thread, flows into page-wide columns, and a turn shows the next. */
+  body { height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
   #pages { flex: 1; position: relative; overflow: hidden; }
+  #pages.list { touch-action: none; }
   #ink { position: absolute; inset: 0; touch-action: none; }
 </style>
 <style id="doc-css">
@@ -47,33 +52,72 @@
   #doc .choices { font-size: 18px; }
 </style>
 </head>
-<body{% if read %} class="read"{% endif %}>
+<body>
 <header>
   {% if read %}<a href="/">n3</a>{% endif %}
   <strong class="name">{% if read %}{{ read.name }}{% else %}n3{% endif %}</strong>
-  {% if read %}<span class="at" id="at" role="status"></span><button id="undo" disabled>Undo</button><button id="send" disabled>Send</button>{% endif %}
+  <span class="at" id="at" role="status"></span>
+  {% if read %}<button id="undo" disabled>Undo</button><button id="send" disabled>Send</button>{% endif %}
   <span id="conn" class="conn" role="status" aria-live="polite"><span class="dot"></span><span class="word">connecting</span><span class="ms"></span></span>
 </header>
+<script>
+  // Pages (n3 #2996): what flow holds, laid out by the CSS in columns a page
+  // wide, shown a page at a time. A finger's swipe turns the page, to the
+  // left or up for the next and to the right or down for the one before; so
+  // do the Penstar's page keys, its quick buttons set to Next Pg or Right,
+  // Prev Pg or Left. The header says which page of how many.
+  function pager(box, flow) {
+    const at = document.getElementById('at');
+    const p = {page: 0, count: 1, W: 0, H: 0, note: '', sized: () => {}, shown: () => {}};
+    p.show = () => {
+      flow.style.transform = `translateX(${-p.page * p.W}px)`;
+      at.textContent = p.note || `page ${p.page + 1} of ${p.count}`;
+      p.shown();
+    };
+    p.go = n => { n = Math.max(0, Math.min(p.count - 1, n)); if (n !== p.page) { p.page = n; p.note = ''; p.show(); } };
+    p.layout = () => {
+      p.W = box.clientWidth; p.H = box.clientHeight;
+      flow.style.setProperty('--w', `${p.W}px`); flow.style.setProperty('--h', `${p.H}px`);
+      p.sized();
+      const end = flow.querySelector('.end').getBoundingClientRect().left - flow.getBoundingClientRect().left;
+      p.count = Math.max(1, Math.floor(end / p.W) + 1);
+      p.page = Math.min(p.page, p.count - 1); p.show();
+    };
+    // A swipe from (x0, y0) to (x1, y1) turns the page when it goes far
+    // enough, mostly across or mostly down; true when it turned.
+    p.swipe = (x0, y0, x1, y1) => {
+      const dx = x1 - x0, dy = y1 - y0;
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < 60) return false;
+      p.go(p.page + (Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 1 : -1) : (dy < 0 ? 1 : -1)));
+      return true;
+    };
+    document.addEventListener('keydown', e => {
+      const dir = {ArrowRight: 1, ArrowDown: 1, PageDown: 1, ArrowLeft: -1, ArrowUp: -1, PageUp: -1}[e.key];
+      if (dir) { e.preventDefault(); p.go(p.page + dir); }
+    });
+    window.addEventListener('resize', p.layout);
+    document.fonts.ready.then(p.layout);
+    return p;
+  }
+</script>
 {% if read %}
 <main id="pages" data-kind="{{ read.kind }}" data-id="{{ read.id }}" data-name="{{ read.name }}">
-  <article id="doc">{% for c in sections %}<section class="clip" id="c-{{ c.id }}">{% if c.label %}<p class="who">{{ c.label }}</p>{% endif %}{{ c.html | safe }}</section>{% endfor %}<span id="end"></span></article>
+  <article id="doc">{% for c in sections %}<section class="clip" id="c-{{ c.id }}">{% if c.label %}<p class="who">{{ c.label }}</p>{% endif %}{{ c.html | safe }}</section>{% endfor %}<span class="end"></span></article>
   <canvas id="ink"></canvas>
 </main>
 <script>
   // Reading and marking up a stack or a thread (n3 #2979, #2996, #2999), a
-  // page at a time. A finger's swipe turns the page: to the left or up for
-  // the next, to the right or down for the one before; so do the Penstar's
-  // page keys, its quick buttons set to Next Pg or Right, Prev Pg or Left.
-  // The pen writes on the page, and each page keeps its own strokes. Send
-  // draws each marked page, text and ink, into a PNG, uploads them, and
-  // files them: on a thread as a follow-up, on a stack as a request sent
-  // from it, so its thread joins it.
+  // page at a time (pager, above). The pen writes on the page, and each page
+  // keeps its own strokes. Send draws each marked page, text and ink, into a
+  // PNG, uploads them, and files them: on a thread as a follow-up, on a
+  // stack as a request sent from it, so its thread joins it.
   (() => {
     const pages = document.getElementById('pages'), doc = document.getElementById('doc'), ink = document.getElementById('ink');
     const at = document.getElementById('at'), send = document.getElementById('send'), undo = document.getElementById('undo');
     const ctx = ink.getContext('2d'), dpr = window.devicePixelRatio || 1;
-    const SWIPE = 60, PALM = 800;
-    let W = 0, H = 0, page = 0, count = 1, line = null, swipe = null, penUp = -Infinity, said = '';
+    const PALM = 800;
+    const pg = pager(pages, doc);
+    let line = null, swipe = null, penUp = -Infinity;
     const strokes = [];
     const marked = () => strokes.map((s, i) => s && s.length ? i : -1).filter(i => i >= 0);
     const pen = c => { c.lineWidth = 2.5; c.lineCap = 'round'; c.lineJoin = 'round'; c.strokeStyle = '#000'; };
@@ -83,32 +127,17 @@
       if (s.length === 2) c.lineTo(s[0] + 0.1, s[1]);
       c.stroke();
     };
-    const redraw = () => {
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H); pen(ctx);
-      (strokes[page] || []).forEach(s => stroke(ctx, s));
+    pg.sized = () => {
+      ink.width = Math.round(pg.W * dpr); ink.height = Math.round(pg.H * dpr);
+      ink.style.width = `${pg.W}px`; ink.style.height = `${pg.H}px`;
     };
-    const show = () => {
-      doc.style.transform = `translateX(${-page * W}px)`;
-      at.textContent = said || `page ${page + 1} of ${count}`;
+    pg.shown = () => {
       send.disabled = marked().length === 0;
-      undo.disabled = !(strokes[page] || []).length;
-      redraw();
+      undo.disabled = !(strokes[pg.page] || []).length;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, pg.W, pg.H); pen(ctx);
+      (strokes[pg.page] || []).forEach(s => stroke(ctx, s));
     };
-    const go = p => { p = Math.max(0, Math.min(count - 1, p)); if (p !== page) { page = p; said = ''; show(); } };
-    const layout = () => {
-      W = pages.clientWidth; H = pages.clientHeight;
-      doc.style.setProperty('--w', `${W}px`); doc.style.setProperty('--h', `${H}px`);
-      ink.width = Math.round(W * dpr); ink.height = Math.round(H * dpr);
-      ink.style.width = `${W}px`; ink.style.height = `${H}px`;
-      const end = document.getElementById('end').getBoundingClientRect().left - doc.getBoundingClientRect().left;
-      count = Math.max(1, Math.floor(end / W) + 1);
-      page = Math.min(page, count - 1); show();
-    };
-    undo.onclick = () => { (strokes[page] || []).pop(); show(); };
-    document.addEventListener('keydown', e => {
-      const dir = {ArrowRight: 1, ArrowDown: 1, PageDown: 1, ArrowLeft: -1, ArrowUp: -1, PageUp: -1}[e.key];
-      if (dir) { e.preventDefault(); go(page + dir); }
-    });
+    undo.onclick = () => { (strokes[pg.page] || []).pop(); pg.show(); };
     const point = e => { const r = ink.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
     // A finger swipes, and the pen (or a mouse) writes. A finger that lands
     // while the pen writes, or just after, is the hand resting on the screen.
@@ -118,8 +147,8 @@
         return;
       }
       try { ink.setPointerCapture(e.pointerId); } catch {}
-      swipe = null; said = '';
-      line = point(e); (strokes[page] = strokes[page] || []).push(line); show();
+      swipe = null; pg.note = '';
+      line = point(e); (strokes[pg.page] = strokes[pg.page] || []).push(line); pg.show();
     });
     ink.addEventListener('pointermove', e => {
       if (!line || e.pointerType === 'touch') return;
@@ -132,13 +161,10 @@
     });
     const lift = e => {
       if (e.pointerType === 'touch') {
-        if (swipe && swipe.id === e.pointerId && e.type === 'pointerup') {
-          const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y;
-          if (Math.max(Math.abs(dx), Math.abs(dy)) >= SWIPE) go(page + (Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 1 : -1) : (dy < 0 ? 1 : -1)));
-        }
+        if (swipe && swipe.id === e.pointerId && e.type === 'pointerup') pg.swipe(swipe.x, swipe.y, e.clientX, e.clientY);
         swipe = null; return;
       }
-      if (line) { line = null; penUp = performance.now(); show(); }
+      if (line) { line = null; penUp = performance.now(); pg.show(); }
     };
     ink.addEventListener('pointerup', lift);
     ink.addEventListener('pointercancel', lift);
@@ -146,6 +172,7 @@
     // A page as a picture: the document, moved to that page, drawn into an
     // SVG image as the browser lays it out, then its strokes on top.
     const picture = async k => {
+      const W = pg.W, H = pg.H;
       const box = document.createElement('div');
       box.style.cssText = `width:${W}px;height:${H}px;overflow:hidden;background:#fff`;
       const css = document.createElement('style'); css.textContent = document.getElementById('doc-css').textContent;
@@ -181,35 +208,37 @@
               body: JSON.stringify({input: `Marked up ${list} of "${name}" on the Penstar.`, input_images: urls.join(' ')})});
         if (!r.ok) throw new Error(`request ${r.status}`);
         ks.forEach(k => { strokes[k] = []; });
-        said = `sent ${list}`;
+        pg.note = `sent ${list}`;
       } catch (e) {
-        said = `not sent: ${e.message}`;
+        pg.note = `not sent: ${e.message}`;
       }
-      show();
+      pg.show();
     };
-    window.addEventListener('resize', layout);
-    document.fonts.ready.then(layout);
-    layout();
+    pg.layout();
   })();
 </script>
 {% else %}
-<main>
-  <h2>Threads</h2>
-  <ul class="stacks">{% for t in threads %}<li><a href="/?t={{ t.id }}"><span>{{ t.name }}</span><small>{{ t.stands }}, {{ t.when }}</small></a></li>{% endfor %}</ul>
-  <h2>Stacks</h2>
-  <ul class="stacks">{% for s in stacks %}<li><a href="/?s={{ s.id }}"><span>{{ s.name }}</span><small>{{ s.n }} {% if s.n == 1 %}clip{% else %}clips{% endif %}</small></a></li>{% endfor %}</ul>
+<main id="pages" class="list">
+  <div id="flow">
+    <h2>Threads</h2>
+    <ul class="stacks">{% for t in threads %}<li><a href="/?t={{ t.id }}"><span>{{ t.name }}</span><small>{{ t.stands }}, {{ t.when }}</small></a></li>{% endfor %}</ul>
+    <h2>Stacks</h2>
+    <ul class="stacks">{% for s in stacks %}<li><a href="/?s={{ s.id }}"><span>{{ s.name }}</span><small>{{ s.n }} {% if s.n == 1 %}clip{% else %}clips{% endif %}</small></a></li>{% endfor %}</ul>
+    <span class="end"></span>
+  </div>
 </main>
 <script>
-  // The list's page keys move it a screen at a time: the Penstar's quick
-  // buttons set to Next Pg or Right go down, Prev Pg or Left up. A screen's
-  // move keeps its last line in view.
-  document.addEventListener('keydown', e => {
-    const dir = {ArrowRight: 1, ArrowDown: 1, PageDown: 1, ArrowLeft: -1, ArrowUp: -1, PageUp: -1}[e.key];
-    if (!dir) return;
-    e.preventDefault();
-    const top = document.querySelector('header').offsetHeight;
-    window.scrollBy({top: dir * (window.innerHeight - top - 32), behavior: 'instant'});
-  });
+  // The list, a page at a time (pager, above). A tap opens what it lands on;
+  // a swipe that starts on a link turns the page instead.
+  (() => {
+    const box = document.getElementById('pages'), pg = pager(box, document.getElementById('flow'));
+    let start = null, swiped = false;
+    box.addEventListener('pointerdown', e => { start = e.isPrimary ? {x: e.clientX, y: e.clientY} : null; swiped = false; });
+    box.addEventListener('pointerup', e => { if (start && e.isPrimary) swiped = pg.swipe(start.x, start.y, e.clientX, e.clientY); start = null; });
+    box.addEventListener('pointercancel', () => { start = null; });
+    box.addEventListener('click', e => { if (swiped) { e.preventDefault(); swiped = false; } }, true);
+    pg.layout();
+  })();
 </script>
 {% endif %}
 <script>

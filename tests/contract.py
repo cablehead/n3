@@ -138,21 +138,33 @@ def penstar_page(b, port):
 
 
 def penstar_read(b, port):
+    for i in range(16): document(port, f"Penstar list {i}")
     s = document(port, "Penstar read", clips=6)
     t = request(port, "Penstar thread to read")
     respond(port, t, {"text": "An answer the Penstar shows.", "status": "done"})
     ctx = b.new_context(user_agent=PENSTAR_UA, viewport={"width": 930, "height": 1240})
-    pg = ctx.new_page(); pg.goto(f"http://127.0.0.1:{port}/")
+    pg = ctx.new_page(); home = f"http://127.0.0.1:{port}/"; pg.goto(home)
     assert pg.query_selector(f'a[href="/?t={t}"]') is not None, "the thread isn't listed"
-    pg.click(f'a[href="/?s={s}"]'); pg.wait_for_selector("#ink")
     at = lambda: pg.inner_text("#at")
+    def swipe(sel, x0, x1):
+        pg.evaluate("""([sel, x0, x1]) => { const el = document.querySelector(sel);
+          const ev = (type, x) => el.dispatchEvent(new PointerEvent(type, {pointerType: 'touch', pointerId: 7, isPrimary: true, clientX: x, clientY: 600, bubbles: true}));
+          ev('pointerdown', x0); ev('pointermove', (x0 + x1) / 2); ev('pointerup', x1); }""", [sel, x0, x1])
+    # the list is in pages: a swipe turns it, even one that starts on a link, which it doesn't open
+    assert at().startswith("page 1 of ") and not at().endswith(" 1"), f"the list isn't in pages: {at()}"
+    swipe("#pages a", 700, 300); pg.evaluate("document.querySelector('#pages a').click()"); pg.wait_for_timeout(300)
+    assert at().startswith("page 2 of ") and pg.url == home, f"the swipe didn't turn the list, or opened a link: {at()} {pg.url}"
+    assert pg.evaluate("scrollY") == 0, "the list scrolled"
+    pg.keyboard.press("ArrowLeft"); assert at().startswith("page 1 of "), f"the page key didn't turn the list back: {at()}"
+    for _ in range(10):
+        if 0 <= pg.evaluate(f"document.querySelector('a[href=\"/?s={s}\"]').getBoundingClientRect().left") < 930: break
+        pg.keyboard.press("ArrowRight")
+    pg.click(f'a[href="/?s={s}"]'); pg.wait_for_selector("#ink")
     assert at().startswith("page 1 of ") and not at().endswith(" 1"), f"the stack isn't in pages: {at()}"
     left = lambda: pg.evaluate("document.querySelector('.clip').getBoundingClientRect().left")
     first = left()
     # a finger's swipe to the left turns to the next page; the page keys turn it too
-    pg.evaluate("""() => { const ink = document.getElementById('ink');
-      const ev = (type, x) => ink.dispatchEvent(new PointerEvent(type, {pointerType: 'touch', pointerId: 7, isPrimary: true, clientX: x, clientY: 600, bubbles: true}));
-      ev('pointerdown', 700); ev('pointermove', 450); ev('pointerup', 300); }""")
+    swipe("#ink", 700, 300)
     assert at().startswith("page 2 of ") and left() < first, f"the swipe didn't turn the page: {at()}"
     assert pg.evaluate("scrollY") == 0, "the page scrolled"
     pg.keyboard.press("ArrowLeft"); assert at().startswith("page 1 of "), f"the page key didn't turn back: {at()}"
