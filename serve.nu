@@ -224,7 +224,7 @@ def design-page [b: record, slug: string, --bare]: nothing -> string {
         let d = design board (900000 + ($e.index + 1) * 1000) (do $e.item.frames (900000 + ($e.index + 1) * 1000))
         let v = cols $d (if $e.item.focus? == null { [] } else { filter-of (do $e.item.focus (900000 + ($e.index + 1) * 1000)) })
         # a story with pick: head shows its document as you see it with the head picked (n3 #2698)
-        let cols = if ($e.item.pick? | default "") == "head" { $v.cols | str replace 'niri-col' 'niri-col here' | str replace 'class="stack-head"' 'class="stack-head picked"' } else { $v.cols }
+        let cols = if ($e.item.pick? | default "") == "head" { $v.cols | str replace -r 'class="((?:[^"]* )?niri-col)([ "])' 'class="$1 here$2' | str replace 'class="stack-head"' 'class="stack-head picked"' } else { $v.cols }
         # phone: a thread alone, as the iPhone page draws it (n3 #2475)
         let html = if $e.item.phone? != null { $'<div class="phone-frame">(iphone draw $d (do $e.item.phone (900000 + ($e.index + 1) * 1000)))</div>' } else if ($e.item.part? | default "") == "tabs" { $'<div class="bar">($v.tabs)</div>' } else { ($e.item.controls? | default "") + $cols }
         {label: $e.item.label html: $html}

@@ -567,7 +567,10 @@ def whole(b, port, col, ids, at):
     picked = lambda: pg.evaluate(f"document.querySelector('#nc-{col} :is(.card, .stack-head).picked')?.id")
     pg.click(f"#{ids[-1]} .card-head .who"); until(lambda: picked() == ids[-1], f"a click didn't pick the last one in {col}: {picked()}")
     pg.keyboard.press("Shift+K"); until(lambda: picked() == ids[0], f"Shift+K didn't pick the first in {col}: {picked()}")
+    bg = lambda: pg.evaluate(f"getComputedStyle(document.getElementById('nc-{col}')).backgroundColor")
+    one = bg()
     pg.keyboard.press("Shift+K"); until(lambda: picked() == head, f"a second Shift+K didn't pick {col} whole: {picked()}")
+    until(lambda: bg() != one, f"{col} picked whole has the background of one card picked: {one}")
     # a redraw from the live stream can drop the column's mark for a moment, until the page marks it again
     looks = lambda: pg.evaluate(f"[...document.querySelectorAll('#nc-{col} :is(.stack-clips > .doc-card, .thread-cards) > .card')].map((k) => [getComputedStyle(k).opacity, getComputedStyle(k).boxShadow !== 'none'])")
     until(lambda: (lambda l: l and all(o == "1" and sh for o, sh in l))(looks()), f"with {col} picked whole, not every one shows as picked: {looks()}")

@@ -475,6 +475,8 @@ figure.diff pre code > span.file { color: var(--neutral-1-dim); font-weight: 600
 .niri-col .card:is(.response, .request.followup) { margin-left: 0; }
 .niri-col.gone { position: absolute; z-index: 0; top: 0; bottom: var(--size--1); width: var(--col); pointer-events: none; }
 .niri-col.here { margin-bottom: 0; border-radius: 0; background: var(--primary-4); box-shadow: var(--shadow-3); clip-path: inset(0 -2rem); }
+/* picked whole, the column takes a colour of its own, so a whole stack picked doesn't read as one card picked with the rest at full strength (n3 #2925) */
+.niri-col.here:has(> .stack-head.picked) { background: var(--secondary-4); }
 /* the picked column's picked card, as a stack page picks a clip: the
    others dimmed, it raised (n2 #13723) */
 /* With a column's head picked, the whole document or thread is: every clip or card shows as picked (n3 #2698, #2865). */
