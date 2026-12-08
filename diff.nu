@@ -3,7 +3,7 @@
 # marked where they stand. A clip in only one of the two shows whole,
 # marked taken out or put in. git diff finds every difference: between
 # the clips, the blocks of a pair, and the words of a pair of blocks.
-use view.nu [clip-html]
+use view.nu [clip-html esc-html]
 
 # How b differs from a, an item at a time: {op: same|del|ins, a?, b?},
 # with each item's index on its side. An item is a line to git diff, so
@@ -166,5 +166,29 @@ export def stack-diff [a: list<record>, b: list<record>]: nothing -> list<record
     } else {
       {change: changed a: $x.id b: $y.id text: $y.text html: (marked-html (clip-diff $x.text $y.text))}
     }
+  }
+}
+
+# A document as a comparison reads it, {id, name, clips: [{id, text}]};
+# null when there is none. A made-up clip (/design) carries its text.
+export def side [b: record, i: any]: nothing -> any {
+  let st = $b.stacks | get -o ($i | into string)
+  if $st == null { return null }
+  let clips = $st.clips | each {|i| $b.clips | get -o ($i | into string) } | compact
+  {id: $st.id name: $st.name clips: ($clips | each {|c| {id: $c.id text: (if $c.text? != null { $c.text } else { .cas $c.hash | default "" | into string })} })}
+}
+
+# Two documents compared (n3 #2716), as clip cards each drawn by doc: each
+# pair of clips with the words taken out struck through and the words put
+# in marked, and a clip in only one of them whole, said to be taken out or
+# put in. A made-up clip (/design) has an id past any real one.
+export def cards [a: record, b: record, doc: closure]: nothing -> list<string> {
+  let word = {changed: "changed clip" same: "clip" added: "clip put in" removed: "clip taken out"}
+  stack-diff $a.clips $b.clips | each {|p|
+    let id = $p.b? | default $p.a?
+    let from = if $p.b? == null { $a.id } else { $b.id }
+    let raw = $p.text | esc-html | str replace -a "\n" "&#10;"
+    let c = {id: ($id | into string) kind: response noun: ($word | get $p.change) status: done at: "" label: $"#($id)" href: $"/stacks/($from)/#c-($id)" html: $p.html raw: $raw}
+    $'<div class="clip-diff" data-change="($p.change)">(do $doc $c)</div>'
   }
 }

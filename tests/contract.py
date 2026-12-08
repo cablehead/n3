@@ -255,6 +255,22 @@ def code_colours(b, port):
         pg.close()
 
 
+def doc_projected(b, port):
+    # a projected document draws two others compared, and an edit in either
+    # redraws it on an open page (n3 #2669)
+    a, z = document(port, "Projected source"), document(port, "Projected rewrite")
+    p = json.loads(http(port, "/stacks", {"name": "Projected rewrite against source", "clips": [], "of": {"diff": [int(a), int(z)]}}))["id"]
+    pg = page(b, port, f"?f=s{p}#col-s{p}")
+    col = f"#nc-s{p}"
+    pg.wait_for_selector(f"{col} .stack-clips.stack-diff > .clip-diff[data-change=changed] > .doc-card", timeout=15000)
+    head = pg.inner_text(f"{col} .stack-head")
+    assert "Projected rewrite against Projected source" in head, f"its head doesn't name both documents: {head!r}"
+    x = next(d for d in json.loads(http(port, "/stacks.json")) if str(d["id"]) == z)["clips"][0]
+    http(port, f"/clips/{x}", {"clip_text": "## Projected rewrite 0\n\nA line put in by an edit.", "quiet": True})
+    until(lambda: "A line put in by an edit" in pg.inner_text(col), "an edit in a source didn't redraw the projected document", timeout=15)
+    pg.close()
+
+
 def start_kept(b, port):
     # a board started again begins from the fold it kept at its last start,
     # reading only the events after it (n3 #2824): its own store and port
@@ -1073,7 +1089,7 @@ def real_store(b, port):
 CHECKS = {"board.draws": board_draws, "send.new": send_new, "share.target": share_target, "penstar.page": penstar_page, "iphone.page": iphone_page, "respond.inflight": respond_inflight, "ask.pick": ask_pick,
           "followup.menu": followup_menu, "clear.leaves": clear_leaves, "stash.returns": stash_returns, "tag.filter": tag_filter, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
           "focus.document": focus_document, "stack.diff": stack_diff, "tab.focus": tab_focus, "takeout.menu": takeout_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.head": keys_head, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.query": place_query, "clip.link": clip_link, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "annotate": annotate, "thread.tab": thread_tab,
-          "doc.title": doc_title, "live.column": live_column, "live.move": live_move, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "design.draws": design_draws, "treemap.draws": treemap_draws, "visuals.row": visuals_row, "treemap.zoom": treemap_zoom, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "start.kept": start_kept, "real.store": real_store}
+          "doc.title": doc_title, "doc.projected": doc_projected, "live.column": live_column, "live.move": live_move, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "design.draws": design_draws, "treemap.draws": treemap_draws, "visuals.row": visuals_row, "treemap.zoom": treemap_zoom, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "start.kept": start_kept, "real.store": real_store}
 
 
 def main():

@@ -215,6 +215,15 @@ export def stories [slug: string]: nothing -> list {
         (req "Why does the tab strip jump when I press l?" 30)
         (resp ($b + 1) "**The strip scrolls the new tab into view before it has its width.** It now waits a frame." 25)
       ] }}
+      {label: "a projected document, of: {diff: [a, b]}: its clips are the two documents compared, drawn again when either changes, and its head names both" focus: {|b| $"s($b + 7)"} frames: {|b| [
+        {topic: "n3.clip" meta: {type: "Markdown" text: "## Keys\n\nn3 keys each message by its name, so a renamed message loses its translations." at: (ago 30)}}
+        {topic: "n3.clip" meta: {type: "Markdown" text: "## Open\n\nWhether plural forms get keys of their own." at: (ago 30)}}
+        {topic: "n3.stack" meta: {name: "Keys" clips: [($b + 1) ($b + 2)] at: (ago 30)}}
+        {topic: "n3.clip" meta: {type: "Markdown" text: "## Keys\n\nn3 keys each message by a stable id, so a renamed message keeps its translations." at: (ago 20)}}
+        {topic: "n3.clip" meta: {type: "Markdown" text: "## Plurals\n\nEach plural form is a message of its own, with its own key." at: (ago 20)}}
+        {topic: "n3.stack" meta: {name: "Keys, rewritten" clips: [($b + 4) ($b + 5)] at: (ago 20)}}
+        {topic: "n3.stack" meta: {name: "Keys, rewritten against Keys" clips: [] of: {diff: [($b + 3) ($b + 6)]} at: (ago 10)}}
+      ] }}
       {label: "a clip edited twice: its header steps through the versions" frames: {|b| [
         {topic: "n3.clip" meta: {type: "Markdown" text: "## Keys\n\nA message's key is its text." at: (ago 90)}}
         {topic: "n3.stack" meta: {name: "http-nu internationalisation" clips: [($b + 1)] at: (ago 90)}}

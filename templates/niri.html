@@ -165,7 +165,8 @@
     const scroller = (c) => c.querySelector(':scope > :is(.stack-clips, .thread-cards)') || c;
     // a column's cards, in order; a stack's head comes first: picked, a
     // request is about the whole stack rather than one clip (n2 #13971)
-    const cardsOf = (c) => [...c.querySelectorAll(':scope > .stack-head, :scope > .thread-cards > .card, :scope > .stack-clips > .doc-card > .card')];
+    // a projected document's clips each sit in their comparison (n3 #2669)
+    const cardsOf = (c) => [...c.querySelectorAll(':scope > .stack-head, :scope > .thread-cards > .card, :scope > .stack-clips > .doc-card > .card, :scope > .stack-clips > .clip-diff > .doc-card > .card')];
     // the picked card: the column's last, newest card until a click, J or K
     // picks another; scrolling doesn't (n2 #13893, #13929, #14033)
     let cardPick = '';

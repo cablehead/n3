@@ -26,7 +26,7 @@
 #   n3.clip         {type, stack?, source?, at}  content: the text; source:
 #                                       the task it was made from
 #   n3.clip.update  {id, at}            content: the new text
-#   n3.stack        {name, clips, task?, at}  task: the thread that made it,
+#   n3.stack        {name, clips, task?, of?, at}  task: the thread that made it,
 #                                       which is in it; a stack named as one already is,
 #                                       that one (Stacks2: one name, one stack)
 #   n3.stack.update {id, name?, clips?, at}; closed?, from before tags, is
@@ -125,7 +125,8 @@ export def step [f: record]: record -> record {
       let same = $b | named $name
       if $same != null { return ($b | put-stack ($same | update clips { append $clips | uniq } | update at ($m.at? | default $same.at)) | join-sources ($same.id | into string) ($clips | where $it not-in $same.clips)) }
       let id = $b.n + 1
-      let b = $b | update n $id | put-stack {id: $id name: $name clips: $clips at: ($m.at? | default "")} | join-sources ($id | into string) $clips
+      # of: {diff: [a, b]}, a projected document, drawn as two others compared (n3 #2669)
+      let b = $b | update n $id | put-stack ({id: $id name: $name clips: $clips at: ($m.at? | default "")} | if $m.of? != null { insert of $m.of } else { $in }) | join-sources ($id | into string) $clips
       # the thread it was made in is in it from the start
       let t = if $m.task? == null { null } else { $b | card $m.task }
       if $t == null { $b } else { $b | put ($t | upsert stacks (($t.stacks? | default []) | append ($id | into string) | uniq)) }

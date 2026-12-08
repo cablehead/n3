@@ -5,6 +5,7 @@
 # with the same rows.
 use fold.nu
 use view.nu
+use diff.nu
 
 # Tags (n3 #541): a thread's or document's own, plus cleared for a cleared
 # thread, which was there before tags
@@ -48,6 +49,16 @@ export def rows [b: record, col_tpl: any, doc_tpl: any, --only: list<string>]: n
   let tonly = if $only == null { null } else { $only | where not ($it | str starts-with "s") }
   let doc = {|c| {c: $c} | .mj render $doc_tpl }
   let ss = if $sonly == null { $b | view stacks $doc } else if ($sonly | is-empty) { [] } else { $b | view stacks --only $sonly $doc }
+  # a projected document draws the two it compares in place of clips of its own (n3 #2669)
+  let ss = $ss | each {|s|
+    let of = $b.stacks | get $s.id | get -o of.diff
+    if $of == null { $s } else {
+      let x = diff side $b $of.0
+      let y = diff side $b $of.1
+      let cs = if $x == null or $y == null { [] } else { diff cards $x $y $doc }
+      $s | merge {clips: $cs n: ($cs | length) of: {a: $x.name? b: $y.name? ids: $of}}
+    }
+  }
   let ts = if $tonly == null { $b | view threads --all } else if ($tonly | is-empty) { [] } else { $b | view threads --all --only $tonly }
   let stacks = $ss | each {|s|
     let k = $"s($s.id)"
@@ -136,7 +147,9 @@ export def prints [b: record]: nothing -> record {
   }
   let stacks = $b.stacks | values | each {|s|
     let k = $"s($s.id)"
-    let src_of = {s: $s clips: ($s.clips | each {|i| $b.clips | get -o ($i | into string) }) own: (own-tags $b $k) hold: (hold-note $b $k)}
+    # a projected document changes with the two it compares
+    let from = $s.of?.diff? | default [] | each {|d| $b.stacks | get -o ($d | into string) } | compact
+    let src_of = {s: $s clips: ($s.clips | append ($from | each {|f| $f.clips } | flatten) | each {|i| $b.clips | get -o ($i | into string) }) from: $from own: (own-tags $b $k) hold: (hold-note $b $k)}
     [$k ($src_of | to json -r | hash md5)]
   }
   $tasks | append $stacks | reduce --fold {} {|p, acc| $acc | insert $p.0 $p.1 }
