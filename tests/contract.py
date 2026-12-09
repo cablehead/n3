@@ -70,6 +70,10 @@ def on_board(port, col, f=None):
 
 
 def page(browser, port, hash=""):
+    # a column opens by its address, /N, so the page is drawn around it; an
+    # old #col-N link opens around the newest column, the one far away
+    m = re.fullmatch(r"(\?[^#]*)?#col-s?(\d+)", hash)
+    if m: hash = m.group(2) + (m.group(1) or "")
     pg = browser.new_page(viewport={"width": 1300, "height": 800})
     pg.goto(f"http://127.0.0.1:{port}/{hash}"); pg.wait_for_selector(".niri-col", timeout=15000); pg.wait_for_timeout(1200)
     return pg
@@ -1594,7 +1598,7 @@ def visuals_row(b, port):
     fence = lambda src: "```mermaid\n" + src + "\n```"
     respond(port, t, {"text": "Each document is a column:\n\n" + fence('flowchart TB\n  A["Routes"] --> B["Links"]') + "\n\n" + fence('flowchart TB\n  C["Brand"] --> D["Link types"]')
                       + "\n\nNew lines by file:\n\n" + fence('treemap-beta\n"Daemon"\n  "peer.rs": 222\n"Tests"\n  "live.rs": 179')})
-    pg = page(b, port, f"#t-{t}")
+    pg = page(b, port, f"{t}")
     got = pg.evaluate("""(t) => {
       const figs = [...document.querySelectorAll(`#nc-${t} .text.md figure.diagram`)];
       return figs.map((f) => { const r = f.getBoundingClientRect(), p = f.parentElement.getBoundingClientRect(); return {top: Math.round(r.top), left: Math.round(r.left), w: Math.round(r.width), pw: Math.round(p.width), treemap: !!f.querySelector('.treemap')}; });
@@ -1632,7 +1636,7 @@ def treemap_zoom(b, port):
     if mermaid_drawer() is None: return  # diagrams are drawn only where n3-mermaid is built
     t = request(port, "Where are the new lines?")
     respond(port, t, {"text": "New lines by file:\n\n```mermaid\ntreemap-beta\n\"Daemon\"\n  \"peer.rs\": 222\n\"Tests\"\n  \"live.rs\": 179\n```"})
-    pg = page(b, port, f"#t-{t}")
+    pg = page(b, port, f"{t}")
     errors = []
     pg.on("pageerror", lambda e: errors.append(str(e)))
     pg.click(f"#nc-{t} figure.diagram .treemap", position={"x": 5, "y": 5})
