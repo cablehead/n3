@@ -89,6 +89,7 @@ export const CATALOG = [
   {slug: "pr-card" title: "pr card" desc: "a pull request: one badge for its state, then lines removed and added for each kind of file."}
   {slug: "document" title: "document" desc: "a stack: a column of clips, each edited in place, with its tags."}
   {slug: "clear" title: "clear" desc: "Clear on a column: it fades and lifts, then the server's update removes it and the row closes up. With the live stream down, no update comes, and its space stays."}
+  {slug: "far" title: "far column" desc: "a column more than 5 columns from the middle of your screen: it keeps its place in the row, empty, and the stream fills it in once you move or scroll near it."}
   {slug: "annotate" title: "annotate" desc: "your marked-up copy of a card, sent back as a follow-up and kept beside it as what changed; the card stays as it was."}
   {slug: "clip-edit" title: "clip edit" desc: "your edit of a clip, filed as a task in the clip's document, with what changed."}
   {slug: "in-a-document" title: "in a document" desc: "a thread that belongs to a document, and carries tags: links to each."}
@@ -302,6 +303,18 @@ export def stories [slug: string]: nothing -> list {
     ]
     # Clear's two outcomes (n3 #1498): the page's own leaving style, then the
     # server's removal; the controls stand in for the stream and the server
+    "far" => [
+      {label: "eight threads, the screen on the oldest: the two newest, more than 5 columns away, are empty" around: {|b| $"($b + 1)"} frames: {|b| [
+        (req "Which browsers support anchor positioning?" 80)
+        (req "Make the tabs scroll sideways." 70)
+        (req "Why is the menu over my card?" 60)
+        (req "Add a dark mode to the settings page." 50)
+        (req "How big is the store on disk?" 40)
+        (req "Rename the Shared stack to Inbox." 30)
+        (req "What did I ask about fonts last week?" 20)
+        (req "Show me the slowest route." 10)
+      ] }}
+    ]
     "clear" => [
       {label: "three threads: clear the middle one, with the live stream up, then down" controls: $CLEAR_CONTROLS frames: {|b| [
         (req "Which browsers support anchor positioning?" 30)

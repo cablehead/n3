@@ -82,13 +82,43 @@ def filter-of [q: any]: nothing -> list {
   $q | split row "," | each { str trim | str downcase } | where $it not-in ["" "-"] | each {|x| if ($x | str starts-with "-") { {tag: ($x | str substring 1..) not: true} } else { {tag: $x not: false} } }
 }
 def fits [tags: list, f: list]: nothing -> bool { $f | all {|x| ($x.tag in $tags) != $x.not } }
+# Board window (n3 #3831): a page draws in full only the columns near your
+# focus, AROUND on either side, a double-width one counting as two; each
+# other column comes as its own element with nothing in it (far), so the
+# row keeps its width and its order. A page's focus is the column you're on,
+# by its data-thread, "3060" or "s212".
+const AROUND = 5
+def near [ids: list, focus: string, wide: list]: nothing -> list {
+  let i = $ids | enumerate | where item == $focus | get 0?.index | default 0
+  let side = {|xs| $xs | reduce --fold {room: $AROUND ids: []} {|x, acc| let w = if $x in $wide { 2 } else { 1 }; if $acc.room >= $w { {room: ($acc.room - $w) ids: ($acc.ids | append $x)} } else { $acc | update room 0 } } | get ids }
+  do $side ($ids | take $i | reverse) | append ($ids | skip $i | first 1) | append (do $side ($ids | skip ($i + 1)))
+}
+# a column far from your focus: its element, its attributes and its name
+# (a document's, or a thread's first line, for the menus that list
+# columns), and nothing in it
+def far [r: record]: nothing -> string {
+  let open = $r.html | str trim | parse -r '^(?<t><section[^>]*)>' | get 0?.t
+  if $open == null { return $r.html }
+  let name = if $r.kind == stack { $r.meta.name? } else { $r.meta.ask? } | default "" | str replace -a '&' '&amp;' | str replace -a '"' '&quot;' | str replace -a '<' '&lt;'
+  $"($open | str replace -r 'niri-col([ \"])' 'niri-col far$1') data-name=\"($name)\"></section>"
+}
+# a page's focus from its path: /3060/3141 is thread 3060, /212/3233
+# document 212; none, or one not on the board, is the newest column
+def focus-of [path: string, rows: list]: nothing -> string {
+  let n = $path | parse -r '^/(?<n>\d+)' | get 0?.n
+  if $n == null { "" } else if ($rows | any {|r| $r.id == $"s($n)" }) { $"s($n)" } else { $n }
+}
 # The board for a filter, from its rows (columns.nu): the columns it lets
 # through, most recently changed first; the tabs (n3 #635), one per
 # document shown with how many of the threads shown are in it, and one per
 # thread in no document, newest first; and the
 # counts, of every thread not cleared
-def board-view [rows: list, f: list]: nothing -> record {
+def board-view [rows: list, f: list, --around: any]: nothing -> record {
   let cs = $rows | where kind in [task stack] | where {|r| fits $r.tags $f } | sort-by ms --reverse
+  # with --around {focus wide}, only the columns near the focus in full
+  let near = if $around == null { null } else { near ($cs | get id) $around.focus $around.wide }
+  let full = $cs
+  let cs = if $near == null { $cs } else { $cs | each {|r| if $r.id in $near { $r } else { $r | update html (far $r) } } }
   let shown = $cs | where kind == task
   # a document's tab is as recent as the newest of its columns: its own and
   # its threads' (n3 #1436)
@@ -97,7 +127,7 @@ def board-view [rows: list, f: list]: nothing -> record {
   let titles = $rows | where id == titles | get 0?.meta | default {}
   let tabs = $tabs | append ($shown | where {|t| $t.meta.stacks? | default [] | is-empty } | each {|t| let name = $titles | get -o $t.id | default ($t.meta.ask? | default $t.id); {id: $t.id name: $name short: $name n: 0 ms: $t.ms} }) | sort-by ms --reverse
   {
-    rows: $cs
+    rows: $cs full: $full near: $near
     counts: (view counts ($rows | where kind == task | where {|t| not $t.meta.cleared } | each {|t| {lane: $t.meta.lane} }))
     # no rows at all: the columns actor is still reading the store, after a start
     cols: (if ($rows | is-empty) { '<div id="niri-cols"><p class="sv-help" id="starting">Reading the board.</p></div>' } else if ($cs | is-empty) { '<div id="niri-cols"><p class="sv-help">No open threads.</p></div>' } else { $"<div id=\"niri-cols\">($cs | get html | str join "\n")</div>" })
@@ -110,7 +140,7 @@ def live-rows []: nothing -> list {
   try { stor open | query db "select * from n3_cols" } catch { [] } | each {|r| $r | update tags { from json } | update meta { from json } }
 }
 # a made-up board drawn whole, for /design's stories
-def cols [b: record, f: list]: nothing -> record { board-view (columns rows $b $column_tpl $doc_card_tpl | append (columns titles-row $b)) $f }
+def cols [b: record, f: list, --around: any]: nothing -> record { board-view (columns rows $b $column_tpl $doc_card_tpl | append (columns titles-row $b)) $f --around $around }
 # a document's name for each s<n>, for the filter chip
 # what a filter term names: a document by its name, a thread by its title
 def names-of [rows: list]: nothing -> record { $rows | where kind == stack | reduce --fold ($rows | where id == titles | get 0?.meta | default {}) {|r, acc| $acc | upsert $r.id $r.meta.name } }
@@ -233,7 +263,7 @@ def design-page [b: record, slug: string, --bare]: nothing -> string {
     design stories $slug | enumerate | each {|e|
       if ($e.item.html? != null) { {label: $e.item.label html: $e.item.html} } else if ($e.item.diff? != null) { {label: $e.item.label html: (diff-html $e.item.diff.a $e.item.diff.b)} } else {
         let d = design board (900000 + ($e.index + 1) * 1000) (do $e.item.frames (900000 + ($e.index + 1) * 1000))
-        let v = cols $d (if $e.item.focus? == null { [] } else { filter-of (do $e.item.focus (900000 + ($e.index + 1) * 1000)) })
+        let v = cols $d (if $e.item.focus? == null { [] } else { filter-of (do $e.item.focus (900000 + ($e.index + 1) * 1000)) }) --around (if $e.item.around? == null { null } else { {focus: (do $e.item.around (900000 + ($e.index + 1) * 1000)) wide: []} })
         # a story with pick: head shows its document as you see it with the head picked (n3 #2698)
         let cols = if ($e.item.pick? | default "") == "head" { $v.cols | str replace -r 'class="((?:[^"]* )?niri-col)([ "])' 'class="$1 here$2' | str replace 'class="stack-head"' 'class="stack-head picked"' } else { $v.cols }
         # phone: a thread alone, as the iPhone page draws it (n3 #2475)
@@ -263,10 +293,13 @@ def diff-page [b: record, ia: int, ib: int]: nothing -> string {
     a: $a b: $z cards: (diff-html $a $z)
   } | .mj render $diff_tpl
 }
-def page [fq: any = null]: nothing -> string {
+def page [fq: any = null, path: string = "/"]: nothing -> string {
   let f = filter-of $fq
   let rows = live-rows
-  let v = board-view $rows $f
+  let at = focus-of $path $rows
+  let v = board-view $rows $f --around {focus: $at wide: []}
+  # the page's own stream, which its focus reports name (POST /view/<id>)
+  let vid = random int 100000000..999999999
   let brand = $rows | where kind == brand | get 0? | default {html: "" meta: {}}
   let name = $brand.meta.name? | default "n3"
   {
@@ -274,7 +307,7 @@ def page [fq: any = null]: nothing -> string {
     brand_css: $brand.html brand_pick: (if $brand.meta.hue? == null { null } else { $brand.meta | select hue chroma } | to json -r) own_stream: false datastar: $DATASTAR_JS_PATH icons: (view icons) sid: "" page_script: "/static/push.js"
     glance: (glance $v) request_area: (view busy-area input) request_box: (view send-box input "/request?focus=" "New request")
     brand_link: $"<a id=\"brand-name\" href=\"/\" class=\"brand\">($name)</a>" disk: "" rename_area: "" rename_box: ""
-    live: $v.cols tabs_html: $v.tabs sse: $"/sse?f=(filter-of $fq | each {|x| if $x.not { $'-($x.tag)' } else { $x.tag } } | str join ',' | url encode)" filter_html: (chips $f (names-of $rows))
+    live: $v.cols tabs_html: $v.tabs sse: $"/sse?f=(filter-of $fq | each {|x| if $x.not { $'-($x.tag)' } else { $x.tag } } | str join ',' | url encode)&v=($vid)&at=($at | url encode)" view: $vid filter_html: (chips $f (names-of $rows))
   } | .mj render $page_tpl
 }
 # the brand's style element, as every page's stream patches it in (n2's
@@ -398,7 +431,7 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
   }
   # a place on the board (n3 #3191): /<stack> or /<stack>/<clip>, a thread
   # or a document and a card or clip in it, the filter in ?f=
-  if $req.method == "GET" and $req.path =~ '^/(\d+(/\d+)?)?$' { access $req; return (page ($req.query | get -o f)) }
+  if $req.method == "GET" and $req.path =~ '^/(\d+(/\d+)?)?$' { access $req; return (page ($req.query | get -o f) $req.path) }
   match [$req.method ($req.path | str replace -r '/\d+$' '/:id')] {
     # the board's old addresses: in cards' "sent from" links, and the stream
     # a page opened before they moved
@@ -427,25 +460,47 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
     ["GET" "/sse"] => {
       access $req
       let f = filter-of ($req.query | get -o f)
+      let vid = $req.query | get -o v | default "" | into string
       let first = live-rows
-      let v = board-view $first $f
+      let at = $req.query | get -o at | default "" | into string
+      let v = board-view $first $f --around {focus: $at wide: []}
       let whole = {|v, rows| [(css-link | to datastar-patch-elements) ($v.tabs | to datastar-patch-elements) ($v.cols | to datastar-patch-elements) (glance $v | to datastar-patch-elements) (brand-style $rows | to datastar-patch-elements)] }
-      # then, on each change the columns actor announces, only what changed
-      let start = $v.rows | get id
+      # then, on each change the columns actor announces, only what changed;
+      # and on each move of the page's focus (POST /view), the columns that
+      # came near, in full, and those that went far, emptied, from the
+      # columns the stream last read (n3 #3831)
       null | interleave {
-        .cat --follow --new | where topic == "n3.cols" | generate {|fr, st = {order: [] fresh: true}|
-        let was = if $st.fresh { $start } else { $st.order }
-        let rows = live-rows
-        let v = board-view $rows $f
-        let order = $v.rows | get id
-        let ids = $fr.meta.ids? | default []
-        let out = if ($fr.meta.all? | default false) or ($was | is-empty) or ($order | is-empty) { do $whole $v $rows } else {
-          patches $v.rows $was $ids | append [($v.tabs | to datastar-patch-elements) (glance $v | to datastar-patch-elements)] | append (if "brand" in $ids { [(brand-style $rows | to datastar-patch-elements)] } else { [] })
+        null | interleave { .cat --follow --new | where topic == "n3.cols" | each {|fr| {cols: ($fr.meta? | default {})} } } { .bus sub "n3.view" | where {|e| ($e.value.v? | default "") == $vid } | each {|e| {view: $e.value} } }
+        | generate {|ev, st|
+        if $ev.view? != null {
+          # a report older than the last one taken came in late: it changes nothing
+          if $ev.view.seq <= $st.seq { return {out: [] next: $st} }
+          let st = $st | merge {focus: $ev.view.focus wide: $ev.view.wide seq: $ev.view.seq}
+          let ids = $st.full | get id
+          let near = near $ids $st.focus $st.wide
+          let moved = $near | where $it not-in $st.near | append ($st.near | where $it not-in $near)
+          let rows = $st.full | each {|r| if $r.id in $moved and $r.id not-in $near { $r | update html (far $r) } else { $r } }
+          return {out: (patches $rows $ids $moved) next: ($st | update near $near)}
         }
-        {out: $out next: {order: $order fresh: false}}
-      } | flatten | prepend (do $whole $v $first)
+        let rows = live-rows
+        let v = board-view $rows $f --around {focus: $st.focus wide: $st.wide}
+        let order = $v.rows | get id
+        let moved = $v.near | where $it not-in $st.near | append ($st.near | where {|x| $x not-in $v.near and $x in $order })
+        let ids = $ev.cols.ids? | default [] | append $moved | uniq
+        let out = if ($ev.cols.all? | default false) or ($st.order | is-empty) or ($order | is-empty) { do $whole $v $rows } else {
+          patches $v.rows $st.order $ids | append [($v.tabs | to datastar-patch-elements) (glance $v | to datastar-patch-elements)] | append (if "brand" in $ids { [(brand-style $rows | to datastar-patch-elements)] } else { [] })
+        }
+        {out: $out next: ($st | merge {order: $order full: $v.full near: $v.near})}
+      } {order: ($v.rows | get id) full: $v.full near: $v.near focus: $at wide: [] seq: 0} | flatten | prepend (do $whole $v $first)
       } { .bus sub "n3.beat" | each {|e| {beat: ($e.value.n? | default "")} | to datastar-patch-signals } }
       | prepend ({beat: $"open:($BOOT)"} | to datastar-patch-signals) | to sse
+    }
+    # where a page's focus is, and which columns it draws double width: its
+    # stream (/sse?v=<id>) fills in the columns near it (n3 #3831)
+    ["POST" "/view/:id"] => {
+      let m = $raw | from json
+      {v: ($req.path | parse -r '/(?<id>\d+)$' | get 0.id) focus: ($m.focus? | default "" | into string) wide: ($m.wide? | default [] | each { into string }) seq: ($m.seq? | default 0 | into int)} | .bus pub "n3.view"
+      ok
     }
     # a draft, proofread (n3 #1414): the call goes to the proofread action,
     # and the edit streams back as lines of JSON, {text} for each piece as

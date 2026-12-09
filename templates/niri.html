@@ -133,7 +133,7 @@
     address, and the page's signals, one set per column's boxes, made the
     address of an ask after the first too long for HTTP/2's headers (431),
     so the board refused the stream after a restart. -#}
-<div id="niri" data-init="@get('{{ sse }}', {openWhenHidden: true, filterSignals: {include: /^$/}})">{{ live | safe }}</div>
+<div id="niri" data-view="{{ view }}" data-init="@get('{{ sse }}', {openWhenHidden: true, filterSignals: {include: /^$/}})">{{ live | safe }}</div>
 <div id="niri-keys" hidden role="dialog" aria-label="keyboard shortcuts"></div>
 <footer id="niri-foot"><div id="niri-menu" hidden><form class="send-box" onsubmit="return false"><div class="send-chips"></div><input type="hidden"><input placeholder="Type a follow-up, a note, or search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="the menu: a note, or a search"></form><p hidden></p><div class="choices" role="listbox"></div></div><span class="nf-here"><button type="button" class="act nf-menu">Actions <kbd>⌘</kbd><kbd>U</kbd></button><span class="nf-place"></span></span></footer>
 {% endblock %}
@@ -196,6 +196,30 @@
     let moved = false;
     addEventListener('keydown', () => { moved = true; }, true); addEventListener('pointerdown', () => { moved = true; }, true);
     const keepSpot = () => { if (!moved || !here) return; const a = addr(spotPath()); if (a !== location.pathname + location.search + location.hash) history.replaceState(history.state, '', a); };
+    // Board window (n3 #3831): the page tells its stream which column is in
+    // the middle of the screen, and which are double width, and the stream
+    // fills in the columns near it; as you move, and as the row scrolls
+    // under a trackpad, at most one report each 40 ms, and again when the
+    // stream opens
+    let told = '', toldAt = 0, tellT = 0, seq = 0;
+    const middle = () => {
+      const all = cols(), row = all[0]?.parentElement; if (!row) return here;
+      const mid = row.scrollLeft + row.clientWidth / 2;
+      return all.find((c) => c.offsetLeft <= mid && mid < c.offsetLeft + c.offsetWidth)?.dataset.thread || here;
+    };
+    const tell = () => {
+      const view = box.dataset.view, focus = middle(); if (!view || !focus) return;
+      let wide = []; try { wide = JSON.parse(localStorage.getItem('n3-wide') || '[]'); } catch {}
+      const msg = JSON.stringify({focus, wide});
+      if (msg === told) return;
+      const wait = toldAt + 40 - performance.now();
+      clearTimeout(tellT); if (wait > 0) { tellT = setTimeout(tell, wait); return; }
+      told = msg; toldAt = performance.now();
+      // numbered, so a report that overtakes an older one on the way wins
+      fetch(`/view/${view}`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({...JSON.parse(msg), seq: ++seq})}).catch(() => { told = ''; });
+    };
+    const opened = window.n3OnOpen; window.n3OnOpen = () => { opened?.(); told = ''; tell(); };
+    box.addEventListener('scroll', (e) => { if (e.target.id === 'niri-cols') tell(); }, true);
     const markCard = () => { const k = pickedCard(); for (const x of box.querySelectorAll(':is(.card, .stack-head).picked')) if (x !== k) x.classList.remove('picked'); k?.classList.add('picked'); keepSpot(); };
     const remember = () => { seenAt = {}; for (const c of cols()) seenAt[c.dataset.thread] = at(c); markCard(); };
     // the footer's Actions and place, and the menu, follow the picked column
@@ -275,10 +299,10 @@
       const t1 = performance.now();
       drawTabs();
       const t2 = performance.now();
-      keepSpot();
+      keepSpot(); tell();
       const t3 = performance.now();
       // a column opens at its newest card, and follows new ones
-      all.forEach((c) => { const n = +c.dataset.n, list = scroller(c); if (seen[c.dataset.thread] !== n) { seen[c.dataset.thread] = n; list.scrollTop = list.scrollHeight; } });
+      all.forEach((c) => { if (c.classList.contains('far')) { delete seen[c.dataset.thread]; return; } const n = +c.dataset.n, list = scroller(c); if (seen[c.dataset.thread] !== n) { seen[c.dataset.thread] = n; list.scrollTop = list.scrollHeight; } });
       const t4 = performance.now(); let t5 = t4, t6 = t4;
       // the view follows the thread only when it changed place, so a
       // redraw never pulls you away from a column you are reading
@@ -406,7 +430,7 @@
       // Sleep… opens its times as a menu of their own (n2 #12530); Esc goes back
       // Sleep is a stash with an end (n3 #531): a time, or another thread
       // still moving finishing; that thread's finished card ends it
-      const after = (x) => ({label: `Until #${x.dataset.thread} finishes: ${cut(x.querySelector('.card .text')?.textContent.trim() || '')}`, run: () => fetch('/tag', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({target: c.dataset.thread, tag: 'stashed', on: true, after: x.dataset.thread, note: `until #${x.dataset.thread} finishes`})})});
+      const after = (x) => ({label: `Until #${x.dataset.thread} finishes: ${cut(x.dataset.name || x.querySelector('.card .text')?.textContent.trim() || '')}`, run: () => fetch('/tag', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({target: c.dataset.thread, tag: 'stashed', on: true, after: x.dataset.thread, note: `until #${x.dataset.thread} finishes`})})});
       if (sleeping) { rows = [...times, ...cols().filter((x) => x !== c && x.dataset.lane !== 'stack' && ['moving', 'needs'].includes(x.dataset.lane)).map(after)]; sel = 0; const head = menuEl.querySelector(':scope > p'); head.hidden = false; head.textContent = `Sleep #${c.dataset.thread}`; draw(); return; }
       // Tag… lists the tags in use, and what you type as a new one; the
       // column's own tags come first, to take off (n3 #541)
@@ -431,7 +455,7 @@
       // document, and a document a move leaves empty is cleared
       if (moving && c) {
         const post = (url, body) => fetch(url, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(body)});
-        const whole = !!c.querySelector(':scope > .stack-head.picked'), name = (x) => x.querySelector(':scope > .stack-head b')?.textContent.trim() || '';
+        const whole = !!c.querySelector(':scope > .stack-head.picked'), name = (x) => x.dataset.name || x.querySelector(':scope > .stack-head b')?.textContent.trim() || '';
         let head;
         if (kindOf(c) === 'thread') {
           // a forked thread shows the cards it came from above its own first card: those aren't its to move;
@@ -472,7 +496,7 @@
       // A tag picked on the usual board shows its stashed threads too (n3 #2673).
       if (filtering) {
         const chip = document.getElementById('filter-chips'), now = (chip?.dataset.f || '').split(',').filter(Boolean);
-        const say = (x) => { const g = x.replace(/^-/, ''), d = /^s?\d+$/.test(g) ? colOf(g)?.querySelector('.stack-head b')?.textContent || (g.startsWith('s') ? `document ${g.slice(1)}` : `thread #${g}`) : g; return x.startsWith('-') ? `not ${d}` : d; };
+        const say = (x) => { const g = x.replace(/^-/, ''), d = /^s?\d+$/.test(g) ? colOf(g)?.dataset.name || colOf(g)?.querySelector('.stack-head b')?.textContent || (g.startsWith('s') ? `document ${g.slice(1)}` : `thread #${g}`) : g; return x.startsWith('-') ? `not ${d}` : d; };
         const usual = now.length === 2 && now.includes('-cleared') && now.includes('-stashed');
         rows = [
           ...now.filter((x) => !t || hit(say(x))).map((x) => ({label: `Take off: ${say(x)}`, run: () => filterTo(now.filter((y) => y !== x))})),
@@ -491,7 +515,7 @@
         // stashed documents too, ranked, each with the passage that matched
         // (n3 #518, #822)
         const words = t.match(/[\p{L}\p{N}]{2,}/gu) || [];
-        const name = (x) => x.dataset.lane === 'stack' ? `Document ${x.querySelector('.stack-head b')?.textContent || ''}` : `#${x.dataset.thread} ${cut(x.querySelector('.card .text')?.textContent.trim() || '')}`;
+        const name = (x) => x.dataset.lane === 'stack' ? `Document ${x.dataset.name || x.querySelector('.stack-head b')?.textContent || ''}` : `#${x.dataset.thread} ${cut(x.dataset.name || x.querySelector('.card .text')?.textContent.trim() || '')}`;
         rows = words.length ? [] : cols().map((x) => ({label: name(x), run: () => go(x.dataset.thread)}));
         sel = 0; const head = menuEl.querySelector(':scope > p'); head.hidden = false; head.textContent = 'Find stack'; draw();
         if (words.length) {
@@ -738,6 +762,7 @@
       wide = wide.includes(here) ? wide.filter((x) => x !== here) : [...wide, here];
       drawWide();
       try { localStorage.setItem('n3-wide', JSON.stringify(wide)); } catch {}
+      tell();
       colOf(here)?.scrollIntoView({block: 'nearest', inline: 'nearest'});
     };
     // Every action the board offers, in one list (n3 #1167): its label, its
