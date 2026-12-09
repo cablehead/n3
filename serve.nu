@@ -530,8 +530,11 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
     ["POST" "/heartbeat"] => {
       let m = $raw | from json
       {n: ($m | get -o n | default "" | into string)} | .bus pub "n3.beat"
-      # the page's telemetry (n3 #1780), kept only for whoever follows the store
-      if ($m.t? | describe | str starts-with "record") { .append n3.telemetry --ttl ephemeral --meta $m.t | ignore }
+      # the page's telemetry (n3 #1780), kept in the store when the beat has
+      # something to measure: an H or L, a pause between frames over 100 ms,
+      # or the page's load (n3 #3831)
+      let t = $m.t?
+      if ($t | describe | str starts-with "record") and (($t.nav? | default [] | is-not-empty) or ($t.gap? | default 0) > 100 or $t.load? != null) { .append n3.telemetry --meta $t | ignore }
       # the page's diagnostics (n3 #2726): its stream's events since its last beat
       let log = $m.log? | default []
       if ($log | is-not-empty) {

@@ -339,13 +339,18 @@
       beatMs = Math.round(now - t0); lastEcho = now; misses = 0;
       if (beatMs > 600) show('slow', 'slow', beatMs); else show('live', 'live', beatMs);
     };
-    // Telemetry, sent with each beat and kept by the server as an ephemeral
-    // n3.telemetry frame (n3 #1780): the page's size, its columns and
-    // elements, how long each H or L took to reach the screen (keydown to
+    // Telemetry, sent with each beat (n3 #1780): the page's size, its columns
+    // and elements, how long each H or L took to reach the screen (keydown to
     // the frame after next) with the time of each step of the move (niri.html's
-    // mark), and the longest gap between frames since the last beat. Nothing
-    // is kept here past the beat that sends it.
+    // mark), the longest gap between frames since the last beat, and with the
+    // first beat, the page's load: its bytes over the wire, its HTML's and the
+    // time to draw it. The server keeps a beat that has an H or L, a gap over
+    // 100 ms, or the load (n3 #3831). Nothing is kept here past the beat.
     const tel = {nav: [], gap: 0, frame: performance.now()};
+    // WebKit leaves the navigation entry's DOMContentLoaded time at 0, so the
+    // page notes it itself
+    let loaded = false, drawn = 0;
+    addEventListener('DOMContentLoaded', () => { drawn = Math.round(performance.now()); });
     addEventListener('keydown', (e) => {
       if (e.metaKey || e.ctrlKey || e.altKey || !'hlHL'.includes(e.key) || e.target.closest?.('input, textarea, [contenteditable]')) return;
       const t0 = e.timeStamp;
@@ -354,10 +359,14 @@
     }, true);
     const frameTick = (now) => { tel.gap = Math.max(tel.gap, Math.round(now - tel.frame)); tel.frame = now; requestAnimationFrame(frameTick); };
     requestAnimationFrame(frameTick);
+    // a hidden page draws no frames: the time it was hidden is no pause
+    document.addEventListener('visibilitychange', () => { tel.frame = performance.now(); });
     const telemetry = () => {
       const t = {w: innerWidth, h: innerHeight, dpr: devicePixelRatio, cols: document.querySelectorAll('#niri-cols > .niri-col').length,
         nodes: document.getElementsByTagName('*').length, nav: tel.nav, gap: tel.gap, beat: beatMs, path: location.pathname + location.search, hidden: document.hidden};
       tel.nav = []; tel.gap = 0;
+      const nav = performance.getEntriesByType('navigation')[0];
+      if (!loaded && drawn && nav) { loaded = true; t.load = {bytes: nav.transferSize, html: nav.decodedBodySize, ms: drawn}; }
       return t;
     };
     const beat = () => { const n = Math.random().toString(36).slice(2, 10); beats.set(n, performance.now()); if (beats.size > 20) beats.delete(beats.keys().next().value);

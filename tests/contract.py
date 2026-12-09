@@ -551,8 +551,7 @@ def start_kept(b, port):
 
 
 def telemetry_beat(b, port):
-    # follow the fresh store's socket while a page beats; the frame is
-    # ephemeral, so only a live follower sees it
+    # follow the fresh store's socket while a page beats
     sock = os.path.join(WORK, "fresh", "sock")
     follow = subprocess.Popen(["curl", "-sN", "--max-time", "12", "--unix-socket", sock, "http://l/?follow=true&new=true"], stdout=subprocess.PIPE, text=True)
     time.sleep(0.5)
@@ -569,7 +568,11 @@ def telemetry_beat(b, port):
     assert any(n["key"] in "hl" for t in tel for n in t["meta"].get("nav", [])), f"no H or L timing came through: {[t['meta'].get('nav') for t in tel]}"
     steps = [n.get("steps") for t in tel for n in t["meta"].get("nav", []) if n.get("steps")]
     assert steps and all(k in steps[0] for k in ["mark", "tabs", "spot", "count", "layout", "slide"]), f"no step timings came through: {steps}"
-    assert all(t.get("ttl") == "ephemeral" for t in tel), "a telemetry frame isn't ephemeral"
+    assert all(t.get("ttl") != "ephemeral" for t in tel), "a telemetry frame isn't kept"
+    load = [t["meta"]["load"] for t in tel if t["meta"].get("load")]
+    assert len(load) == 1 and load[0].get("html", 0) > 0 and "bytes" in load[0] and load[0].get("ms", 0) > 0, f"the page's load came {len(load)} times, or without its sizes and time: {load}"
+    quiet = [t["meta"] for t in tel if not t["meta"].get("nav") and t["meta"].get("gap", 0) <= 100 and not t["meta"].get("load")]
+    assert not quiet, f"a beat with nothing to measure was kept: {quiet}"
     try:
         http(port, "/heartbeat", {"n": "x"})
     except urllib.error.HTTPError as e:
