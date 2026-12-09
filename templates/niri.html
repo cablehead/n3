@@ -878,7 +878,8 @@
     document.addEventListener('click', (e) => {
       const a = e.target.closest?.('a[href]'); if (!a || a.origin !== location.origin || e.metaKey || e.ctrlKey || e.shiftKey) return;
       const p = linkPath(a); if (!p) return;
-      e.preventDefault(); e.stopPropagation();
+      // a link in a diagram opened to fill the window closes it (n3 #2650)
+      e.preventDefault(); e.stopPropagation(); document.querySelectorAll('.zoom').forEach((l) => l.remove());
       const [, n, k] = p.match(/^\/(\d+)(?:\/(\d+))?$/);
       if (cols().some((c) => c.dataset.thread === n || c.dataset.thread === `s${n}`)) { follow(p); return; }
       fetch(`/reach/${n}`).then((r) => r.json()).then((w) => {

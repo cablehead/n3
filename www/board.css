@@ -200,9 +200,10 @@ figure.diagram :is(.bar-plot-11, .line-plot-11) { --xy: var(--chart-qualitative-
    in section k (.k1 to .k12) is --chart-qualitative-k, parted from the
    next by the card's colour, its words in -k-on. A box too small for its
    words drops them, its value first, and its title still names it; a
-   container query can't read a token, so those sizes are in em. */
+   container query can't read a token, so those sizes are in em. A box
+   named as a link (n3 #2650) is that link, its words underlined. */
 .treemap { position: relative; width: 100%; aspect-ratio: var(--tm-aspect); min-height: calc(var(--size-12) * 1.5); font-size: var(--font-size--1); }
-.treemap > div { position: absolute; left: calc(var(--x) * 1%); top: calc(var(--y) * 1%); width: calc(var(--w) * 1%); height: calc(var(--h) * 1%); box-sizing: border-box; overflow: hidden; container-type: size; }
+.treemap > :is(div, a) { position: absolute; left: calc(var(--x) * 1%); top: calc(var(--y) * 1%); width: calc(var(--w) * 1%); height: calc(var(--h) * 1%); box-sizing: border-box; overflow: hidden; container-type: size; }
 .treemap > .tm-section { display: flex; justify-content: space-between; gap: var(--size--2); padding: 0 var(--size--2); background: var(--neutral-3); color: var(--neutral-1-on); font-size: var(--font-size--2); font-weight: bold; }
 .treemap > .tm-leaf { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0 var(--size--2); background: var(--tm); color: var(--tm-on); border: var(--border-width-2) solid var(--neutral-1); text-align: center; }
 .treemap :is(.tm-name, .tm-value) { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -934,11 +934,12 @@
       if (e.key === 'Escape') document.querySelectorAll('.zoom').forEach((l) => l.remove());
     });
     // What zooms: a diagram, or a picture that links to nothing or to
-    // itself; a picture that links elsewhere opens its link.
+    // itself; a picture that links elsewhere opens its link, as does a
+    // treemap's box that links (n3 #2650).
     document.addEventListener('click', (e) => {
       if (e.metaKey || e.ctrlKey || e.shiftKey || e.target.closest?.('.zoom')) return;
       const el = e.target.closest?.(':is(.card, .md) :is(figure.diagram, figure.diff, img)');
-      if (!el || String(getSelection())) return;
+      if (!el || String(getSelection()) || (el.matches('figure.diagram') && e.target.closest('a[href]'))) return;
       const a = el.closest('a');
       if (a && el.tagName === 'IMG' && a.href !== el.src) return;
       if (a) e.preventDefault();
@@ -969,9 +970,9 @@
 </script>
 <script>
   // <n3-ago data-ms>: how long ago a card was sent, kept current by one
-  // timer for the page, which wakes only when the youngest label's text
-  // changes: each second while it's under a minute old, each minute under
-  // an hour, each hour after (n3 #3367). The moment, in the reader's own
+  // timer for the page, set for the soonest moment any label's text is due
+  // to change: each second while a label is under a minute old, each minute
+  // under an hour, each hour after (n3 #3367). The moment, in the reader's own
   // time zone, is its title on hover.
   (() => {
     const text = (s) => s < 60 ? `${s}s ago` : s < 3600 ? `${Math.floor(s / 60)}m ago` : s < 86400 ? `${Math.floor(s / 3600)}h ago` : `${Math.floor(s / 86400)}d ${Math.floor(s / 3600) % 24}h ago`;

@@ -225,6 +225,14 @@ export def stories [slug: string]: nothing -> list {
         {topic: "n3.stack" meta: {name: "Keys, rewritten" clips: [($b + 4) ($b + 5)] at: (ago 20)}}
         {topic: "n3.stack" meta: {name: "Keys, rewritten against Keys" clips: [] of: {diff: [($b + 3) ($b + 6)]} at: (ago 10)}}
       ] }}
+      # a pull request's document as clips, one for each file's diff: its
+      # treemap's boxes link to them (n3 #2650)
+      {label: "a pull request's document: a box in its treemap links to that file's diff, a clip of its own" frames: {|b| [
+        {topic: "n3.clip" meta: {type: "Markdown" text: $"## New lines by file\n\n```mermaid\ntreemap-beta\n\"Server\"\n    \"[sync.rs]\(/($b + 4)/($b + 2)\)\": 310\n\"Tests\"\n    \"[sync_tests.rs]\(/($b + 4)/($b + 3)\)\": 420\n```" at: (ago 30)}}
+        {topic: "n3.clip" meta: {type: "Markdown" text: "```diff\ndiff --git a/src/sync.rs b/src/sync.rs\n--- a/src/sync.rs\n+++ b/src/sync.rs\n@@ -1,3 +1,4 @@\n use crate::store;\n+use crate::protocol;\n```" at: (ago 30)}}
+        {topic: "n3.clip" meta: {type: "Markdown" text: "```diff\ndiff --git a/tests/sync_tests.rs b/tests/sync_tests.rs\n--- a/tests/sync_tests.rs\n+++ b/tests/sync_tests.rs\n@@ -0,0 +1,2 @@\n+#[test]\n+fn syncs_a_frame() {}\n```" at: (ago 30)}}
+        {topic: "n3.stack" meta: {name: "xs #214 sync a store between two machines" clips: [($b + 1) ($b + 2) ($b + 3)] at: (ago 30)}}
+      ] }}
       {label: "a clip edited twice: its header steps through the versions" frames: {|b| [
         {topic: "n3.clip" meta: {type: "Markdown" text: "## Keys\n\nA message's key is its text." at: (ago 90)}}
         {topic: "n3.stack" meta: {name: "http-nu internationalisation" clips: [($b + 1)] at: (ago 90)}}

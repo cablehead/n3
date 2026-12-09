@@ -1503,6 +1503,33 @@ def treemap_zoom(b, port):
     assert abs(got["zw"] / got["zh"] - got["cw"] / got["ch"]) < 0.05, f"the zoomed treemap isn't the card's shape: {got}"
 
 
+def treemap_links(b, port):
+    if mermaid_drawer() is None: return  # diagrams are drawn only where n3-mermaid is built
+    clip = lambda text, **k: str(json.loads(http(port, "/clips", {"text": text, **k}))["id"])
+    a = clip("```diff\ndiff --git a/src/peer.rs b/src/peer.rs\n+// peer.rs's diff\n```")
+    z = clip("```diff\ndiff --git a/tests/live.rs b/tests/live.rs\n+// live.rs's diff\n```")
+    s = str(json.loads(http(port, "/stacks", {"name": "Treemap links", "clips": [int(a), int(z)]}))["id"])
+    tm = clip(f'New lines by file:\n\n```mermaid\ntreemap-beta\n"Daemon"\n  "[peer.rs](/{s}/{a})": 222\n"Tests"\n  "[live.rs](/{s}/{z})": 179\n```')
+    http(port, f"/stacks/{s}", {"clips": [int(tm), int(a), int(z)]})
+    pg = page(b, port, s); pg.wait_for_selector(f"#c-{tm} a.tm-leaf", timeout=15000)
+    errors = []
+    pg.on("pageerror", lambda e: errors.append(str(e)))
+    picked = lambda: pg.evaluate("document.querySelector('.card.picked')?.id")
+    # a box that links goes to its clip and picks it, and opens no zoom
+    pg.click(f'#c-{tm} a.tm-leaf[title^="live.rs"]')
+    until(lambda: picked() == f"c-{z}", f"a click on the live.rs box didn't pick its clip: {picked()}", timeout=4)
+    assert not pg.query_selector(".zoom"), "a click on a box that links opened the zoom"
+    assert pg.evaluate("location.pathname") == f"/{s}/{z}", f"the address isn't the clip's: {pg.url}"
+    # the treemap opened to fill the window: a box there goes too, and the zoom closes
+    pg.click(f"#c-{tm} figure.diagram .treemap", position={"x": 3, "y": 3})
+    until(lambda: pg.query_selector(".zoom a.tm-leaf"), "a click on the treemap's frame opened no zoom", timeout=4)
+    pg.click('.zoom a.tm-leaf[title^="peer.rs"]')
+    until(lambda: picked() == f"c-{a}", f"a click on the zoomed peer.rs box didn't pick its clip: {picked()}", timeout=4)
+    assert not pg.query_selector(".zoom"), "the zoom stayed open after following a box's link"
+    pg.close()
+    assert not [e for e in errors if "atob" not in e], f"the clicks threw: {errors}"
+
+
 def real_store(b, port):
     html = http(port, "/")
     assert 'class="niri-col' in html, "the page has no columns"
@@ -1532,7 +1559,7 @@ def pages_draw(b, port):
 CHECKS = {"board.draws": board_draws, "pages.draw": pages_draw, "send.new": send_new, "share.target": share_target, "share.screenshots": share_screenshots, "penstar.page": penstar_page, "penstar.count": penstar_count, "penstar.read": penstar_read, "penstar.tables": penstar_tables, "penstar.new": penstar_new, "penstar.live": penstar_live, "iphone.page": iphone_page, "respond.inflight": respond_inflight, "ask.pick": ask_pick,
           "followup.menu": followup_menu, "clear.leaves": clear_leaves, "stash.returns": stash_returns, "tag.filter": tag_filter, "tag.prefix": tag_prefix, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
           "board.idle": board_idle, "focus.document": focus_document, "stack.diff": stack_diff, "tab.focus": tab_focus, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.head": keys_head, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "thread.tab": thread_tab,
-          "doc.title": doc_title, "doc.projected": doc_projected, "live.column": live_column, "live.move": live_move, "row.still": row_still, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "design.draws": design_draws, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "treemap.zoom": treemap_zoom, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "start.kept": start_kept, "real.store": real_store}
+          "doc.title": doc_title, "doc.projected": doc_projected, "live.column": live_column, "live.move": live_move, "row.still": row_still, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "design.draws": design_draws, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "treemap.zoom": treemap_zoom, "treemap.links": treemap_links, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "start.kept": start_kept, "real.store": real_store}
 
 
 def main():

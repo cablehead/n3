@@ -277,6 +277,8 @@ fn arial_widths() -> TextMeasurementPolicy {
 /// page's own text at its own size, not a picture scaled down to fit a
 /// narrow column (n3 #2640). Each box carries its top section's place in
 /// the chart palette (`k1` to `k12`), and its name and value as a title.
+/// A box named as a Markdown link, `"[peer.rs](/2569/2700)": 222`, is that
+/// link, named by its text (n3 #2650).
 fn treemap_html(text: &str) -> Result<String, String> {
     let request = RenderRequest::layout_json(text, OperationControl::new(), SvgRequest::default());
     let out = match Renderer::new().render(request) {
@@ -307,18 +309,29 @@ fn treemap_html(text: &str) -> Result<String, String> {
         tops.iter().position(|s| s.x0 <= cx && cx <= s.x1 && s.y0 <= cy && cy <= s.y1).unwrap_or(0) % 12 + 1
     };
     let show = t["show_values"].as_bool().unwrap_or(true);
-    let mut html = format!("<div class=\"treemap\" role=\"img\" aria-label=\"{}\" style=\"--tm-aspect: {:.0} / {:.0}\">",
+    // a picture to a screen reader, unless its boxes link somewhere
+    let role = if all.iter().any(|b| link(&b.name).1.is_some()) { "group" } else { "img" };
+    let mut html = format!("<div class=\"treemap\" role=\"{role}\" aria-label=\"{}\" style=\"--tm-aspect: {:.0} / {:.0}\">",
         esc(t["title"].as_str().unwrap_or("treemap")), fw, fh);
     for b in &all {
         let value = if show { format!("<span class=\"tm-value\">{}</span>", thousands(b.value)) } else { String::new() };
+        let (name, href) = link(&b.name);
+        let (tag, attr) = match href { Some(h) => ("a", format!(" href=\"{}\"", esc(h))), None => ("div", String::new()) };
         html.push_str(&format!(
-            "<div class=\"{} k{}\" style=\"--x: {:.3}; --y: {:.3}; --w: {:.3}; --h: {:.3}\" title=\"{}: {}\"><span class=\"tm-name\">{}</span>{}</div>",
+            "<{tag}{attr} class=\"{} k{}\" style=\"--x: {:.3}; --y: {:.3}; --w: {:.3}; --h: {:.3}\" title=\"{}: {}\"><span class=\"tm-name\">{}</span>{}</{tag}>",
             if b.leaf { "tm-leaf" } else { "tm-section" }, k(b),
             (b.x0 - fx0) / fw * 100.0, (b.y0 - fy0) / fh * 100.0, (b.x1 - b.x0) / fw * 100.0, (b.y1 - b.y0) / fh * 100.0,
-            esc(&b.name), thousands(b.value), esc(&b.name), value));
+            esc(name), thousands(b.value), esc(name), value));
     }
     html.push_str("</div>");
     Ok(html)
+}
+
+/// A box's name, and where it links when it is written `[name](url)`.
+fn link(name: &str) -> (&str, Option<&str>) {
+    name.strip_prefix('[').and_then(|r| r.strip_suffix(')')).and_then(|r| r.split_once("]("))
+        .filter(|(text, url)| !text.is_empty() && !url.is_empty() && !url.contains(char::is_whitespace))
+        .map_or((name, None), |(text, url)| (text, Some(url)))
 }
 
 /// A value as the treemap shows it: whole numbers with commas (1,355).
