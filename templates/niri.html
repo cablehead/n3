@@ -341,7 +341,7 @@
       // its chips are that box's: none carried over from another (n2 #12848)
       window.n3ChipsDraw?.(menuEl.querySelector('form'));
     };
-    let rows = [], sel = 0, sleeping = false, finding = false, tagging = false, filtering = false, adding = false, moving = false, known = [], docs = [];
+    let rows = [], sel = 0, sleeping = false, finding = false, tagging = false, filtering = false, adding = false, moving = false, renaming = false, known = [], docs = [];
     // Proofread (n3 #1414): what you typed goes to the proofread action, and
     // its edit streams into the menu as Haiku writes it; Enter puts the edit
     // in the box in place of yours, and Keep mine leaves yours
@@ -452,6 +452,13 @@
           head = k ? `Move clip #${these[0]} to a document` : `Move ${name(c)} to a document`;
         }
         sel = 0; const h = menuEl.querySelector(':scope > p'); h.hidden = false; h.textContent = head; draw(); return;
+      }
+      // Rename… on a document (n3 #3783): the box holds its name to edit,
+      // and Enter saves the edit
+      if (renaming && c) {
+        const was = c.querySelector('.stack-head b')?.textContent.trim() || '';
+        rows = t && t !== was ? [{label: `Rename to \u201c${cut(t)}\u201d`, run: () => fetch(`/stacks/${c.dataset.thread.slice(1)}`, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({name: t})})}] : [];
+        sel = 0; const head = menuEl.querySelector(':scope > p'); head.hidden = false; head.textContent = `Rename document ${was}`; draw(); return;
       }
       if (tagging && c) {
         const own = (c.dataset.tags || '').split(' ').filter(Boolean);
@@ -584,7 +591,7 @@
     // what you typed stays in the box when the menu closes (a click on the
     // page, the record button), and goes once a row has used it (n2 #12800)
     const run = (n) => { const r = rows[n]; if (!r?.run) return; if (!r.keep) close(); r?.run(); if (!r?.keep) mIn.value = ''; };
-    const open = (mode) => { menuEl.hidden = false; sleeping = mode === 'sleep'; finding = mode === 'find'; tagging = adding = moving = false; filtering = mode === 'filter'; build(); mIn.focus({preventScroll: true}); fetch('/tags.json').then((r) => r.json()).then((g) => { known = g; if (tagging || filtering) build(); }).catch(() => {}); };
+    const open = (mode) => { menuEl.hidden = false; sleeping = mode === 'sleep'; finding = mode === 'find'; tagging = adding = moving = renaming = false; filtering = mode === 'filter'; build(); mIn.focus({preventScroll: true}); fetch('/tags.json').then((r) => r.json()).then((g) => { known = g; if (tagging || filtering) build(); }).catch(() => {}); };
     document.addEventListener('click', (e) => { if (e.target.closest?.('#filter-add')) { open('filter'); menuEl.classList.add('from-chip'); } });
     // Close stack takes the stack and its tasks off the page, and the column
     // next to it is picked; Open stack brings it back, picked, once the page
@@ -631,7 +638,7 @@
       // headers and the line between groups are passed over
       if (down || up) { e.preventDefault(); if (!rows.some((r) => r.run)) return; do { sel = (sel + (down ? 1 : -1) + rows.length) % rows.length; } while (!rows[sel].run); draw(); }
       else if (e.key === 'Enter') { e.preventDefault(); run(sel); }
-      else if (e.key === 'Escape') { e.preventDefault(); if (sleeping || finding || tagging || adding || filtering) { sleeping = finding = tagging = adding = filtering = false; mIn.value = ''; build(); } else close(); }
+      else if (e.key === 'Escape') { e.preventDefault(); if (sleeping || finding || tagging || adding || filtering || renaming) { sleeping = finding = tagging = adding = filtering = renaming = false; mIn.value = ''; build(); } else close(); }
     });
     mIn.addEventListener('blur', () => setTimeout(() => { if (!menuEl.contains(document.activeElement)) close(); }));
     // then, once column id is drawn: a column asked for arrives from the
@@ -775,13 +782,13 @@
       // the settled card and clears it; not, it asks about what is still open
       {label: 'Clear if settled', applies: (c) => c && kindOf(c) === 'thread' && !tagsOf(c).includes('cleared'), run: (c) => fetch(`/followup/${c.dataset.thread}`, {method: 'POST', headers: {'Content-Type': 'application/json', 'datastar-request': 'true'}, body: JSON.stringify({[`fu${c.dataset.thread}`]: 'Clear if settled.'})})},
       {label: 'Tag\u2026', keep: true, found: true, applies: (c) => !!c, run: () => { tagging = true; mIn.value = ''; build(); }},
+      {label: 'Rename\u2026', keep: true, found: true, applies: (c) => c?.dataset.lane === 'stack', run: (c) => { renaming = true; mIn.value = c.querySelector('.stack-head b')?.textContent.trim() || ''; build(); mIn.select(); }},
       {label: 'Add to\u2026', keep: true, found: true, applies: (c) => !!c && !c.querySelector(':scope > .stack-clips.stack-diff'), run: () => { adding = true; mIn.value = ''; build(); fetch('/stacks.json').then((r) => r.json()).then((d) => { docs = d; if (adding) build(); }).catch(() => {}); }},
       {label: 'Move to\u2026', keep: true, found: true, applies: (c) => !!c && !c.querySelector(':scope > .stack-clips.stack-diff'), run: () => { moving = true; mIn.value = ''; build(); fetch('/stacks.json').then((r) => r.json()).then((d) => { docs = d; if (moving) build(); }).catch(() => {}); }},
       // the picked clip, out of its document: kept in the store, and Find
       // stack's hit on its words puts it back (n3 #1151, #1326)
       {label: 'Drop clip', applies: (c) => !!clipOf(c), run: (c) => {
-        const ids = [...c.querySelectorAll(':scope > .stack-clips > .doc-card > .card')].map((k) => +k.id.slice(2)), k = +clipOf(c).id.slice(2);
-        fetch(`/stacks/${c.dataset.thread.slice(1)}`, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({clips: ids.filter((i) => i !== k)})});
+        fetch(`/stacks/${c.dataset.thread.slice(1)}`, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({drop: +clipOf(c).id.slice(2)})});
       }},
       // a task's stacks, each a row that goes to it (n3 #389), and one that
       // takes it out, even of the one it was sent from (n3 #843)

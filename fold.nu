@@ -45,6 +45,8 @@
 #                                       that one (Stacks2: one name, one stack)
 #   n3.stack.update {id, name?, clips?, at}; closed?, from before tags, is
 #                   read as stashing the document (n3 #808)
+#   n3.stack.drop   {id, clip, at}     Drop clip: that one clip out of the
+#                                       document, kept as dropped (n3 #3770)
 #   n3.brand        {hue, chroma, css} the colours picked with the page's
 #                   brand control, or {reset: true} for stellar's own
 
@@ -243,6 +245,14 @@ export def step [f: record]: record -> record {
       let dropped = $s.dropped? | default [] | append ($was | where $it not-in $s.clips) | uniq | where $it not-in $s.clips
       $b | update names $names | put-stack ($s | upsert dropped $dropped) | join-sources ($s.id | into string) ($s.clips | where $it not-in $was)
     }
+    "n3.stack.drop" => {
+      let s = $b.stacks | get -o ($m.id | into string)
+      if $s == null { return $b }
+      let k = $m.clip | into int
+      let clips = $s.clips | each { into int }
+      if $k not-in $clips { return $b }
+      $b | put-stack ($s | update clips ($clips | where $it != $k) | upsert dropped ($s.dropped? | default [] | append $k | uniq) | update at ($m.at? | default $s.at))
+    }
     _ => $b
   }
 }
@@ -259,8 +269,9 @@ export def tasks []: record -> list {
     # stashed until something: the snoozed lane, and not the engine's yet
     let asleep = ($q.id | into string) in ($b.holds? | default {})
     # a fork nobody has written in yet waits on no one
-    # the Shared stack waits on no one either
-    let lane = if ($q.shared? | default false) or ($last == null and $q.text == "") { "finished" } else if $last == null { "moving" } else if ($last.choices | is-not-empty) and $last.answer == "" { "needs" } else if $last.kind == response and $last.status in ["done" "" "settled"] and ($last.choices | is-empty) { "finished" } else if $last.kind == response and $last.status == snoozed { "snoozed" } else { "moving" }
+    # the Shared stack waits on no one either, and has no finished work for
+    # you: a lane of its own, which a (the next thing for you) passes by
+    let lane = if ($q.shared? | default false) { "shared" } else if ($last == null and $q.text == "") { "finished" } else if $last == null { "moving" } else if ($last.choices | is-not-empty) and $last.answer == "" { "needs" } else if $last.kind == response and $last.status in ["done" "" "settled"] and ($last.choices | is-empty) { "finished" } else if $last.kind == response and $last.status == snoozed { "snoozed" } else { "moving" }
     {request: $q responses: $rs lane: (if $asleep { "snoozed" } else { $lane }) ask_lane: $lane asleep: $asleep}
   }
 }

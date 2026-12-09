@@ -93,6 +93,8 @@ def share_target(b, port):
     target = json.loads(http(port, "/static/manifest.webmanifest"))["share_target"]
     assert target["method"] == "POST" and target["enctype"] == "multipart/form-data", target
     field = target["params"]["files"][0]["name"]
+    # a thread older than the Shared stack, so a column sits to its right
+    older = request(port, "a thread older than the Shared stack")
     words = f"shared from the share sheet {time.time()}"
     photo = bytes(range(256)) * 4
     boundary = "n3contract"
@@ -121,6 +123,21 @@ def share_target(b, port):
     t = request(port, "a thread a share is moved to")
     http(port, f"/cards/{card['id']}", {"to": int(t)})
     until(lambda: next((str(c.get("re")) for c in cards(port) if c["id"] == card["id"]), None) == t, "Move to didn't send the share to the thread")
+    # A, to the nearest column that could use you, passes the Shared stack
+    # by: it has no finished work for you (n3 #3782)
+    done = request(port, "a finished thread beside the Shared stack")
+    http(port, f"/respond/{done}", {"text": "Done.", "status": "done"})
+    # from the column just right of it, where A looks first
+    pg = page(b, port)
+    ids = pg.evaluate("[...document.querySelectorAll('.niri-col')].map((c) => c.dataset.thread)")
+    pg.close()
+    j = ids.index(str(root["id"]))
+    assert j + 1 < len(ids), f"no column right of the Shared stack: {ids}"
+    start = ids[j + 1]
+    pg = page(b, port, start)
+    pg.keyboard.press("a"); pg.wait_for_timeout(500)
+    went = pg.evaluate("location.pathname"); pg.close()
+    assert went.split("/")[1] != str(root["id"]), f"A went from #{start} to the Shared stack ({went})"
 
 
 PENSTAR_UA = "Mozilla/5.0 (Linux; Android 14; N10Pro Build/UQ1A.240205.004.B1; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/116.0.0.0 Safari/537.36"
@@ -1185,11 +1202,31 @@ def drop_clip(b, port):
     s = str(json.loads(http(port, "/stacks", {"name": "Drop a clip", "clips": [int(keep), int(drop)]}))["id"])
     pg = page(b, port, f"?f=s{s}#col-s{s}")
     pg.click(f"#c-{drop} .card-head .who"); pg.wait_for_timeout(300)
-    menu_click(pg, "Drop clip")
+    # it writes only which clip it took out (n3 #3770)
+    with pg.expect_request(lambda r: r.method == "POST" and "/stacks/" in r.url) as sent:
+        menu_click(pg, "Drop clip")
+    assert sent.value.url.endswith(f"/stacks/{s}") and json.loads(sent.value.post_data) == {"drop": int(drop)}, f"Drop clip wrote {sent.value.url} {sent.value.post_data}, not the one clip"
     until(lambda: pg.evaluate(f"!document.getElementById('c-{drop}')"), "Drop clip didn't take the clip out of the document")
     assert pg.evaluate(f"!!document.getElementById('c-{keep}')"), "Drop clip took the other clip too"
     pg.close()
+    # so a clip that joined the document after the page drew it stays
+    late = json.loads(http(port, "/clips", {"text": "## A later clip", "stack": int(s)}))["id"]
+    http(port, f"/stacks/{s}", {"drop": int(keep)})
+    st = until(lambda: next((x for x in json.loads(http(port, "/stacks.json")) if str(x["id"]) == s and int(keep) not in x["clips"]), None), "a drop didn't take the clip out")
+    assert int(late) in st["clips"], "a drop took out a clip that joined the document after it"
 
+
+
+def rename_doc(b, port):
+    s = document(port, f"A name to change {time.time()}")
+    pg = page(b, port, f"?f=s{s}#col-s{s}")
+    menu_click(pg, "Rename")
+    box = "#niri-menu input:not([type=hidden])"
+    assert pg.input_value(box).startswith("A name to change"), f"Rename didn't put the document's name in the box: {pg.input_value(box)!r}"
+    pg.fill(box, "A changed name"); pg.wait_for_timeout(300); pg.keyboard.press("Enter")
+    until(lambda: next((x["name"] for x in json.loads(http(port, "/stacks.json")) if str(x["id"]) == s), None) == "A changed name", "Enter didn't save the new name")
+    until(lambda: pg.evaluate(f"document.querySelector('#nc-s{s} .stack-head b')?.textContent.trim()") == "A changed name", "the document's column doesn't show the new name")
+    pg.close()
 
 def board_name(b, port):
     http(port, "/brand", {"name": "Contract host"})
@@ -1595,7 +1632,7 @@ def pages_draw(b, port):
 
 CHECKS = {"board.draws": board_draws, "pages.draw": pages_draw, "send.new": send_new, "share.target": share_target, "share.screenshots": share_screenshots, "paisho.ink": paisho_ink, "penstar.fastink": penstar_fastink, "penstar.page": penstar_page, "penstar.count": penstar_count, "penstar.read": penstar_read, "penstar.tables": penstar_tables, "penstar.new": penstar_new, "penstar.live": penstar_live, "iphone.page": iphone_page, "respond.inflight": respond_inflight, "ask.pick": ask_pick,
           "followup.menu": followup_menu, "clear.leaves": clear_leaves, "stash.returns": stash_returns, "tag.filter": tag_filter, "tag.prefix": tag_prefix, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
-          "board.idle": board_idle, "focus.document": focus_document, "stack.diff": stack_diff, "tab.focus": tab_focus, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.head": keys_head, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "thread.tab": thread_tab,
+          "board.idle": board_idle, "focus.document": focus_document, "stack.diff": stack_diff, "tab.focus": tab_focus, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.head": keys_head, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "rename.doc": rename_doc, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "thread.tab": thread_tab,
           "doc.title": doc_title, "doc.projected": doc_projected, "live.column": live_column, "live.move": live_move, "row.still": row_still, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "design.draws": design_draws, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "treemap.zoom": treemap_zoom, "treemap.links": treemap_links, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "start.kept": start_kept, "real.store": real_store}
 
 

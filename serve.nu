@@ -645,7 +645,13 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
     ["POST" "/stacks/:id"] => {
       let b = $raw | from json
       if ((board).stacks | get -o $id) == null { return ("No such stack" | metadata set { merge {'http.response': {status: 404}} }) }
-      .append n3.stack.update --meta ($b | select -o name clips | merge {id: ($id | into int) at: (now)}) | ignore
+      # {drop: <clip>}, Drop clip (n3 #3770): only the clip taken out, an
+      # impulse the fold turns into the document's clips
+      if $b.drop? != null {
+        .append n3.stack.drop --meta {id: ($id | into int) clip: ($b.drop | into int) at: (now)} | ignore
+      } else {
+        .append n3.stack.update --meta ($b | select -o name clips | merge {id: ($id | into int) at: (now)}) | ignore
+      }
       {id: $id} | to json
     }
     # the brand control's save (n2's POST /brand): kept as a frame

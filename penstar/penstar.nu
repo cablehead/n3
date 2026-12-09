@@ -124,7 +124,7 @@ def touches [b: record, at: string]: nothing -> closure {
     return {|f| let m = $f.meta? | default {}; match $f.topic {
       "n3.clip" => { ($m.stack? | default "" | into string) == $k }
       "n3.clip.update" => { ($m.id? | default 0 | into int) in $stack.clips }
-      "n3.stack.update" => { ($m.id? | default "" | into string) == $k }
+      "n3.stack.update" | "n3.stack.drop" => { ($m.id? | default "" | into string) == $k }
       "n3.stack" => { ($m.name? | default "" | str trim) == $stack.name }
       _ => false
     } }
@@ -144,7 +144,7 @@ def touches [b: record, at: string]: nothing -> closure {
     } }
   }
   if $at != "/" { return {|f| false } }
-  {|f| $f.topic in [n3.request n3.fork n3.respond n3.answer n3.clear n3.tag n3.sleep n3.wake n3.move n3.title n3.clip n3.clip.update n3.stack n3.stack.update] or ($f.topic == "n3.card" and $f.meta?.status? != null) }
+  {|f| $f.topic in [n3.request n3.fork n3.respond n3.answer n3.clear n3.tag n3.sleep n3.wake n3.move n3.title n3.clip n3.clip.update n3.stack n3.stack.update n3.stack.drop] or ($f.topic == "n3.card" and $f.meta?.status? != null) }
 }
 
 # The stream a page holds open (n3 #3345), as /penstar/sse?at=<its path>&after=<frame>:
