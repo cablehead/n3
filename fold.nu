@@ -11,6 +11,10 @@
 #               about, that it joins the document its focus is in (a
 #               fork's, or an old Fork's from a document's clip); from: the
 #               card an old task was forked from
+#   n3.share    {text, images, at}  a share from another app's share sheet
+#               (POST /share): a card in the Shared stack, a thread of its own
+#               whose first card is marked shared; the engine is never handed
+#               it, and Move to sends a share on to a thread
 #   n3.fork     {from, focus?, at}  a new thread from the card or clip from,
 #               its first card holding no words, only from; a clip's has
 #               focus, /<document>/<clip>, and joins that document
@@ -118,6 +122,15 @@ export def step [f: record]: record -> record {
       let c = $b | card $m.id
       if $c == null { return $b }
       $b | put ($c | merge ($m | select -o text status steps | transpose k v | where v != null | transpose -rd | default {}))
+    }
+    # a share waits in the Shared stack, which a first share makes; a share
+    # brings the stack back when it was cleared
+    "n3.share" => {
+      let root = $b.shared? | default "" | into string
+      let have = $root != "" and ($b | card $root) != null
+      let b = if $have { $b } else { $b | update n { $in + 1 } | put (do $new request null | merge {text: "Shared" shared: true images: []}) | upsert shared ($b.n + 1 | into string) }
+      let r = $b | card $b.shared
+      $b | put ($r | update cleared false) | update n { $in + 1 } | put (do $new request $b.shared | update id ($b.n + 1) | insert share true)
     }
     # a fork is a request with no words yet, and nothing for the engine
     "n3.fork" => { $b | step {topic: "n3.request" meta: ($m | reject -o re text | insert about true)} }
@@ -246,7 +259,8 @@ export def tasks []: record -> list {
     # stashed until something: the snoozed lane, and not the engine's yet
     let asleep = ($q.id | into string) in ($b.holds? | default {})
     # a fork nobody has written in yet waits on no one
-    let lane = if $last == null and $q.text == "" { "finished" } else if $last == null { "moving" } else if ($last.choices | is-not-empty) and $last.answer == "" { "needs" } else if $last.kind == response and $last.status in ["done" "" "settled"] and ($last.choices | is-empty) { "finished" } else if $last.kind == response and $last.status == snoozed { "snoozed" } else { "moving" }
+    # the Shared stack waits on no one either
+    let lane = if ($q.shared? | default false) or ($last == null and $q.text == "") { "finished" } else if $last == null { "moving" } else if ($last.choices | is-not-empty) and $last.answer == "" { "needs" } else if $last.kind == response and $last.status in ["done" "" "settled"] and ($last.choices | is-empty) { "finished" } else if $last.kind == response and $last.status == snoozed { "snoozed" } else { "moving" }
     {request: $q responses: $rs lane: (if $asleep { "snoozed" } else { $lane }) ask_lane: $lane asleep: $asleep}
   }
 }

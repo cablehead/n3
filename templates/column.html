@@ -40,10 +40,12 @@
 <section class="thread niri-col" id="nc-{{ t.request.id }}" data-thread="{{ t.request.id }}" data-ms="{{ col.ms }}" data-lane="{{ t.lane }}" data-n="{{ t.responses | length }}"{% if t.stack %} data-stack="{{ t.stack }}"{% endif %} data-tags="{{ t.tags | join(' ') }}">
 {#- its head, as a document's: its name, then the documents it is in (n3 #389) and its tags;
     K from the first card picks it, and with it the whole thread (n3 #2865) #}
-<p class="stack-head" id="sh-{{ t.request.id }}"><b>{{ t.title }}</b> <span>thread #{{ t.request.id }}, {{ (t.responses | length) + 1 }} card{{ "" if not t.responses else "s" }}</span> {% for k in t.stack_links %}<span class="badge fork">in document <a href="/{{ k.id }}">{{ k.name }}</a></span> {% endfor %}{% for g in t.tags %}<a class="badge tag" href="/?f={{ g }}{% if g != "cleared" %},-cleared{% endif %}" title="the threads and documents tagged {{ g }}, stashed ones too">{{ g }}</a> {% endfor %}{% if t.hold %}<span class="badge">{{ t.hold }}</span>{% endif %}</p>
+<p class="stack-head" id="sh-{{ t.request.id }}"><b>{{ t.title }}</b> <span>{% if t.request.shared %}{{ t.responses | length }} share{{ "" if (t.responses | length) == 1 else "s" }}{% else %}thread #{{ t.request.id }}, {{ (t.responses | length) + 1 }} card{{ "" if not t.responses else "s" }}{% endif %}</span> {% for k in t.stack_links %}<span class="badge fork">in document <a href="/{{ k.id }}">{{ k.name }}</a></span> {% endfor %}{% for g in t.tags %}<a class="badge tag" href="/?f={{ g }}{% if g != "cleared" %},-cleared{% endif %}" title="the threads and documents tagged {{ g }}, stashed ones too">{{ g }}</a> {% endfor %}{% if t.hold %}<span class="badge">{{ t.hold }}</span>{% endif %}</p>
 <div class="thread-cards">
-{%- for c in (t.before or []) + [t.request] + t.responses %}{{ card(c) }}{% endfor %}
-{{ thread_acts(t) }}</div></section>
+{#- the Shared stack shows its shares alone: its first card only names it,
+    and nobody writes in it (n3 #3307) #}
+{%- for c in (t.before or []) + ([] if t.request.shared else [t.request]) + t.responses %}{{ card(c) }}{% endfor %}
+{%- if not t.request.shared %}{{ thread_acts(t) }}{% endif %}</div></section>
 {%- endif %}
 {%- endmacro %}
 {%- if col is defined %}{{ column(col) }}{% endif %}

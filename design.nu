@@ -139,6 +139,10 @@ export def stories [slug: string]: nothing -> list {
       ] }}
     ]
     "finished" => [
+      {label: "the Shared stack: shares from other apps' share sheets wait here, asking no one; Move to sends one on to a thread" frames: {|b| [
+        {topic: "n3.share" meta: {text: "Shared IMG_0412.jpeg" images: ["/static/design-sample.png"] at: (ago 30)}}
+        {topic: "n3.share" meta: {text: "New screenshot on N10Pro" images: ["/static/design-sample.png"] at: (ago 4)}}
+      ] }}
       {label: "settled: the thread closed, each tangent closed or open in a linked thread" frames: {|b| [
         (req "Why are there From lines at the end of clips?" 40)
         (resp ($b + 1) "**They repeat each clip's source, so they're gone; the header shows it.**" 30)

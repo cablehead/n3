@@ -434,9 +434,10 @@
         const whole = !!c.querySelector(':scope > .stack-head.picked'), name = (x) => x.querySelector(':scope > .stack-head b')?.textContent.trim() || '';
         let head;
         if (kindOf(c) === 'thread') {
-          // a forked thread shows the cards it came from above its own first card: those aren't its to move
+          // a forked thread shows the cards it came from above its own first card: those aren't its to move;
+          // the Shared stack draws no first card, so any card picked in it is its own (n3 #3307)
           const first = c.querySelector(`#c-${c.dataset.thread}`), k = whole ? null : pickedCard();
-          const own = k && first && (k === first || first.compareDocumentPosition(k) & Node.DOCUMENT_POSITION_FOLLOWING);
+          const own = k && (!first || k === first || first.compareDocumentPosition(k) & Node.DOCUMENT_POSITION_FOLLOWING);
           const id = own ? k.id.slice(2) : c.dataset.thread, all = id === c.dataset.thread;
           rows = cols().filter((x) => x !== c && x.dataset.lane !== 'stack' && (!t || hit(name(x)) || x.dataset.thread.includes(t))).map((x) => ({label: `Move to #${x.dataset.thread}: ${cut(name(x))}`, run: () => post(`/cards/${id}`, {to: +x.dataset.thread}).then(() => { if (all) go(x.dataset.thread); })}));
           head = all ? `Move thread #${id} to a thread` : `Move card #${id} to a thread`;

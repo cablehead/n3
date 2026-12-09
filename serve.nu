@@ -538,8 +538,8 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
     # a picture or file sent with a box, kept in the store: its frame's
     # content, named in its meta, and fetched back by the frame's id
     # The share target in www/manifest.webmanifest: a share from another app
-    # (pai-sho's share sheet, or a browser's) becomes a new request with its
-    # words, and its files attached as uploads.
+    # (pai-sho's share sheet, or a browser's) lands in the Shared stack with
+    # its words, and its files attached as uploads (n3 #3307).
     ["POST" "/share"] => {
       # a body whose bytes all read as text (a shared text file) arrives as a string
       let parts = form-parts ($body | default "" | into binary) ($req.headers | get -o content-type | default "")
@@ -552,7 +552,7 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
       let names = $parts | where filename != "" | get filename | str join ", "
       let text = if $words != "" { $words } else if $names != "" { $"Shared ($names)" } else { "" }
       if $text == "" and ($urls | is-empty) { return ("nothing shared" | metadata set { merge {'http.response': {status: 400}} }) }
-      .append n3.request --meta {text: $text page: "" focus: "" images: $urls at: (now)} | ignore
+      .append n3.share --meta {text: $text images: $urls at: (now)} | ignore
       {ok: true files: ($urls | length)} | to json
     }
     ["POST" "/upload"] => {

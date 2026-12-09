@@ -101,7 +101,10 @@ def share_target(b, port):
     req = urllib.request.Request(f"http://127.0.0.1:{port}{target['action']}", data=body, method="POST",
                                  headers={"Content-Type": f"multipart/form-data; boundary={boundary}"})
     urllib.request.urlopen(req, timeout=30).read()
-    card = until(lambda: next((c for c in cards(port) if c["text"] == words), None), "the share didn't become a request")
+    card = until(lambda: next((c for c in cards(port) if c["text"] == words), None), "the share wasn't stored")
+    # a share lands in the Shared stack, starting no thread of its own (n3 #3307)
+    root = next((c for c in cards(port) if str(c["id"]) == str(card.get("re") or "")), None)
+    assert root and root["text"] == "Shared" and root.get("shared"), f"the share isn't a card in the Shared stack: re {card.get('re')!r}"
     images = card.get("images") or []
     assert len(images) == 1 and images[0].endswith("/IMG_0001.jpeg"), images
     assert urllib.request.urlopen(f"http://127.0.0.1:{port}{images[0]}", timeout=30).read() == photo, "the shared file changed on the way"
@@ -112,7 +115,12 @@ def share_target(b, port):
                                  headers={"Content-Type": f"multipart/form-data; boundary={boundary}"})
     urllib.request.urlopen(req, timeout=30).read()
     card = until(lambda: next((c for c in cards(port) if c["text"] == "Shared note.txt" and (c.get("images") or [""])[0].endswith("/note.txt")
-                               and urllib.request.urlopen(f"http://127.0.0.1:{port}{c['images'][0]}", timeout=30).read() == note), None), "a shared text file didn't become a request")
+                               and urllib.request.urlopen(f"http://127.0.0.1:{port}{c['images'][0]}", timeout=30).read() == note), None), "a shared text file wasn't stored")
+    assert str(card.get("re")) == str(root["id"]), "a second share started another Shared stack"
+    # Move to sends a share on to a thread
+    t = request(port, "a thread a share is moved to")
+    http(port, f"/cards/{card['id']}", {"to": int(t)})
+    until(lambda: next((str(c.get("re")) for c in cards(port) if c["id"] == card["id"]), None) == t, "Move to didn't send the share to the thread")
 
 
 PENSTAR_UA = "Mozilla/5.0 (Linux; Android 14; N10Pro Build/UQ1A.240205.004.B1; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/116.0.0.0 Safari/537.36"

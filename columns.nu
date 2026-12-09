@@ -108,7 +108,8 @@ export def settled [b: record, f: record]: nothing -> any {
 # so far, and how to write one
 export def title-ask [b: record, k: string]: nothing -> any {
   let q = $b.cards | get -o $k
-  if $q == null or $q.re != "" or $q.cleared or ((view stacks-of $b $q) | is-not-empty) { return null }
+  # the Shared stack keeps its name
+  if $q == null or $q.re != "" or $q.cleared or ($q.shared? | default false) or ((view stacks-of $b $q) | is-not-empty) { return null }
   let cs = $b.cards | values | where {|c| ($c.id | into string) == $k or $c.re == $k } | where status != "in-flight" | sort-by id
   let n = $cs | length
   let lines = $cs | enumerate | each {|e|
