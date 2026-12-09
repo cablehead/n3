@@ -221,7 +221,7 @@ export def wait [] {
   let cards = http get --insecure $"($s.url)/cards.json"
   let item = if $ev.topic == "n3.answer" {
     let c = $cards | where id == ($m.card | into int) | get 0?
-    {type: answer id: ($m.card | into string) re: ($c.re? | default "") answer: $m.answer}
+    {type: answer id: ($m.card | into string) re: ($c.re? | default "") answer: $m.answer images: ($m.images? | default [])}
   } else {
     let c = $cards | where {|c| $c.kind == request and $c.at == ($m.at? | default "") and $c.text == ($m.text? | default "") } | get 0?
     {type: (if ($m.re? | default null) == null { "request" } else { "followup" }) id: ($c.id? | default "" | into string) re: ($m.re? | default "" | into string) text: ($m.text? | default "") images: ($m.images? | default []) page: ($m.page? | default "")}
@@ -267,6 +267,7 @@ export def thread [
     if ($c.images? | default [] | is-not-empty) { print $"\(attached: ($c.images | str join ' ')\)" }
     if ($c.choices? | default [] | is-not-empty) { print $"\(choices: ($c.choices | str join ' | ')\)" }
     if ($c.answer? | default "" | is-not-empty) { print $"\(the person picked: ($c.answer)\)" }
+    if ($c.answer_images? | default [] | is-not-empty) { print $"\(attached to the answer: ($c.answer_images | str join ' ')\)" }
   }
   print $REMINDER
 }
