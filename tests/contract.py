@@ -502,6 +502,17 @@ def tag_filter(b, port):
     assert not on_board(port, z, "contractx"), "the untagged thread is on the filtered board"
 
 
+def tag_prefix(b, port):
+    a = request(port, "contractp: a thread tagged by its first word")
+    until(lambda: on_board(port, a, "contractp"), "a thread that starts contractp: isn't on the board filtered by contractp")
+    u = request(port, "https://example.com/contractp is a link")
+    t = request(port, "10:30 is a time")
+    s = request(port, "stashed: is a word that does more than tag")
+    assert not on_board(port, u, "https"), "a link's scheme became a tag"
+    assert on_board(port, s), "a thread that starts stashed: was stashed"
+    assert '"10"' not in http(port, "/tags.json"), "a time became a tag"
+
+
 def stream_short(b, port):
     for i in range(3): request(port, f"a thread with its own boxes {i}")
     pg = page(b, port)
@@ -1367,7 +1378,7 @@ def real_store(b, port):
 
 
 CHECKS = {"board.draws": board_draws, "send.new": send_new, "share.target": share_target, "share.screenshots": share_screenshots, "penstar.page": penstar_page, "penstar.count": penstar_count, "penstar.read": penstar_read, "penstar.new": penstar_new, "iphone.page": iphone_page, "respond.inflight": respond_inflight, "ask.pick": ask_pick,
-          "followup.menu": followup_menu, "clear.leaves": clear_leaves, "stash.returns": stash_returns, "tag.filter": tag_filter, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
+          "followup.menu": followup_menu, "clear.leaves": clear_leaves, "stash.returns": stash_returns, "tag.filter": tag_filter, "tag.prefix": tag_prefix, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
           "focus.document": focus_document, "stack.diff": stack_diff, "tab.focus": tab_focus, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.head": keys_head, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "thread.tab": thread_tab,
           "doc.title": doc_title, "doc.projected": doc_projected, "live.column": live_column, "live.move": live_move, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "design.draws": design_draws, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "treemap.zoom": treemap_zoom, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "start.kept": start_kept, "real.store": real_store}
 

@@ -137,6 +137,30 @@ export def title-ask [b: record, k: string]: nothing -> any {
 "
 }
 
+# What the namer is asked for a new thread whose request starts with a word
+# and a colon, already its tag (fold.nu): which of the board's other tags
+# fit it, each shown with names of threads and documents that carry it
+# (n3 #3310). {ask, tags}, the tags it may pick from, or null
+export def tags-ask [b: record, k: string]: nothing -> any {
+  let q = $b.cards | get -o $k
+  if $q == null or $q.re != "" or (fold word $q.text) == null { return null }
+  let on = $b.tags | get -o $k | default []
+  let has = $b.tags | transpose k v | where k != $k
+  let name = {|x| if ($x | str starts-with "s") { $b.stacks | get -o ($x | str substring 1..) | get -o name } else { $b.titles? | default {} | get -o $x | default ($b.cards | get -o $x | get -o text | if $in == null { null } else { first-line $in }) } }
+  let tags = $has | get v | flatten | uniq | where {|t| $t not-in [stashed cleared] and $t not-in $on } | sort
+  if ($tags | is-empty) { return null }
+  let lines = $tags | each {|t| let eg = $has | where {|r| $t in $r.v } | last 3 | each {|r| do $name $r.k } | where $it != null | each { str substring 0..<60 }; $"- ($t): ($eg | str join '; ')" }
+  let ask = [
+    "Pick the tags that fit this new request on a board, from the board's tags below, each shown with names of things that carry it. Reply with the tags only, separated by commas, or with none."
+    "Pick a tag only when the request is the same kind of thing as those it is on. Most requests fit none."
+    ""
+    ...$lines
+    ""
+    $"Request: ($q.text | str trim | str substring 0..<1500)"
+  ] | str join "\n"
+  {ask: $ask tags: $tags}
+}
+
 # Each column's fingerprint: a hash of everything its row is drawn from, so
 # the actor redraws a column only when its fingerprint changes.
 export def prints [b: record]: nothing -> record {

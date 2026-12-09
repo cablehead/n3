@@ -53,7 +53,7 @@ let saved = try { let k = open $kept; if $k.fold != $version { null } else { .ge
       }
       return {next: ($s | update live true | update prints (do $with_brand $s.b))}
     }
-    if not ($frame.topic | str starts-with "n3.") or $frame.topic in [n3.cols n3.upload n3.title.want n3.telemetry] { return {next: $s} }
+    if not ($frame.topic | str starts-with "n3.") or $frame.topic in [n3.cols n3.upload n3.title.want n3.tags.want n3.telemetry] { return {next: $s} }
     let b = $s.b | fold step $frame
     if not $s.live { return {next: ($s | update b $b | update at $frame.id)} }
     let row = {at: $frame.id b: ($b | to json -r)}
@@ -70,6 +70,10 @@ let saved = try { let k = open $kept; if $k.fold != $version { null } else { .ge
     let k = try { columns settled $b $frame } catch { null }
     let ask = if $k == null { null } else { try { columns title-ask $b $k } catch { null } }
     if $ask != null { $ask | .append n3.title.want --ttl ephemeral --meta {task: $k old: ($b.titles? | default {} | get -o $k | default "")} | ignore }
+    # and a new thread tagged by its first word is offered the board's
+    # other tags (n3 #3310)
+    let t = if $frame.topic == "n3.request" and $frame.meta.re? == null { try { columns tags-ask $b $k } catch { null } } else { null }
+    if $t != null { $t.ask | .append n3.tags.want --ttl ephemeral --meta {task: $k tags: $t.tags} | ignore }
     {next: ($s | merge {b: $b prints: $prints at: $frame.id})}
   }
 }

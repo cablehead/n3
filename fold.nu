@@ -4,7 +4,9 @@
 # signal names stay as n2's are.
 #
 #   n3.request  {text, re?, page?, focus?, about?, from?, at}  a new task, or
-#               a follow-up; focus is what had focus when it was sent, as
+#               a follow-up; a new task whose text starts with a word and a
+#               colon ("family: ...") carries that word as a tag (n3 #3310);
+#               focus is what had focus when it was sent, as
 #               /<document>/<clip>@<version> or /<document>/<thread>/<card>;
 #               about, that it joins the document its focus is in (a
 #               fork's, or an old Fork's from a document's clip); from: the
@@ -73,6 +75,15 @@ def join-sources [k: string, ids: list]: record -> record {
   }
 }
 
+# The word a request starts with before a colon, lowercased, or null; not
+# a URL's scheme or a time, and not stashed or cleared, which do more than tag
+export def word [text: string]: nothing -> any {
+  let w = $text | parse -r '^(?<w>[A-Za-z][A-Za-z0-9_-]{0,23}):(?:\s|$)' | get 0?.w
+  if $w == null { return null }
+  let w = $w | str downcase
+  if $w in [stashed cleared] { null } else { $w }
+}
+
 export def step [f: record]: record -> record {
   let b = $in
   let m = $f.meta? | default {}
@@ -83,7 +94,11 @@ export def step [f: record]: record -> record {
     # a follow-up or a response sent to a card goes to its thread, which is
     # another than it was sent to once the card has moved (n3 #2921)
     "n3.request" => {
-      if $m.re? == null { return ($b | update n { $in + 1 } | put (do $new request null)) }
+      if $m.re? == null {
+        let w = word ($m.text? | default "")
+        let b = $b | update n { $in + 1 } | put (do $new request null)
+        return (if $w == null { $b } else { $b | upsert tags {|x| $x.tags? | default {} | upsert ($b.n | into string) [$w] } })
+      }
       let r = $b | card $m.re
       if $r == null { return $b }
       $b | update n { $in + 1 } | put (do $new request (thread-of $r))
