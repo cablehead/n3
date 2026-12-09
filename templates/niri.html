@@ -117,10 +117,11 @@
   #niri-menu .choice.picked { background: var(--neutral-4); }
   #niri-menu > p { margin: 0; padding: 4px var(--mi) 0; border-top: 1px solid var(--neutral-4); font-size: var(--font-size--1); color: var(--neutral-1-dim); }
   /* the column you're in sits in the middle of the window, its neighbours
-     showing on both sides (n2 #11684, #12599); the first one sits off the
-     window's edge by the same space as between columns (n2 #12209) */
+     showing on both sides (n2 #11684, #12599); the row has room at each end
+     so the first and the last can sit there too, and a column that comes or
+     goes off to the side moves nothing you're reading (n3 #3640) */
   /* no scroll bar: the footer's "4 of 12" says where you are (n2 #12270) */
-  #niri-cols { scrollbar-width: none; position: relative; --col: min(36rem, 92vw); display: grid; grid-auto-flow: column; grid-auto-columns: var(--col); gap: var(--size-1); overflow-x: auto; scroll-padding-inline: var(--size-1); height: 100%; padding: 0 var(--size-1); }
+  #niri-cols { scrollbar-width: none; position: relative; --col: min(36rem, 92vw); display: grid; grid-auto-flow: column; grid-auto-columns: var(--col); gap: var(--size-1); overflow-x: auto; scroll-padding-inline: var(--size-1); height: 100%; padding: 0 max(var(--size-1), calc((100% - var(--col)) / 2)); }
 </style>
 {% endblock %}
 {#- the open stacks as tabs across the top bar (n3 #426), drawn by the script #}
