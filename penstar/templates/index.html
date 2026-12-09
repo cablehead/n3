@@ -99,7 +99,9 @@
       p.W = box.clientWidth; p.H = box.clientHeight;
       flow.style.setProperty('--w', `${p.W}px`); flow.style.setProperty('--h', `${p.H}px`);
       p.sized();
-      const end = flow.querySelector('.end').getBoundingClientRect().left - flow.getBoundingClientRect().left;
+      // the marker after the last card, a child of the flow: a card's own
+      // .end, as a code block's highlighted closing quote, isn't it (n3 #3975)
+      const end = flow.querySelector(':scope > .end').getBoundingClientRect().left - flow.getBoundingClientRect().left;
       p.count = Math.max(1, Math.floor(end / p.W) + 1);
       p.page = Math.min(want ?? p.page, p.count - 1); p.show();
     };
