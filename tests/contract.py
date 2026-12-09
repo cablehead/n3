@@ -160,26 +160,48 @@ def paisho_ink(b, port):
     assert "ink" in json.loads(http(port, "/static/manifest.webmanifest")).get("paisho_features", []), "the manifest doesn't ask Pai Sho for ink"
 
 
+# Pai Sho puts window.paisho in the page before its scripts run; a stand-in,
+# with Fast ink off, that keeps one stroke while it's on (n3 #2949, #3843)
+PAISHO = """window.paisho = {calls: [], on: false, except: null, lines: [[100, 400, 250, 430, 400, 460]],
+  ink(on, except) { this.calls.push(on); if (on !== undefined) { this.on = on; if (on) this.except = except; } return Promise.resolve(this.on); },
+  strokes() { return Promise.resolve(this.on ? this.lines : []); }};"""
+
+
+def ink(pg, redraws=False):
+    # Fast ink on, then Send; a follow-up is a new card on the thread, which
+    # draws itself again with it (n3 #3345)
+    pg.click("#fastink"); pg.wait_for_selector("#send", state="visible", timeout=4000)
+    if redraws:
+        with pg.expect_navigation(timeout=20000): pg.click("#send")
+    else:
+        pg.click("#send"); pg.wait_for_function("document.getElementById('at').textContent.startsWith('sent')", timeout=20000)
+
+
 def penstar_fastink(b, port):
-    # Pai Sho puts window.paisho in the page before its scripts run; a
-    # stand-in here, with Fast ink off (n3 #2949)
     ctx = b.new_context(user_agent=PENSTAR_UA, viewport={"width": 930, "height": 1240})
-    pg = ctx.new_page(); pg.goto(f"http://127.0.0.1:{port}/")
-    assert not pg.is_visible("#fastink"), "the Fast ink button shows where Pai Sho offers no paisho.ink"
-    ctx.add_init_script("""window.paisho = {calls: [], on: false, ink(on) { this.calls.push(on); if (on !== undefined) this.on = on; return Promise.resolve(this.on); }};""")
-    pg = ctx.new_page(); pg.goto(f"http://127.0.0.1:{port}/"); pg.wait_for_selector("#fastink", state="visible", timeout=5000)
-    assert pg.get_attribute("#fastink", "aria-pressed") == "false", "the button is pressed while Fast ink is off"
+    pg = ctx.new_page(); pg.goto(f"http://127.0.0.1:{port}/new"); pg.wait_for_selector("#doc")
+    assert not pg.is_visible("#fastink") and not pg.is_visible("#send"), "Fast ink or Send shows where Pai Sho offers no paisho.ink"
+    assert pg.query_selector("canvas") is None and pg.query_selector("#undo") is None, "the page still draws ink of its own"
+    ctx.add_init_script(PAISHO)
+    pg = ctx.new_page(); pg.goto(f"http://127.0.0.1:{port}/new"); pg.wait_for_selector("#fastink", state="visible", timeout=5000)
+    assert not pg.is_visible("#send") and not pg.is_visible("#cancel"), "Send or Cancel shows while Fast ink is off"
     pg.click("#fastink")
-    until(lambda: pg.get_attribute("#fastink", "aria-pressed") == "true", "a press didn't turn Fast ink on", timeout=4)
-    assert pg.evaluate("window.paisho.calls.includes(true)"), "the press didn't call paisho.ink(true)"
-    # turned off elsewhere (the notification's Turn off): the next press reads it and turns it on again
-    pg.evaluate("window.paisho.on = false")
+    until(lambda: pg.is_visible("#send") and pg.is_visible("#cancel") and not pg.is_visible("#fastink"), "a press didn't turn Fast ink on, with Send and Cancel in its place", timeout=4)
+    head = pg.evaluate("(() => { const r = document.querySelector('header').getBoundingClientRect(); return {x: r.left, y: r.top, width: r.width, height: r.height}; })()")
+    assert pg.evaluate("window.paisho.except") == head, f"Fast ink inks the header: {pg.evaluate('window.paisho.except')} for {head}"
+    # Cancel turns it off and sends nothing
+    before = len(cards(port))
+    pg.click("#cancel")
+    until(lambda: pg.evaluate("window.paisho.on") is False and pg.is_visible("#fastink") and not pg.is_visible("#send"), "Cancel didn't turn Fast ink off", timeout=4)
+    time.sleep(1); assert len(cards(port)) == before, "Cancel sent the ink"
+    # turned off elsewhere (the notification's Turn off): the page shows it when it shows again
+    pg.click("#fastink"); pg.wait_for_selector("#send", state="visible", timeout=4000)
+    pg.evaluate("window.paisho.on = false; document.dispatchEvent(new Event('visibilitychange')); null")
+    until(lambda: pg.is_visible("#fastink") and not pg.is_visible("#send"), "Fast ink turned off elsewhere still shows Send", timeout=4)
+    # a press Pai Sho refuses says why in the header
+    pg.evaluate("const ok = window.paisho.ink; window.paisho.ink = function (on, x) { return on ? Promise.reject(new Error('This device has no pen service')) : ok.call(this, on, x); }; null")
     pg.click("#fastink")
-    until(lambda: pg.evaluate("window.paisho.on") is True and pg.get_attribute("#fastink", "aria-pressed") == "true", "a press after Fast ink went off elsewhere didn't turn it on", timeout=4)
-    # a press Pai Sho refuses says why beside the button, and the button shows the state as it is
-    pg.evaluate("window.paisho.on = false; const ok = window.paisho.ink; window.paisho.ink = function (on) { return on ? Promise.reject(new Error('This device has no pen service')) : ok.call(this, on); }; null")
-    pg.click("#fastink")
-    until(lambda: "no pen service" in pg.inner_text("#fastink-why") and pg.get_attribute("#fastink", "aria-pressed") == "false", "a refused press didn't say why beside the button", timeout=4)
+    until(lambda: "no pen service" in pg.inner_text("#fastink-why") and pg.is_visible("#fastink"), "a refused press didn't say why", timeout=4)
     ctx.close()
 
 
@@ -190,12 +212,6 @@ def penstar_page(b, port):
         pg = ctx.new_page(); pg.goto(f"http://127.0.0.1:{port}/")
         assert pg.query_selector(".niri-col") is None and pg.query_selector("ul.stacks") is not None, f"the board went to {ua}"
         pg.wait_for_function("document.getElementById('conn').dataset.state === 'live'", timeout=8000)
-        if ua == SUPERNOTE_UA:
-            # a page the Supernote sends says it came from the Supernote
-            pg.goto(f"http://127.0.0.1:{port}/new"); box = pg.wait_for_selector("#ink").bounding_box()
-            pg.mouse.move(box["x"] + 100, box["y"] + 300); pg.mouse.down(); pg.mouse.move(box["x"] + 400, box["y"] + 360); pg.mouse.up()
-            pg.click("#send"); pg.wait_for_function("document.getElementById('at').textContent.startsWith('sent')", timeout=20000)
-            until(lambda: next((c for c in cards(port) if c["text"] == "Wrote a new request on the Supernote."), None), "the Supernote's page didn't say where it came from")
         ctx.close()
 
 
@@ -240,7 +256,7 @@ def penstar_read(b, port):
     a = respond(port, t, {"text": "An ask the Penstar shows.", "choices": ["This", "That"]})
     http(port, f"/answer/{a}?c=0", {})
     until(lambda: next((c for c in cards(port) if str(c["id"]) == str(a) and c.get("answer") == "This"), None), "the ask wasn't answered")
-    ctx = b.new_context(user_agent=PENSTAR_UA, viewport={"width": 930, "height": 1240})
+    ctx = b.new_context(user_agent=PENSTAR_UA, viewport={"width": 930, "height": 1240}); ctx.add_init_script(PAISHO)
     pg = ctx.new_page(); home = f"http://127.0.0.1:{port}/"; pg.goto(home)
     assert pg.query_selector(f'a[href="/{t}"]') is not None, "the thread isn't listed"
     at = lambda: pg.inner_text("#at")
@@ -259,30 +275,21 @@ def penstar_read(b, port):
     for _ in range(10):
         if 0 <= pg.evaluate(f"document.querySelector('a[href=\"/{s}\"]').getBoundingClientRect().left") < 930: break
         pg.keyboard.press("ArrowRight")
-    pg.click(f'a[href="/{s}"]'); pg.wait_for_selector("#ink")
+    pg.click(f'a[href="/{s}"]'); pg.wait_for_selector("#doc")
     assert at().startswith("page 1 of ") and not at().endswith(" 1"), f"the stack isn't in pages: {at()}"
     left = lambda: pg.evaluate("document.querySelector('.clip').getBoundingClientRect().left")
     first = left()
     # a finger's swipe to the left turns to the next page; the page keys turn it too
-    swipe("#ink", 700, 300)
+    swipe("#pages", 700, 300)
     assert at().startswith("page 2 of ") and left() < first, f"the swipe didn't turn the page: {at()}"
     assert pg.evaluate("scrollY") == 0, "the page scrolled"
     pg.keyboard.press("ArrowLeft"); assert at().startswith("page 1 of "), f"the page key didn't turn back: {at()}"
     pg.keyboard.press("ArrowRight"); assert at().startswith("page 2 of "), f"the page key didn't turn the page: {at()}"
     assert pg.url.endswith(f"/{s}?p=2"), f"the address doesn't keep the page: {pg.url}"
-    pg.reload(); pg.wait_for_selector("#ink")
+    pg.reload(); pg.wait_for_selector("#doc")
     pg.wait_for_function("document.getElementById('at').textContent.startsWith('page 2 of ')", timeout=5000)
-    assert pg.is_disabled("#send"), "Send is on with nothing marked"
-    def mark(redraws=False):
-        box = pg.query_selector("#ink").bounding_box()
-        pg.mouse.move(box["x"] + 100, box["y"] + 300); pg.mouse.down(); pg.mouse.move(box["x"] + 400, box["y"] + 360); pg.mouse.up()
-        if redraws:
-            # a follow-up is a new card on the thread, which draws itself
-            # again with it (n3 #3345)
-            with pg.expect_navigation(timeout=20000): pg.click("#send")
-        else:
-            pg.click("#send"); pg.wait_for_function("document.getElementById('at').textContent.startsWith('sent')", timeout=20000)
-    mark()
+    assert not pg.is_visible("#send"), "Send shows with Fast ink off"
+    ink(pg)
     c = until(lambda: next((c for c in cards(port) if c["text"] == 'Marked up page 2 of "Penstar read" on the Penstar.'), None), "the marked page wasn't filed")
     assert c.get("page") == f"/stacks/{s}/" and len(c.get("images") or []) == 1, c
     png = urllib.request.urlopen(f"http://127.0.0.1:{port}{c['images'][0]}", timeout=10).read()
@@ -290,7 +297,7 @@ def penstar_read(b, port):
     # the columns actor draws the stack a moment after the fold has the card
     until(lambda: f'id="nc-{c["id"]}"' in http(port, f"/?f=s{s}"), "the filed thread didn't join the stack", timeout=15)
     # a thread reads with its answers, and marks on it are a follow-up
-    pg.goto(f"http://127.0.0.1:{port}/{t}"); pg.wait_for_selector("#ink")
+    pg.goto(f"http://127.0.0.1:{port}/{t}"); pg.wait_for_selector("#doc")
     assert "An answer the Penstar shows." in pg.inner_text("#doc"), "the thread's answer isn't shown"
     assert "(picked: This)" in pg.inner_text("#doc"), "the thread's answered ask isn't shown with its pick"
     # the picture sent with the request stays on page 1, with its card and the answer (n3 #3325)
@@ -298,7 +305,7 @@ def penstar_read(b, port):
     pic = pg.evaluate("""() => { const p = document.getElementById('pages').getBoundingClientRect(), r = document.querySelector('#doc img.sent').getBoundingClientRect();
       return {x: r.left - p.left, y: r.top - p.top, w: r.width, h: r.height, W: p.width, answer: [...document.querySelectorAll('#doc .clip')].at(-1).getBoundingClientRect().left - p.left}; }""")
     assert 0 <= pic["x"] < pic["W"] and 0 <= pic["answer"] < pic["W"] and pic["h"] > 100, f"the picture or the answer isn't on page 1: {pic}"
-    mark(redraws=True)
+    ink(pg, redraws=True)
     f = until(lambda: next((c for c in cards(port) if c.get("re") == t and c["text"] == "Marked up page 1 of this thread on the Penstar."), None), "the marked thread wasn't followed up")
     assert len(f.get("images") or []) == 1, f
     # the marked page has the sent picture drawn on it where it sat, not left
@@ -315,13 +322,11 @@ def penstar_read(b, port):
 
 
 def penstar_new(b, port):
-    ctx = b.new_context(user_agent=PENSTAR_UA, viewport={"width": 930, "height": 1240})
+    ctx = b.new_context(user_agent=PENSTAR_UA, viewport={"width": 930, "height": 1240}); ctx.add_init_script(PAISHO)
     pg = ctx.new_page(); pg.goto(f"http://127.0.0.1:{port}/")
-    pg.click("header a.button:text('New')"); pg.wait_for_selector("#ink")
-    assert pg.url == f"http://127.0.0.1:{port}/new" and pg.is_disabled("#send"), f"New didn't open a blank page: {pg.url}"
-    box = pg.query_selector("#ink").bounding_box()
-    pg.mouse.move(box["x"] + 100, box["y"] + 300); pg.mouse.down(); pg.mouse.move(box["x"] + 400, box["y"] + 360); pg.mouse.up()
-    pg.click("#send"); pg.wait_for_function("document.getElementById('at').textContent.startsWith('sent')", timeout=20000)
+    pg.click("header a.button:text('New')"); pg.wait_for_selector("#doc")
+    assert pg.url == f"http://127.0.0.1:{port}/new" and not pg.is_visible("#send"), f"New didn't open a blank page: {pg.url}"
+    ink(pg)
     ctx.close()
     c = until(lambda: next((c for c in cards(port) if c["text"] == "Wrote a new request on the Penstar."), None), "the written page wasn't filed")
     assert c.get("re") in (None, "", 0) and c.get("page") in (None, "") and len(c.get("images") or []) == 1, c
@@ -331,22 +336,21 @@ def penstar_new(b, port):
 
 def penstar_live(b, port):
     t = request(port, "Penstar thread to watch")
-    ctx = b.new_context(user_agent=PENSTAR_UA, viewport={"width": 677, "height": 858}, device_scale_factor=2.75)
+    ctx = b.new_context(user_agent=PENSTAR_UA, viewport={"width": 677, "height": 858}, device_scale_factor=2.75); ctx.add_init_script(PAISHO)
     pg = ctx.new_page(); pg.goto(f"http://127.0.0.1:{port}/"); pg.wait_for_selector("ul.stacks")
     # the list draws itself again when a thread arrives
     t2 = request(port, "Penstar thread that arrives")
     pg.wait_for_selector(f'a[href="/{t2}"]', timeout=10000)
     # an open thread draws itself again when a card arrives, on its last
     # page, where the card is
-    pg.goto(f"http://127.0.0.1:{port}/{t}"); pg.wait_for_selector("#ink")
+    pg.goto(f"http://127.0.0.1:{port}/{t}"); pg.wait_for_selector("#doc")
     for i in range(3): respond(port, t, {"text": f"Filler {i}. " + "Words to fill the page. " * 40, "status": "done"})
     respond(port, t, {"text": "A card that arrives while the thread is open.", "status": "done"})
     pg.wait_for_function("(document.getElementById('doc')?.innerText || '').includes('A card that arrives while the thread is open.')", timeout=10000)
     pg.wait_for_function("(() => { const m = document.getElementById('at').textContent.match(/^page (\\d+) of (\\d+)$/); return m && m[1] === m[2] && +m[2] > 1; })()", timeout=5000)
-    # over ink not yet sent, it says a card arrived and waits; after Send it
-    # draws itself again
-    box = pg.query_selector("#ink").bounding_box()
-    pg.mouse.move(box["x"] + 100, box["y"] + 500); pg.mouse.down(); pg.mouse.move(box["x"] + 400, box["y"] + 560); pg.mouse.up()
+    # with Fast ink on, it says a card arrived and waits; after Send it draws
+    # itself again
+    pg.click("#fastink"); pg.wait_for_selector("#send", state="visible", timeout=4000)
     respond(port, t, {"text": "A card that arrives over ink.", "status": "done"})
     pg.wait_for_function("document.getElementById('at').textContent === 'a new card arrived'", timeout=10000)
     assert "A card that arrives over ink." not in pg.inner_text("#doc"), "the thread drew itself again over ink not yet sent"

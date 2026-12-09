@@ -14,7 +14,6 @@
   header .at { font-size: 16px; white-space: nowrap; font-variant-numeric: tabular-nums; }
   header button, header .button { font: inherit; font-size: 18px; color: #000; background: #fff; border: 2px solid #000; border-radius: 6px; padding: 6px 16px; text-decoration: none; }
   header button:disabled { border-style: dashed; color: #666; }
-  header button[aria-pressed="true"] { background: #000; color: #fff; }
   a { color: #000; }
   /* The connection: a dot and a word. The dot is filled while the page's
      stream is open, hollow otherwise; the word is bold when down. */
@@ -35,8 +34,7 @@
      stack or a thread, flows into page-wide columns, and a turn shows the next. */
   body { height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
   #pages { flex: 1; position: relative; overflow: hidden; }
-  #pages.list { touch-action: none; }
-  #ink { position: absolute; inset: 0; touch-action: none; }
+  #pages { touch-action: none; }
 </style>
 <style id="doc-css">
   #doc { box-sizing: border-box; height: 100%; padding: 32px 48px; column-width: calc(var(--w) - 96px); column-gap: 96px; column-fill: auto; font: 21px/1.55 Georgia, serif; color: #000; background: #fff; }
@@ -65,28 +63,9 @@
   {% if read %}<a href="/">n3</a>{% endif %}
   <strong class="name">{% if read %}{{ read.name }}{% else %}n3{% endif %}</strong>
   <span class="at" id="at" role="status"></span>
-  {% if read %}<button id="undo" disabled>Undo</button><button id="send" disabled>Send</button>{% else %}<a class="button" href="/new">New</a>{% endif %}
-  <button id="fastink" aria-pressed="false" hidden>Fast ink</button><span id="fastink-why" class="at" role="status"></span>
+  {% if read %}<button id="fastink" hidden>Fast ink</button><button id="send" hidden>Send</button><button id="cancel" hidden>Cancel</button><span id="fastink-why" class="at" role="status"></span>{% else %}<a class="button" href="/new">New</a>{% endif %}
   <span id="conn" class="conn" role="status" aria-live="polite"><span class="dot"></span><span class="word">connecting</span></span>
 </header>
-<script>
-  // Fast ink (n3 #2949): where Pai Sho offers paisho.ink (0.17 and up, on
-  // the Penstar), a button turns its pen service on and off, drawn pressed
-  // while it's on. The state is Pai Sho's, read again whenever the page
-  // shows, since its notification can turn Fast ink off too. A press Pai
-  // Sho refuses says why beside the button: its page view shows no alerts.
-  (() => {
-    const b = document.getElementById('fastink'), why = document.getElementById('fastink-why'); if (!window.paisho?.ink) return;
-    const ink = (...on) => window.paisho.ink(...on);
-    const show = (on) => b.setAttribute('aria-pressed', on ? 'true' : 'false');
-    const read = () => ink().then(show, () => {});
-    b.hidden = false; read();
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) read(); });
-    b.addEventListener('click', async () => {
-      try { show(await ink(!(await ink()))); why.textContent = ''; } catch (e) { why.textContent = e.message; read(); }
-    });
-  })();
-</script>
 <script>
   // The page's stream (at the end) sends "changed" when the board changes
   // something the page shows, and the page is drawn again, a thread on its
@@ -132,6 +111,12 @@
       p.go(p.page + (Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 1 : -1) : (dy < 0 ? 1 : -1)));
       return true;
     };
+    // a finger's swipe on the page; one that starts on a link opens nothing
+    let start = null, swiped = false;
+    box.addEventListener('pointerdown', e => { start = e.isPrimary ? {x: e.clientX, y: e.clientY} : null; swiped = false; });
+    box.addEventListener('pointerup', e => { if (start && e.isPrimary) swiped = p.swipe(start.x, start.y, e.clientX, e.clientY); start = null; });
+    box.addEventListener('pointercancel', () => { start = null; });
+    box.addEventListener('click', e => { if (swiped) { e.preventDefault(); swiped = false; } }, true);
     document.addEventListener('keydown', e => {
       const dir = {ArrowRight: 1, ArrowDown: 1, PageDown: 1, ArrowLeft: -1, ArrowUp: -1, PageUp: -1}[e.key];
       if (dir) { e.preventDefault(); p.go(p.page + dir); }
@@ -144,34 +129,70 @@
 {% if read %}
 <main id="pages" data-kind="{{ read.kind }}" data-id="{{ read.id }}" data-name="{{ read.name }}">
   <article id="doc">{% for c in sections %}<section class="clip" id="c-{{ c.id }}">{% if c.label %}<p class="who">{{ c.label }}</p>{% endif %}{{ c.html | safe }}</section>{% endfor %}<span class="end"></span></article>
-  <canvas id="ink"></canvas>
 </main>
 <script>
   // Reading and marking up a stack or a thread (n3 #2979, #2996, #2999), a
   // page at a time (pager, above), or writing on the blank page New opens
-  // (n3 #3325). The pen writes on the page, and each page keeps its own
-  // strokes. Send draws each marked page, text and ink, into a PNG, uploads
-  // them, and files them: on a thread as a follow-up, on a stack as a
-  // request sent from it, so its thread joins it, and from New as a request
-  // sent from no stack.
+  // (n3 #3325). The pen writes through Pai Sho's Fast ink (n3 #2949, #3843),
+  // where Pai Sho offers it (0.20 and up, on the Penstar): Fast ink turns its
+  // pen service on, which draws straight to the e-ink screen everywhere but
+  // the header, and while it's on, Send and Cancel stand in its place, each
+  // turning it off. Send takes the strokes Pai Sho kept, draws the page
+  // shown, text and ink, into a PNG, uploads it, and files it: on a thread as
+  // a follow-up, on a stack as a request sent from it, so its thread joins
+  // it, and from New as a request sent from no stack. Cancel drops them. Ink
+  // Send couldn't deliver is kept, and Send tries again. Pai Sho's
+  // notification can turn Fast ink off too, so its state is read again
+  // whenever the page shows. A press Pai Sho refuses says why in the header:
+  // its page view shows no alerts.
   (() => {
-    const pages = document.getElementById('pages'), doc = document.getElementById('doc'), ink = document.getElementById('ink');
-    const at = document.getElementById('at'), send = document.getElementById('send'), undo = document.getElementById('undo');
-    const ctx = ink.getContext('2d'), dpr = window.devicePixelRatio || 1;
-    const PALM = 800;
-    const DEVICE = /Supernote/.test(navigator.userAgent) ? 'Supernote' : 'Penstar';
+    const pages = document.getElementById('pages'), doc = document.getElementById('doc');
+    const at = document.getElementById('at'), fast = document.getElementById('fastink'), why = document.getElementById('fastink-why');
+    const send = document.getElementById('send'), cancel = document.getElementById('cancel');
+    const dpr = window.devicePixelRatio || 1;
     const pg = pager(pages, doc);
-    let line = null, swipe = null, penUp = -Infinity;
-    const strokes = [];
-    const marked = () => strokes.map((s, i) => s && s.length ? i : -1).filter(i => i >= 0);
-    // a change on the board over ink not yet sent waits: the header reads "a
-    // new card arrived" or "changed on the board", and the page is drawn again
-    // once no ink is left, sent or undone
+    const paisho = window.paisho?.ink && window.paisho.strokes ? window.paisho : null;
+    // on: Fast ink is on; kept: the ink taken from Pai Sho and not yet sent
+    let on = false, kept = null;
+    const show = now => { on = now; fast.hidden = !paisho || on || !!kept; send.hidden = cancel.hidden = !(on || kept); };
+    const read = () => paisho ? paisho.ink().then(show, () => {}) : show(false);
+    read();
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) read(); });
+    // a change on the board under ink waits: the header reads "a new card
+    // arrived" or "changed on the board", and the page is drawn again once
+    // the ink is sent or cancelled; the page doesn't turn under it either
     const redraw = stale; let held = false;
+    const inked = () => on || !!kept;
     stale = () => {
-      if (!marked().length) return redraw();
+      if (!inked()) return redraw();
       if (!held) { held = true; pg.note = pages.dataset.kind === 'thread' ? 'a new card arrived' : 'changed on the board'; pg.show(); }
     };
+    const after = () => { if (held && !inked()) redraw(); else pg.show(); };
+    const turn = pg.go; pg.go = n => { if (!inked()) turn(n); };
+    const header = () => { const r = document.querySelector('header').getBoundingClientRect(); return {x: r.left, y: r.top, width: r.width, height: r.height}; };
+    fast.addEventListener('click', async () => {
+      try { show(await paisho.ink(true, header())); why.textContent = ''; } catch (e) { why.textContent = e.message; read(); }
+    });
+    cancel.addEventListener('click', async () => {
+      kept = null; pg.note = '';
+      try { show(await paisho.ink(false)); } catch (e) { why.textContent = e.message; read(); }
+      after();
+    });
+    send.addEventListener('click', async () => {
+      send.disabled = cancel.disabled = true; at.textContent = 'sending';
+      try {
+        if (!kept) {
+          const r = pages.getBoundingClientRect();
+          kept = {k: pg.page, lines: (await paisho.strokes()).map(s => s.map((v, i) => v - (i % 2 ? r.top : r.left)))};
+          show(await paisho.ink(false));
+        }
+        if (!kept.lines.length) { kept = null; pg.note = 'nothing written'; }
+        else { await deliver(kept); pg.note = `sent page ${kept.k + 1}`; kept = null; }
+      } catch (e) {
+        pg.note = `not sent: ${e.message}`;
+      }
+      send.disabled = cancel.disabled = false; show(on); after();
+    });
     const pen = c => { c.lineWidth = 2.5; c.lineCap = 'round'; c.lineJoin = 'round'; c.strokeStyle = '#000'; };
     const stroke = (c, s) => {
       c.beginPath(); c.moveTo(s[0], s[1]);
@@ -179,55 +200,13 @@
       if (s.length === 2) c.lineTo(s[0] + 0.1, s[1]);
       c.stroke();
     };
-    pg.sized = () => {
-      ink.width = Math.round(pg.W * dpr); ink.height = Math.round(pg.H * dpr);
-      ink.style.width = `${pg.W}px`; ink.style.height = `${pg.H}px`;
-    };
-    pg.shown = () => {
-      if (held && !marked().length) return redraw();
-      send.disabled = marked().length === 0;
-      undo.disabled = !(strokes[pg.page] || []).length;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, pg.W, pg.H); pen(ctx);
-      (strokes[pg.page] || []).forEach(s => stroke(ctx, s));
-    };
-    undo.onclick = () => { (strokes[pg.page] || []).pop(); pg.show(); };
-    const point = e => { const r = ink.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
-    // A finger swipes, and the pen (or a mouse) writes. A finger that lands
-    // while the pen writes, or just after, is the hand resting on the screen.
-    ink.addEventListener('pointerdown', e => {
-      if (e.pointerType === 'touch') {
-        swipe = !line && !swipe && performance.now() - penUp > PALM ? {id: e.pointerId, x: e.clientX, y: e.clientY} : null;
-        return;
-      }
-      try { ink.setPointerCapture(e.pointerId); } catch {}
-      swipe = null; pg.note = '';
-      line = point(e); (strokes[pg.page] = strokes[pg.page] || []).push(line); pg.show();
-    });
-    ink.addEventListener('pointermove', e => {
-      if (!line || e.pointerType === 'touch') return;
-      const es = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
-      const n = line.length;
-      (es.length ? es : [e]).forEach(x => line.push(...point(x)));
-      ctx.beginPath(); ctx.moveTo(line[n - 2], line[n - 1]);
-      for (let i = n; i < line.length; i += 2) ctx.lineTo(line[i], line[i + 1]);
-      ctx.stroke();
-    });
-    const lift = e => {
-      if (e.pointerType === 'touch') {
-        if (swipe && swipe.id === e.pointerId && e.type === 'pointerup') pg.swipe(swipe.x, swipe.y, e.clientX, e.clientY);
-        swipe = null; return;
-      }
-      if (line) { line = null; penUp = performance.now(); pg.show(); }
-    };
-    ink.addEventListener('pointerup', lift);
-    ink.addEventListener('pointercancel', lift);
 
     // A page as a picture: the document, moved to that page, drawn into an
     // SVG image as the browser lays it out, then its pictures, then its
     // strokes on top. An SVG drawn as an image loads nothing from outside
     // itself, so each picture's place in the copy is an empty box its size,
     // and the picture is drawn from the page's own (n3 #3325).
-    const picture = async k => {
+    const picture = async (k, lines) => {
       const W = pg.W, H = pg.H;
       const box = document.createElement('div');
       box.style.cssText = `width:${W}px;height:${H}px;overflow:hidden;background:#fff`;
@@ -246,33 +225,21 @@
       g.drawImage(img, 0, 0, c.width, c.height);
       g.setTransform(dpr, 0, 0, dpr, 0, 0); pen(g);
       pics.forEach(([im, r]) => { if (im.naturalWidth) g.drawImage(im, r.left - d.left - k * W, r.top - d.top, r.width, r.height); });
-      strokes[k].forEach(s => stroke(g, s));
+      lines.forEach(s => stroke(g, s));
       return new Promise(r => c.toBlob(r, 'image/png'));
     };
-    send.onclick = async () => {
-      const {kind, id, name} = pages.dataset, ks = marked();
-      send.disabled = undo.disabled = true; at.textContent = 'sending';
-      try {
-        const urls = [];
-        for (const k of ks) {
-          const r = await fetch(`/upload?name=${encodeURIComponent(`${[kind, id].filter(Boolean).join('-')}-page-${k + 1}.png`)}`, {method: 'POST', headers: {'content-type': 'image/png'}, body: await picture(k)});
-          if (!r.ok) throw new Error(`upload ${r.status}`);
-          urls.push((await r.json()).url);
-        }
-        const nums = ks.map(k => k + 1), list = nums.length === 1 ? `page ${nums[0]}` : `pages ${nums.slice(0, -1).join(', ')} and ${nums.at(-1)}`;
-        const [to, body] = {
-          thread: [`/followup/${id}`, {[`fu${id}`]: `Marked up ${list} of this thread on the ${DEVICE}.`, [`fu${id}_images`]: urls.join(' ')}],
-          stack: [`/request?page=${encodeURIComponent(`/stacks/${id}/`)}`, {input: `Marked up ${list} of "${name}" on the ${DEVICE}.`, input_images: urls.join(' ')}],
-          new: ['/request', {input: `Wrote a new request on the ${DEVICE}.`, input_images: urls.join(' ')}],
-        }[kind];
-        const r = await fetch(to, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(body)});
-        if (!r.ok) throw new Error(`request ${r.status}`);
-        ks.forEach(k => { strokes[k] = []; });
-        pg.note = `sent ${list}`;
-      } catch (e) {
-        pg.note = `not sent: ${e.message}`;
-      }
-      pg.show();
+    const deliver = async ({k, lines}) => {
+      const {kind, id, name} = pages.dataset, page = `page ${k + 1}`;
+      const r = await fetch(`/upload?name=${encodeURIComponent(`${[kind, id].filter(Boolean).join('-')}-page-${k + 1}.png`)}`, {method: 'POST', headers: {'content-type': 'image/png'}, body: await picture(k, lines)});
+      if (!r.ok) throw new Error(`upload ${r.status}`);
+      const url = (await r.json()).url;
+      const [to, body] = {
+        thread: [`/followup/${id}`, {[`fu${id}`]: `Marked up ${page} of this thread on the Penstar.`, [`fu${id}_images`]: url}],
+        stack: [`/request?page=${encodeURIComponent(`/stacks/${id}/`)}`, {input: `Marked up ${page} of "${name}" on the Penstar.`, input_images: url}],
+        new: ['/request', {input: 'Wrote a new request on the Penstar.', input_images: url}],
+      }[kind];
+      const q = await fetch(to, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(body)});
+      if (!q.ok) throw new Error(`request ${q.status}`);
     };
     pg.layout();
   })();
@@ -290,15 +257,7 @@
 <script>
   // The list, a page at a time (pager, above). A tap opens what it lands on;
   // a swipe that starts on a link turns the page instead.
-  (() => {
-    const box = document.getElementById('pages'), pg = pager(box, document.getElementById('flow'));
-    let start = null, swiped = false;
-    box.addEventListener('pointerdown', e => { start = e.isPrimary ? {x: e.clientX, y: e.clientY} : null; swiped = false; });
-    box.addEventListener('pointerup', e => { if (start && e.isPrimary) swiped = pg.swipe(start.x, start.y, e.clientX, e.clientY); start = null; });
-    box.addEventListener('pointercancel', () => { start = null; });
-    box.addEventListener('click', e => { if (swiped) { e.preventDefault(); swiped = false; } }, true);
-    pg.layout();
-  })();
+  pager(document.getElementById('pages'), document.getElementById('flow')).layout();
 </script>
 {% endif %}
 <script>
