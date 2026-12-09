@@ -379,8 +379,13 @@
       // clear or wake
       const acts0 = c?.querySelector('.sv-thread-acts');
       const fu = acts0?.querySelector('.followup-box form.send-box'), fuIn = fu?.querySelector('input:not([type=hidden])');
-      link(card && box ? form : fu);
+      // a document has no follow-up box: Follow up there starts a new thread
+      // in the document, its place the picked clip, so pictures pasted here go
+      // with the request box, which holds them for it
+      const doc = c?.dataset.lane === 'stack' && !(card && box);
+      link(card && box ? form : fu || (doc ? document.querySelector('.request-area form.send-box') : null));
       if (!(card && box) && fu && t) rows.push({label: `Follow up \u201c${cut(t)}\u201d`, run: () => { put(fuIn, t); fu.requestSubmit(); }});
+      if (doc && t) rows.push({label: `Follow up \u201c${cut(t)}\u201d`, run: () => askNew(t)});
       const btns = acts0 ? [...acts0.querySelectorAll('button.act')].filter((b) => !/_open = !/.test(b.getAttribute('data-on:click__prevent') || '')) : [];
       const times = btns.filter((b) => /_open/.test(b.getAttribute('data-show') || '')).map((b) => ({label: 'Sleep ' + b.textContent.trim(), run: () => b.click()}));
       // Sleep… opens its times as a menu of their own (n2 #12530); Esc goes back
@@ -675,15 +680,26 @@
     };
     // a new filter is a new page, at the same place (n3 #3191)
     const filterTo = (ts) => { location.href = location.pathname + '?f=' + encodeURIComponent(ts.join(',')).replace(/%2C/g, ','); };
-    const newTask = () => {
-      const f = document.querySelector('.request-area form.send-box'), a = f?.getAttribute('data-on:submit');
-      // and what had focus, as its place (n3 #1392, #3191): /<stack>/<clip>,
-      // with @<version> for a document's clip; it joins no document
+    // what has focus, as a new thread's place (n3 #1392, #3191):
+    // /<stack>/<clip>, with @<version> for a document's clip
+    const placeOf = () => {
       const c = colOf(here), k = pickedCard(), card = k?.classList.contains('card') ? k.id.slice(2) : '';
       const v = k?.querySelector(':scope > .card-head .ver')?.dataset.verN || '1';
-      const pg = !c ? '' : pathOf(here, card) + (card && c.dataset.lane === 'stack' ? `@${v}` : '');
-      if (a) f.setAttribute('data-on:submit', a.replace(/\/request\?(?:page|focus)=[^']*/, `/request?focus=${encodeURIComponent(pg)}`));
+      return !c ? '' : pathOf(here, card) + (card && c.dataset.lane === 'stack' ? `@${v}` : '');
+    };
+    // N: the request box, the new thread joining no document
+    const newTask = () => {
+      const f = document.querySelector('.request-area form.send-box'), a = f?.getAttribute('data-on:submit');
+      if (a) f.setAttribute('data-on:submit', a.replace(/\/request\?(?:page|focus)=[^']*/, `/request?focus=${encodeURIComponent(placeOf())}`));
       window.n3New?.();
+    };
+    // Follow up in a document, and a PR document's Squash merge: your words
+    // posted at once as a new thread in the document, its place what has
+    // focus, with any pictures the request box holds for the menu
+    const askNew = (x) => {
+      const held = document.querySelector('.request-area form.send-box input[type=hidden]'), images = held?.value || '';
+      fetch(`/request?focus=${encodeURIComponent(placeOf())}&about=1`, {method: 'POST', headers: {'Content-Type': 'application/json', 'datastar-request': 'true'}, body: JSON.stringify({input: x, input_images: images})});
+      if (images) { window.n3ChipsSent?.(held.form); put(held, ''); }
     };
     const act = (word) => [...(cols().find((x) => x.dataset.thread === here)?.querySelectorAll('.sv-thread-acts button.act') || [])].find((b) => b.textContent.trim().toLowerCase() === word);
     // D doubles the width of the column you're on, and D again puts it back

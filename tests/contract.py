@@ -860,6 +860,13 @@ def focus_link(b, port):
     n = until(lambda: next((c for c in cards(port) if c["text"] == "lynx contract: started with N"), None), "the N request wasn't stored")
     assert n.get("focus") == f"/{s}/{clip}@1" and not n.get("about"), f"N kept {n.get('focus')!r}, about {n.get('about')!r}"
     assert not on_board(port, str(n["id"]), f"s{s}"), "a thread started with N joined the document"
+    pg.click(f"#c-{clip} .card-head .who"); pg.wait_for_timeout(300)
+    pg.keyboard.press("Meta+k"); pg.wait_for_timeout(500); pg.keyboard.type("lynx contract: asked about it"); pg.wait_for_timeout(300)
+    until(lambda: pg.evaluate("[...document.querySelectorAll('#niri-menu .choice')].some((e) => e.textContent.startsWith('Follow up'))"), "a document's Actions menu offers no Follow up for typed words")
+    pg.evaluate("[...document.querySelectorAll('#niri-menu .choice')].find((e) => e.textContent.startsWith('Follow up')).click()")
+    a = until(lambda: next((c for c in cards(port) if c["text"] == "lynx contract: asked about it"), None), "the document's Follow up wasn't stored")
+    assert a.get("focus") == f"/{s}/{clip}@1" and a.get("about"), f"Follow up kept {a.get('focus')!r}, about {a.get('about')!r}"
+    until(lambda: on_board(port, str(a["id"]), f"s{s}"), "a thread started with Follow up in a document didn't join it")
     pg.close()
 
 

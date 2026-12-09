@@ -489,7 +489,8 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
     ["POST" "/request"] => {
       let s = $raw | signals $req
       let text = $s.input? | default "" | str trim
-      if $text != "" { .append n3.request --meta {text: $text page: ($req.query.page? | default "") focus: ($req.query.focus? | default "") images: (images $s input) at: (now)} | ignore }
+      # about=1: the request joins the document its focus is in (Follow up in a document's Cmd+K menu)
+      if $text != "" { .append n3.request --meta {text: $text page: ($req.query.page? | default "") focus: ($req.query.focus? | default "") about: (($req.query.about? | default "") == "1") images: (images $s input) at: (now)} | ignore }
       {input: "" input_images: "" input_busy: false} | to datastar-patch-signals | to sse
     }
     # Fork (n3 #3222): a new thread from the card or clip id, forked in the
