@@ -47,8 +47,12 @@
   #doc img.sent { max-height: calc(var(--h) / 3); }
   #doc figure { margin: 16px 0; break-inside: avoid; }
   #doc pre { white-space: pre-wrap; font-size: 16px; }
-  #doc table { border-collapse: collapse; font-size: 17px; }
-  #doc th, #doc td { border: 1px solid #000; padding: 4px 8px; text-align: left; }
+  /* a table has no lines and a grey stripe on every other row, in a
+     narrower font, so more of each cell fits on a line (n3 #3080) */
+  #doc table { border-collapse: collapse; font: 16px/1.3 system-ui, sans-serif; }
+  #doc th, #doc td { padding: 2px 5px; text-align: left; vertical-align: top; }
+  #doc tbody tr:nth-child(odd) { background: #e4e4e4; }
+  #doc tr { break-inside: avoid; }
   #doc a { color: #000; }
   #doc .who { font: 700 16px/1.4 system-ui, sans-serif; margin: 0 0 4px; }
   #doc .steps { list-style: none; padding: 0; font-size: 18px; }
