@@ -12,7 +12,7 @@
   header { display: flex; align-items: center; gap: 16px; padding: 12px 16px; border-bottom: 1px solid #000; background: #fff; }
   header .name { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   header .at { font-size: 16px; white-space: nowrap; font-variant-numeric: tabular-nums; }
-  header button { font: inherit; font-size: 18px; color: #000; background: #fff; border: 2px solid #000; border-radius: 6px; padding: 6px 16px; }
+  header button, header .button { font: inherit; font-size: 18px; color: #000; background: #fff; border: 2px solid #000; border-radius: 6px; padding: 6px 16px; text-decoration: none; }
   header button:disabled { border-style: dashed; color: #666; }
   a { color: #000; }
   /* The connection: a dot, a word and the round trip. The dot is filled
@@ -57,7 +57,7 @@
   {% if read %}<a href="/">n3</a>{% endif %}
   <strong class="name">{% if read %}{{ read.name }}{% else %}n3{% endif %}</strong>
   <span class="at" id="at" role="status"></span>
-  {% if read %}<button id="undo" disabled>Undo</button><button id="send" disabled>Send</button>{% endif %}
+  {% if read %}<button id="undo" disabled>Undo</button><button id="send" disabled>Send</button>{% else %}<a class="button" href="/new">New</a>{% endif %}
   <span id="conn" class="conn" role="status" aria-live="polite"><span class="dot"></span><span class="word">connecting</span><span class="ms"></span></span>
 </header>
 <script>
@@ -116,10 +116,12 @@
 </main>
 <script>
   // Reading and marking up a stack or a thread (n3 #2979, #2996, #2999), a
-  // page at a time (pager, above). The pen writes on the page, and each page
-  // keeps its own strokes. Send draws each marked page, text and ink, into a
-  // PNG, uploads them, and files them: on a thread as a follow-up, on a
-  // stack as a request sent from it, so its thread joins it.
+  // page at a time (pager, above), or writing on the blank page New opens
+  // (n3 #3325). The pen writes on the page, and each page keeps its own
+  // strokes. Send draws each marked page, text and ink, into a PNG, uploads
+  // them, and files them: on a thread as a follow-up, on a stack as a
+  // request sent from it, so its thread joins it, and from New as a request
+  // sent from no stack.
   (() => {
     const pages = document.getElementById('pages'), doc = document.getElementById('doc'), ink = document.getElementById('ink');
     const at = document.getElementById('at'), send = document.getElementById('send'), undo = document.getElementById('undo');
@@ -205,16 +207,17 @@
       try {
         const urls = [];
         for (const k of ks) {
-          const r = await fetch(`/upload?name=${encodeURIComponent(`${kind}-${id}-page-${k + 1}.png`)}`, {method: 'POST', headers: {'content-type': 'image/png'}, body: await picture(k)});
+          const r = await fetch(`/upload?name=${encodeURIComponent(`${[kind, id].filter(Boolean).join('-')}-page-${k + 1}.png`)}`, {method: 'POST', headers: {'content-type': 'image/png'}, body: await picture(k)});
           if (!r.ok) throw new Error(`upload ${r.status}`);
           urls.push((await r.json()).url);
         }
         const nums = ks.map(k => k + 1), list = nums.length === 1 ? `page ${nums[0]}` : `pages ${nums.slice(0, -1).join(', ')} and ${nums.at(-1)}`;
-        const r = kind === 'thread'
-          ? await fetch(`/followup/${id}`, {method: 'POST', headers: {'content-type': 'application/json'},
-              body: JSON.stringify({[`fu${id}`]: `Marked up ${list} of this thread on the Penstar.`, [`fu${id}_images`]: urls.join(' ')})})
-          : await fetch(`/request?page=${encodeURIComponent(`/stacks/${id}/`)}`, {method: 'POST', headers: {'content-type': 'application/json'},
-              body: JSON.stringify({input: `Marked up ${list} of "${name}" on the Penstar.`, input_images: urls.join(' ')})});
+        const [to, body] = {
+          thread: [`/followup/${id}`, {[`fu${id}`]: `Marked up ${list} of this thread on the Penstar.`, [`fu${id}_images`]: urls.join(' ')}],
+          stack: [`/request?page=${encodeURIComponent(`/stacks/${id}/`)}`, {input: `Marked up ${list} of "${name}" on the Penstar.`, input_images: urls.join(' ')}],
+          new: ['/request', {input: 'Wrote a new request on the Penstar.', input_images: urls.join(' ')}],
+        }[kind];
+        const r = await fetch(to, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(body)});
         if (!r.ok) throw new Error(`request ${r.status}`);
         ks.forEach(k => { strokes[k] = []; });
         pg.note = `sent ${list}`;

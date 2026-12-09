@@ -8,7 +8,9 @@
 # opens a thread or a stack, as the board's own address does (n3 #3191),
 # in pages to turn and write on in ink; Send posts the marked
 # pages as pictures through the board's own /upload, then /followup for a
-# thread or /request for a stack.
+# thread or /request for a stack. /new, opened with New on the list, is a
+# blank page to write a new request on, which Send files as a request sent
+# from no stack (n3 #3325).
 #
 # /count is a test of a stream the Penstar holds open (n3 #3077): a number
 # that fills the page, which the board counts up once a second over
@@ -84,6 +86,7 @@ export def route [req: record]: nothing -> any {
         {threads: (threads $b) stacks: $stacks} | .mj ($TPL | path join index.html)
       }
     }
+    ["GET" "/new"] => { {read: {kind: new id: "" name: "New request"} sections: []} | .mj ($TPL | path join index.html) }
     ["GET" "/count"] => { open --raw ($TPL | path join count.html) | metadata set { merge {'http.response': {headers: {'content-type': 'text/html; charset=utf-8' 'cache-control': 'no-store'}}} } }
     _ => null
   }
