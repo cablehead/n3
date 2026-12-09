@@ -292,7 +292,7 @@ def bare-codes []: string -> list<record<n: int, code: string>> {
   card-lines
   | where {|l| not $l.fenced and not ($l.text | str starts-with '# ') }
   | each {|l|
-    $l.text | str replace --all --regex '\[[^\]]*\]\([^)]*\)' '' | str replace --all --regex '`[^`]*`' ''
+    $l.text | str replace --all --regex '\[[^\]]*\]\([^)]*\)' '' | str replace --all --regex '`[^`]*`' '' | str replace --all --regex '<[a-z][^>]*>' ''
     | parse --regex '(?<code>\bHER-\d{3,5}\b|\b(?:PR|[Cc]lip|[Ss]tack|[Dd]ocument) #?\d{2,5}\b|(?<![\w/&])#\d{3,5}\b)'
     | each {|m| {n: $l.n, code: $m.code} }
   }
@@ -343,7 +343,7 @@ def phrase-cells []: string -> list<record<n: int, cell: string>> {
 def card-breaks []: string -> list<string> {
   let text = $in
   if ($text | str trim | is-empty) { return ["empty: a card needs text"] }
-  [($text | lint-prose) ($text | lint-tables) ($text | diagrams | each {|d| $d | lint-diagram } | flatten)] | flatten
+  [($text | lint-prose) ($text | lint-tables) ($text | diagrams | each {|d| $d | lint-diagram } | flatten) ($text | lint-pr)] | flatten
 }
 
 # prose: whole sentences that say the thing, in plain ASCII
@@ -369,6 +369,38 @@ def lint-prose []: string -> list<string> {
 # a table: tabular data, every cell a value
 def lint-tables []: string -> list<string> {
   phrase-cells | each {|c| $"table-prose: line ($c.n): \"($c.cell)\" is a phrase; a table is for tabular data, every cell a value, so say it in sentences" }
+}
+
+# a pull request's status, <p data-pr data-state> (n3 #1266): its one badge
+# is its state's, the first state in this list that holds, the one thing
+# between it and merged; /design's pr card page draws the list
+const PR_STATES = [
+  [state class text say];
+  [merged st-info '^merged$' 'merged']
+  [closed st-neutral '^closed$' 'closed']
+  [draft st-neutral '^draft$' 'draft']
+  [conflicts st-error '^conflicts$' 'conflicts']
+  [checks-failing st-error '^\d+ checks? failing$' '2 checks failing']
+  [checks-running st-neutral '^checks running$' 'checks running']
+  [changes-requested st-warn '^changes requested$' 'changes requested']
+  [needs-review st-warn '^needs review$' 'needs review']
+  [behind st-warn '^behind \S+$' 'behind main']
+  [checking st-neutral '^checking$' 'checking']
+  [ready st-ok '^ready to merge$' 'ready to merge']
+]
+def lint-pr []: string -> list<string> {
+  $in | lines | enumerate | where {|l| $l.item =~ '<p data-pr=' } | each {|l|
+    let state = $l.item | parse -r 'data-state="(?<s>[^"]*)"' | get 0?.s | default ""
+    let badges = $l.item | parse -r '<span class="badge (?<c>st-[a-z]+)">(?<t>[^<]*)</span>'
+    let want = $PR_STATES | where state == $state | get 0?
+    if $want == null {
+      [$"pr: line ($l.index + 1): \"($state)\" is not a PR state; data-state is one of ($PR_STATES | get state | str join ', ')"]
+    } else if ($badges | length) != 1 {
+      [$"pr: line ($l.index + 1): a PR's status has one badge, its state's; this has ($badges | length)"]
+    } else if $badges.0.c != $want.class or not ($badges.0.t =~ $want.text) {
+      [$"pr: line ($l.index + 1): ($state)'s badge is <span class=\"badge ($want.class)\">($want.say)</span>, not one of class ($badges.0.c) saying \"($badges.0.t)\""]
+    } else { [] }
+  } | flatten
 }
 
 # a card's mermaid diagrams, each with the line its fence opens on

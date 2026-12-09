@@ -86,7 +86,7 @@ export const CATALOG = [
   {slug: "snoozed" title: "snoozed" desc: "a task waiting on something outside (CI, a release, a time), quiet until it moves."}
   {slug: "stashed" title: "stashed" desc: "a thread put away until something ends it: a time (Sleep), or another thread finishing; its column says which."}
   {slug: "markdown" title: "markdown" desc: "everything a card can say: headings, lists, links, code, a table, a quote and a diagram; a click on a table's header sorts it."}
-  {slug: "pr-card" title: "pr card" desc: "a pull request: one badge for its state, then lines removed and added for each kind of file."}
+  {slug: "pr-card" title: "pr card" desc: "a pull request's document: its status clip, with one badge for its state and its lines added and removed, then a treemap of its new lines by file, each box a link to that file's diff."}
   {slug: "document" title: "document" desc: "a stack: a column of clips, each edited in place, with its tags."}
   {slug: "clear" title: "clear" desc: "Clear on a column: it fades and lifts, then the server's update removes it and the row closes up. With the live stream down, no update comes, and its space stays."}
   {slug: "far" title: "far column" desc: "a column more than 5 columns from the middle of your screen: it keeps its place in the row, empty, and the stream fills it in once you move or scroll near it."}
@@ -266,36 +266,39 @@ export def stories [slug: string]: nothing -> list {
     ]
     # the PR states clip, moved here from the pr card document (n3 #1331)
     "pr-card" => [
-      {label: "a PR card: its state badge, then lines removed and added for each kind of file" frames: {|b| [
-        {topic: "n3.clip" meta: {type: "html" text: r#'<p data-pr="yoke #6" data-state="merged" data-checks="green"><a href="https://github.com/cablehead/yoke/pull/6"><strong>yoke #6</strong></a> <span class="badge st-info">merged</span></p>
-<svg viewBox="0 0 400 66" width="100%" role="img" aria-label="dependencies 17 removed, 17 added; CI 1 removed, 3 added">
-<text x="0" y="15" font-size="12" fill="currentColor">dependencies</text>
-<rect x="155" y="4" width="85" height="14" fill="var(--error-7)"/><rect x="240" y="4" width="85" height="14" fill="var(--ok-7)"/>
-<text x="0" y="37" font-size="12" fill="currentColor">CI</text>
-<rect x="235" y="26" width="5" height="14" fill="var(--error-7)"/><rect x="240" y="26" width="15" height="14" fill="var(--ok-7)"/>
-<line x1="240" y1="0" x2="240" y2="44" stroke="currentColor" stroke-width="1"/>
-<text x="155" y="60" font-size="12" fill="currentColor">&#8722;18</text><text x="325" y="60" font-size="12" fill="currentColor" text-anchor="end">+20</text>
-</svg>
-<p>Fixes 10 of 30 security alerts.</p>'# at: (ago 10)}}
-        {topic: "n3.stack" meta: {name: "the pr card" clips: [($b + 1)] at: (ago 10)}}
+      {label: "a pull request's document: its status clip, a treemap of its new lines by file, then a clip for each file's diff, which its box links to" frames: {|b| [
+        {topic: "n3.clip" meta: {type: "html" text: "**[yoke PR #6](https://github.com/cablehead/yoke/pull/6): deps: bump the lockfile**\n\n<p data-pr=\"yoke #6\" data-state=\"ready\"><span class=\"badge st-ok\">ready to merge</span> <span class=\"added\">+20</span> <span class=\"removed\">&minus;18</span></p>\n\n- Branch: `deps-work`, into `main`" at: (ago 10)}}
+        {topic: "n3.clip" meta: {type: "Markdown" text: $"New lines by file:\n\n```mermaid\ntreemap-beta\n\"Dependencies\"\n  \"[Cargo.lock]\(/($b + 5)/($b + 3)\)\": 17\n\"CI\"\n  \"[ci.yml]\(/($b + 5)/($b + 4)\)\": 3\n```" at: (ago 10)}}
+        {topic: "n3.clip" meta: {type: "Markdown" text: "```diff\ndiff --git a/Cargo.lock b/Cargo.lock\n-version = \"0.3.1\"\n+version = \"0.3.2\"\n```" at: (ago 10)}}
+        {topic: "n3.clip" meta: {type: "Markdown" text: "```diff\ndiff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml\n+      - run: cargo audit\n```" at: (ago 10)}}
+        {topic: "n3.stack" meta: {name: "yoke #6 deps: bump the lockfile" clips: [($b + 1) ($b + 2) ($b + 3) ($b + 4)] at: (ago 10)}}
       ] }}
+      {label: "a status clip in each state: the badge names the first state that holds" frames: {|b| [
+        {topic: "n3.clip" meta: {type: "html" text: "**[xs PR #218](https://github.com/cablehead/xs/pull/218): docs: a wider search box**\n\n<p data-pr=\"xs #218\" data-state=\"checks-running\"><span class=\"badge st-neutral\">checks running</span> <span class=\"added\">+12</span> <span class=\"removed\">&minus;3</span></p>\n\n- Branch: `docs-work`, into `main`" at: (ago 10)}}
+        {topic: "n3.clip" meta: {type: "html" text: "**[xs PR #219](https://github.com/cablehead/xs/pull/219): fix: the terminal keeps its size**\n\n<p data-pr=\"xs #219\" data-state=\"conflicts\"><span class=\"badge st-error\">conflicts</span> <span class=\"added\">+40</span> <span class=\"removed\">&minus;22</span></p>\n\n- Branch: `fix-work`, into `main`" at: (ago 10)}}
+        {topic: "n3.clip" meta: {type: "html" text: "**[xs PR #220](https://github.com/cablehead/xs/pull/220): feat: a copy button on each code block**\n\n<p data-pr=\"xs #220\" data-state=\"needs-review\"><span class=\"badge st-warn\">needs review</span> <span class=\"added\">+7</span> <span class=\"removed\">&minus;1</span></p>\n\n- Branch: `feat-work`, into `main`" at: (ago 10)}}
+        {topic: "n3.clip" meta: {type: "html" text: "**[xs PR #221](https://github.com/cablehead/xs/pull/221): docs: link previews carry a hash**\n\n<p data-pr=\"xs #221\" data-state=\"merged\"><span class=\"badge st-info\">merged</span> <span class=\"added\">+5</span> <span class=\"removed\">&minus;4</span></p>\n\n- Branch: `docs-work`, into `main`" at: (ago 10)}}
+        {topic: "n3.stack" meta: {name: "xs pull requests" clips: [($b + 1) ($b + 2) ($b + 3) ($b + 4)] at: (ago 10)}}
+      ] }}
+      # the lint the card check runs on a status clip (engine.nu, n3 #1266)
+      {label: "a status clip's lint: its one badge is its state's" html: (lint-code pr)}
       {label: "a PR's states, each with its badge" frames: {|b| [
         {topic: "n3.clip" meta: {type: "html" text: r#'<h2>PR states</h2>
 <p>One badge per PR, for the first state in this list that holds: the one thing standing between it and merged.</p>
 <table>
-<thead><tr><th>State</th><th>GitHub says</th><th>Badge</th></tr></thead>
+<thead><tr><th>State</th><th>data-state</th><th>GitHub says</th><th>Badge</th></tr></thead>
 <tbody>
-<tr><td>merged</td><td><code>MERGED</code></td><td><span class="badge st-info">merged</span></td></tr>
-<tr><td>closed</td><td><code>CLOSED</code></td><td><span class="badge st-neutral">closed</span></td></tr>
-<tr><td>draft</td><td><code>isDraft</code></td><td><span class="badge st-neutral">draft</span></td></tr>
-<tr><td>conflicts</td><td><code>DIRTY</code></td><td><span class="badge st-error">conflicts</span></td></tr>
-<tr><td>checks failing</td><td><code>UNSTABLE</code></td><td><span class="badge st-error">2 checks failing</span></td></tr>
-<tr><td>checks running</td><td>pending checks</td><td><span class="badge st-neutral">checks running</span></td></tr>
-<tr><td>changes requested</td><td><code>CHANGES_REQUESTED</code></td><td><span class="badge st-warn">changes requested</span></td></tr>
-<tr><td>needs review</td><td><code>BLOCKED</code></td><td><span class="badge st-warn">needs review</span></td></tr>
-<tr><td>behind its base</td><td><code>BEHIND</code></td><td><span class="badge st-warn">behind main</span></td></tr>
-<tr><td>still working it out</td><td><code>UNKNOWN</code></td><td><span class="badge st-neutral">checking</span></td></tr>
-<tr><td>ready to merge</td><td><code>CLEAN</code></td><td><span class="badge st-ok">ready to merge</span></td></tr>
+<tr><td>merged</td><td><code>merged</code></td><td><code>MERGED</code></td><td><span class="badge st-info">merged</span></td></tr>
+<tr><td>closed</td><td><code>closed</code></td><td><code>CLOSED</code></td><td><span class="badge st-neutral">closed</span></td></tr>
+<tr><td>draft</td><td><code>draft</code></td><td><code>isDraft</code></td><td><span class="badge st-neutral">draft</span></td></tr>
+<tr><td>conflicts</td><td><code>conflicts</code></td><td><code>DIRTY</code></td><td><span class="badge st-error">conflicts</span></td></tr>
+<tr><td>checks failing</td><td><code>checks-failing</code></td><td><code>UNSTABLE</code></td><td><span class="badge st-error">2 checks failing</span></td></tr>
+<tr><td>checks running</td><td><code>checks-running</code></td><td>pending checks</td><td><span class="badge st-neutral">checks running</span></td></tr>
+<tr><td>changes requested</td><td><code>changes-requested</code></td><td><code>CHANGES_REQUESTED</code></td><td><span class="badge st-warn">changes requested</span></td></tr>
+<tr><td>needs review</td><td><code>needs-review</code></td><td><code>BLOCKED</code></td><td><span class="badge st-warn">needs review</span></td></tr>
+<tr><td>behind its base</td><td><code>behind</code></td><td><code>BEHIND</code></td><td><span class="badge st-warn">behind main</span></td></tr>
+<tr><td>still working it out</td><td><code>checking</code></td><td><code>UNKNOWN</code></td><td><span class="badge st-neutral">checking</span></td></tr>
+<tr><td>ready to merge</td><td><code>ready</code></td><td><code>CLEAN</code></td><td><span class="badge st-ok">ready to merge</span></td></tr>
 </tbody></table>
 <p>Blue is done, to your satisfaction: merged. Green is ready for you to finish. Red stops a merge, amber waits on a person, grey waits on CI or is out of play. The badge names the cause, so "2 checks failing" rather than "unstable".</p>'# at: (ago 10)}}
         {topic: "n3.stack" meta: {name: "the pr card" clips: [($b + 1)] at: (ago 10)}}
