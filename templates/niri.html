@@ -172,8 +172,9 @@
     const settle = (c, smooth) => {
       const row = c.parentElement, all = cols(), gap = parseFloat(getComputedStyle(row).columnGap) || 0;
       const lo = all[0].offsetLeft - gap, hi = all.at(-1).offsetLeft + all.at(-1).offsetWidth + gap - row.clientWidth;
-      const mid = c.offsetLeft + (c.offsetWidth - row.clientWidth) / 2;
-      row.scrollTo({left: Math.max(lo, Math.min(hi, mid)), behavior: smooth ? 'smooth' : 'auto'});
+      const mid = c.offsetLeft + (c.offsetWidth - row.clientWidth) / 2, left = Math.max(lo, Math.min(hi, mid));
+      if (smooth && Math.abs(left - row.scrollLeft) >= 1) sliding(left);
+      row.scrollTo({left, behavior: smooth ? 'smooth' : 'auto'});
     };
     const scroller = (c) => c.querySelector(':scope > :is(.stack-clips, .thread-cards)') || c;
     // a column's cards, in order; a stack's head comes first: picked, a
@@ -200,11 +201,13 @@
     // the middle of the screen, and which are double width, and the stream
     // fills in the columns near it; as you move, and as the row scrolls
     // under a trackpad, at most one report each 40 ms, and again when the
-    // stream opens
-    let told = '', toldAt = 0, tellT = 0, seq = 0;
+    // stream opens. A slide (H, L, Shift H, Shift L) reports where it will
+    // stop as it starts, and nothing while it runs, so the columns it passes
+    // aren't filled for nothing, and no fill lands mid-slide (n3 #3927)
+    let told = '', toldAt = 0, tellT = 0, seq = 0, slideTo = null, slideT = 0;
     const middle = () => {
       const all = cols(), row = all[0]?.parentElement; if (!row) return here;
-      const mid = row.scrollLeft + row.clientWidth / 2;
+      const mid = (slideTo ?? row.scrollLeft) + row.clientWidth / 2;
       return all.find((c) => c.offsetLeft <= mid && mid < c.offsetLeft + c.offsetWidth)?.dataset.thread || here;
     };
     const tell = () => {
@@ -219,7 +222,11 @@
       fetch(`/view/${view}`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({...JSON.parse(msg), seq: ++seq})}).catch(() => { told = ''; });
     };
     const opened = window.n3OnOpen; window.n3OnOpen = () => { opened?.(); told = ''; tell(); };
-    box.addEventListener('scroll', (e) => { if (e.target.id === 'niri-cols') tell(); }, true);
+    // a slide is over when the row ends its scroll, or has been still a while
+    const slid = () => { clearTimeout(slideT); if (slideTo === null) return; slideTo = null; tell(); };
+    const sliding = (left) => { slideTo = left; clearTimeout(slideT); slideT = setTimeout(slid, 150); };
+    box.addEventListener('scroll', (e) => { if (e.target.id !== 'niri-cols') return; if (slideTo !== null) sliding(slideTo); tell(); }, true);
+    box.addEventListener('scrollend', (e) => { if (e.target.id === 'niri-cols') slid(); }, true);
     const markCard = () => { const k = pickedCard(); for (const x of box.querySelectorAll(':is(.card, .stack-head).picked')) if (x !== k) x.classList.remove('picked'); k?.classList.add('picked'); keepSpot(); };
     const remember = () => { seenAt = {}; for (const c of cols()) seenAt[c.dataset.thread] = at(c); markCard(); };
     // the footer's Actions and place, and the menu, follow the picked column
@@ -299,7 +306,7 @@
       const t1 = performance.now();
       drawTabs();
       const t2 = performance.now();
-      keepSpot(); tell();
+      keepSpot();
       const t3 = performance.now();
       // a column opens at its newest card, and follows new ones
       all.forEach((c) => { if (c.classList.contains('far')) { delete seen[c.dataset.thread]; return; } const n = +c.dataset.n, list = scroller(c); if (seen[c.dataset.thread] !== n) { seen[c.dataset.thread] = n; list.scrollTop = list.scrollHeight; } });
@@ -320,6 +327,8 @@
         else settle(all[i], slide);
         t6 = performance.now();
       }
+      // after the slide starts, so the report names where it stops
+      tell();
       const ms = (a, b) => Math.round((b - a) * 10) / 10;
       window.n3LastMark = {mark: ms(t0, t1), tabs: ms(t1, t2), spot: ms(t2, t3), count: ms(t3, t4), layout: ms(t4, t5), slide: ms(t5, t6)};
       // The picked column glided though it kept its place: it shouldn't, so

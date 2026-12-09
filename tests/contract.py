@@ -1617,6 +1617,22 @@ def board_window(b, port):
     pg.close()
 
 
+def board_slide(b, port):
+    # Shift L across the row reports where it stops, once, as it starts
+    # (n3 #3927); before, it reported each column it passed, at most every
+    # 40 ms, and their fills landed mid-slide
+    for i in range(16): request(port, f"Slide thread {i}?")
+    pg = page(b, port)
+    pg.keyboard.press("Shift+H"); pg.wait_for_timeout(1500)
+    pg.evaluate("""() => { window.__posts = []; const f0 = window.fetch; window.__t0 = performance.now();
+      window.fetch = function (u, o) { if (String(u).includes('/view/')) window.__posts.push([Math.round(performance.now() - window.__t0), JSON.parse(o.body).focus]); return f0.apply(this, arguments); }; }""")
+    pg.keyboard.press("Shift+L"); pg.wait_for_timeout(2500)
+    got = pg.evaluate("""() => { const row = document.getElementById('niri-cols'), all = [...row.querySelectorAll('.niri-col')], mid = row.scrollLeft + row.clientWidth / 2;
+      return {posts: window.__posts, middle: all.find((c) => c.offsetLeft <= mid && mid < c.offsetLeft + c.offsetWidth)?.dataset.thread, moved: row.scrollLeft}; }""")
+    pg.close()
+    assert len(got["posts"]) == 1 and got["posts"][0][1] == got["middle"] and got["posts"][0][0] < 100, f"Shift L didn't report once, as it started, the column it stopped on: {got}"
+
+
 def visuals_row(b, port):
     if mermaid_drawer() is None: return  # diagrams are drawn only where n3-mermaid is built
     t = request(port, "How are the two documents laid out?")
@@ -1735,7 +1751,7 @@ def pages_draw(b, port):
 CHECKS = {"board.draws": board_draws, "pages.draw": pages_draw, "send.new": send_new, "share.target": share_target, "share.screenshots": share_screenshots, "paisho.ink": paisho_ink, "penstar.fastink": penstar_fastink, "penstar.page": penstar_page, "penstar.count": penstar_count, "penstar.read": penstar_read, "penstar.tables": penstar_tables, "penstar.end": penstar_end, "penstar.new": penstar_new, "penstar.live": penstar_live, "iphone.page": iphone_page, "respond.inflight": respond_inflight, "ask.pick": ask_pick,
           "followup.menu": followup_menu, "clear.leaves": clear_leaves, "stash.returns": stash_returns, "tag.filter": tag_filter, "tag.prefix": tag_prefix, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
           "board.idle": board_idle, "focus.document": focus_document, "stack.diff": stack_diff, "tab.focus": tab_focus, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.head": keys_head, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "numbers.made": numbers_made, "rename.doc": rename_doc, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "thread.tab": thread_tab,
-          "doc.title": doc_title, "doc.projected": doc_projected, "live.column": live_column, "live.move": live_move, "row.still": row_still, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "design.draws": design_draws, "chart.palette": chart_palette, "board.window": board_window, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "treemap.zoom": treemap_zoom, "treemap.links": treemap_links, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "start.kept": start_kept, "real.store": real_store}
+          "doc.title": doc_title, "doc.projected": doc_projected, "live.column": live_column, "live.move": live_move, "row.still": row_still, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "design.draws": design_draws, "chart.palette": chart_palette, "board.window": board_window, "board.slide": board_slide, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "treemap.zoom": treemap_zoom, "treemap.links": treemap_links, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "start.kept": start_kept, "real.store": real_store}
 
 
 def main():
