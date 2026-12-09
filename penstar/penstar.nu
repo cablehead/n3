@@ -55,7 +55,7 @@ def thread-cards [b: record, id: string]: nothing -> list {
   $b.cards | values | where {|c| ($c.id | into string) == $id or $c.re == $id } | sort-by id | each {|c|
     let who = if $c.kind == request { "You" } else { "Engine" }
     let steps = $c.steps | each {|s| $"<li>(if $s.done { '&#10003;' } else { '&#9744;' }) ($s.label | view esc-html)</li>" } | str join ""
-    let pics = $c.images | each {|u| $"<img src=\"($u)\" alt=\"sent with it\">" } | str join ""
+    let pics = $c.images | each {|u| $"<img class=\"sent\" src=\"($u)\" alt=\"sent with it\">" } | str join ""
     let choices = if ($c.choices | is-empty) { "" } else { $"<p class=\"choices\">Choices: ($c.choices | each { view esc-html } | str join ' | ')(if $c.answer != '' { $' (picked: ($c.answer | view esc-html))' } else { '' })</p>" }
     let html = ($c.text | view clip-html) + (if $steps == "" { "" } else { $"<ul class=\"steps\">($steps)</ul>" }) + $pics + $choices
     {id: $c.id label: $"($who), (hhmm $c.at)" html: $html}

@@ -42,6 +42,9 @@
   #doc .clip + .clip { border-top: 1px solid #000; margin-top: 24px; padding-top: 8px; }
   #doc h1, #doc h2, #doc h3 { font-family: system-ui, sans-serif; line-height: 1.25; break-after: avoid; }
   #doc img, #doc svg, #doc video { max-width: 100%; max-height: calc(var(--h) - 64px); height: auto; }
+  /* a picture sent with a card, a third of the page tall, so it stays on
+     the page with its card (n3 #3325) */
+  #doc img.sent { max-height: calc(var(--h) / 3); }
   #doc figure { margin: 16px 0; break-inside: avoid; }
   #doc pre { white-space: pre-wrap; font-size: 16px; }
   #doc table { border-collapse: collapse; font-size: 17px; }
@@ -181,13 +184,18 @@
     ink.addEventListener('pointercancel', lift);
 
     // A page as a picture: the document, moved to that page, drawn into an
-    // SVG image as the browser lays it out, then its strokes on top.
+    // SVG image as the browser lays it out, then its pictures, then its
+    // strokes on top. An SVG drawn as an image loads nothing from outside
+    // itself, so each picture's place in the copy is an empty box its size,
+    // and the picture is drawn from the page's own (n3 #3325).
     const picture = async k => {
       const W = pg.W, H = pg.H;
       const box = document.createElement('div');
       box.style.cssText = `width:${W}px;height:${H}px;overflow:hidden;background:#fff`;
       const css = document.createElement('style'); css.textContent = document.getElementById('doc-css').textContent;
       const copy = doc.cloneNode(true); copy.style.transform = `translateX(${-k * W}px)`;
+      const d = doc.getBoundingClientRect(), pics = [...doc.querySelectorAll('img')].map(im => [im, im.getBoundingClientRect()]);
+      copy.querySelectorAll('img').forEach((im, i) => { const r = pics[i][1], s = document.createElement('span'); s.style.cssText = `display:inline-block;width:${r.width}px;height:${r.height}px`; im.replaceWith(s); });
       box.append(css, copy);
       const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W * dpr}" height="${H * dpr}" viewBox="0 0 ${W} ${H}"><foreignObject width="${W}" height="${H}">${new XMLSerializer().serializeToString(box)}</foreignObject></svg>`;
       const img = new Image();
@@ -198,6 +206,7 @@
       g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
       g.drawImage(img, 0, 0, c.width, c.height);
       g.setTransform(dpr, 0, 0, dpr, 0, 0); pen(g);
+      pics.forEach(([im, r]) => { if (im.naturalWidth) g.drawImage(im, r.left - d.left - k * W, r.top - d.top, r.width, r.height); });
       strokes[k].forEach(s => stroke(g, s));
       return new Promise(r => c.toBlob(r, 'image/png'));
     };

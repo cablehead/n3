@@ -10,7 +10,7 @@ WORK_DIR holds the two stores and the servers' logs; its path must stay
 short, as an xs store's socket can't be made at a path over about 104
 characters on macOS. The results go to WORK_DIR/results.json.
 """
-import json, os, re, shutil, subprocess, sys, time, urllib.parse, urllib.request
+import json, os, re, shutil, subprocess, sys, time, urllib.parse, urllib.request, zlib
 from playwright.sync_api import sync_playwright
 
 N3, WORK = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2])
@@ -52,8 +52,8 @@ def until(test, what, timeout=8):
     raise AssertionError(what)
 
 
-def request(port, text, page=""):
-    http(port, "/request" + (f"?page={urllib.request.quote(page, safe='')}" if page else ""), {"input": text})
+def request(port, text, page="", images=""):
+    http(port, "/request" + (f"?page={urllib.request.quote(page, safe='')}" if page else ""), {"input": text, "input_images": images})
     t = until(lambda: next((str(c["id"]) for c in cards(port) if c["text"] == text and not c.get("re")), None), f"request not stored: {text}")
     # and drawn: /cards.json answers from the fold at once, and the columns
     # actor draws the column a moment later (n3 #2824)
@@ -145,10 +145,19 @@ def penstar_count(b, port):
     ctx.close()
 
 
+def black_png(w, h):
+    # a black PNG, w by h, made with the standard library
+    chunk = lambda kind, data: len(data).to_bytes(4, "big") + kind + data + zlib.crc32(kind + data).to_bytes(4, "big")
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", w.to_bytes(4, "big") + h.to_bytes(4, "big") + bytes([8, 0, 0, 0, 0]))
+            + chunk(b"IDAT", zlib.compress(b"\0" * (w + 1) * h)) + chunk(b"IEND", b""))
+
+
 def penstar_read(b, port):
     for i in range(16): document(port, f"Penstar list {i}")
     s = document(port, "Penstar read", clips=6)
-    t = request(port, "Penstar thread to read")
+    # the thread's request comes with a picture, as tall as a phone's screenshot
+    up = urllib.request.Request(f"http://127.0.0.1:{port}/upload?name=sent.png", data=black_png(1200, 1600), headers={"Content-Type": "image/png"})
+    t = request(port, "Penstar thread to read", images=json.loads(urllib.request.urlopen(up, timeout=30).read())["url"])
     respond(port, t, {"text": "An answer the Penstar shows.", "status": "done"})
     ctx = b.new_context(user_agent=PENSTAR_UA, viewport={"width": 930, "height": 1240})
     pg = ctx.new_page(); home = f"http://127.0.0.1:{port}/"; pg.goto(home)
@@ -197,10 +206,22 @@ def penstar_read(b, port):
     # a thread reads with its answers, and marks on it are a follow-up
     pg.goto(f"http://127.0.0.1:{port}/{t}"); pg.wait_for_selector("#ink")
     assert "An answer the Penstar shows." in pg.inner_text("#doc"), "the thread's answer isn't shown"
+    # the picture sent with the request stays on page 1, with its card and the answer (n3 #3325)
+    pg.wait_for_function("document.querySelector('#doc img.sent').complete")
+    pic = pg.evaluate("""() => { const p = document.getElementById('pages').getBoundingClientRect(), r = document.querySelector('#doc img.sent').getBoundingClientRect();
+      return {x: r.left - p.left, y: r.top - p.top, w: r.width, h: r.height, W: p.width, answer: [...document.querySelectorAll('#doc .clip')].at(-1).getBoundingClientRect().left - p.left}; }""")
+    assert 0 <= pic["x"] < pic["W"] and 0 <= pic["answer"] < pic["W"] and pic["h"] > 100, f"the picture or the answer isn't on page 1: {pic}"
     mark()
-    ctx.close()
     f = until(lambda: next((c for c in cards(port) if c.get("re") == t and c["text"] == "Marked up page 1 of this thread on the Penstar."), None), "the marked thread wasn't followed up")
     assert len(f.get("images") or []) == 1, f
+    # the marked page has the sent picture drawn on it where it sat, not left out
+    dark = pg.evaluate("""async ([u, x, y, w, h]) => { const im = new Image(); im.src = u; await im.decode();
+      const s = im.naturalWidth / document.getElementById('pages').clientWidth, c = document.createElement('canvas');
+      c.width = im.naturalWidth; c.height = im.naturalHeight; const g = c.getContext('2d'); g.drawImage(im, 0, 0);
+      const d = g.getImageData((x + 8) * s, (y + 8) * s, (w - 16) * s, (h - 16) * s).data;
+      let sum = 0; for (let i = 0; i < d.length; i += 4) sum += d[i]; return sum / (d.length / 4); }""", [f["images"][0], pic["x"], pic["y"], pic["w"], pic["h"]])
+    assert dark < 40, f"the marked page leaves the sent picture out: its place averages {dark:.0f} of 255"
+    ctx.close()
 
 
 def penstar_new(b, port):
