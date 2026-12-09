@@ -143,10 +143,10 @@ The engine holds all of the board's state at once. The person sees one card, wit
 - **A lesson goes in `local/memories.md`, never in the harness's own memory.** Write it when you learn it: the date, the thread it came from, and the lesson in a sentence. Every engine reads it at the start (Starting, above). Now and then, or when the person asks, draft the merge into this file for the person to review, and remove each merged lesson from `local/memories.md`. A lesson about one host only goes into its `local/README.md` instead.
 - `local/` is this host's own: its instructions, memories, scripts, the engine's process list, the server's log. It is never in git, so it names people, machines and projects freely. Everything git tracks stays domain agnostic.
 - Prefer deleting code to adding it. When a change replaces something, the old goes in the same commit: search for every use of it, remove each, and say in the commit what was deleted.
-- Test a change on a copy with its own store and port, never on the live board: driving the live page in a test can file real tasks. A change to how events are read is tested on a copy of the real store (`cp -R store`), which holds old kinds of events a test store never saw. Keep a test store's path short: macOS can't make its socket past about 104 characters.
+- Test a change on a copy with its own store and port, never on the live board: driving the live page in a test can file real tasks. A change to how events are read is tested on a copy of the real store (`cp -R store`), which holds old kinds of events a test store never saw. Keep a test store's path short: macOS can't make its socket past about 104 characters. Without `--services` the copy never draws its columns, which its actors draw.
 
   ```
-  nu -c "use engine.nu; engine spawn <task> --why 'n3 test copy' -- http-nu --datastar --store /tmp/n3t 127.0.0.1:3094 serve.nu"
+  nu -c "use engine.nu; engine spawn <task> --why 'n3 test copy' -- http-nu --datastar --services --store /tmp/n3t 127.0.0.1:3094 serve.nu"
   ```
 
 - `contract.json` lists what the board promises the person, and `engine contract` checks every promise in a browser, on a throwaway n3 and on a copy of the real store. Run it before each commit, and commit only when it passes. A new behaviour adds its promise and its check (`tests/contract.py`) in the same commit.
