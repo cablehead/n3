@@ -1235,6 +1235,25 @@ def rename_doc(b, port):
     until(lambda: pg.evaluate(f"document.querySelector('#nc-s{s} .stack-head b')?.textContent.trim()") == "A changed name", "the document's column doesn't show the new name")
     pg.close()
 
+
+def numbers_made(b, port):
+    # writes at once each get the number the fold gave what they made, read
+    # after the append, so none takes another's (n3 #1362)
+    import concurrent.futures
+    words = [f"a clip written at the same moment {i} {time.time()}" for i in range(12)]
+    t = request(port, "a thread answered several times at once")
+    with concurrent.futures.ThreadPoolExecutor(max_workers=12) as ex:
+        clips = list(ex.map(lambda w: json.loads(http(port, "/clips", {"text": w}))["id"], words))
+        cards_ = list(ex.map(lambda w: json.loads(http(port, f"/respond/{t}", {"text": w, "status": "in-flight"}))["id"], words))
+    assert len(set(clips)) == len(words), f"clips written at once were answered with the same number: {clips}"
+    texts = {str(c["id"]): c["text"] for c in json.loads(http(port, f"/clips.json?only={','.join(map(str, clips))}"))}
+    for w, i in zip(words, clips):
+        assert texts.get(str(i), "").strip() == w, f"POST /clips answered {i} for {w!r}, which holds {texts.get(str(i))!r}"
+    assert len(set(map(str, cards_))) == len(words), f"cards posted at once were answered with the same number: {cards_}"
+    have = {str(c["id"]): c["text"] for c in cards(port)}
+    for w, i in zip(words, cards_):
+        assert have.get(str(i)) == w, f"POST /respond answered {i} for {w!r}, which holds {have.get(str(i))!r}"
+
 def board_name(b, port):
     http(port, "/brand", {"name": "Contract host"})
     page_html = lambda: http(port, "/")
@@ -1639,7 +1658,7 @@ def pages_draw(b, port):
 
 CHECKS = {"board.draws": board_draws, "pages.draw": pages_draw, "send.new": send_new, "share.target": share_target, "share.screenshots": share_screenshots, "paisho.ink": paisho_ink, "penstar.fastink": penstar_fastink, "penstar.page": penstar_page, "penstar.count": penstar_count, "penstar.read": penstar_read, "penstar.tables": penstar_tables, "penstar.new": penstar_new, "penstar.live": penstar_live, "iphone.page": iphone_page, "respond.inflight": respond_inflight, "ask.pick": ask_pick,
           "followup.menu": followup_menu, "clear.leaves": clear_leaves, "stash.returns": stash_returns, "tag.filter": tag_filter, "tag.prefix": tag_prefix, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
-          "board.idle": board_idle, "focus.document": focus_document, "stack.diff": stack_diff, "tab.focus": tab_focus, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.head": keys_head, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "rename.doc": rename_doc, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "thread.tab": thread_tab,
+          "board.idle": board_idle, "focus.document": focus_document, "stack.diff": stack_diff, "tab.focus": tab_focus, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.head": keys_head, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "numbers.made": numbers_made, "rename.doc": rename_doc, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "thread.tab": thread_tab,
           "doc.title": doc_title, "doc.projected": doc_projected, "live.column": live_column, "live.move": live_move, "row.still": row_still, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "design.draws": design_draws, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "treemap.zoom": treemap_zoom, "treemap.links": treemap_links, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "start.kept": start_kept, "real.store": real_store}
 
 

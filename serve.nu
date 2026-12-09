@@ -28,7 +28,7 @@ let diff_tpl = .mj compile ($TPL | path join stack_diff.html)
 # The notify actor (actors/notify.nu), registered with the store when its
 # script changes, with this machine's deno and n3's push sender filled in;
 # http-nu runs it when started with --services
-let notify = open --raw ($DIR | path join actors notify.nu) | str replace -a "DENO" (which deno | get 0?.path | default "deno") | str replace -a "SEND" ($DIR | path join tools push send.ts)
+let notify = open --raw ($DIR | path join actors notify.nu) | str replace -a "N3_DIR" $DIR | str replace -a "DENO" (which deno | get 0?.path | default "deno") | str replace -a "SEND" ($DIR | path join tools push send.ts)
 let registered = .cat -T xs.actor.n3notify.create | last | if $in == null { "" } else { .cas $in.hash | into string }
 if $registered != $notify { $notify | .append xs.actor.n3notify.create | ignore }
 # the stash actor (actors/stash.nu): ends a stash when its condition is met
@@ -52,6 +52,13 @@ let proofread_action = open --raw ($DIR | path join actions proofread.nu) | str 
 let proofread_registered = .cat -T xs.action.proofread.create | last | if $in == null { "" } else { .cas $in.hash | into string }
 if $proofread_registered != $proofread_action { $proofread_action | .append xs.action.proofread.create | ignore }
 
+# What a write made (n3 #1362): the number the fold gave the card, clip or
+# stack that frame f made, read after the append, so another write in
+# between can't take it
+def made [f: record]: nothing -> any {
+  let b = board
+  [($b.cards | values) ($b.clips | values) ($b.stacks | values)] | flatten | where {|x| ($x.frame? | default "") == $f.id } | get 0?.id
+}
 def now [] { date now | date to-timezone UTC | format date "%Y-%m-%dT%H:%M:%S%.3fZ" }
 # what changed from a to b, as a unified diff without its file lines
 def text-diff [a: string, b: string]: nothing -> string {
@@ -501,8 +508,8 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
       if ($b.cards | get -o $id) == null and ($b.clips | get -o $id) == null { return ("No such card or clip" | metadata set { merge {'http.response': {status: 404}} }) }
       let docs = if ($b.clips | get -o $id) == null { [] } else { $b.stacks | values | where {|s| ($id | into int) in $s.clips } | get id | each { into string } }
       let doc = if ($req.query.in? | default "") in $docs { $req.query.in } else { $docs | get 0? }
-      .append n3.fork --meta ({from: ($id | into int) at: (now)} | if $doc != null { insert focus $"/($doc)/($id)" } else { $in }) | ignore
-      {id: ($b.n + 1)} | to json
+      let f = .append n3.fork --meta ({from: ($id | into int) at: (now)} | if $doc != null { insert focus $"/($doc)/($id)" } else { $in })
+      {id: (made $f)} | to json
     }
     ["POST" "/followup/:id"] => {
       let s = $raw | signals $req
@@ -578,10 +585,8 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
     # the engine's side: its answers, and its cards' changes
     ["POST" "/respond/:id"] => {
       let b = $raw | from json
-      let before = (board).n
-      # card: the id this card gets, so a push can open it (n3 #661)
-      .append n3.respond --meta ($b | select -o text status steps choices | merge {task: ($id | into int) card: ($before + 1) at: (now)}) | ignore
-      {id: ($before + 1)} | to json
+      let f = .append n3.respond --meta ($b | select -o text status steps choices | merge {task: ($id | into int) at: (now)})
+      {id: (made $f)} | to json
     }
     # a task joined to a stack, {stack}, or taken out of one, {stack, out:
     # true}; a task can be in several
@@ -608,9 +613,8 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
       let b = $raw | from json
       let text = $b.text? | default ""
       if ($text | str trim | is-empty) { return ("A clip needs text" | metadata set { merge {'http.response': {status: 400}} }) }
-      let before = (board).n
-      $text | .append n3.clip --meta {type: ($b.type? | default "Markdown") stack: ($b.stack? | default null) source: ($b.source? | default null) at: (now)} | ignore
-      {id: ($before + 1 | into string)} | to json
+      let f = $text | .append n3.clip --meta {type: ($b.type? | default "Markdown") stack: ($b.stack? | default null) source: ($b.source? | default null) at: (now)}
+      {id: (made $f | into string)} | to json
     }
     # An edit of a clip starts a thread of its own in each of the clip's
     # stacks, holding what changed, so it reaches the engine whatever
@@ -628,8 +632,7 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
         let ss = (board).stacks | values | where {|s| ($id | into int) in $s.clips }
         let d = text-diff $old $text
         let where = $ss | each {|s| $"\"($s.name)\"" } | str join ", " | if $in == "" { "" } else { $" in ($in)" }
-        let tid = (board).n + 1
-        .append n3.request --meta {text: $"Edited clip #($id)($where)." diff: $d page: (if ($ss | is-empty) { "" } else { $"/stacks/($ss.0.id)/" }) images: [] at: (now)} | ignore
+        let tid = made (.append n3.request --meta {text: $"Edited clip #($id)($where)." diff: $d page: (if ($ss | is-empty) { "" } else { $"/stacks/($ss.0.id)/" }) images: [] at: (now)})
         for s in $ss { .append n3.task --meta {task: $tid stack: ($s.id | into string) out: false} | ignore }
       }
       $text | view clip-html ($clip.type? | default '')

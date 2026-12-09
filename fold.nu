@@ -1,7 +1,9 @@
 # The board as one value, folded from the store's frames, oldest first.
 # Every write is one frame on an n3.* topic; its meta is the event. Each
 # card gets the next number, as n2's cards do, so the page's ids and
-# signal names stay as n2's are.
+# signal names stay as n2's are. Each card, clip and stack keeps the id of
+# the frame that made it, so a write can read its number from the fold
+# after appending (serve.nu's made, n3 #1362).
 #
 #   n3.request  {text, re?, page?, focus?, about?, from?, at}  a new task, or
 #               a follow-up; a new task whose text starts with a word and a
@@ -18,8 +20,9 @@
 #   n3.fork     {from, focus?, at}  a new thread from the card or clip from,
 #               its first card holding no words, only from; a clip's has
 #               focus, /<document>/<clip>, and joins that document
-#   n3.respond  {task, text, status?, steps?, choices?, card, at}  card:
-#               the id the response gets as a card (n3 #661)
+#   n3.respond  {task, text, status?, steps?, choices?, card?, at}  card:
+#               the id the response gets as a card, on frames from before
+#               the fold kept each card's frame (n3 #661, #1362)
 #   n3.card     {id, text?, status?, steps?}   the engine updates its card
 #   n3.answer   {card, answer}
 #   n3.clear    {task, undo?}
@@ -93,7 +96,7 @@ export def word [text: string]: nothing -> any {
 export def step [f: record]: record -> record {
   let b = $in
   let m = $f.meta? | default {}
-  let new = {|kind, re| {id: ($b.n + 1) kind: $kind re: ($re | default "" | into string) text: ($m.text? | default "") at: ($m.at? | default "") status: ($m.status? | default "") steps: ($m.steps? | default []) choices: ($m.choices? | default []) answer: "" cleared: false page: ($m.page? | default "") images: ($m.images? | default []) from: ($m.from? | default null) diff: ($m.diff? | default "") focus: ($m.focus? | default "") about: ($m.about? | default false) focus_doc: (focus-doc $b ($m.focus? | default ""))} }
+  let new = {|kind, re| {id: ($b.n + 1) frame: ($f.id? | default "") kind: $kind re: ($re | default "" | into string) text: ($m.text? | default "") at: ($m.at? | default "") status: ($m.status? | default "") steps: ($m.steps? | default []) choices: ($m.choices? | default []) answer: "" cleared: false page: ($m.page? | default "") images: ($m.images? | default []) from: ($m.from? | default null) diff: ($m.diff? | default "") focus: ($m.focus? | default "") about: ($m.about? | default false) focus_doc: (focus-doc $b ($m.focus? | default ""))} }
   match $f.topic {
     # a follow-up to a task that doesn't exist is ignored, as /design's made-up
     # cards send (n3 #806)
@@ -135,7 +138,7 @@ export def step [f: record]: record -> record {
       $b | put ($r | update cleared false) | update n { $in + 1 } | put (do $new request $b.shared | update id ($b.n + 1) | insert share true)
     }
     # a fork is a request with no words yet, and nothing for the engine
-    "n3.fork" => { $b | step {topic: "n3.request" meta: ($m | reject -o re text | insert about true)} }
+    "n3.fork" => { $b | step {topic: "n3.request" id: ($f.id? | default "") meta: ($m | reject -o re text | insert about true)} }
     "n3.answer" => { let c = $b | card $m.card; if $c == null or $c.answer != "" { return $b }; $b | put ($c | update answer $m.answer | upsert answer_images ($m.images? | default []) | upsert answered_at ($m.at? | default $c.at)) }
     "n3.clear" => { let c = $b | card $m.task; if $c == null { return $b }; $b | put ($c | update cleared (not ($m.undo? | default false))) }
     # Sleep, before it was a stash with a time (n3 #531)
@@ -165,7 +168,7 @@ export def step [f: record]: record -> record {
     }
     "n3.clip" => {
       let id = $b.n + 1
-      let b = $b | update n $id | update clips { upsert ($id | into string) {id: $id type: ($m.type? | default "Markdown") hash: $f.hash at: ($m.at? | default "") source: ($m.source? | default null) versions: [{hash: $f.hash at: ($m.at? | default "") source: ($m.source? | default null)}]} }
+      let b = $b | update n $id | update clips { upsert ($id | into string) {id: $id frame: ($f.id? | default "") type: ($m.type? | default "Markdown") hash: $f.hash at: ($m.at? | default "") source: ($m.source? | default null) versions: [{hash: $f.hash at: ($m.at? | default "") source: ($m.source? | default null)}]} }
       let s = $b.stacks | get -o ($m.stack? | default "" | into string)
       if $s == null { return $b }
       $b | put-stack ($s | update clips { append $id } | update at ($m.at? | default $s.at)) | join-sources ($s.id | into string) [$id]
@@ -189,7 +192,7 @@ export def step [f: record]: record -> record {
       if $same != null { return ($b | put-stack ($same | update clips { append $clips | uniq } | update at ($m.at? | default $same.at)) | join-sources ($same.id | into string) ($clips | where $it not-in $same.clips)) }
       let id = $b.n + 1
       # of: {diff: [a, b]}, a projected document, drawn as two others compared (n3 #2669)
-      let b = $b | update n $id | put-stack ({id: $id name: $name clips: $clips at: ($m.at? | default "")} | if $m.of? != null { insert of $m.of } else { $in }) | join-sources ($id | into string) $clips
+      let b = $b | update n $id | put-stack ({id: $id frame: ($f.id? | default "") name: $name clips: $clips at: ($m.at? | default "")} | if $m.of? != null { insert of $m.of } else { $in }) | join-sources ($id | into string) $clips
       # the thread it was made in is in it from the start
       let t = if $m.task? == null { null } else { $b | card $m.task }
       if $t == null { $b } else { $b | put ($t | upsert stacks (($t.stacks? | default []) | append ($id | into string) | uniq)) }
