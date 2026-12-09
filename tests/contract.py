@@ -143,6 +143,29 @@ def paisho_ink(b, port):
     assert "ink" in json.loads(http(port, "/static/manifest.webmanifest")).get("paisho_features", []), "the manifest doesn't ask Pai Sho for ink"
 
 
+def penstar_fastink(b, port):
+    # Pai Sho puts window.paisho in the page before its scripts run; a
+    # stand-in here, with Fast ink off (n3 #2949)
+    ctx = b.new_context(user_agent=PENSTAR_UA, viewport={"width": 930, "height": 1240})
+    pg = ctx.new_page(); pg.goto(f"http://127.0.0.1:{port}/")
+    assert not pg.is_visible("#fastink"), "the Fast ink button shows where Pai Sho offers no paisho.ink"
+    ctx.add_init_script("""window.paisho = {calls: [], on: false, ink(on) { this.calls.push(on); if (on !== undefined) this.on = on; return Promise.resolve(this.on); }};""")
+    pg = ctx.new_page(); pg.goto(f"http://127.0.0.1:{port}/"); pg.wait_for_selector("#fastink", state="visible", timeout=5000)
+    assert pg.get_attribute("#fastink", "aria-pressed") == "false", "the button is pressed while Fast ink is off"
+    pg.click("#fastink")
+    until(lambda: pg.get_attribute("#fastink", "aria-pressed") == "true", "a press didn't turn Fast ink on", timeout=4)
+    assert pg.evaluate("window.paisho.calls.includes(true)"), "the press didn't call paisho.ink(true)"
+    # turned off elsewhere (the notification's Turn off): the next press reads it and turns it on again
+    pg.evaluate("window.paisho.on = false")
+    pg.click("#fastink")
+    until(lambda: pg.evaluate("window.paisho.on") is True and pg.get_attribute("#fastink", "aria-pressed") == "true", "a press after Fast ink went off elsewhere didn't turn it on", timeout=4)
+    # a press Pai Sho refuses says why beside the button, and the button shows the state as it is
+    pg.evaluate("window.paisho.on = false; const ok = window.paisho.ink; window.paisho.ink = function (on) { return on ? Promise.reject(new Error('This device has no pen service')) : ok.call(this, on); }; null")
+    pg.click("#fastink")
+    until(lambda: "no pen service" in pg.inner_text("#fastink-why") and pg.get_attribute("#fastink", "aria-pressed") == "false", "a refused press didn't say why beside the button", timeout=4)
+    ctx.close()
+
+
 def penstar_page(b, port):
     assert "niri-col" in http(port, "/"), "the board isn't drawn for other browsers"
     for ua in (PENSTAR_UA, SUPERNOTE_UA):
@@ -1570,7 +1593,7 @@ def pages_draw(b, port):
     assert not fails, f"{len(fails)} pages failed to draw, the first: {fails[0]}"
 
 
-CHECKS = {"board.draws": board_draws, "pages.draw": pages_draw, "send.new": send_new, "share.target": share_target, "share.screenshots": share_screenshots, "paisho.ink": paisho_ink, "penstar.page": penstar_page, "penstar.count": penstar_count, "penstar.read": penstar_read, "penstar.tables": penstar_tables, "penstar.new": penstar_new, "penstar.live": penstar_live, "iphone.page": iphone_page, "respond.inflight": respond_inflight, "ask.pick": ask_pick,
+CHECKS = {"board.draws": board_draws, "pages.draw": pages_draw, "send.new": send_new, "share.target": share_target, "share.screenshots": share_screenshots, "paisho.ink": paisho_ink, "penstar.fastink": penstar_fastink, "penstar.page": penstar_page, "penstar.count": penstar_count, "penstar.read": penstar_read, "penstar.tables": penstar_tables, "penstar.new": penstar_new, "penstar.live": penstar_live, "iphone.page": iphone_page, "respond.inflight": respond_inflight, "ask.pick": ask_pick,
           "followup.menu": followup_menu, "clear.leaves": clear_leaves, "stash.returns": stash_returns, "tag.filter": tag_filter, "tag.prefix": tag_prefix, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
           "board.idle": board_idle, "focus.document": focus_document, "stack.diff": stack_diff, "tab.focus": tab_focus, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.head": keys_head, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "thread.tab": thread_tab,
           "doc.title": doc_title, "doc.projected": doc_projected, "live.column": live_column, "live.move": live_move, "row.still": row_still, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "design.draws": design_draws, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "treemap.zoom": treemap_zoom, "treemap.links": treemap_links, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "start.kept": start_kept, "real.store": real_store}

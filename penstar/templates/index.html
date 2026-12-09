@@ -14,6 +14,7 @@
   header .at { font-size: 16px; white-space: nowrap; font-variant-numeric: tabular-nums; }
   header button, header .button { font: inherit; font-size: 18px; color: #000; background: #fff; border: 2px solid #000; border-radius: 6px; padding: 6px 16px; text-decoration: none; }
   header button:disabled { border-style: dashed; color: #666; }
+  header button[aria-pressed="true"] { background: #000; color: #fff; }
   a { color: #000; }
   /* The connection: a dot and a word. The dot is filled while the page's
      stream is open, hollow otherwise; the word is bold when down. */
@@ -65,8 +66,27 @@
   <strong class="name">{% if read %}{{ read.name }}{% else %}n3{% endif %}</strong>
   <span class="at" id="at" role="status"></span>
   {% if read %}<button id="undo" disabled>Undo</button><button id="send" disabled>Send</button>{% else %}<a class="button" href="/new">New</a>{% endif %}
+  <button id="fastink" aria-pressed="false" hidden>Fast ink</button><span id="fastink-why" class="at" role="status"></span>
   <span id="conn" class="conn" role="status" aria-live="polite"><span class="dot"></span><span class="word">connecting</span></span>
 </header>
+<script>
+  // Fast ink (n3 #2949): where Pai Sho offers paisho.ink (0.17 and up, on
+  // the Penstar), a button turns its pen service on and off, drawn pressed
+  // while it's on. The state is Pai Sho's, read again whenever the page
+  // shows, since its notification can turn Fast ink off too. A press Pai
+  // Sho refuses says why beside the button: its page view shows no alerts.
+  (() => {
+    const b = document.getElementById('fastink'), why = document.getElementById('fastink-why'); if (!window.paisho?.ink) return;
+    const ink = (...on) => window.paisho.ink(...on);
+    const show = (on) => b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    const read = () => ink().then(show, () => {});
+    b.hidden = false; read();
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) read(); });
+    b.addEventListener('click', async () => {
+      try { show(await ink(!(await ink()))); why.textContent = ''; } catch (e) { why.textContent = e.message; read(); }
+    });
+  })();
+</script>
 <script>
   // The page's stream (at the end) sends "changed" when the board changes
   // something the page shows, and the page is drawn again, a thread on its
