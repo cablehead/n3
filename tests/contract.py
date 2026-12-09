@@ -1277,6 +1277,8 @@ def board_name(b, port):
 def doc_title(b, port):
     s = document(port, "A long document", clips=12)
     pg = page(b, port, f"#col-s{s}")
+    # the document's column is drawn a moment after the document is made
+    pg.wait_for_selector(f"#nc-s{s} .stack-head", timeout=10000)
     head = lambda: pg.evaluate(f"(() => {{ const c = document.getElementById('nc-s{s}'); return Math.round(c.querySelector('.stack-head').getBoundingClientRect().top - c.getBoundingClientRect().top); }})()")
     top = head()
     pg.evaluate(f"(() => {{ const c = document.getElementById('nc-s{s}'); const sc = c.querySelector('.stack-clips') || c; sc.scrollTop = 0; }})()"); pg.wait_for_timeout(300)

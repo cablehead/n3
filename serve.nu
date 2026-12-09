@@ -89,7 +89,9 @@ def fits [tags: list, f: list]: nothing -> bool { $f | all {|x| ($x.tag in $tags
 # by its data-thread, "3060" or "s212".
 const AROUND = 5
 def near [ids: list, focus: string, wide: list]: nothing -> list {
-  let i = $ids | enumerate | where item == $focus | get 0?.index | default 0
+  # /212 names document 212, whose column is s212 (a thread and a document
+  # never share a number), matched here, as a page can load before it's drawn
+  let i = $ids | enumerate | where {|e| $e.item == $focus or $e.item == $"s($focus)" } | get 0?.index | default 0
   let side = {|xs| $xs | reduce --fold {room: $AROUND ids: []} {|x, acc| let w = if $x in $wide { 2 } else { 1 }; if $acc.room >= $w { {room: ($acc.room - $w) ids: ($acc.ids | append $x)} } else { $acc | update room 0 } } | get ids }
   do $side ($ids | take $i | reverse) | append ($ids | skip $i | first 1) | append (do $side ($ids | skip ($i + 1)))
 }
@@ -104,9 +106,8 @@ def far [r: record]: nothing -> string {
 }
 # a page's focus from its path: /3060/3141 is thread 3060, /212/3233
 # document 212; none, or one not on the board, is the newest column
-def focus-of [path: string, rows: list]: nothing -> string {
-  let n = $path | parse -r '^/(?<n>\d+)' | get 0?.n
-  if $n == null { "" } else if ($rows | any {|r| $r.id == $"s($n)" }) { $"s($n)" } else { $n }
+def focus-of [path: string]: nothing -> string {
+  $path | parse -r '^/(?<n>\d+)' | get 0?.n | default ""
 }
 # The board for a filter, from its rows (columns.nu): the columns it lets
 # through, most recently changed first; the tabs (n3 #635), one per
@@ -296,7 +297,7 @@ def diff-page [b: record, ia: int, ib: int]: nothing -> string {
 def page [fq: any = null, path: string = "/"]: nothing -> string {
   let f = filter-of $fq
   let rows = live-rows
-  let at = focus-of $path $rows
+  let at = focus-of $path
   let v = board-view $rows $f --around {focus: $at wide: []}
   # the page's own stream, which its focus reports name (POST /view/<id>)
   let vid = random int 100000000..999999999
