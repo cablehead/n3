@@ -999,11 +999,18 @@ def board_idle(b, port):
     first = pg.inner_text(label)
     assert re.fullmatch(r"\d+s ago", first), f"a new card's label reads {first!r}, not seconds"
     until(lambda: pg.inner_text(label) != first, "a label under a minute old didn't count on", timeout=3)
+    pg.evaluate("window.__delays = []; const set = window.setTimeout; window.setTimeout = (f, d, ...a) => { if (d >= 1000) window.__delays.push(d); return set(f, d, ...a); }")
     pg.evaluate("document.querySelectorAll('n3-ago').forEach((a) => { a.dataset.ms = Date.now() - 2 * 3600e3 - 5e3; })")
     assert pg.inner_text(label) == "2h ago", f"a label two hours old reads {pg.inner_text(label)!r}"
     pg.evaluate("window.__labels = 0; document.querySelectorAll('n3-ago').forEach((a) => new MutationObserver((rs) => { window.__labels += rs.length; }).observe(a, {childList: true, subtree: true, characterData: true}))")
     pg.wait_for_timeout(3000)
     assert pg.evaluate("window.__labels") == 0, "labels two hours old were rewritten within 3 s"
+    # the page's one timer waits one unit of the youngest label, an hour
+    # now, and a new label under a minute old pulls it in to a second,
+    # as GitHub's relative-time-element does (n3 #3367)
+    assert 3600e3 in pg.evaluate("window.__delays"), f"with every label two hours old, the timer doesn't wait an hour: {pg.evaluate('window.__delays')}"
+    pg.evaluate("const a = document.createElement('n3-ago'); a.dataset.ms = Date.now(); document.body.append(a)")
+    assert pg.evaluate("window.__delays.at(-1)") == 1000, f"a new label under a minute old didn't pull the timer in to a second: {pg.evaluate('window.__delays')}"
     pg.dispatch_event(label, "pointerenter")
     title = pg.evaluate(f"document.querySelector('{label}').title")
     assert title and "T" not in title.split(" ")[0], f"the label's hover title isn't the moment in local time: {title!r}"

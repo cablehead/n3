@@ -970,29 +970,31 @@
 </script>
 <script>
   // <n3-ago data-ms>: how long ago a card was sent, kept current by one
-  // timer for the page, set for the soonest moment any label's text is due
-  // to change: each second while a label is under a minute old, each minute
-  // under an hour, each hour after (n3 #3367). The moment, in the reader's own
-  // time zone, is its title on hover.
+  // timer for the page, as GitHub's relative-time-element keeps its own: it
+  // waits one unit of the youngest label, a second while that label is under
+  // a minute old, a minute under an hour, an hour after, then redraws every
+  // label, so a label can be up to that unit late. A new label that needs a
+  // sooner wake pulls the timer in (n3 #3367). The moment, in the reader's
+  // own time zone, is its title on hover.
   (() => {
     const text = (s) => s < 60 ? `${s}s ago` : s < 3600 ? `${Math.floor(s / 60)}m ago` : s < 86400 ? `${Math.floor(s / 3600)}h ago` : `${Math.floor(s / 86400)}d ${Math.floor(s / 3600) % 24}h ago`;
     const when = new Intl.DateTimeFormat(undefined, {day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short'});
-    const labels = new Set(); let timer = 0;
-    const wake = () => {
-      clearTimeout(timer); if (!labels.size) return;
-      const now = Date.now(); let next = Infinity;
-      for (const el of labels) next = Math.min(next, el.next(now));
-      timer = setTimeout(() => { const now = Date.now(); for (const el of labels) el.draw(now); wake(); }, Math.max(0, next - now));
+    const unit = (age) => age < 60e3 ? 1e3 : age < 3600e3 ? 60e3 : 3600e3;
+    const labels = new Set(); let timer = 0, due = Infinity;
+    const wait = (now) => {
+      let u = Infinity;
+      for (const el of labels) u = Math.min(u, unit(now - Number(el.dataset.ms)));
+      if (u === Infinity || now + u >= due) return;
+      clearTimeout(timer); due = now + u;
+      timer = setTimeout(() => { due = Infinity; const now = Date.now(); for (const el of labels) el.draw(now); wait(now); }, u);
     };
     class Ago extends HTMLElement {
       static observedAttributes = ['data-ms'];
-      connectedCallback() { labels.add(this); this.draw(Date.now()); wake(); this.addEventListener('pointerenter', this); }
+      connectedCallback() { labels.add(this); const now = Date.now(); this.draw(now); wait(now); this.addEventListener('pointerenter', this); }
       disconnectedCallback() { labels.delete(this); }
-      attributeChangedCallback() { if (this.isConnected) { this.draw(Date.now()); wake(); } }
+      attributeChangedCallback() { if (this.isConnected) { const now = Date.now(); this.draw(now); wait(now); } }
       handleEvent() { this.title = when.format(new Date(Number(this.dataset.ms))); }
       draw(now) { const v = text(Math.max(0, Math.floor((now - Number(this.dataset.ms)) / 1000))); if (this.textContent !== v) this.textContent = v; }
-      // when its text next changes
-      next(now) { const ms = Number(this.dataset.ms), age = now - ms, unit = age < 60e3 ? 1e3 : age < 3600e3 ? 60e3 : 3600e3; return ms + (Math.floor(age / unit) + 1) * unit; }
     }
     customElements.define('n3-ago', Ago);
     // A tile's "follow up" link: open that thread's follow-up box and put the
