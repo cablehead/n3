@@ -65,7 +65,7 @@ Every card is one of four kinds. Pick the kind before posting:
 
 4. **A wait on the world is snoozed.** Once nothing more can be done until something outside happens, post a snooze card saying what it waits for. The task moves to Snoozed and stays quiet; the next card brings it back. Check on the wait as often as it deserves, not on a timer.
 
-Answer each task on its own card, even when several arrive together. Never clear a task for the person (`POST /clear/<task>`) unless they ask. A follow-up that reads `Clear if settled.` (the menu's Clear if settled sends it) is that ask, on one condition: when every tangent of the thread is closed or open in a linked thread, post the settled card and clear the thread; otherwise post an ask about what is still open, and leave it on the board. A thread whose question is answered can still be a step in a line of inquiry: look at where it was sent from before calling it finished.
+Answer each task on its own card, even when several arrive together. Never clear a task for the person (`POST /clear/<task>`) unless they ask. A follow-up that reads `Clear if settled.` (the menu's Clear if settled sends it) is that ask, on one condition: when every tangent of the thread is closed or open in a linked thread, post the settled card and clear the thread; otherwise post an ask about what is still open, and leave it on the board. Before calling an open ask still open, look past the thread: an ask whose choice was since made or done elsewhere (on another thread, or in a commit) is closed, and the settled card links to where. A thread whose question is answered can still be a step in a line of inquiry: look at where it was sent from before calling it finished.
 
 ## Documents: stacks and clips
 
