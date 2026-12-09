@@ -4,9 +4,11 @@
 # (/ping, /static, ...).
 #
 # The page shows one thread (n3 #2475): the one its address names, as the
-# board's does (/<thread>, or /<thread>/<card>, n3 #3191), else the newest
-# thread the board shows. Its stream redraws the thread whenever the
-# columns actor says it changed.
+# board's does (/<thread>, or /<thread>/<card>, n3 #3191). Its stream
+# redraws the thread whenever the columns actor says it changed. With no
+# thread in its address it shows the home (n3 #3886): a box for a new
+# request, a search over threads, the threads you pinned and the newest
+# requests.
 use http-nu/datastar *
 use ../fold.nu
 use ../view.nu
@@ -14,6 +16,12 @@ use ../columns.nu
 
 const TPL = path self templates
 const THREAD = path self ../templates/thread.html
+const HOME = path self ../templates/phone_home.html
+const LIST = path self ../templates/phone_list.html
+const RESULTS = path self ../templates/phone_results.html
+const SHARED = path self ../templates/shared_css.html
+# how many of the newest requests the home shows
+const RECENT = 15
 
 # Safari, and pai-sho's web view, name the iPhone in the user agent. Pai-sho's
 # share extension names only itself, so it still gets the board, and its
@@ -22,14 +30,61 @@ export def is-iphone [req: record]: nothing -> bool {
   $req.headers | get -o user-agent | default "" | str contains "iPhone"
 }
 
-# The thread a path names, /N or /N/M, by its card; else the newest thread
-# of rows (the board's columns, as serve.nu keeps them) that is not cleared
-# or stashed.
-def thread-of [b: record, path: string, rows: list]: nothing -> any {
+# The thread a path names, /N or /N/M, by its card; null when it names none.
+def thread-of [b: record, path: string]: nothing -> any {
   let n = $path | parse -r '^/(?:\d+/)?(?<n>\d+)$' | get 0?.n
   let c = if $n == null { null } else { $b.cards | get -o $n }
-  if $c != null { return (if $c.re == "" { $c.id | into string } else { $c.re | into string }) }
-  $rows | where kind == task | where {|r| "cleared" not-in $r.tags and "stashed" not-in $r.tags } | sort-by ms --reverse | get 0?.id
+  if $c == null { null } else if $c.re == "" { $c.id | into string } else { $c.re | into string }
+}
+
+# A card's time, in ms since the epoch
+def ms-of [at: string]: nothing -> int { try { $at | into datetime | into int | $in // 1000000 } catch { 0 } }
+
+# A card's words in a line: its first, without Markdown's marks, and a link
+# or a picture as its words
+def gist [text: string]: nothing -> string {
+  let first = $text | lines | where {|l| $l | str trim | is-not-empty } | first | default "" | str replace -a '**' '' | str replace -r '^#+\s*' '' | str replace -ra '!?\[([^\]]*)\]\([^)]*\)' '$1' | str trim
+  if ($first | str length) > 140 { $"($first | str substring 0..<139)..." } else { $first }
+}
+
+# A thread as the home lists it (phone_summary.html): its name, where it
+# stands, its newest card's first line, and when
+def summary [b: record, t: record]: nothing -> record {
+  let id = $t.request.id | into string
+  let latest = $t.responses | last | default $t.request
+  let state = if ($t.request.cleared? | default false) { "cleared" } else { match $t.lane { "needs" => "asks you" "moving" => "working" "snoozed" => "snoozed" _ => "done" } }
+  # its state in the badge the board uses: amber when it waits on you
+  let badge = match $t.lane { "needs" => "needs" "moving" => "flight" _ => "closed" }
+  {id: $id title: ($b.titles? | default {} | get -o $id | default (columns first-line $t.request.text)) state: $state badge: $badge lane: $t.lane text: (gist $latest.text) ms: (ms-of $latest.at) ago: (view ago-text (ms-of $latest.at))}
+}
+
+# The home's threads (phone_list.html): those you pinned, newest card first,
+# then the newest requests, each its first card as the board draws it, with
+# that card's time, so the order is the times shown
+export def list [b: record]: nothing -> string {
+  let open = $b | fold tasks | where {|t| not ($t.request.cleared? | default false) and $t.lane != "shared" and $t.request.text != "" }
+  let pinned = $open | where {|t| "pinned" in (columns own-tags $b ($t.request.id | into string)) } | each {|t| summary $b $t } | sort-by ms --reverse
+  let recent = $open | sort-by {|t| ms-of $t.request.at } --reverse | first $RECENT | each {|t| summary $b $t }
+  let cards = if ($recent | is-empty) { {} } else { $b | view threads --only ($recent | get id) | reduce --fold {} {|t, acc| $acc | insert ($t.request.id | into string) ($t.request | reject -o edit) } }
+  {pinned: $pinned recent: ($recent | each {|s| $s | insert card ($cards | get -o $s.id) } | where card != null)} | .mj $LIST
+}
+
+# A search's threads (phone_results.html): search, serve.nu's, gives each
+# thread or document with all the words; the home lists the threads
+export def results [b: record, q: string, search: closure]: nothing -> string {
+  let tasks = $b | fold tasks | reduce --fold {} {|t, acc| $acc | insert ($t.request.id | into string) $t }
+  let hits = if ($q | str trim | is-empty) { [] } else {
+    do $search $q | where {|r| not ($r.target | str starts-with "s") } | each {|r|
+      let t = $tasks | get -o $r.target
+      if $t == null { null } else { summary $b $t | update text (gist $r.snippet) }
+    } | compact
+  }
+  {q: ($q | str trim) hits: $hits} | .mj $RESULTS
+}
+
+# The home: the box for a new request, the search, and the threads
+export def home [b: record, search: closure, q: string = ""]: nothing -> string {
+  {area: (view busy-area input) send_box: (view send-box input "/request" "New request") results: (results $b $q $search) list: (list $b)} | .mj $HOME
 }
 
 # The thread, drawn by templates/thread.html. A phone has no editor to
@@ -42,23 +97,38 @@ export def draw [b: record, id: any]: nothing -> string {
   {t: $t title: $title} | .mj $THREAD
 }
 
-export def route [req: record, rows: closure, rev: string]: nothing -> any {
+export def route [req: record, rows: closure, rev: string, search: closure]: nothing -> any {
   match [$req.method ($req.path | str replace -r '^/\d+(/\d+)?$' '/')] {
     ["GET" "/"] => {
       let b = fold board
-      let rs = do $rows
-      let id = thread-of $b $req.path $rs
-      let brand = $rs | where kind == brand | get 0?.html | default ""
-      {thread: (draw $b $id) sse: $"/iphone/sse?at=($id | default '')" datastar: $DATASTAR_JS_PATH rev: $rev brand_css: $brand} | .mj ($TPL | path join index.html)
-    }
-    # the thread, then again each time the columns actor redraws it
-    ["GET" "/iphone/sse"] => {
-      let id = $req.query.at? | default "" | if $in == "" { null } else { $in }
-      .cat --follow --new | where topic == "n3.cols" | where {|f| $id != null and (($f.meta.all? | default false) or ($id in ($f.meta.ids? | default []))) }
-      | each { draw (fold board) $id | to datastar-patch-elements }
-      | prepend (draw (fold board) $id | to datastar-patch-elements)
-      | to sse
+      let id = thread-of $b $req.path
+      let brand = do $rows | where kind == brand | get 0?.html | default ""
+      let body = if $id == null { home $b $search } else { draw $b $id }
+      {thread: $body sse: $"/iphone/sse?at=($id | default '')" datastar: $DATASTAR_JS_PATH rev: $rev brand_css: $brand shared_css: ({} | .mj $SHARED) home: ($id == null)} | .mj ($TPL | path join index.html)
     }
     _ => null
   }
+}
+
+# The streams the page holds open. serve.nu routes them in its own match,
+# as it does the Penstar's: a `let` drops a stream's content type, and an
+# event stream served as HTML never starts (n3 #3886).
+
+# The thread, then again each time the columns actor redraws it; with no
+# thread, the home's threads, each time the board changes.
+export def live [at: string]: nothing -> any {
+  if $at == "" {
+    .cat --follow --new | where topic == "n3.cols" | each { list (fold board) | to datastar-patch-elements } | to sse
+  } else {
+    .cat --follow --new | where topic == "n3.cols" | where {|f| ($f.meta.all? | default false) or ($at in ($f.meta.ids? | default [])) }
+    | each { draw (fold board) $at | to datastar-patch-elements }
+    | prepend (draw (fold board) $at | to datastar-patch-elements)
+    | to sse
+  }
+}
+
+# The home's search: the threads with every word typed, as summaries.
+export def found [req: record, search: closure]: nothing -> any {
+  let q = try { $req.query.datastar? | default "{}" | from json | get -o q | default "" } catch { "" }
+  [(results (fold board) $q $search | to datastar-patch-elements)] | to sse
 }

@@ -17,6 +17,7 @@
 <link rel="stylesheet" href="/static/notes.css?v={{ rev }}">
 <link rel="stylesheet" href="/static/board.css?v={{ rev }}">
 <style id="brand-css">{{ brand_css | safe }}</style>
+<style>{{ shared_css | safe }}</style>
 <script type="module" src="{{ datastar }}"></script>
 <script type="module" src="/static/media-chrome.js"></script>
 <style>
@@ -24,7 +25,7 @@
      phone's notch and home bar. */
   body { margin: 0; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); background: var(--neutral-2); }
   .phone-head { position: sticky; top: 0; z-index: 2; padding: var(--size--1) var(--size-0); border-bottom: var(--border-width-1) solid var(--neutral-4); background: var(--neutral-2); }
-  #live > .lone-thread { padding: var(--size-0); margin: 0; }
+  #live > :is(.lone-thread, .phone-home) { padding: var(--size-0); margin: 0; }
 </style>
 </head>
 <body>
@@ -54,8 +55,8 @@
     };
     const tick = () => document.querySelectorAll('time[data-ms]').forEach((t) => { const v = ago(Number(t.dataset.ms)); if (t.textContent !== v) t.textContent = v; });
     tick(); setInterval(tick, 30000);
-    // the thread opens at its newest card, at the bottom
-    scrollTo(0, document.body.scrollHeight);
+    // a thread opens at its newest card, at the bottom; the home at its top
+    if (document.getElementById('thread')) scrollTo(0, document.body.scrollHeight);
     new MutationObserver(tick).observe(document.getElementById('live'), {childList: true, subtree: true});
   })();
 </script>

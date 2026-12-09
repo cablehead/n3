@@ -1,0 +1,9 @@
+{#- The phone home's search (n3 #3886): each thread with all the words,
+    best first, as a summary with the words around the match. Rendered
+    with q, what was typed, and hits, a list of summaries. -#}
+{%- from "phone_summary.html" import summary %}
+<section id="results" class="phone-results">
+{%- if q %}
+{%- for s in hits %}{{ summary(s) }}{% else %}<p class="sv-help">No thread has those words.</p>{% endfor %}
+{%- endif %}
+</section>

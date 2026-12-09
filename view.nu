@@ -30,7 +30,7 @@ def act [label: string, --on: string, --show: string, --prevent]: nothing -> str
   if $on != null { $"<button type=\"button\" class=\"act\"($show_attr) data-on:click(if $prevent { '__prevent' } else { '' })=\"($on)\">($label)</button>" } else { $"<span class=\"act\">($label)</span>" }
 }
 def ms-of [at: string]: nothing -> int { try { $at | into datetime | into int | $in // 1000000 } catch { 0 } }
-def ago-text [ms: int]: nothing -> string {
+export def ago-text [ms: int]: nothing -> string {
   let s = [0 ((((date now | into int) // 1000000) - $ms) // 1000)] | math max
   if $s < 60 { $"($s)s ago" } else if $s < 3600 { $"($s // 60)m ago" } else if $s < 86400 { $"($s // 3600)h ago" } else { $"($s // 86400)d (($s // 3600) mod 24)h ago" }
 }

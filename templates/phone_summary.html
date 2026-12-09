@@ -1,0 +1,11 @@
+{#- A thread in a line or two (n3 #3886), as the phone home lists pinned
+    threads and search results: its name and where it stands, then the
+    words that matched or its newest card's first line, and how long ago.
+    A summary is {id, title, state, badge, lane, text, ms, ago}. -#}
+{%- macro summary(s) %}
+<a class="thread-summary" href="/{{ s.id }}" data-lane="{{ s.lane }}">
+<span class="name">{{ s.title }}</span><span class="badge {{ s.badge }}">{{ s.state }}</span>
+<span class="text">{{ s.text }}</span>
+{%- if s.ms %}<time class="ago" data-ms="{{ s.ms }}">{{ s.ago }}</time>{% endif %}
+</a>
+{%- endmacro %}

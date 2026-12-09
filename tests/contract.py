@@ -401,6 +401,33 @@ def iphone_page(b, port):
     texts = pg.eval_on_selector_all("#thread .card", "(cs) => cs.map((c) => c.textContent)")
     assert len(texts) == 2 and "a thread to read on a phone" in texts[0] and "An answer to read on a phone" in texts[1], f"the iPhone page doesn't show the thread: {texts}"
     assert pg.query_selector("#thread .lone-follow form.send-box") is not None, "the iPhone page has no box to follow up"
+    # a card added to the thread reaches the page on its stream (n3 #3886)
+    respond(port, t, {"text": "**A second answer, sent while the page is open.**", "status": "done"})
+    until(lambda: "A second answer, sent while the page is open" in (pg.evaluate("document.getElementById('thread')?.textContent") or ""), "a new card didn't reach the iPhone page without a reload")
+    # the home (n3 #3886): a box for a new request, a search, the pinned
+    # threads as summaries, the newest requests as their first cards
+    pinned = request(port, "a thread pinned on the phone")
+    http(port, "/tag", {"target": pinned, "tag": "pinned"})
+    newest = request(port, "the newest request, on the phone's home")
+    pg.goto(f"http://127.0.0.1:{port}/")
+    assert pg.query_selector("#home .request-area form.send-box") is not None, "the iPhone home has no box for a new request"
+    assert pg.query_selector("#home .phone-search input") is not None, "the iPhone home has no search"
+    assert pg.query_selector(f'#home-list a.thread-summary[href="/{pinned}"]') is not None, "the pinned thread isn't on the iPhone home"
+    first = pg.evaluate("document.querySelector('#home-list .transclusion .card')?.textContent || ''")
+    assert "the newest request, on the phone's home" in first, f"the newest request isn't the first card on the iPhone home: {first[:80]!r}"
+    ctx.close()
+
+def iphone_search(b, port):
+    t = request(port, "a thread about quokkaflan, to find on the phone")
+    request(port, "a thread about something else")
+    ctx = b.new_context(user_agent=IPHONE_UA, viewport={"width": 393, "height": 852})
+    pg = ctx.new_page(); pg.goto(f"http://127.0.0.1:{port}/")
+    pg.fill("#home .phone-search input", "quokkaflan")
+    until(lambda: pg.query_selector(f'#results a.thread-summary[href="/{t}"]') is not None, "the search didn't list the thread with the word")
+    hits = pg.eval_on_selector_all("#results a.thread-summary", "(as) => as.map((a) => a.getAttribute('href'))")
+    assert hits == [f"/{t}"], f"the search listed threads without the word: {hits}"
+    text = pg.evaluate(f"document.querySelector('#results a.thread-summary[href=\"/{t}\"]').textContent")
+    assert "quokkaflan" in text and pg.query_selector(f'#results a.thread-summary[href="/{t}"] .badge') is not None, f"the summary shows no words or state: {text!r}"
     ctx.close()
 
 def send_new(b, port):
@@ -1748,7 +1775,7 @@ def pages_draw(b, port):
     assert not fails, f"{len(fails)} pages failed to draw, the first: {fails[0]}"
 
 
-CHECKS = {"board.draws": board_draws, "pages.draw": pages_draw, "send.new": send_new, "share.target": share_target, "share.screenshots": share_screenshots, "paisho.ink": paisho_ink, "penstar.fastink": penstar_fastink, "penstar.page": penstar_page, "penstar.count": penstar_count, "penstar.read": penstar_read, "penstar.tables": penstar_tables, "penstar.end": penstar_end, "penstar.new": penstar_new, "penstar.live": penstar_live, "iphone.page": iphone_page, "respond.inflight": respond_inflight, "ask.pick": ask_pick,
+CHECKS = {"board.draws": board_draws, "pages.draw": pages_draw, "send.new": send_new, "share.target": share_target, "share.screenshots": share_screenshots, "paisho.ink": paisho_ink, "penstar.fastink": penstar_fastink, "penstar.page": penstar_page, "penstar.count": penstar_count, "penstar.read": penstar_read, "penstar.tables": penstar_tables, "penstar.end": penstar_end, "penstar.new": penstar_new, "penstar.live": penstar_live, "iphone.page": iphone_page, "iphone.search": iphone_search, "respond.inflight": respond_inflight, "ask.pick": ask_pick,
           "followup.menu": followup_menu, "clear.leaves": clear_leaves, "stash.returns": stash_returns, "tag.filter": tag_filter, "tag.prefix": tag_prefix, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
           "board.idle": board_idle, "focus.document": focus_document, "stack.diff": stack_diff, "tab.focus": tab_focus, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.head": keys_head, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "numbers.made": numbers_made, "rename.doc": rename_doc, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "thread.tab": thread_tab,
           "doc.title": doc_title, "doc.projected": doc_projected, "live.column": live_column, "live.move": live_move, "row.still": row_still, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "design.draws": design_draws, "chart.palette": chart_palette, "board.window": board_window, "board.slide": board_slide, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "treemap.zoom": treemap_zoom, "treemap.links": treemap_links, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "start.kept": start_kept, "real.store": real_store}

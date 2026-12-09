@@ -96,6 +96,7 @@ export const CATALOG = [
   {slug: "fork" title: "fork" desc: "a new thread forked from a card or a clip: the stack it came from, up to that card or clip, shown above what is written in it."}
   {slug: "attachments" title: "attachments" desc: "pictures and files sent with a request: a picture drawn, a file as a plate to download."}
   {slug: "send-box" title: "send box" desc: "the box you write in: a new request, a follow-up, a note on an ask."}
+  {slug: "phone-home" title: "phone home" desc: "what an iPhone opens to: the box for a new request, a search over threads, the threads you pinned in a line or two each, and the newest requests, each its first card under its thread's name."}
   {slug: "phone-thread" title: "phone thread" desc: "one thread alone, as the iPhone page shows it: its name, its cards oldest first, and the box to follow up kept at the bottom of the screen."}
   {slug: "stack-diff" title: "document diff" desc: "two documents compared, clip by clip: in a changed clip, the words taken out struck through and the words put in marked; a clip in only one of them shown whole, put in or taken out."}
   {slug: "tabs" title: "tabs" desc: "one tab per document shown, with its open threads counted, then one per thread in no document, by its name; the tab of the column you're in is marked on the board."}
@@ -365,6 +366,27 @@ export def stories [slug: string]: nothing -> list {
         {topic: "n3.clip" meta: {type: "Markdown" text: "## Keys\n\nH and L move between columns." at: (ago 60)}}
         {topic: "n3.stack" meta: {name: "Board window" clips: [($b + 1) ($b + 2) ($b + 3)] at: (ago 60)}}
         {topic: "n3.fork" meta: {from: ($b + 2) focus: $"/($b + 4)/($b + 2)" at: (ago 5)}}
+      ] }}
+    ]
+    "phone-home" => [
+      {label: "the home: a pinned thread, then the newest requests, newest first, each saying where it stands" home: {} frames: {|b| [
+        (req "Make the iPhone open to a home page I can search from." 300)
+        (resp ($b + 1) "Building the home: a box for a new request, a search, and the newest requests." 290 --status in-flight --steps (step-list ["Draw it on /design" "Put it on the iPhone"] 1))
+        {topic: "n3.title" meta: {task: ($b + 1) name: "iPhone home"}}
+        {topic: "n3.tag" meta: {target: ($"($b + 1)") tag: pinned on: true}}
+        (req "Why does the tab strip jump when I press l?" 30)
+        (resp ($b + 3) "**The strip scrolls the new tab into view before it has its width.** It now waits a frame, so the tab lands where it stays." 25)
+        {topic: "n3.title" meta: {task: ($b + 3) name: "Tab strip jump"}}
+        (req "Which Pi should run the photo frame?" 12)
+        (resp ($b + 5) "**Which Pi should run the frame?** The Zero 2 W is enough for one photo a minute." 10 --status "" --choices ["Zero 2 W" "Pi 5"])
+        {topic: "n3.title" meta: {task: ($b + 5) name: "Photo frame Pi"}}
+      ] }}
+      {label: "searched for \"tab\": each thread with the word, with the words around it" home: {q: "tab"} frames: {|b| [
+        (req "Why does the tab strip jump when I press l?" 30)
+        (resp ($b + 1) "**The strip scrolls the new tab into view before it has its width.** It now waits a frame, so the tab lands where it stays." 25)
+        {topic: "n3.title" meta: {task: ($b + 1) name: "Tab strip jump"}}
+        (req "Make the document tabs scroll when there are more than fit." 90)
+        {topic: "n3.title" meta: {task: ($b + 3) name: "Scrolling tabs"}}
       ] }}
     ]
     "phone-thread" => [

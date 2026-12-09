@@ -1,0 +1,22 @@
+{#- The phone home's threads (n3 #3886), redrawn whenever the board
+    changes: the pinned ones as summaries, then the newest requests, each
+    its first card as the board draws it, under its thread's name.
+    Rendered with pinned and recent: lists of summaries (iphone.nu), each
+    recent one with its card. -#}
+{%- from "cards.html" import card %}
+{%- from "phone_summary.html" import summary %}
+<div id="home-list">
+{%- if pinned %}
+<h2 class="phone-label">Pinned</h2>
+{%- for s in pinned %}{{ summary(s) }}{% endfor %}
+{%- endif %}
+<h2 class="phone-label">Requests</h2>
+{%- for s in recent %}
+<article class="transclusion" data-lane="{{ s.lane }}">
+<a class="transclusion-head" href="/{{ s.id }}"><span class="name">{{ s.title }}</span><span class="badge {{ s.badge }}">{{ s.state }}</span></a>
+{{ card(s.card) }}
+</article>
+{%- else %}
+<p class="sv-help">No open threads.</p>
+{%- endfor %}
+</div>

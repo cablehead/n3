@@ -453,3 +453,18 @@ figure.diff pre code > span.file { color: var(--neutral-1-dim); font-weight: 600
 .lone-follow { position: sticky; bottom: 0; padding-block: var(--size--1); background: var(--neutral-2); }
 .lone-follow .send-box { display: flex; gap: var(--size--1); margin: 0; }
 .lone-follow .send-box input { flex: 1; min-inline-size: 0; }
+
+/* What an iPhone opens to (n3 #3886): the box for a new request, a search,
+   then threads in a line or two each (pinned, or found) and the newest
+   requests as their first card, under the thread's name and where it stands. */
+.phone-home > .request-area .send-box { display: flex; gap: var(--size--1); margin: 0; }
+.phone-home > .request-area .send-box input { flex: 1; min-inline-size: 0; }
+.phone-search { display: block; margin-block: var(--size--1); }
+.phone-search input { box-sizing: border-box; inline-size: 100%; font: inherit; padding: var(--size--2) var(--size--1); border: var(--border-width-1) solid var(--neutral-4); border-radius: 6px; background: var(--neutral-1); color: var(--neutral-1-on); }
+.phone-label { font-size: var(--font-size--1); font-weight: normal; color: var(--neutral-1-dim); margin: var(--size-1) 0 var(--size--2); }
+.thread-summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: var(--size--2) var(--size--1); padding: var(--size--1) var(--size-0); margin-block-end: var(--size--2); background: var(--neutral-1); color: inherit; text-decoration: none; border-radius: 8px; }
+.thread-summary .name, .transclusion-head .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.thread-summary .text { grid-column: 1 / -1; color: var(--neutral-1-dim); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.thread-summary .ago { grid-column: 1 / -1; font-size: var(--font-size--1); color: var(--neutral-1-dim); }
+.transclusion { margin-block-end: var(--size-0); border: var(--border-width-1) solid var(--neutral-4); border-radius: 8px; overflow: hidden; }
+.transclusion-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--size--1); padding: var(--size--2) var(--size-0); background: var(--neutral-3); color: inherit; text-decoration: none; }
