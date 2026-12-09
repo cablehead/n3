@@ -1545,6 +1545,35 @@ def treemap_draws(b, port):
     assert got["size"] == got["card"] and got["shown"], f"a box's words aren't the card's own text size in a narrow column: {got}"
 
 
+# a pie's slices and legend, and a bar chart's bars, take the chart palette
+# in order, and their words the page's text colour: n3-mermaid leaves a
+# chart's colours to board.css, with no !important (n3 #780)
+def chart_palette(b, port):
+    drawer = mermaid_drawer()
+    if drawer is None: return  # diagrams are drawn only where n3-mermaid is built
+    pie = subprocess.run([drawer, "d-pie"], input='pie title Pets\n  "Dogs": 386\n  "Cats": 85\n  "Rats": 15\n', capture_output=True, text=True).stdout
+    bar = subprocess.run([drawer, "d-bar"], input='xychart-beta\n  title "Sales"\n  x-axis [jan, feb]\n  bar [30, 60]\n', capture_output=True, text=True).stdout
+    assert pie.startswith("<svg") and bar.startswith("<svg"), "the drawer drew no pie or bar chart"
+    css = open(os.path.join(N3, "www", "board.css")).read()
+    assert "!important" not in css, "board.css still has an !important"
+    ctx = b.new_context(viewport={"width": 900, "height": 900}); pg = ctx.new_page()
+    pg.set_content(f'<link rel="stylesheet" href="http://127.0.0.1:{port}/static/stellar.css"><link rel="stylesheet" href="http://127.0.0.1:{port}/static/board.css"><figure class="diagram">{pie}</figure><figure class="diagram">{bar}</figure>')
+    pg.wait_for_load_state("load")
+    got = pg.evaluate("""() => {
+      const as = (v) => { const d = document.createElementNS('http://www.w3.org/2000/svg', 'rect'); d.style.fill = v; document.querySelector('svg').appendChild(d); const c = getComputedStyle(d).fill; d.remove(); return c; };
+      const fill = (q) => getComputedStyle(document.querySelector(q)).fill;
+      return {slice2: fill('#d-pie .pieCircle:nth-of-type(2)'), swatch2: fill('#d-pie .legend:nth-child(2 of .legend) rect'), p2: as('var(--chart-qualitative-2)'),
+              opacity: getComputedStyle(document.querySelector('#d-pie .pieCircle')).opacity,
+              title: fill('#d-pie .pieTitleText'), legend: fill('#d-pie .legend text'), text: as('var(--neutral-1-on)'),
+              bar: fill('#d-bar .bar-plot-0 rect'), p1: as('var(--chart-qualitative-1)')};
+    }""")
+    ctx.close()
+    assert got["slice2"] == got["p2"] and got["swatch2"] == got["p2"], f"the pie's second slice or swatch isn't the palette's second colour: {got}"
+    assert got["opacity"] == "1", f"the pie's slices are see-through: {got}"
+    assert got["title"] == got["text"] and got["legend"] == got["text"], f"the pie's words aren't the page's text colour: {got}"
+    assert got["bar"] == got["p1"], f"the bar chart's bars aren't the palette's first colour: {got}"
+
+
 def visuals_row(b, port):
     if mermaid_drawer() is None: return  # diagrams are drawn only where n3-mermaid is built
     t = request(port, "How are the two documents laid out?")
@@ -1663,7 +1692,7 @@ def pages_draw(b, port):
 CHECKS = {"board.draws": board_draws, "pages.draw": pages_draw, "send.new": send_new, "share.target": share_target, "share.screenshots": share_screenshots, "paisho.ink": paisho_ink, "penstar.fastink": penstar_fastink, "penstar.page": penstar_page, "penstar.count": penstar_count, "penstar.read": penstar_read, "penstar.tables": penstar_tables, "penstar.new": penstar_new, "penstar.live": penstar_live, "iphone.page": iphone_page, "respond.inflight": respond_inflight, "ask.pick": ask_pick,
           "followup.menu": followup_menu, "clear.leaves": clear_leaves, "stash.returns": stash_returns, "tag.filter": tag_filter, "tag.prefix": tag_prefix, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
           "board.idle": board_idle, "focus.document": focus_document, "stack.diff": stack_diff, "tab.focus": tab_focus, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.head": keys_head, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "numbers.made": numbers_made, "rename.doc": rename_doc, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "thread.tab": thread_tab,
-          "doc.title": doc_title, "doc.projected": doc_projected, "live.column": live_column, "live.move": live_move, "row.still": row_still, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "design.draws": design_draws, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "treemap.zoom": treemap_zoom, "treemap.links": treemap_links, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "start.kept": start_kept, "real.store": real_store}
+          "doc.title": doc_title, "doc.projected": doc_projected, "live.column": live_column, "live.move": live_move, "row.still": row_still, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "design.draws": design_draws, "chart.palette": chart_palette, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "treemap.zoom": treemap_zoom, "treemap.links": treemap_links, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "start.kept": start_kept, "real.store": real_store}
 
 
 def main():

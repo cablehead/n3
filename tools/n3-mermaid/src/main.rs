@@ -42,7 +42,7 @@ fn main() -> ExitCode {
     let request = RenderRequest::svg(&text, OperationControl::new(), svg_request);
     match Renderer::new().render(request) {
         Ok(RenderOutput::Svg(Some(svg))) => {
-            let svg = thin_crowded_labels(&bars_from_zero_side_by_side(&widen_labels(svg.svg()), &text));
+            let svg = pie_colours_left_to_the_page(&thin_crowded_labels(&bars_from_zero_side_by_side(&widen_labels(svg.svg()), &text)));
             if io::stdout().write_all(svg.as_bytes()).is_err() {
                 return ExitCode::FAILURE;
             }
@@ -164,6 +164,68 @@ fn bars_from_zero_side_by_side(svg: &str, text: &str) -> String {
     }
     out.push_str(&svg[last..]);
     out
+}
+
+/// A pie chart's colours are the page's: board.css gives its slices and
+/// legend the chart palette and its words the page's text colour (n3 #780).
+/// Mermaid writes colours of its own that beat any rule of the page's: rules
+/// under the diagram's id, for the slices, the rim, the title, the slice
+/// labels and the legend's words, and an inline style on each legend swatch.
+/// Take the colours out of those rules (a fill of none stays), and make
+/// each swatch's style plain attributes, which any rule beats. Where no stylesheet says otherwise, the
+/// pie keeps Mermaid's colours, from the slices' own attributes.
+fn pie_colours_left_to_the_page(svg: &str) -> String {
+    if !svg.contains("class=\"pieCircle\"") {
+        return svg.to_string();
+    }
+    let mut out = svg.to_string();
+    if let (Some(a), Some(z)) = (out.find("<style>"), out.find("</style>")) {
+        let css: String = out[a + 7..z]
+            .split_inclusive('}')
+            .map(|rule| {
+                let Some(open) = rule.find('{') else { return rule.to_string() };
+                let selector = rule[..open].trim();
+                let parts = [".pieCircle", ".pieOuterCircle", ".pieTitleText", ".slice", ".legend text"];
+                if !parts.iter().any(|p| selector.ends_with(p)) || !rule.ends_with('}') {
+                    return rule.to_string();
+                }
+                let kept: String = rule[open + 1..rule.len() - 1]
+                    .split(';')
+                    .filter(|d| match d.split_once(':') {
+                        Some((p, v)) => !["fill", "stroke", "opacity"].contains(&p.trim()) || v.trim() == "none",
+                        None => false,
+                    })
+                    .map(|d| format!("{d};"))
+                    .collect();
+                format!("{}{{{kept}}}", &rule[..open])
+            })
+            .collect();
+        out = format!("{}{css}{}", &out[..a + 7], &out[z..]);
+    }
+    let mut plain = String::with_capacity(out.len());
+    let mut rest = out.as_str();
+    while let Some(g) = rest.find("<g class=\"legend\"") {
+        let Some(r) = rest[g..].find("<rect").map(|r| g + r) else { break };
+        let Some(end) = rest[r..].find('>').map(|e| r + e) else { break };
+        let tag = &rest[r..end];
+        plain.push_str(&rest[..r]);
+        match tag.find(" style=\"").and_then(|s| tag[s + 8..].find('"').map(|e| (s, s + 8 + e))) {
+            Some((s, e)) => {
+                let attrs: String = tag[s + 8..e]
+                    .split(';')
+                    .filter_map(|d| d.split_once(':'))
+                    .map(|(k, v)| format!(" {}=\"{}\"", k.trim(), v.trim()))
+                    .collect();
+                plain.push_str(&tag[..s]);
+                plain.push_str(&attrs);
+                plain.push_str(&tag[e + 1..]);
+            }
+            None => plain.push_str(tag),
+        }
+        rest = &rest[end..];
+    }
+    plain.push_str(rest);
+    plain
 }
 
 /// A bar chart's labels along the bottom, one per slot, ran into each other

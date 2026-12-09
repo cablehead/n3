@@ -152,34 +152,34 @@ figure.diagram svg { max-width: 100%; height: auto; }
 html.dark figure.diagram svg { filter: invert(0.88) hue-rotate(180deg); }
 /* A pie chart's colours are Stellar's: slice and legend k take
    --chart-qualitative-k (light and dark sets of their own), so a pie is
-   left out of the dark-mode invert, and its text takes the page's. */
+   left out of the dark-mode invert, and its text takes the page's.
+   n3-mermaid leaves a pie's colours to these rules (n3 #780). */
 html.dark figure.diagram svg:has(.pieCircle) { filter: none; }
-figure.diagram .pieTitleText, figure.diagram .legend text { fill: var(--neutral-1-on) !important; }
-figure.diagram .pieOuterCircle { stroke: var(--neutral-1-on) !important; }
-figure.diagram .pieCircle { opacity: 1 !important; }
-figure.diagram text.slice { fill: var(--chart-qualitative-1-on) !important; }
-figure.diagram .pieCircle:nth-of-type(1), figure.diagram .legend:nth-child(1 of .legend) rect { fill: var(--chart-qualitative-1) !important; stroke: var(--chart-qualitative-1) !important; }
-figure.diagram .pieCircle:nth-of-type(2), figure.diagram .legend:nth-child(2 of .legend) rect { fill: var(--chart-qualitative-2) !important; stroke: var(--chart-qualitative-2) !important; }
-figure.diagram .pieCircle:nth-of-type(3), figure.diagram .legend:nth-child(3 of .legend) rect { fill: var(--chart-qualitative-3) !important; stroke: var(--chart-qualitative-3) !important; }
-figure.diagram .pieCircle:nth-of-type(4), figure.diagram .legend:nth-child(4 of .legend) rect { fill: var(--chart-qualitative-4) !important; stroke: var(--chart-qualitative-4) !important; }
-figure.diagram .pieCircle:nth-of-type(5), figure.diagram .legend:nth-child(5 of .legend) rect { fill: var(--chart-qualitative-5) !important; stroke: var(--chart-qualitative-5) !important; }
-figure.diagram .pieCircle:nth-of-type(6), figure.diagram .legend:nth-child(6 of .legend) rect { fill: var(--chart-qualitative-6) !important; stroke: var(--chart-qualitative-6) !important; }
-figure.diagram .pieCircle:nth-of-type(7), figure.diagram .legend:nth-child(7 of .legend) rect { fill: var(--chart-qualitative-7) !important; stroke: var(--chart-qualitative-7) !important; }
-figure.diagram .pieCircle:nth-of-type(8), figure.diagram .legend:nth-child(8 of .legend) rect { fill: var(--chart-qualitative-8) !important; stroke: var(--chart-qualitative-8) !important; }
-figure.diagram .pieCircle:nth-of-type(9), figure.diagram .legend:nth-child(9 of .legend) rect { fill: var(--chart-qualitative-9) !important; stroke: var(--chart-qualitative-9) !important; }
-figure.diagram .pieCircle:nth-of-type(10), figure.diagram .legend:nth-child(10 of .legend) rect { fill: var(--chart-qualitative-10) !important; stroke: var(--chart-qualitative-10) !important; }
-figure.diagram .pieCircle:nth-of-type(11), figure.diagram .legend:nth-child(11 of .legend) rect { fill: var(--chart-qualitative-11) !important; stroke: var(--chart-qualitative-11) !important; }
-figure.diagram .pieCircle:nth-of-type(12), figure.diagram .legend:nth-child(12 of .legend) rect { fill: var(--chart-qualitative-12) !important; stroke: var(--chart-qualitative-12) !important; }
+figure.diagram .pieTitleText, figure.diagram .legend text { fill: var(--neutral-1-on); }
+figure.diagram .pieOuterCircle { stroke: var(--neutral-1-on); }
+figure.diagram text.slice { fill: var(--chart-qualitative-1-on); }
+figure.diagram .pieCircle:nth-of-type(1), figure.diagram .legend:nth-child(1 of .legend) rect { fill: var(--chart-qualitative-1); stroke: var(--chart-qualitative-1); }
+figure.diagram .pieCircle:nth-of-type(2), figure.diagram .legend:nth-child(2 of .legend) rect { fill: var(--chart-qualitative-2); stroke: var(--chart-qualitative-2); }
+figure.diagram .pieCircle:nth-of-type(3), figure.diagram .legend:nth-child(3 of .legend) rect { fill: var(--chart-qualitative-3); stroke: var(--chart-qualitative-3); }
+figure.diagram .pieCircle:nth-of-type(4), figure.diagram .legend:nth-child(4 of .legend) rect { fill: var(--chart-qualitative-4); stroke: var(--chart-qualitative-4); }
+figure.diagram .pieCircle:nth-of-type(5), figure.diagram .legend:nth-child(5 of .legend) rect { fill: var(--chart-qualitative-5); stroke: var(--chart-qualitative-5); }
+figure.diagram .pieCircle:nth-of-type(6), figure.diagram .legend:nth-child(6 of .legend) rect { fill: var(--chart-qualitative-6); stroke: var(--chart-qualitative-6); }
+figure.diagram .pieCircle:nth-of-type(7), figure.diagram .legend:nth-child(7 of .legend) rect { fill: var(--chart-qualitative-7); stroke: var(--chart-qualitative-7); }
+figure.diagram .pieCircle:nth-of-type(8), figure.diagram .legend:nth-child(8 of .legend) rect { fill: var(--chart-qualitative-8); stroke: var(--chart-qualitative-8); }
+figure.diagram .pieCircle:nth-of-type(9), figure.diagram .legend:nth-child(9 of .legend) rect { fill: var(--chart-qualitative-9); stroke: var(--chart-qualitative-9); }
+figure.diagram .pieCircle:nth-of-type(10), figure.diagram .legend:nth-child(10 of .legend) rect { fill: var(--chart-qualitative-10); stroke: var(--chart-qualitative-10); }
+figure.diagram .pieCircle:nth-of-type(11), figure.diagram .legend:nth-child(11 of .legend) rect { fill: var(--chart-qualitative-11); stroke: var(--chart-qualitative-11); }
+figure.diagram .pieCircle:nth-of-type(12), figure.diagram .legend:nth-child(12 of .legend) rect { fill: var(--chart-qualitative-12); stroke: var(--chart-qualitative-12); }
 /* A bar chart (Mermaid's xychart-beta) takes the same palette: its series
    k (bar-plot-<k-1>, counted with any line series) is --chart-qualitative-k,
    on no background of its own, its title, axes and labels in the page's
    text colour. So it too is left out of the dark-mode invert. */
 html.dark figure.diagram svg[aria-roledescription="xychart"] { filter: none; }
-figure.diagram svg[aria-roledescription="xychart"] .background { fill: none !important; }
-figure.diagram svg[aria-roledescription="xychart"] :is(.chart-title, .left-axis, .bottom-axis, .top-axis) text { fill: var(--neutral-1-on) !important; }
-figure.diagram svg[aria-roledescription="xychart"] :is(.left-axis, .bottom-axis, .top-axis) path { stroke: var(--neutral-1-on) !important; }
-figure.diagram [class^="bar-plot-"] rect { fill: var(--xy) !important; stroke: var(--xy) !important; }
-figure.diagram [class^="line-plot-"] path { stroke: var(--xy) !important; }
+figure.diagram svg[aria-roledescription="xychart"] .background { fill: none; }
+figure.diagram svg[aria-roledescription="xychart"] :is(.chart-title, .left-axis, .bottom-axis, .top-axis) text { fill: var(--neutral-1-on); }
+figure.diagram svg[aria-roledescription="xychart"] :is(.left-axis, .bottom-axis, .top-axis) path { stroke: var(--neutral-1-on); }
+figure.diagram [class^="bar-plot-"] rect { fill: var(--xy); stroke: var(--xy); }
+figure.diagram [class^="line-plot-"] path { stroke: var(--xy); }
 figure.diagram :is(.bar-plot-0, .line-plot-0) { --xy: var(--chart-qualitative-1); }
 figure.diagram :is(.bar-plot-1, .line-plot-1) { --xy: var(--chart-qualitative-2); }
 figure.diagram :is(.bar-plot-2, .line-plot-2) { --xy: var(--chart-qualitative-3); }
@@ -281,7 +281,7 @@ figure.video figcaption { margin-top: var(--size--2); font-size: var(--font-size
 :is(.card, .md) :is(figure.diagram, figure.diff, img) { cursor: zoom-in; }
 .zoom { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 56px 24px 24px; background: color-mix(in oklab, var(--neutral-1) 72%, transparent); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); cursor: zoom-out; }
 .zoom > figure { margin: 0; overflow: hidden; width: min(100%, calc((100dvh - 80px) * var(--ar, 1))); aspect-ratio: var(--ar, 1); max-height: 100%; background: var(--neutral-1); border: var(--border-width-1) solid var(--neutral-4); border-radius: 6px; box-shadow: 0 8px 32px color-mix(in oklab, var(--neutral-12) 25%, transparent); }
-.zoom > figure > :is(img, svg, .treemap) { display: block; width: 100%; height: 100%; max-width: none !important; object-fit: contain; }
+.zoom > figure > :is(img, svg, .treemap) { display: block; width: 100%; height: 100%; max-width: none; object-fit: contain; }
 .zoom-close { position: absolute; top: 12px; right: 16px; padding: 6px 14px; border: var(--border-width-1) solid var(--neutral-4); border-radius: 6px; background: var(--neutral-2); color: var(--neutral-12); font: inherit; cursor: pointer; }
 /* A picture in a card's text, a screenshot say, fits the card and stays
    short enough to read the card around it. */
@@ -480,7 +480,7 @@ figure.diff pre code > span.file { color: var(--neutral-1-dim); font-weight: 600
    /design shows the same component (n3 #635). */
 /* an ask on a card: its question and choices to read; it's answered from
    the menu, which works the card's own note box and choices */
-.niri-col .card > form.send-box, .niri-col .card > .choice-hint { display: none !important; }
+.niri-col .card > form.send-box, .niri-col .card > .choice-hint { display: none; }
 .niri-col .card > .choices { display: block; }
 /* a task's follow up, sleep and clear are in the menu (n2 #12494) */
 .niri-col .sv-thread-acts { display: none; }
