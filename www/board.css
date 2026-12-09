@@ -29,12 +29,12 @@
   margin: calc(-1 * var(--size--1)) calc(-1 * var(--size-1)) var(--size--1); padding: 4px var(--size-1); background: var(--neutral-3); }
 /* In a thread (the requests page, a card's own page): each card framed, and
    the responses and follow-ups set in under their request. */
-:is(.thread, .cp-thread) .card { border: var(--border-width-1) solid var(--neutral-4); border-radius: 6px; }
-:is(.thread, .cp-thread) .card-head { border-bottom: var(--border-width-1) solid var(--neutral-4); border-radius: 5px 5px 0 0; }
+.thread .card { border: var(--border-width-1) solid var(--neutral-4); border-radius: 6px; }
+.thread .card-head { border-bottom: var(--border-width-1) solid var(--neutral-4); border-radius: 5px 5px 0 0; }
 /* A card that is only its head, as a fork nobody has written in: the band
    is the whole card. */
-:is(.thread, .cp-thread) .card-head:only-child { margin-bottom: calc(-1 * var(--size--1)); border-bottom: 0; border-radius: 5px; }
-:is(.thread, .cp-thread) .card.response, :is(.thread, .cp-thread) .card.request.followup { margin: 6px 0 0 var(--size-3); }
+.thread .card-head:only-child { margin-bottom: calc(-1 * var(--size--1)); border-bottom: 0; border-radius: 5px; }
+.thread .card.response, .thread .card.request.followup { margin: 6px 0 0 var(--size-3); }
 /* A card in a document (```card): one answer on its own, framed as in a
    thread but not set in, since no request sits above it. */
 .thread.doc-card { margin: var(--size-1) 0 var(--size-2); }
@@ -126,7 +126,7 @@
 .followup-box summary { cursor: pointer; color: var(--neutral-1-dim); width: fit-content; }
 /* Acts side by side under a task (follow up, clear, sleep and its times,
    wake), in its summary or in a line of their own. */
-.followup-box summary .act + .act, .sv-thread-acts > p:not(.task-class) > .act + .act { margin-left: var(--size-0); }
+.followup-box summary .act + .act, .sv-thread-acts > p > .act + .act { margin-left: var(--size-0); }
 .followup-box .send-box { margin-top: 6px; }
 
 /* clear and bring back: plain links that post. */
@@ -314,28 +314,6 @@ figure.video figcaption { margin-top: var(--size--2); font-size: var(--font-size
 .badge.fork { background: var(--neutral-1); color: var(--neutral-1-dim); font-weight: 400; }
 .badge.fork a { color: inherit; }
 
-/* A transclusion: a card's text shown where it is referred to (a task
-   summary's outcome), clipped, fading out, with a link to where it lives. */
-.transclusion { border-radius: 6px; padding: 6px 10px; background: var(--neutral-2); }
-.transclusion-head { font-size: var(--font-size--2); color: var(--neutral-1-dim); margin-bottom: 4px; }
-.transclusion-head a { color: inherit; }
-/* A page transcluded into a document is a section of it: its title is a
-   heading like the page's own, and an optional note sits under it. */
-h2.transclusion-head { font-size: var(--font-size-3); color: var(--neutral-1-on); margin: var(--size-1) 0 var(--size-1); }
-h2.transclusion-head a { text-decoration: none; }
-h2.transclusion-head a:hover { text-decoration: underline; }.transclusion .text.md { max-height: 16em; overflow: hidden; -webkit-mask-image: linear-gradient(to bottom, #000 75%, transparent); mask-image: linear-gradient(to bottom, #000 75%, transparent); }
-.transclusion figure.diagram { margin: 4px 0; }/* A task summary (cards.html, task_summary): one task at a glance. No border
-   of its own (where it sits frames it); its status badge in the status's
-   colour: amber needs you, blue in flight, green finished, grey otherwise. */
-.task-summary { padding: var(--size--1) var(--size-1); background: var(--neutral-1); }
-.task-summary .ts-title { font-weight: 600; margin: 0 0 6px; white-space: pre-wrap; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
-.task-summary .ts-label { display: block; font-size: var(--font-size--2); text-transform: uppercase; letter-spacing: 0.04em; color: var(--neutral-1-dim); margin-bottom: 2px; }
-.task-summary .ts-clamp { max-height: 10em; overflow: hidden; -webkit-mask-image: linear-gradient(to bottom, #000 70%, transparent); mask-image: linear-gradient(to bottom, #000 70%, transparent); }
-.task-summary .ts-choices { margin: 4px 0 0; padding-left: 1.4em; font-size: var(--font-size--1); }
-.task-summary .ts-note { color: var(--neutral-1-dim); font-size: var(--font-size--1); margin: 0; }
-.task-summary .ts-foot { margin: 6px 0 0; font-size: var(--font-size--2); color: var(--neutral-1-dim); }
-.task-summary .ts-foot a { color: inherit; }/* The documents a task links to, on its summary (n2 #2801). */
-.ts-docs { font-size: var(--font-size--1); margin: 6px 0 0; color: var(--neutral-1-dim); }
 
 /* A card being edited (n2 #1569): its text gives way to its Markdown, in an
    editor where the text sat, with what the keys do under it. */
@@ -350,62 +328,7 @@ h2.transclusion-head a:hover { text-decoration: underline; }.transclusion .text.
    the server refused it (error). */
 .card > form[data-ignore-morph] > output { font-size: var(--font-size--1); color: var(--neutral-1-on); }
 .card > form[data-ignore-morph] > output:empty { display: none; }
-.card > form[data-ignore-morph] > output[data-error] { color: var(--error-9); }/* The diff view's file list (n2 #2755): drawn after the view, it sits in
-   the page's sections list, indented under the heading the view is in
-   (base.html moves it there); in the page itself it is not shown, except in
-   design's story. A file ticked viewed is struck out and goes quiet, as its
-   path does. */
-main .dv-toc { display: none; }
-main .story-render .dv-toc { display: block; }
-.dv-toc { list-style: none; margin: 2px 0 4px; padding: 0 0 0 12px; font-size: var(--font-size--1); }
-.dv-toc li { margin: 1px 0; }
-.dv-toc a { overflow-wrap: anywhere; }/* A fold (design: fold, n2 #2996): its whole text, in a block that
-   scrolls inside itself past 45% of the window, as a diff view file's
-   lines do; Edit under it. The editor takes the same place; sent, the
-   fold is busy. */
-.doc-fold { margin: .9rem 0; }
-.doc-fold [hidden] { display: none; }.doc-version :is(h2, h3) { scroll-margin-top: calc(var(--vs-pin) + var(--size-0)); }
-body:has(#sf-row) .doc-version :is(h2, h3) { scroll-margin-top: calc(46px + var(--vs-pin) + var(--size-0)); }/* The requests page's task rows and the board's headings (stacks.html;
-   n2 #2604), here so design's stories draw them as the page does. Scoped
-   to the stacks (.sv) and a story's rows (.sv-rows) with :where, so their
-   weight is a bare .clip's and the page's own rules (selected, the
-   statuses) still win over them. */
-:where(.sv, .sv-rows) .clip { display: block; width: 100%; text-align: left; font: inherit; font-size: var(--font-size--1); color: var(--neutral-1-on); background: none; border: 0; padding: 5px 10px; cursor: pointer; border-radius: 6px; }
-:where(.sv, .sv-rows) .clip:hover { background: var(--neutral-3); }
-:where(.sv, .sv-rows) .clip .c-title { display: block; font-weight: 600; overflow-wrap: anywhere; }
-:where(.sv, .sv-rows) .clip .c-note { display: block; color: var(--neutral-1-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-:where(.sv, .sv-rows) .clip .c-meta { color: var(--neutral-1-dim); font-size: var(--font-size--2); }
-/* A lane's divider: a slight line, named, with its count. */
-:where(.sv, .sv-rows) .clip-divider { font-size: var(--font-size--2); color: var(--neutral-1-dim); text-transform: uppercase; letter-spacing: 0.04em; padding: 10px 10px 3px; }
-.sf-group-n { color: var(--neutral-1-dim); }
-/* A task's row (after nutrino's): its state word and title on one line,
-   then a quiet line of where it stands, cut to the width. The state word is
-   the task summary's badge, in its state's colour. */
-.task-row .c-line { display: block; }
-.task-row .c-line .badge { margin-right: 6px; }
-:where(.sv, .sv-rows) .task-row .c-title { display: inline; }
-.task-row .c-where { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--neutral-1-dim); font-size: var(--font-size--2); margin-top: 1px; }
-:where(.sv, .sv-rows) .task-row .c-where .c-note { display: inline; }/* An unfocused class's tasks (n2 #2361): quiet, in their own group below
-   the rest, the state word grey too; still a task you can pick and go
-   into. */
-.clip.quiet .c-title { font-weight: 400; color: var(--neutral-1-dim); }.clip.quiet .c-line .badge { background: var(--neutral-3); color: var(--neutral-1-dim); }
-/* A class heading: the class's name over its lanes, a step above their
-   dividers. A class is not a state, so it has no colour: weight and space
-   set it apart. */
-.class-heading { font-size: var(--font-size-0); font-weight: 700; color: var(--neutral-1-on); padding: 18px 10px 0; }
-.class-heading .sf-group-n { font-weight: 400; }
-.ts-divider.class-heading { font-size: var(--font-size-0); font-weight: 700; text-transform: none; letter-spacing: normal; color: var(--neutral-1-on); padding: 18px 14px 0; }/* A row with a handle, on the copy of the requests page (n2 #7303): its
-   own card: its state, name and time on top, its picture framed under them,
-   shrunk to fit whole, so a screenshot of n2 reads as a picture (n2 #7591). */
-.task-row:has(.c-handle) { max-width: 32rem; display: grid; grid-template-columns: 1fr; grid-template-rows: auto auto auto; padding: var(--size-0); margin-bottom: var(--size-2); border: var(--border-width-1) solid var(--neutral-4); border-radius: 12px; background: var(--neutral-2); overflow: hidden; }
-.task-row .c-handle { grid-area: 3 / 1 / 4 / 2; width: 100%; aspect-ratio: 16 / 9; border: var(--border-width-1) solid var(--neutral-4); border-radius: 8px; overflow: hidden; background: var(--neutral-3); display: grid; place-items: center; }
-.task-row .c-handle img { width: 100%; height: 100%; object-fit: contain; }
-.task-row .c-tile { font-weight: 600; font-size: var(--size-3); color: var(--neutral-1-dim); }
-.task-row:has(.c-handle) :is(.c-line, .c-where) { grid-column: 1; margin: 0; padding: 0; background: none; }
-.task-row:has(.c-handle) .c-line { grid-row: 1; font-weight: 600; }
-.task-row:has(.c-handle) .c-where { grid-row: 2; margin-bottom: var(--size--1); }
-.task-row .c-handle:not(:has(img)) { aspect-ratio: auto; padding: var(--size-0); }
-.task-row .c-shared { display: inline-flex; align-items: center; gap: 0.3ch; margin-right: 6px; color: var(--neutral-1-dim); font-size: var(--font-size--1); font-weight: 400; }
+.card > form[data-ignore-morph] > output[data-error] { color: var(--error-9); }
 
 /* Tiles (design: kind title): neutral tiles in a grid, each title in its
    kind's brand colour. The brand colours: one per kind, deep on a light

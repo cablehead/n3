@@ -34,8 +34,8 @@
      breaking anywhere let a narrow column (a task summary) squeeze every
      cell to a letter per line (n2 #2949). A table whose words cannot fit
      scrolls sideways instead. */
-  :is(.md, .text, .transclusion) table { display: block; width: fit-content; max-width: 100%; table-layout: auto; overflow-x: auto; }
-  :is(.md, .text, .transclusion) :is(th, td) { white-space: normal; overflow-wrap: normal; text-align: left; line-height: var(--font-line-height-1); }
+  :is(.md, .text) table { display: block; width: fit-content; max-width: 100%; table-layout: auto; overflow-x: auto; }
+  :is(.md, .text) :is(th, td) { white-space: normal; overflow-wrap: normal; text-align: left; line-height: var(--font-line-height-1); }
   main :is(p, li, dd, dt, blockquote, h1, h2, h3, h4) { max-width: 99ch; }
 
   /* The send-box component (serve.nu): a text input and Send, the same on
