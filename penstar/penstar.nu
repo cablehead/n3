@@ -61,10 +61,37 @@ def thread-cards [b: record, id: string]: nothing -> list {
     let who = if $c.kind == request { "You" } else { "Engine" }
     let steps = $c.steps | each {|s| $"<li>(if $s.done { '&#10003;' } else { '&#9744;' }) ($s.label | view esc-html)</li>" } | str join ""
     let pics = $c.images | each {|u| $"<img class=\"sent\" src=\"($u)\" alt=\"sent with it\">" } | str join ""
-    let choices = if ($c.choices | is-empty) { "" } else { $"<p class=\"choices\">Choices: ($c.choices | each { view esc-html } | str join ' | ')(if $c.answer != '' { $' (picked: ($c.answer | view esc-html))' } else { '' })</p>" }
+    let choices = if ($c.choices | is-empty) { "" } else { $"<p class=\"choices\">Choices: ($c.choices | each { view esc-html } | str join ' | ')(if $c.answer != '' { ' (picked: ' + ($c.answer | view esc-html) + ')' } else { '' })</p>" }
     let html = ($c.text | view clip-html) + (if $steps == "" { "" } else { $"<ul class=\"steps\">($steps)</ul>" }) + $pics + $choices
     {id: $c.id label: $"($who), (hhmm $c.at)" html: $html}
   }
+}
+
+# What the page shows at /<n>: a document, the thread a card is in, or the
+# list when n is null. tests/draw.nu draws each with it (n3 #3064).
+export def shows [b: record, n: any]: nothing -> record {
+  let stack = if $n == null { null } else { $b.stacks | get -o $n }
+  let card = if $n == null { null } else { $b.cards | get -o $n }
+  let t = if $card == null { null } else if $card.re == "" { $n } else { $card.re }
+  if $stack != null {
+    let clips = $stack.clips | each {|i| $b.clips | get -o ($i | into string) } | compact | each {|c|
+      {id: $c.id label: "" html: (.cas $c.hash | default "" | into string | view clip-html ($c.type? | default ''))}
+    }
+    {read: {kind: stack id: $stack.id name: $stack.name} sections: $clips}
+  } else if $t != null {
+    let first = $b.cards | get -o $t
+    let name = $b.titles? | default {} | get -o $t | default ($first.text | lines | get 0? | default "" | str substring 0..<80)
+    {read: {kind: thread id: $t name: $name} sections: (thread-cards $b $t)}
+  } else {
+    let stacks = $b.stacks | values | where {|s| $s.clips | is-not-empty } | sort-by at --reverse | each {|s| {id: $s.id name: $s.name n: ($s.clips | length)} }
+    {threads: (threads $b) stacks: $stacks}
+  }
+}
+
+# The page at /<n> as HTML, with no stream position: what tests/draw.nu
+# renders for every thread and document.
+export def page [b: record, n: any]: nothing -> string {
+  shows $b $n | insert after "" | .mj ($TPL | path join index.html)
 }
 
 export def route [req: record]: nothing -> any {
@@ -75,25 +102,7 @@ export def route [req: record]: nothing -> any {
   # so it misses no change (live, below)
   let after = .last | get -o id | default ""
   let shows = match [$req.method (if $n == null { $req.path } else { "/" })] {
-    ["GET" "/"] => {
-      let b = fold board
-      let stack = if $n == null { null } else { $b.stacks | get -o $n }
-      let card = if $n == null { null } else { $b.cards | get -o $n }
-      let t = if $card == null { null } else if $card.re == "" { $n } else { $card.re }
-      if $stack != null {
-        let clips = $stack.clips | each {|i| $b.clips | get -o ($i | into string) } | compact | each {|c|
-          {id: $c.id label: "" html: (.cas $c.hash | default "" | into string | view clip-html ($c.type? | default ''))}
-        }
-        {read: {kind: stack id: $stack.id name: $stack.name} sections: $clips}
-      } else if $t != null {
-        let first = $b.cards | get -o $t
-        let name = $b.titles? | default {} | get -o $t | default ($first.text | lines | get 0? | default "" | str substring 0..<80)
-        {read: {kind: thread id: $t name: $name} sections: (thread-cards $b $t)}
-      } else {
-        let stacks = $b.stacks | values | where {|s| $s.clips | is-not-empty } | sort-by at --reverse | each {|s| {id: $s.id name: $s.name n: ($s.clips | length)} }
-        {threads: (threads $b) stacks: $stacks}
-      }
-    }
+    ["GET" "/"] => { shows (fold board) $n }
     ["GET" "/new"] => { {read: {kind: new id: "" name: "New request"} sections: []} }
     ["GET" "/count"] => { return (open --raw ($TPL | path join count.html) | metadata set { merge {'http.response': {headers: {'content-type': 'text/html; charset=utf-8' 'cache-control': 'no-store'}}} }) }
     _ => { return null }

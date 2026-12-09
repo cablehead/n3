@@ -182,6 +182,10 @@ def penstar_read(b, port):
     up = urllib.request.Request(f"http://127.0.0.1:{port}/upload?name=sent.png", data=black_png(1200, 1600), headers={"Content-Type": "image/png"})
     t = request(port, "Penstar thread to read", images=json.loads(urllib.request.urlopen(up, timeout=30).read())["url"])
     respond(port, t, {"text": "An answer the Penstar shows.", "status": "done"})
+    # an ask you answered reads with your pick (n3 #3064: it broke the thread)
+    a = respond(port, t, {"text": "An ask the Penstar shows.", "choices": ["This", "That"]})
+    http(port, f"/answer/{a}?c=0", {})
+    until(lambda: next((c for c in cards(port) if str(c["id"]) == str(a) and c.get("answer") == "This"), None), "the ask wasn't answered")
     ctx = b.new_context(user_agent=PENSTAR_UA, viewport={"width": 930, "height": 1240})
     pg = ctx.new_page(); home = f"http://127.0.0.1:{port}/"; pg.goto(home)
     assert pg.query_selector(f'a[href="/{t}"]') is not None, "the thread isn't listed"
@@ -234,6 +238,7 @@ def penstar_read(b, port):
     # a thread reads with its answers, and marks on it are a follow-up
     pg.goto(f"http://127.0.0.1:{port}/{t}"); pg.wait_for_selector("#ink")
     assert "An answer the Penstar shows." in pg.inner_text("#doc"), "the thread's answer isn't shown"
+    assert "(picked: This)" in pg.inner_text("#doc"), "the thread's answered ask isn't shown with its pick"
     # the picture sent with the request stays on page 1, with its card and the answer (n3 #3325)
     pg.wait_for_function("document.querySelector('#doc img.sent').complete")
     pic = pg.evaluate("""() => { const p = document.getElementById('pages').getBoundingClientRect(), r = document.querySelector('#doc img.sent').getBoundingClientRect();
@@ -1511,7 +1516,20 @@ def real_store(b, port):
     until(lambda: on_board(port, t), "a new thread on the real store wasn't drawn: is the columns actor still running?")
 
 
-CHECKS = {"board.draws": board_draws, "send.new": send_new, "share.target": share_target, "share.screenshots": share_screenshots, "penstar.page": penstar_page, "penstar.count": penstar_count, "penstar.read": penstar_read, "penstar.tables": penstar_tables, "penstar.new": penstar_new, "penstar.live": penstar_live, "iphone.page": iphone_page, "respond.inflight": respond_inflight, "ask.pick": ask_pick,
+def pages_draw(b, port):
+    # tests/draw.nu draws every thread and document on a second copy of the
+    # real store (the server on REAL holds the first) as the board's column,
+    # the Penstar's page and the iPhone's page, and prints a FAIL line for
+    # each that errors (n3 #3064)
+    store = os.path.join(WORK, "draw")
+    out = subprocess.run(["http-nu", "eval", "--datastar", "--store", store, os.path.join(N3, "tests", "draw.nu")], capture_output=True, text=True, timeout=600, cwd=N3)
+    said = out.stdout + out.stderr
+    assert "drew " in said, f"tests/draw.nu didn't finish: {said.strip()[-300:]}"
+    fails = [l.split("FAIL ", 1)[1] for l in said.splitlines() if "FAIL " in l]
+    assert not fails, f"{len(fails)} pages failed to draw, the first: {fails[0]}"
+
+
+CHECKS = {"board.draws": board_draws, "pages.draw": pages_draw, "send.new": send_new, "share.target": share_target, "share.screenshots": share_screenshots, "penstar.page": penstar_page, "penstar.count": penstar_count, "penstar.read": penstar_read, "penstar.tables": penstar_tables, "penstar.new": penstar_new, "penstar.live": penstar_live, "iphone.page": iphone_page, "respond.inflight": respond_inflight, "ask.pick": ask_pick,
           "followup.menu": followup_menu, "clear.leaves": clear_leaves, "stash.returns": stash_returns, "tag.filter": tag_filter, "tag.prefix": tag_prefix, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
           "board.idle": board_idle, "focus.document": focus_document, "stack.diff": stack_diff, "tab.focus": tab_focus, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.head": keys_head, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "thread.tab": thread_tab,
           "doc.title": doc_title, "doc.projected": doc_projected, "live.column": live_column, "live.move": live_move, "row.still": row_still, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "design.draws": design_draws, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "treemap.zoom": treemap_zoom, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "start.kept": start_kept, "real.store": real_store}
@@ -1530,6 +1548,10 @@ def main():
     # contract runs in a worktree, which has none (engine update)
     live = os.environ.get("N3_REAL_STORE") or os.path.join(N3, "store")
     subprocess.run(["cp", "-R", live, real], stderr=subprocess.DEVNULL)
+    # a second copy for pages.draw, which reads a store no server holds
+    if any(pr["id"] == "pages.draw" for pr in promises):
+        shutil.rmtree(os.path.join(WORK, "draw"), ignore_errors=True)
+        subprocess.run(["cp", "-R", real, os.path.join(WORK, "draw")], stderr=subprocess.DEVNULL)
     servers = [start(fresh, FRESH, os.path.join(WORK, "fresh.log")), start(real, REAL, os.path.join(WORK, "real.log"))]
     results = []
     try:
