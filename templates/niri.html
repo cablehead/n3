@@ -25,7 +25,7 @@
      over the middle of the window (n3 #774); it stays while it has focus or
      holds unsent text. */
   html.fold .sf-row .request-area:not(:focus-within):not(.sf-open):not(.new-open) { display: none; }
-  /* a picture pasted into the Cmd+K menu waits in the New box's place (a
+  /* a picture pasted into the Cmd+U menu waits in the New box's place (a
      document's request goes through it), but the box stays out of sight
      while the menu is open (n3 #983) */
   html.fold body:has(#niri-menu:not([hidden])) .sf-row .request-area:not(:focus-within):not(.new-open) { display: none; }
@@ -117,9 +117,10 @@
   #niri-menu .choice.picked { background: var(--neutral-4); }
   #niri-menu > p { margin: 0; padding: 4px var(--mi) 0; border-top: 1px solid var(--neutral-4); font-size: var(--font-size--1); color: var(--neutral-1-dim); }
   /* the column you're in sits in the middle of the window, its neighbours
-     showing on both sides (n2 #11684, #12599); the row has room at each end
-     so the first and the last can sit there too, and a column that comes or
-     goes off to the side moves nothing you're reading (n3 #3640) */
+     showing on both sides (n2 #11684, #12599); the row has room at each end,
+     so a column that comes or goes off to the side moves nothing you're
+     reading (n3 #3640), but H and L stop the first and the last column at
+     the window's edge (settle, below; n3 #3690) */
   /* no scroll bar: the footer's "4 of 12" says where you are (n2 #12270) */
   #niri-cols { scrollbar-width: none; position: relative; --col: min(36rem, 92vw); display: grid; grid-auto-flow: column; grid-auto-columns: var(--col); gap: var(--size-1); overflow-x: auto; scroll-padding-inline: var(--size-1); height: 100%; padding: 0 max(var(--size-1), calc((100% - var(--col)) / 2)); }
 </style>
@@ -134,7 +135,7 @@
     so the board refused the stream after a restart. -#}
 <div id="niri" data-init="@get('{{ sse }}', {openWhenHidden: true, filterSignals: {include: /^$/}})">{{ live | safe }}</div>
 <div id="niri-keys" hidden role="dialog" aria-label="keyboard shortcuts"></div>
-<footer id="niri-foot"><div id="niri-menu" hidden><form class="send-box" onsubmit="return false"><div class="send-chips"></div><input type="hidden"><input placeholder="Type a follow-up, a note, or search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="the menu: a note, or a search"></form><p hidden></p><div class="choices" role="listbox"></div></div><span class="nf-here"><button type="button" class="act nf-menu">Actions <kbd>⌘</kbd><kbd>K</kbd></button><span class="nf-place"></span></span></footer>
+<footer id="niri-foot"><div id="niri-menu" hidden><form class="send-box" onsubmit="return false"><div class="send-chips"></div><input type="hidden"><input placeholder="Type a follow-up, a note, or search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="the menu: a note, or a search"></form><p hidden></p><div class="choices" role="listbox"></div></div><span class="nf-here"><button type="button" class="act nf-menu">Actions <kbd>⌘</kbd><kbd>U</kbd></button><span class="nf-place"></span></span></footer>
 {% endblock %}
 {% block scripts %}
 <script>
@@ -163,6 +164,17 @@
     // a column's cards, and the one whose top is at the column's top edge, or
     // the first below it (n2 #13723)
     // the box that scrolls in a column: a document's clips, or the column (n3 #778)
+    // settle: the row slides a column to the middle of the window, but no
+    // further than puts the first or the last column at the window's edge.
+    // The room at each end of the row is there so a column keeps its place
+    // when another comes or goes beside it, and never shows empty after H or
+    // L (n3 #3690).
+    const settle = (c, smooth) => {
+      const row = c.parentElement, all = cols(), gap = parseFloat(getComputedStyle(row).columnGap) || 0;
+      const lo = all[0].offsetLeft - gap, hi = all.at(-1).offsetLeft + all.at(-1).offsetWidth + gap - row.clientWidth;
+      const mid = c.offsetLeft + (c.offsetWidth - row.clientWidth) / 2;
+      row.scrollTo({left: Math.max(lo, Math.min(hi, mid)), behavior: smooth ? 'smooth' : 'auto'});
+    };
     const scroller = (c) => c.querySelector(':scope > :is(.stack-clips, .thread-cards)') || c;
     // a column's cards, in order; a stack's head comes first: picked, a
     // request is about the whole stack rather than one clip (n2 #13971)
@@ -223,7 +235,7 @@
     // column the narrower window cuts off goes back to its middle (n2 #12737)
     addEventListener('resize', () => {
       const c = box.querySelector('.niri-col.here'), row = c?.parentElement.getBoundingClientRect(), r = c?.getBoundingClientRect();
-      if (c && (r.left < row.left || r.right > row.right)) c.scrollIntoView({inline: 'center', block: 'nearest', behavior: 'auto'});
+      if (c && (r.left < row.left || r.right > row.right)) settle(c, false);
       remember();
     });
     // slide: when you move (a click, a key) the row slides to your column; a
@@ -271,15 +283,17 @@
       // the view follows the thread only when it changed place, so a
       // redraw never pulls you away from a column you are reading
       const i = all.findIndex((c) => c.dataset.thread === here);
-      // the row scrolls sideways to it, stopping where #niri-cols' scroll
-      // padding says: a third of a column in
       // a click on a column (near) scrolls only to bring it fully into view,
-      // and not at all when it is (n2 #12454); keys and redraws put it in
-      // the middle of the window (n2 #12599)
+      // and not at all when it is (n2 #12454); a redraw that moves it (a
+      // thread comes to the front, or one is cleared) keeps it where you
+      // saw it, in the room at the row's ends (n3 #3640); keys, and the
+      // page opening, settle it (n2 #12599, n3 #3690)
       if (scroll && i >= 0 && i !== place) {
         const r = all[i].getBoundingClientRect(), row = all[i].parentElement.getBoundingClientRect();
         t5 = performance.now();
-        if (!near || r.left < row.left || r.right > row.right) all[i].scrollIntoView({inline: near ? 'nearest' : 'center', block: 'nearest', behavior: slide ? 'smooth' : 'auto'});
+        if (near) { if (r.left < row.left || r.right > row.right) all[i].scrollIntoView({inline: 'nearest', block: 'nearest', behavior: slide ? 'smooth' : 'auto'}); }
+        else if (!slide && seenAt[here] !== undefined) all[i].parentElement.scrollLeft += at(all[i]) - seenAt[here];
+        else settle(all[i], slide);
         t6 = performance.now();
       }
       const ms = (a, b) => Math.round((b - a) * 10) / 10;
@@ -307,7 +321,7 @@
       const said = {needs: 'needs you', finished: 'finished', moving: 'moving', snoozed: 'snoozed'};
       if (c) { const a = document.createElement('a'); a.href = pathOf(c.dataset.thread); a.textContent = `#${c.dataset.thread}`; placeEl.append(`${i + 1} of ${all.length} `, a, said[c.dataset.lane] ? `, ${said[c.dataset.lane]}` : ''); }
     };
-    // The menu (Cmd+K, or Actions in the footer; n2 #11996). Everything in it
+    // The menu (Cmd+U, or Actions in the footer; n2 #11996). Everything in it
     // works a control the page already has, so there is one of each: the
     // picked task's ask (its note box and choices, on its card), its own
     // follow up, sleep and clear, and New. What you type is a note: alone,
@@ -601,10 +615,10 @@
       drawn(`s${id}`, () => { go(`s${id}`); then?.(); });
       fetch('/tag', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({target: `s${id}`, tag: 'stashed', on: false})});
     };
-    window.n3CmdK = () => (menuEl.hidden ? open() : close());
+    window.n3Actions = () => (menuEl.hidden ? open() : close());
     // the unsent-text pencil's way in (base.html): to a column, with text in the menu
     window.n3MenuWith = (id, t) => { go(id); open(); put(mIn, t); };
-    footEl.querySelector('.nf-menu').addEventListener('click', () => window.n3CmdK());
+    footEl.querySelector('.nf-menu').addEventListener('click', () => window.n3Actions());
     // a press anywhere in the menu but its box (a row, a picture's x) keeps
     // the cursor in the box, so the menu stays open (n2 #12631)
     menuEl.addEventListener('mousedown', (e) => { if (e.target !== mIn) e.preventDefault(); });
@@ -789,7 +803,7 @@
       {label: 'Filter\u2026', rest: true, keep: true, found: true, run: () => { filtering = true; mIn.value = ''; build(); }},
       {label: 'Find stack\u2026', key: '/', rest: true, keep: true, found: true, run: () => open('find')},
       {label: 'Keyboard shortcuts', key: '?', rest: true, run: () => keysShow()},
-      {label: 'Actions', key: '\u2318K', menu: false, run: () => open()},
+      {label: 'Actions', key: '\u2318U', menu: false, run: () => open()},
     ];
     // a column's button that names its action runs it, as the menu and keys do
     document.addEventListener('click', (e) => {

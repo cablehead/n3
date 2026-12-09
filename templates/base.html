@@ -248,14 +248,14 @@
     .sf-row .request-area:not(:focus-within):not(.sf-open)::before { display: none; }
     .sf-row .request-area:not(:focus-within):not(.sf-open) .send-box input:not([type=hidden]) { width: 4.5em; height: 2.2rem; padding: 0; text-align: center; border-radius: 6px; background: var(--neutral-8); font-size: var(--font-size-0); }
     .sf-row .request-area:not(:focus-within):not(.sf-open) .send-box input:not([type=hidden])::placeholder { color: var(--neutral-1); }
-    /* The button has no room for the Cmd+K keycaps: they covered "New" in
+    /* The button has no room for the Cmd+U keycaps: they covered "New" in
        a narrow window with a mouse (n2 #7576). */
     .sf-hint { display: none; }
   }
   @media (min-width: 48rem) and (max-width: 63.99rem) {
     .sf-row { margin-top: calc(-1 * var(--size-2)); }
   }
-  /* The Cmd+K hint is for a keyboard: gone on a touch screen with no
+  /* The Cmd+U hint is for a keyboard: gone on a touch screen with no
      mouse, whatever its width (n2 #1889). */
   @media (hover: none) and (pointer: coarse) {
     .sf-hint { display: none; }
@@ -268,7 +268,7 @@
     signal below times it). -#}
 <span hidden data-effect="$beat && window.n3Beat && window.n3Beat($beat)"></span>
 {#- The top row: the brand and its status, the glance, and the request box,
-    which opens in the middle of the window with N or Cmd+K. -#}
+    which opens in the middle of the window with N or Cmd+U. -#}
 <div id="sf-row" class="sf-row">
 <p id="nav-top" class="nav-top">{% if brand_link %}{{ brand_link | safe }}{% else %}<a href="/" class="brand">{{ brand }}</a>{% endif %}<button type="button" id="brand" class="icon-btn" aria-expanded="false" aria-controls="brand-pop" aria-label="name and brand colour" title="name and brand colour"><span class="brand-swatch"></span></button>{% block brand_tail %}{% endblock %}<span id="nav-status" class="nav-status" data-no-anchor><span id="conn" class="conn" role="status" aria-live="polite" title="connection to the server: a ping every 3 seconds, timed"><span class="dot"></span><span class="word">connecting</span><span class="ms"></span></span>{% if disk %}{{ disk | safe }}{% endif %}<button type="button" id="drafts" class="icon-btn" hidden aria-label="go to unsent text">{{ icons.pencil | safe }}<span class="count"></span></button><button type="button" id="mode" class="icon-btn" aria-label="switch light or dark" title="switch light or dark">{{ icons.moon | safe }}{{ icons.sun | safe }}</button><button type="button" id="rec-btn" class="icon-btn" aria-pressed="false" aria-label="record the screen" title="record the whole screen, with every key and pointer move: press to start, press again to stop; the take goes into New, to send with a note">{{ icons.record | safe }}</button><button type="button" id="notify" class="icon-btn" data-state="off" aria-pressed="false" aria-label="notify me" title="notify me: off">{{ icons.bell_off | safe }}{{ icons.bell | safe }}</button><button type="button" id="notify-test" class="icon-btn" hidden aria-label="send a test notification" title="send a test notification in 3 seconds (switch away to see it as you would)">{{ icons.send | safe }}<span class="count"></span></button></span></p>
 {%- if glance %}{{ glance | safe }}{% endif %}
@@ -513,7 +513,7 @@
       list.forEach((h) => { h.sent = true; });
     }, true);
     // A box's pictures sent some other way than its own submit (Follow up in
-    // a document's Cmd+K menu posts its request itself): mark them sent, so
+    // a document's Cmd+U menu posts its request itself): mark them sent, so
     // the box's reset drops them rather than holding them again.
     window.n3ChipsSent = (form) => (held[sigOf(form)] || []).forEach((h) => { h.sent = true; });
     // The box was reset: drop the chips that were sent.
@@ -607,8 +607,8 @@
     btn.addEventListener('click', () => {
       const list = unsent(); if (!list.length) return;
       const form = list[next++ % list.length];
-      // text left in the Cmd+K menu's box: the click opens the menu on it (n3 #349)
-      if (form.closest('#niri-menu')) { if (form.closest('#niri-menu').hidden) window.n3CmdK?.(); return; }
+      // text left in the Cmd+U menu's box: the click opens the menu on it (n3 #349)
+      if (form.closest('#niri-menu')) { if (form.closest('#niri-menu').hidden) window.n3Actions?.(); return; }
       // a box the columns page keeps hidden (a task's follow-up, an ask's
       // note): the click goes to its column and opens the menu with the
       // text in it, where the menu's rows send it (n3 #353)
@@ -859,7 +859,7 @@
   (() => {
     const row = document.getElementById('sf-row');
     const area = row.querySelector('.request-area');
-    if (area) { const k = document.createElement('span'); k.className = 'sf-hint'; k.innerHTML = '<kbd>&#8984;</kbd><kbd>K</kbd>'; area.append(k); }
+    if (area) { const k = document.createElement('span'); k.className = 'sf-hint'; k.innerHTML = '<kbd>&#8984;</kbd><kbd>U</kbd>'; area.append(k); }
     {
       const settings = document.createElement('details'); settings.id = 'settings';
       settings.innerHTML = '<summary aria-label="settings" title="settings">&#8943;</summary><menu></menu>';
@@ -944,12 +944,12 @@
       if (a) e.preventDefault();
       zoom(el);
     });
-    // The New box opens in the middle of the window, with N or Cmd+K
+    // The New box opens in the middle of the window, with N or Cmd+U
     // (Ctrl+K off a Mac; on a Mac, Ctrl+K in a text box deletes to the end
     // of the line), and folds away once it holds nothing and loses focus.
     const mod = /Mac|iPhone|iPad/.test(navigator.platform) ? '\u2318' : 'Ctrl';
     window.n3New = () => { area?.classList.add('new-open'); input()?.focus(); };
-    document.addEventListener('keydown', (e) => { if ((mod === 'Ctrl' ? e.ctrlKey : e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); (window.n3CmdK || window.n3New)(); } });
+    document.addEventListener('keydown', (e) => { if ((mod === 'Ctrl' ? e.ctrlKey : e.metaKey) && e.key.toLowerCase() === 'u') { e.preventDefault(); (window.n3Actions || window.n3New)(); } });
     area?.addEventListener('focusout', () => setTimeout(() => { if (!area.matches(':focus-within')) area.classList.remove('new-open'); }));
     area?.addEventListener('keydown', (e) => { if (e.key === 'Escape') { input()?.blur(); document.getElementById('content')?.focus?.(); } });
     // Pressing Send must not take the focus out of the box: in Safari a

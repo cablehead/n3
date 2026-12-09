@@ -6,7 +6,7 @@ Each card in a thread shows where that task stands. An in-flight card lists step
 
 You also share documents called stacks alongside your threads. Each stack is a column of Markdown or HTML clips you read and edit in place. Focusing a document shows only that document with the threads linked to it. Editing a clip files a task containing your diff so the engine sees what changed.
 
-Press `N` to open the New box and start a thread. You can attach pasted images, or a take from the record button: the whole screen, with every key and pointer move logged beside it. Open a thread's `Cmd+K` menu to answer an ask or send a follow-up. That menu also adds threads to documents or removes them. `J` and `K` step through cards in a column. Press `/` to search threads by card text. Press `C` to clear a thread into the cleared filter. Tagging filters the board to matching threads. Stashing hides a thread until you bring it back. A stash can also wait for a time or for another task to finish, and then it also ends when a new card arrives in the thread.
+Press `N` to open the New box and start a thread. You can attach pasted images, or a take from the record button: the whole screen, with every key and pointer move logged beside it. Open a thread's `Cmd+U` menu to answer an ask or send a follow-up. That menu also adds threads to documents or removes them. `J` and `K` step through cards in a column. Press `/` to search threads by card text. Press `C` to clear a thread into the cleared filter. Tagging filters the board to matching threads. Stashing hides a thread until you bring it back. A stash can also wait for a time or for another task to finish, and then it also ends when a new card arrives in the thread.
 
 ## Running n3
 
