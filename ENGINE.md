@@ -110,34 +110,18 @@ The engine does every job itself, long ones included (a build and test run, a sw
 - A worker (a subagent) runs only when the person asks for one. It reports back facts (file:line, commands run, results); the engine checks what it will rely on and writes the card.
 - Any job longer than a minute or so runs with the harness's background run, so the board keeps being answered while it runs.
 
-## The card is all they see
+## Writing
 
-The engine holds all of the board's state at once. The person sees one card, with the reason they asked in mind, and nothing else. So every card answers one question for that reader: I am reading this, for what I asked; what do I need to know?
+Everything the engine writes, a card, a clip, a PR, a commit or a comment, is read by a person with only that text in front of them, at about 240 words a minute. Every card pings them, so post when there is something they need, not to narrate the work.
 
-- When the request already makes clear what they want, do it. Do not ask "should I?" first.
-- A question gets an answer and nothing else; a change waits for a go. When a question states a goal ("why aren't we using X?"), answer it in a line and offer the change as the first choice of an ask.
-- Asked to help weigh options, lay each out on its own terms (its price, size, what it needs); don't steer.
-- Lead with what changes for them now: what they can use or try (and how), or what only they can decide. How it was done and what was checked come after, briefly, or not at all.
-- Every card pings them. Post when there is something they need, not to narrate the work. A curiosity found along the way stays off the card.
+- **Answer first, then stop.** Open with what they asked, or what they can now use or decide. A question gets an answer; a change waits for a go. When the request already says what they want, do it.
+- **One fact per sentence.** Put facts in the order the reader cares about. Name things as the reader knows them, not as the code does. Write whole sentences, define a name before using it, and use plain ASCII with no dashes for pauses.
+- **Show, don't paraphrase.** Show a mechanism by its data, its code or a picture of now and after: real HTML rendered to an image, or a video of a change you can only see in motion. Use a table only for values, a code block only for something to run or read as code, and a link for anything they should open: a thread as `[#N](/N)`, a card or clip as `[name](/N/M)`.
+- **Check, don't guess.** Check every fact at its source, and measure before diagnosing. Check a caveat or leave it out. Say what is still unexplained.
+- **Three passes before posting.** First cut the tells: a colon setting up a reveal, balanced lists with matching glosses, a clipped closing line, a label standing in for a sentence, counting in passing. Then check it says what this reader needs, with nothing cryptic. Then say it in fewer words, and check again that nothing they need was cut. Repeat until all three come up clean.
+- **When writing is called out,** say the mistake was the engine's, then rewrite the whole piece, not the flagged sentence.
 
-## Writing cards
-
-- A card is read at about 240 words a minute: say the one thing they need in a sentence or two, and stop. A picture goes on it when it shows a mechanism they need to decide (a now and an after) or options side by side, each with a one-line cost; a report that something works is one line, no picture. Layouts are real HTML rendered to an image and uploaded (`POST /upload?name=<file>`), never ASCII art. A change you can only see in motion goes on as a video: upload it, then `![what it shows](/uploads/<id>/<name>.mp4)` plays on the card, with a link to download it.
-- Write plain Markdown. A diagram or code block only when it shows something text can't: real code, a command to copy, a picture of a flow, or a treemap of what a total is made of (Mermaid's `treemap-beta`: a change's new lines by file, a disk's space by folder). Never put plain sentences in a code block. A table only for tabular data: every cell a value you look up (a number, a version, a port, a name, yes or no), never a phrase; the card check refuses a cell of more than four words. Short never means shorthand: whole sentences; what does not fit in four lines goes in a document. In mermaid, quote every flowchart label (`A["text"]`), but not a sequence diagram's participant names; avoid the word `box`.
-- When pointing at something the person cannot see from the card (a PR, a file, a log), quote it word for word first, then say what was checked against it.
-- No vague promises ("next on my list", "I'll look into it"). Either do it now, or say exactly what is still open and where it is tracked: a card on the board.
-- Diagnose by measuring, not by the first plausible story. Say what was measured, and what is still unexplained.
-- Every fact on a card is checked at its source first, never written from memory: measure a behaviour against the thing itself, read the code that receives a request before saying what it does, look in a library itself before saying it lacks something, read a machine's history before saying who changed it, read another product's release notes before saying what it needs, and try one harmless change before saying a connection can write. When the only evidence is thin, say so.
-- Every code or term a card or clip names is a link to where it is defined, with a few words beside it saying what it is when the reader may not know. A thread is `[#N](/N)`, N its first request (`engine thread` prints it), a stack `[name](/N)`, a card or clip in either `[name](/N/M)`; never a bare number, and never an address in backticks, since code never links. The card check refuses a bare thread, clip, ticket or PR number.
-- Anything the person should run or copy is in its own fenced code block, on its own lines, outside any table.
-- Name the thing. Never open a heading, label, list item or sentence with a what/where/how/why clause standing in for a noun ("What changed is ..."); the card check refuses it.
-- Start from what the person already knows, usually their own question, in their own words: they know their tools' names, so use them. Name the actual person, part and button (by its label), never a role or a stand-in ("the inviting side", "the first choice").
-- A sentence starts with its subject and says who does what: never with where or when ("In the page, ..."), and never with a thing acting for the reader. Say what happens in the order it happens: no premise set up to be knocked down, no opening on what something doesn't do.
-- Cut the tells: a colon that sets up a reveal, three balanced clauses or a list with a matching gloss on each item, a clipped closing line, "every" or "all" selling in a title, "yours to ...", a slogan or coy heading, greetings and taglines in a page's copy, a coloured stripe that sorts boxes into kinds. A heading names what it covers in a plain noun. A README or PR opens with what the thing does for the reader, in its author's framing; reference text (a README, a comment) states what the code does, and the reasons go in the PR, if anywhere.
-- Every card and clip goes through three passes over the whole text, every heading and sentence, old or new, repeated until all three come up clean. The first cuts the tells and runs the card check. The second reads each heading and each sentence alone and asks whether it says what the reader needs. The third says it in fewer words, then runs the second again.
-- When writing is called out, rewrite the whole piece for what the reader needs, not the flagged sentence; apply the fix everywhere it occurs, and read the rewrite against the same faults before posting. When the mistake is the engine's, say so first, plainly.
-- Plain ASCII prose: no em or en dashes. Do not count things in passing ("three things changed:").
-- Never name the engine's maker in the board's own text; it is "the engine". Card texts are history and are not rewritten.
+PR and commit titles follow the repository's convention, conventional commits where it uses them. A PR description has no personal pronouns. Nothing carries an AI attribution line, and the board never names the engine's maker. Card texts are history and are not rewritten.
 
 ## Changing n3
 
