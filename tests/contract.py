@@ -934,6 +934,20 @@ def board_idle(b, port):
     pg.wait_for_timeout(3500)
     n = pg.evaluate("window.__idle")
     assert n == 0, f"the idle board rewrote its place label {n} times in 3.5 s: a time label's tick is setting off the board's redraw"
+    # a label counts seconds under a minute, then wakes only when its text
+    # changes: one two hours old stays "2h ago", untouched (n3 #3367)
+    label = f"#nc-{t} n3-ago"
+    first = pg.inner_text(label)
+    assert re.fullmatch(r"\d+s ago", first), f"a new card's label reads {first!r}, not seconds"
+    until(lambda: pg.inner_text(label) != first, "a label under a minute old didn't count on", timeout=3)
+    pg.evaluate("document.querySelectorAll('n3-ago').forEach((a) => { a.dataset.ms = Date.now() - 2 * 3600e3 - 5e3; })")
+    assert pg.inner_text(label) == "2h ago", f"a label two hours old reads {pg.inner_text(label)!r}"
+    pg.evaluate("window.__labels = 0; document.querySelectorAll('n3-ago').forEach((a) => new MutationObserver((rs) => { window.__labels += rs.length; }).observe(a, {childList: true, subtree: true, characterData: true}))")
+    pg.wait_for_timeout(3000)
+    assert pg.evaluate("window.__labels") == 0, "labels two hours old were rewritten within 3 s"
+    pg.dispatch_event(label, "pointerenter")
+    title = pg.evaluate(f"document.querySelector('{label}').title")
+    assert title and "T" not in title.split(" ")[0], f"the label's hover title isn't the moment in local time: {title!r}"
     pg.close()
 
 

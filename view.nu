@@ -32,9 +32,7 @@ def act [label: string, --on: string, --show: string, --prevent]: nothing -> str
 def ms-of [at: string]: nothing -> int { try { $at | into datetime | into int | $in // 1000000 } catch { 0 } }
 def ago-text [ms: int]: nothing -> string {
   let s = [0 ((((date now | into int) // 1000000) - $ms) // 1000)] | math max
-  let two = {|n| $n | into string | fill -a r -w 2 -c '0' }
-  let d = $s // 86400; let h = ($s // 3600) mod 24; let m = ($s // 60) mod 60; let sec = $s mod 60
-  if $s < 60 { $"($s)s ago" } else if $s < 3600 { $"($m)m (do $two $sec)s ago" } else if $s < 86400 { $"($h)h (do $two $m)m (do $two $sec)s ago" } else { $"($d)d ($h)h ago" }
+  if $s < 60 { $"($s)s ago" } else if $s < 3600 { $"($s // 60)m ago" } else if $s < 86400 { $"($s // 3600)h ago" } else { $"($s // 86400)d (($s // 3600) mod 24)h ago" }
 }
 
 # A card's Markdown as n2 draws it: a ```mermaid fence becomes an SVG, or
@@ -219,7 +217,7 @@ export def threads [--all, --only: list<string>]: record -> list {
       before: ($fork.before | each {|c| if $c.kind? == null { clip-card $c } else { card-view $c } })
       lane: $t.lane asleep: $t.asleep asleep_ask: ($t.asleep and $t.ask_lane == needs) class: "" class_line: "" stacks: (stacks-of $b $t.request) stack: (stacks-of $b $t.request | str join " ")
       stack_links: (stacks-of $b $t.request | each {|k| let n = $k | str substring 1..; {id: $n name: ($b.stacks | get -o $n | get -o name | default $k)} })
-      since_ms: $ms since_ago: (ago-text $ms)
+      since_ms: $ms
       area: (if $finished or $asking or $moving { [(busy-area $"fu($id)" $"sleep($id)" $"wake($id)") (reset-signals {$"wake($id)_busy": false $"sleep($id)_open": false})] | str join " " } else { reset-signals {$"fu($id)": "" $"fu($id)_images": "" $"fu($id)_busy": false} })
       followup_box: (if $finished or $moving { send-box $"fu($id)" $"/followup/($id)" "Follow up on this" } else { "" })
       acts: (if $finished or $asking { {

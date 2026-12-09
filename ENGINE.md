@@ -97,6 +97,7 @@ A stack is a document: a column of clips, each a piece of Markdown (or `html`) t
 - Before changing how the board looks or behaves, read `/design` and the code behind it: `design.nu`, `templates/cards.html`, `templates/niri_live.html`, `www/board.css`.
 - A new component, or a new state of one, goes on `/design` first, as a story in `design.nu`, then onto the board. A page's own CSS is layout only; how a component looks lives in `www/board.css`.
 - Try a change on `/design` with a test copy before the live board.
+- A component that runs in the browser is a plain custom element. A Datastar rocket has to earn its keep: when it buys nothing over a plain custom element, write the plain one.
 - A page follows the pipeline: the server folds the store's frames (`.cat --follow | generate`) and draws HTML, and Datastar morphs it in; a write is a post that appends a frame. Nothing folds in the browser.
 - Style raw HTML tags with the design system's tokens (stellar: read its docs first). Every value is a token, and spacing and colour are reported by token name, never in pixels. Extend the rule that already handles a tag or state rather than adding one. Never `!important`: a rule that loses is fixed in the markup or the rules' order.
 - Before handing back anything visual, screenshot it and look as the person would, at their width and a wide one: it shows the current state, each label sits with what it describes, and every gap has a reason. When redoing something that exists, compare it with the original side by side.

@@ -968,56 +968,32 @@
   })();
 </script>
 <script>
-  // Every time[data-ms] as how long ago, counting up each second: seconds
-  // while under a minute, then minutes and seconds, then hours, minutes and
-  // seconds, then days and hours. Looks the times up afresh on each tick,
-  // so cards that /sse patches in count too.
+  // <n3-ago data-ms>: how long ago a card was sent, kept current by one
+  // timer for the page, which wakes only when the youngest label's text
+  // changes: each second while it's under a minute old, each minute under
+  // an hour, each hour after (n3 #3367). The moment, in the reader's own
+  // time zone, is its title on hover.
   (() => {
-    const two = (n) => String(n).padStart(2, '0');
-    const ago = (ms) => {
-      const s = Math.max(0, Math.floor((Date.now() - ms) / 1000));
-      const d = Math.floor(s / 86400), h = Math.floor(s / 3600) % 24, m = Math.floor(s / 60) % 60, sec = s % 60;
-      if (s < 60) return `${s}s ago`;
-      if (s < 3600) return `${m}m ${two(sec)}s ago`;
-      if (s < 86400) return `${h}h ${two(m)}m ${two(sec)}s ago`;
-      return `${d}d ${h}h ago`;
-    };
-    // The short form (data-short): no seconds, no "ago", for a column headed
-    // "last seen" (n2 #8157).
-    const since = (ms) => {
-      const s = Math.max(0, Math.floor((Date.now() - ms) / 1000));
-      const d = Math.floor(s / 86400), h = Math.floor(s / 3600) % 24, m = Math.floor(s / 60) % 60;
-      if (s < 60) return 'now';
-      if (s < 3600) return `${m}m`;
-      if (s < 86400) return `${h}h ${m}m`;
-      return `${d}d ${h}h`;
-    };
-    // Every moment a page shows is in the reader's own time zone (n2 #8014):
-    // the server marks it, data-at in ms, and this writes it. A time[data-at]
-    // gets the text; any element with data-at-title gets its title, with
-    // {at} for the moment; a time[data-ms] keeps "ago" and gets the moment
-    // on hover.
+    const text = (s) => s < 60 ? `${s}s ago` : s < 3600 ? `${Math.floor(s / 60)}m ago` : s < 86400 ? `${Math.floor(s / 3600)}h ago` : `${Math.floor(s / 86400)}d ${Math.floor(s / 3600) % 24}h ago`;
     const when = new Intl.DateTimeFormat(undefined, {day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short'});
-    const day = new Intl.DateTimeFormat(undefined, {day: 'numeric', month: 'short', year: 'numeric'});
-    const put = (el, key, v) => { if (el[key] !== v) el[key] = v; };
-    // Writes only text that changed: the observer below watches for changes,
-    // and rewriting the same text would set it off again, forever.
-    const tick = () => {
-      // a label's hover moment is formatted once per moment, not every second
-      document.querySelectorAll('time[data-ms]').forEach((t) => { const ms = Number(t.dataset.ms); put(t, 'textContent', 'short' in t.dataset ? since(ms) : ago(ms)); if (t.n3Ms !== ms) { t.n3Ms = ms; t.n3Title = when.format(new Date(ms)); } put(t, 'title', t.n3Title); });
-      document.querySelectorAll('time[data-at]').forEach((t) => { const at = new Date(Number(t.dataset.at)); put(t, 'textContent', 'date' in t.dataset ? day.format(at) : when.format(at)); });
-      document.querySelectorAll('[data-at-title][data-at]').forEach((el) => { if (el.dataset.at) put(el, 'title', el.dataset.atTitle.replace('{at}', when.format(new Date(Number(el.dataset.at))))); });
+    const labels = new Set(); let timer = 0;
+    const wake = () => {
+      clearTimeout(timer); if (!labels.size) return;
+      const now = Date.now(); let next = Infinity;
+      for (const el of labels) next = Math.min(next, el.next(now));
+      timer = setTimeout(() => { const now = Date.now(); for (const el of labels) el.draw(now); wake(); }, Math.max(0, next - now));
     };
-    tick();
-    setInterval(tick, 1000);
-    // A patch from /sse brings back the plain timestamps: relabel at once
-    // rather than on the next tick. Only a change that adds a timestamp
-    // counts: the labels' own rewrites, and the menu's rows as you type, set
-    // this off hundreds of times a second, each relabelling the whole board.
-    const stamped = (n) => n.nodeType === 1 && (n.matches('time, [data-at-title]') || !!n.querySelector('time, [data-at-title]'));
-    const relabel = new MutationObserver((ms) => { if (ms.some((m) => [...m.addedNodes].some(stamped))) tick(); });
-    const watch = () => ['content'].forEach((id) => { const el = document.getElementById(id); if (el) relabel.observe(el, {childList: true, subtree: true}); });
-    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', watch); else watch();
+    class Ago extends HTMLElement {
+      static observedAttributes = ['data-ms'];
+      connectedCallback() { labels.add(this); this.draw(Date.now()); wake(); this.addEventListener('pointerenter', this); }
+      disconnectedCallback() { labels.delete(this); }
+      attributeChangedCallback() { if (this.isConnected) { this.draw(Date.now()); wake(); } }
+      handleEvent() { this.title = when.format(new Date(Number(this.dataset.ms))); }
+      draw(now) { const v = text(Math.max(0, Math.floor((now - Number(this.dataset.ms)) / 1000))); if (this.textContent !== v) this.textContent = v; }
+      // when its text next changes
+      next(now) { const ms = Number(this.dataset.ms), age = now - ms, unit = age < 60e3 ? 1e3 : age < 3600e3 ? 60e3 : 3600e3; return ms + (Math.floor(age / unit) + 1) * unit; }
+    }
+    customElements.define('n3-ago', Ago);
     // A tile's "follow up" link: open that thread's follow-up box and put the
     // cursor in it.
     document.addEventListener('click', (e) => {
@@ -1070,12 +1046,12 @@
       }
       return null;
     };
-    // Changes that can't move anything: the times ticking ("5m 08s ago").
+    // Changes that can't move anything: the times ticking ("5m ago").
     // Shared (window.n3OnlyTimes): every observer that redraws on a change
     // skips these, or the clock would redraw the page every second (n2 #2974).
     const onlyTimes = (ms) => ms.every((m) => {
       const t = m.target.nodeType === 3 ? m.target.parentElement : m.target;
-      return t && t.closest && t.closest('time.ago, time[data-ms], time[data-at]');
+      return t && t.closest && t.closest('n3-ago');
     });
     window.n3OnlyTimes = onlyTimes;
     const save = () => { saved = pick(); };

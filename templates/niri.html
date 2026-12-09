@@ -908,7 +908,7 @@
     // the card's picked: put them back (n3 #2698).
     new MutationObserver((records) => {
       // a time label's own text, rewritten each second, changes no column
-      records = records.filter((r) => r.target.nodeName !== 'TIME'); if (!records.length) return;
+      records = records.filter((r) => r.target.nodeName !== 'N3-AGO'); if (!records.length) return;
       if (records.every((r) => r.attributeName === 'class')) { const c = colOf(here), k = pickedCard(); if ((c && !c.classList.contains('here')) || (k && !k.classList.contains('picked'))) mark(); return; }
       order(); under(records); mark(true);
     }).observe(box, {childList: true, subtree: true, attributes: true, attributeFilter: ['data-ms', 'class']});
