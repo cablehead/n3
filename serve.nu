@@ -476,6 +476,9 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
       }
       null | metadata set { merge {'http.response': {status: 204}} }
     }
+    # the stream a Penstar page holds open, saying when the board changes
+    # what it shows (penstar.nu, live)
+    ["GET" "/penstar/sse"] => { access $req; penstar live ($req.query | get -o at | default "/") ($req.query | get -o after | default "") }
     # the Penstar's stream test, a count once a second (penstar.nu, /count)
     ["GET" "/count/sse"] => {
       access $req

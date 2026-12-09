@@ -192,10 +192,15 @@ def penstar_read(b, port):
     pg.reload(); pg.wait_for_selector("#ink")
     pg.wait_for_function("document.getElementById('at').textContent.startsWith('page 2 of ')", timeout=5000)
     assert pg.is_disabled("#send"), "Send is on with nothing marked"
-    def mark():
+    def mark(redraws=False):
         box = pg.query_selector("#ink").bounding_box()
         pg.mouse.move(box["x"] + 100, box["y"] + 300); pg.mouse.down(); pg.mouse.move(box["x"] + 400, box["y"] + 360); pg.mouse.up()
-        pg.click("#send"); pg.wait_for_function("document.getElementById('at').textContent.startsWith('sent')", timeout=20000)
+        if redraws:
+            # a follow-up is a new card on the thread, which draws itself
+            # again with it (n3 #3345)
+            with pg.expect_navigation(timeout=20000): pg.click("#send")
+        else:
+            pg.click("#send"); pg.wait_for_function("document.getElementById('at').textContent.startsWith('sent')", timeout=20000)
     mark()
     c = until(lambda: next((c for c in cards(port) if c["text"] == 'Marked up page 2 of "Penstar read" on the Penstar.'), None), "the marked page wasn't filed")
     assert c.get("page") == f"/stacks/{s}/" and len(c.get("images") or []) == 1, c
@@ -211,15 +216,18 @@ def penstar_read(b, port):
     pic = pg.evaluate("""() => { const p = document.getElementById('pages').getBoundingClientRect(), r = document.querySelector('#doc img.sent').getBoundingClientRect();
       return {x: r.left - p.left, y: r.top - p.top, w: r.width, h: r.height, W: p.width, answer: [...document.querySelectorAll('#doc .clip')].at(-1).getBoundingClientRect().left - p.left}; }""")
     assert 0 <= pic["x"] < pic["W"] and 0 <= pic["answer"] < pic["W"] and pic["h"] > 100, f"the picture or the answer isn't on page 1: {pic}"
-    mark()
+    mark(redraws=True)
     f = until(lambda: next((c for c in cards(port) if c.get("re") == t and c["text"] == "Marked up page 1 of this thread on the Penstar."), None), "the marked thread wasn't followed up")
     assert len(f.get("images") or []) == 1, f
-    # the marked page has the sent picture drawn on it where it sat, not left out
-    dark = pg.evaluate("""async ([u, x, y, w, h]) => { const im = new Image(); im.src = u; await im.decode();
-      const s = im.naturalWidth / document.getElementById('pages').clientWidth, c = document.createElement('canvas');
+    # the marked page has the sent picture drawn on it where it sat, not left
+    # out; read on a page of its own, as the thread draws itself again with
+    # the follow-up (n3 #3345)
+    p2 = ctx.new_page(); p2.goto(f"http://127.0.0.1:{port}/new")
+    dark = p2.evaluate("""async ([u, x, y, w, h, W]) => { const im = new Image(); im.src = u; await im.decode();
+      const s = im.naturalWidth / W, c = document.createElement('canvas');
       c.width = im.naturalWidth; c.height = im.naturalHeight; const g = c.getContext('2d'); g.drawImage(im, 0, 0);
       const d = g.getImageData((x + 8) * s, (y + 8) * s, (w - 16) * s, (h - 16) * s).data;
-      let sum = 0; for (let i = 0; i < d.length; i += 4) sum += d[i]; return sum / (d.length / 4); }""", [f["images"][0], pic["x"], pic["y"], pic["w"], pic["h"]])
+      let sum = 0; for (let i = 0; i < d.length; i += 4) sum += d[i]; return sum / (d.length / 4); }""", [f["images"][0], pic["x"], pic["y"], pic["w"], pic["h"], pic["W"]])
     assert dark < 40, f"the marked page leaves the sent picture out: its place averages {dark:.0f} of 255"
     ctx.close()
 
@@ -237,6 +245,32 @@ def penstar_new(b, port):
     assert c.get("re") in (None, "", 0) and c.get("page") in (None, "") and len(c.get("images") or []) == 1, c
     png = urllib.request.urlopen(f"http://127.0.0.1:{port}{c['images'][0]}", timeout=10).read()
     assert png[:8] == b"\x89PNG\r\n\x1a\n" and c["images"][0].endswith("/new-page-1.png"), c["images"][0]
+
+
+def penstar_live(b, port):
+    t = request(port, "Penstar thread to watch")
+    ctx = b.new_context(user_agent=PENSTAR_UA, viewport={"width": 677, "height": 858}, device_scale_factor=2.75)
+    pg = ctx.new_page(); pg.goto(f"http://127.0.0.1:{port}/"); pg.wait_for_selector("ul.stacks")
+    # the list draws itself again when a thread arrives
+    t2 = request(port, "Penstar thread that arrives")
+    pg.wait_for_selector(f'a[href="/{t2}"]', timeout=10000)
+    # an open thread draws itself again when a card arrives, on its last
+    # page, where the card is
+    pg.goto(f"http://127.0.0.1:{port}/{t}"); pg.wait_for_selector("#ink")
+    for i in range(3): respond(port, t, {"text": f"Filler {i}. " + "Words to fill the page. " * 40, "status": "done"})
+    respond(port, t, {"text": "A card that arrives while the thread is open.", "status": "done"})
+    pg.wait_for_function("(document.getElementById('doc')?.innerText || '').includes('A card that arrives while the thread is open.')", timeout=10000)
+    pg.wait_for_function("(() => { const m = document.getElementById('at').textContent.match(/^page (\\d+) of (\\d+)$/); return m && m[1] === m[2] && +m[2] > 1; })()", timeout=5000)
+    # over ink not yet sent, it says a card arrived and waits; after Send it
+    # draws itself again
+    box = pg.query_selector("#ink").bounding_box()
+    pg.mouse.move(box["x"] + 100, box["y"] + 500); pg.mouse.down(); pg.mouse.move(box["x"] + 400, box["y"] + 560); pg.mouse.up()
+    respond(port, t, {"text": "A card that arrives over ink.", "status": "done"})
+    pg.wait_for_function("document.getElementById('at').textContent === 'a new card arrived'", timeout=10000)
+    assert "A card that arrives over ink." not in pg.inner_text("#doc"), "the thread drew itself again over ink not yet sent"
+    pg.click("#send")
+    pg.wait_for_function("(document.getElementById('doc')?.innerText || '').includes('A card that arrives over ink.')", timeout=20000)
+    ctx.close()
 
 
 IPHONE_UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148"
@@ -1377,7 +1411,7 @@ def real_store(b, port):
     until(lambda: on_board(port, t), "a new thread on the real store wasn't drawn: is the columns actor still running?")
 
 
-CHECKS = {"board.draws": board_draws, "send.new": send_new, "share.target": share_target, "share.screenshots": share_screenshots, "penstar.page": penstar_page, "penstar.count": penstar_count, "penstar.read": penstar_read, "penstar.new": penstar_new, "iphone.page": iphone_page, "respond.inflight": respond_inflight, "ask.pick": ask_pick,
+CHECKS = {"board.draws": board_draws, "send.new": send_new, "share.target": share_target, "share.screenshots": share_screenshots, "penstar.page": penstar_page, "penstar.count": penstar_count, "penstar.read": penstar_read, "penstar.new": penstar_new, "penstar.live": penstar_live, "iphone.page": iphone_page, "respond.inflight": respond_inflight, "ask.pick": ask_pick,
           "followup.menu": followup_menu, "clear.leaves": clear_leaves, "stash.returns": stash_returns, "tag.filter": tag_filter, "tag.prefix": tag_prefix, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
           "focus.document": focus_document, "stack.diff": stack_diff, "tab.focus": tab_focus, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.head": keys_head, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "thread.tab": thread_tab,
           "doc.title": doc_title, "doc.projected": doc_projected, "live.column": live_column, "live.move": live_move, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "design.draws": design_draws, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "treemap.zoom": treemap_zoom, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "start.kept": start_kept, "real.store": real_store}

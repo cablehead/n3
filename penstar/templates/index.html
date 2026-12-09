@@ -15,11 +15,11 @@
   header button, header .button { font: inherit; font-size: 18px; color: #000; background: #fff; border: 2px solid #000; border-radius: 6px; padding: 6px 16px; text-decoration: none; }
   header button:disabled { border-style: dashed; color: #666; }
   a { color: #000; }
-  /* The connection: a dot, a word and the round trip. The dot is filled
-     while the board answers, hollow otherwise; the word is bold when down. */
-  .conn { display: inline-flex; align-items: center; gap: 6px; font-size: 16px; font-variant-numeric: tabular-nums; }
+  /* The connection: a dot and a word. The dot is filled while the page's
+     stream is open, hollow otherwise; the word is bold when down. */
+  .conn { display: inline-flex; align-items: center; gap: 6px; font-size: 16px; }
   .conn .dot { width: 10px; height: 10px; border-radius: 50%; border: 2px solid #000; box-sizing: border-box; }
-  .conn[data-state="live"] .dot, .conn[data-state="slow"] .dot { background: #000; }
+  .conn[data-state="live"] .dot { background: #000; }
   .conn[data-state="down"] { font-weight: 700; }
   /* The threads, then the stacks, the one changed last first, each a large
      tap target, in columns a page wide like a document's. */
@@ -55,15 +55,19 @@
   #doc .choices { font-size: 18px; }
 </style>
 </head>
-<body>
+<body data-after="{{ after }}">
 <header>
   {% if read %}<a href="/">n3</a>{% endif %}
   <strong class="name">{% if read %}{{ read.name }}{% else %}n3{% endif %}</strong>
   <span class="at" id="at" role="status"></span>
   {% if read %}<button id="undo" disabled>Undo</button><button id="send" disabled>Send</button>{% else %}<a class="button" href="/new">New</a>{% endif %}
-  <span id="conn" class="conn" role="status" aria-live="polite"><span class="dot"></span><span class="word">connecting</span><span class="ms"></span></span>
+  <span id="conn" class="conn" role="status" aria-live="polite"><span class="dot"></span><span class="word">connecting</span></span>
 </header>
 <script>
+  // What the page shows changed on the board (its stream, at the end, says
+  // so): draw it again, a thread on its last page, where the new card is
+  // (n3 #3345). A page with ink not yet sent waits (below).
+  let stale = () => location.replace(location.pathname + (document.getElementById('pages').dataset.kind === 'thread' ? '?p=Infinity' : location.search));
   // Pages (n3 #2996): what flow holds, laid out by the CSS in columns a page
   // wide, shown a page at a time. A finger's swipe turns the page, to the
   // left or up for the next and to the right or down for the one before; so
@@ -134,6 +138,13 @@
     let line = null, swipe = null, penUp = -Infinity;
     const strokes = [];
     const marked = () => strokes.map((s, i) => s && s.length ? i : -1).filter(i => i >= 0);
+    // a change on the board over ink not yet sent waits: the header says so,
+    // once, and the page is drawn again once no ink is left, sent or undone
+    const redraw = stale; let held = false;
+    stale = () => {
+      if (!marked().length) return redraw();
+      if (!held) { held = true; pg.note = pages.dataset.kind === 'thread' ? 'a new card arrived' : 'changed on the board'; pg.show(); }
+    };
     const pen = c => { c.lineWidth = 2.5; c.lineCap = 'round'; c.lineJoin = 'round'; c.strokeStyle = '#000'; };
     const stroke = (c, s) => {
       c.beginPath(); c.moveTo(s[0], s[1]);
@@ -146,6 +157,7 @@
       ink.style.width = `${pg.W}px`; ink.style.height = `${pg.H}px`;
     };
     pg.shown = () => {
+      if (held && !marked().length) return redraw();
       send.disabled = marked().length === 0;
       undo.disabled = !(strokes[pg.page] || []).length;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, pg.W, pg.H); pen(ctx);
@@ -263,34 +275,26 @@
 </script>
 {% endif %}
 <script>
-  // The board's connection signal, without a stream: a ping every 3s, timed.
-  // "live" or "slow" (over 300ms), with the round trip; "not connected" after
-  // two pings in a row fail. It redraws only when the state changes, so the
-  // e-ink screen isn't refreshed every 3s; the round trip shown is the one
-  // that changed it.
+  // The page's stream (penstar.nu, live): it says when the board changes
+  // what the page shows, and stale(), above, draws it again (n3 #3345). It is
+  // also the connection signal: "live" while it is open and beating, "not
+  // connected" when it drops, or goes quiet for two beats (15s each), until
+  // it opens again on its own. It redraws only when the state changes, so the
+  // e-ink screen isn't refreshed for nothing.
   (() => {
-    const el = document.getElementById('conn');
-    const word = el.querySelector('.word'), ms = el.querySelector('.ms');
-    let misses = 0;
-    const show = (state, text, t) => {
+    const el = document.getElementById('conn'), word = el.querySelector('.word');
+    const show = (state, text) => {
       if (el.dataset.state === state) return;
-      el.dataset.state = state; word.textContent = text; ms.textContent = t == null ? '' : `${t}ms`;
+      el.dataset.state = state; word.textContent = text;
     };
-    const ping = async () => {
-      const t0 = performance.now();
-      try {
-        const r = await fetch('/ping', {cache: 'no-store', signal: AbortSignal.timeout(2500)});
-        if (!r.ok) throw new Error(r.status);
-        misses = 0;
-        const t = Math.round(performance.now() - t0);
-        if (t > 300) show('slow', 'slow', t); else show('live', 'live', t);
-      } catch {
-        misses += 1;
-        if (misses >= 2) show('down', 'not connected');
-      }
+    let quiet;
+    const es = new EventSource(`/penstar/sse?at=${encodeURIComponent(location.pathname)}&after=${document.body.dataset.after}`);
+    es.onmessage = e => {
+      show('live', 'live');
+      clearTimeout(quiet); quiet = setTimeout(() => show('down', 'not connected'), 31000);
+      if (e.data === 'changed') stale();
     };
-    ping();
-    setInterval(ping, 3000);
+    es.onerror = () => show('down', 'not connected');
   })();
 </script>
 </body>
