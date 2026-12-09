@@ -64,9 +64,10 @@
   <span id="conn" class="conn" role="status" aria-live="polite"><span class="dot"></span><span class="word">connecting</span></span>
 </header>
 <script>
-  // What the page shows changed on the board (its stream, at the end, says
-  // so): draw it again, a thread on its last page, where the new card is
-  // (n3 #3345). A page with ink not yet sent waits (below).
+  // The page's stream (at the end) sends "changed" when the board changes
+  // something the page shows, and the page is drawn again, a thread on its
+  // last page, where the new card is (n3 #3345). A page with ink not yet
+  // sent waits (below).
   let stale = () => location.replace(location.pathname + (document.getElementById('pages').dataset.kind === 'thread' ? '?p=Infinity' : location.search));
   // Pages (n3 #2996): what flow holds, laid out by the CSS in columns a page
   // wide, shown a page at a time. A finger's swipe turns the page, to the
@@ -139,8 +140,9 @@
     let line = null, swipe = null, penUp = -Infinity;
     const strokes = [];
     const marked = () => strokes.map((s, i) => s && s.length ? i : -1).filter(i => i >= 0);
-    // a change on the board over ink not yet sent waits: the header says so,
-    // once, and the page is drawn again once no ink is left, sent or undone
+    // a change on the board over ink not yet sent waits: the header reads "a
+    // new card arrived" or "changed on the board", and the page is drawn again
+    // once no ink is left, sent or undone
     const redraw = stale; let held = false;
     stale = () => {
       if (!marked().length) return redraw();
