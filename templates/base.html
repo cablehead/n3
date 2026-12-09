@@ -1003,15 +1003,19 @@
     // Writes only text that changed: the observer below watches for changes,
     // and rewriting the same text would set it off again, forever.
     const tick = () => {
-      document.querySelectorAll('time[data-ms]').forEach((t) => { const ms = Number(t.dataset.ms); put(t, 'textContent', 'short' in t.dataset ? since(ms) : ago(ms)); put(t, 'title', when.format(new Date(ms))); });
+      // a label's hover moment is formatted once per moment, not every second
+      document.querySelectorAll('time[data-ms]').forEach((t) => { const ms = Number(t.dataset.ms); put(t, 'textContent', 'short' in t.dataset ? since(ms) : ago(ms)); if (t.n3Ms !== ms) { t.n3Ms = ms; t.n3Title = when.format(new Date(ms)); } put(t, 'title', t.n3Title); });
       document.querySelectorAll('time[data-at]').forEach((t) => { const at = new Date(Number(t.dataset.at)); put(t, 'textContent', 'date' in t.dataset ? day.format(at) : when.format(at)); });
       document.querySelectorAll('[data-at-title][data-at]').forEach((el) => { if (el.dataset.at) put(el, 'title', el.dataset.atTitle.replace('{at}', when.format(new Date(Number(el.dataset.at))))); });
     };
     tick();
     setInterval(tick, 1000);
     // A patch from /sse brings back the plain timestamps: relabel at once
-    // rather than on the next tick.
-    const relabel = new MutationObserver(tick);
+    // rather than on the next tick. Only a change that adds a timestamp
+    // counts: the labels' own rewrites, and the menu's rows as you type, set
+    // this off hundreds of times a second, each relabelling the whole board.
+    const stamped = (n) => n.nodeType === 1 && (n.matches('time, [data-at-title]') || !!n.querySelector('time, [data-at-title]'));
+    const relabel = new MutationObserver((ms) => { if (ms.some((m) => [...m.addedNodes].some(stamped))) tick(); });
     const watch = () => ['content'].forEach((id) => { const el = document.getElementById(id); if (el) relabel.observe(el, {childList: true, subtree: true}); });
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', watch); else watch();
     // A tile's "follow up" link: open that thread's follow-up box and put the
