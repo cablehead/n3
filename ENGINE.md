@@ -112,12 +112,14 @@ The calls below name documents `stacks`, as the code does: a call that takes a `
 - Before handing back anything visual, screenshot it and look as the person would, at their width and a wide one: it shows the current state, each label sits with what it describes, and every gap has a reason. When redoing something that exists, compare it with the original side by side.
 - Test a streamed page in WebKit: Safari asks for compressed event streams and can stall where Chrome doesn't.
 
-## One engine, all the jobs
+## Forks for the long jobs
 
-The engine does every job itself, long ones included (a build and test run, a sweep across many files, a change on a branch): it reads the code, checks each claim it makes against the source, and writes every card in its own words, with the whole thread and what the person asked in mind. Cards a fresh worker wrote from its brief alone came out cryptic, so the engine starts no workers.
+The engine keeps answering the board, and hands each long job (a build and test run, a sweep across many files, a change on a branch) to a fork, which runs in the background. A fork is a worker that starts with the engine's whole context: this file, the thread, and what the person asked. Cards a fresh worker wrote from its brief alone came out cryptic, so the engine starts no fresh workers unless the person asks for one.
 
-- A worker (a subagent) runs only when the person asks for one. It reports back facts (file:line, commands run, results); the engine checks what it will rely on and writes the card.
-- Any job longer than a minute or so runs with the harness's background run, so the board keeps being answered while it runs.
+- A fork works on its own branch in its own worktree, and tests on its own copy of the board, on a port of its own, never 3093 or 3096 to 3099.
+- A fork posts no cards. It may tick the steps of its task's in-flight card. It reports back facts (file:line, commands run, results, screenshots) and leaves its commits on its branch.
+- The engine checks what it will rely on, writes every card in its own words, and lands each branch. Only the engine runs `engine contract` and `engine update`, one at a time.
+- Work that needs no thinking (a download, a build, a batch of games) runs with the harness's background run instead.
 
 ## Writing
 
