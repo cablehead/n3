@@ -1047,11 +1047,24 @@
     // entry, and the link's place is a new one, so Back returns here (n3
     // #451).
     const follow = (p) => { history.replaceState(history.state, '', addr(spotPath())); history.pushState(null, '', addr(p)); toSpot(p); };
+    // A column far from the middle of the row is empty until the stream
+    // fills it in, and then opens at its newest card, so a card in it is
+    // gone to once it is drawn, for up to ten seconds (n3 #4949).
+    const cardWhenDrawn = (id, k) => {
+      const find = () => box.querySelector(`.niri-col[data-thread="${id}"]:not(.gone) #c-${k}`);
+      const o = new MutationObserver(() => {
+        const c = find(); if (!c) return;
+        o.disconnect(); clearTimeout(t);
+        requestAnimationFrame(() => { if (here !== id) return; seen[id] = +c.closest('.niri-col').dataset.n; cardPick = c.id; markCard(); reveal(c, 'auto'); });
+      });
+      const t = setTimeout(() => o.disconnect(), 10000);
+      o.observe(box, {childList: true, subtree: true});
+    };
     const toSpot = (p, jump) => {
       const m = p.match(/^\/(\d+)(?:\/(\d+))?$/); if (!m) return;
       const col = cols().find((x) => x.dataset.thread === m[1] || x.dataset.thread === `s${m[1]}`);
       const card = m[2] && (col?.querySelector(`#c-${m[2]}`) || document.querySelector(`.niri-col #c-${m[2]}`));
-      if (!card) { if (col) go(col.dataset.thread); return; }
+      if (!card) { if (col) { go(col.dataset.thread); if (m[2]) cardWhenDrawn(col.dataset.thread, m[2]); } return; }
       // A card in another column is jumped to, not slid to. In WebKit the
       // row's own slide to that column cancelled a slide inside it, so a page
       // opened at a card (a notification's link) stayed at the column's

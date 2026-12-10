@@ -58,6 +58,7 @@
     {"id": "place.path", "says": "your place is the address's path, /<stack>/<clip>, with the filter in its query and nothing after #, so a reload, a bookmark or a link opened in a new tab opens there; a link in a card names its place the same way, following it is a Back step, and Back returns to where you clicked; B on the keyboard does the same as the browser's Back"},
     {"id": "place.old", "says": "an old address still opens at its place, through the path: a link to /requests/#t-N, /stacks/N/#c-M, /?at= or an old #k-N"},
     {"id": "clip.link", "says": "a link to a clip in a document (/N/M) goes to that document's column, puts it in the middle of the window as H and L do, and slides to the clip, opening the document first when it is closed"},
+    {"id": "clip.far", "says": "a link to a clip in a document too far along the row to be drawn yet opens the document at that clip, not at its newest"},
     {"id": "clip.joins", "says": "a thread that adds a clip to a document is in that document, with no separate join, whether the clip was made in the document or put in its list of clips afterwards"},
     {"id": "menu.scroll", "says": "Ctrl+N down a long list in the Actions menu, Find stack's results among them, keeps the picked row in view"},
     {"id": "thread.tab", "says": "A thread in no document has a tab of its own, named from all its cards by this host's namer, renamed as the thread moves on"},

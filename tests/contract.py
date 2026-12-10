@@ -1519,6 +1519,25 @@ def place_old(b, port):
     pg.close()
 
 
+def clip_far(b, port):
+    # The document is far along the row, so its column is empty when the link
+    # is clicked; once drawn, it opens at the clip, not its newest (n3 #4949).
+    clips = [json.loads(http(port, "/clips", {"text": f"## Far clip {i}\n\n" + "A line of the document. " * 40}))["id"] for i in range(12)]
+    s = str(json.loads(http(port, "/stacks", {"name": "A document far along the row", "clips": [int(c) for c in clips]}))["id"])
+    ts = [request(port, f"a thread that pushes the document along the row {k}") for k in range(8)]
+    here, far = ts[-1], clips[3]
+    k = respond(port, here, {"text": f"See [the far clip](/{s}/{far}).", "status": "done"})
+    pg = page(b, port, f"#col-{here}")
+    assert pg.evaluate(f"document.getElementById('nc-s{s}')?.classList.contains('far')"), "the document's column was drawn, so this checks nothing"
+    pg.click(f'#c-{k} a[href="/{s}/{far}"]')
+    until(lambda: pg.evaluate(f"""(() => {{ const k = document.querySelector('#nc-s{s} #c-{far}'), c = document.getElementById('nc-s{s}');
+      if (!k || !c.classList.contains('here') || !k.classList.contains('picked')) return false;
+      const r = k.getBoundingClientRect(), v = c.querySelector('.stack-clips').getBoundingClientRect();
+      return r.top < v.bottom && r.bottom > v.top; }})()"""), "a link to a clip in a far document didn't open it at the clip")
+    assert pg.evaluate("location.pathname") == f"/{s}/{far}", f"the clip isn't the place in the address: {pg.evaluate('location.pathname')}"
+    pg.close()
+
+
 def clip_link(b, port):
     clips = [json.loads(http(port, "/clips", {"text": f"## Clip {i}\n\n" + "A line of the document. " * 40}))["id"] for i in range(12)]
     s = str(json.loads(http(port, "/stacks", {"name": "A long document", "clips": [int(c) for c in clips]}))["id"])
@@ -2339,7 +2358,7 @@ def pages_draw(b, port):
 
 CHECKS = {"board.draws": board_draws, "pages.draw": pages_draw, "send.new": send_new, "share.target": share_target, "share.screenshots": share_screenshots, "paisho.ink": paisho_ink, "penstar.fastink": penstar_fastink, "penstar.page": penstar_page, "penstar.count": penstar_count, "penstar.read": penstar_read, "penstar.tables": penstar_tables, "penstar.end": penstar_end, "penstar.new": penstar_new, "penstar.live": penstar_live, "iphone.page": iphone_page, "request.ua": request_ua, "iphone.search": iphone_search, "respond.inflight": respond_inflight, "ask.pick": ask_pick,
           "followup.menu": followup_menu, "menu.room": menu_room, "menu.ghost": menu_ghost, "menu.slide": menu_slide, "clear.leaves": clear_leaves, "clear.note": clear_note, "clear.place": clear_place, "stash.returns": stash_returns, "tag.filter": tag_filter, "tag.prefix": tag_prefix, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
-          "board.idle": board_idle, "board.quiet": board_quiet, "focus.document": focus_document, "focus.inplace": focus_inplace, "stack.diff": stack_diff, "tab.focus": tab_focus, "tabs.glide": tabs_glide, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.head": keys_head, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.filter": find_filter, "find.engine": find_engine, "drafts.column": drafts_column, "recent.undo": recent_undo, "engine.inflight": engine_inflight, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "bookmark": bookmark, "numbers.made": numbers_made, "rename.doc": rename_doc, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "thread.tab": thread_tab,
+          "board.idle": board_idle, "board.quiet": board_quiet, "focus.document": focus_document, "focus.inplace": focus_inplace, "stack.diff": stack_diff, "tab.focus": tab_focus, "tabs.glide": tabs_glide, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.head": keys_head, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.filter": find_filter, "find.engine": find_engine, "drafts.column": drafts_column, "recent.undo": recent_undo, "engine.inflight": engine_inflight, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "bookmark": bookmark, "numbers.made": numbers_made, "rename.doc": rename_doc, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "clip.far": clip_far, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "thread.tab": thread_tab,
           "doc.title": doc_title, "doc.projected": doc_projected, "live.column": live_column, "live.move": live_move, "row.still": row_still, "view.gap": view_gap, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "clip.still": clip_still, "design.draws": design_draws, "chart.palette": chart_palette, "board.window": board_window, "board.slide": board_slide, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "treemap.zoom": treemap_zoom, "treemap.links": treemap_links, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "card.html": card_html, "table.typed": table_typed, "start.kept": start_kept, "real.store": real_store}
 
 
