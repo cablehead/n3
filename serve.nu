@@ -310,7 +310,7 @@ def page [fq: any = null, path: string = "/"]: nothing -> string {
     brand_css: $brand.html brand_pick: (if $brand.meta.hue? == null { null } else { $brand.meta | select hue chroma } | to json -r) own_stream: false datastar: $DATASTAR_JS_PATH icons: (view icons) sid: "" page_script: "/static/push.js"
     glance: (glance $v) request_area: (view busy-area input) request_box: (view send-box input "/request?focus=" "New request")
     brand_link: $"<a id=\"brand-name\" href=\"/\" class=\"brand\">($name)</a>" disk: "" rename_area: "" rename_box: ""
-    live: $v.cols tabs_html: $v.tabs sse: $"/sse?f=(filter-of $fq | each {|x| if $x.not { $'-($x.tag)' } else { $x.tag } } | str join ',' | url encode)&v=($vid)&at=($at | url encode)" view: $vid filter_html: (chips $f (names-of $rows))
+    live: $v.cols tabs_html: $v.tabs sse: $"/sse?f=(filter-of $fq | each {|x| if $x.not { $'-($x.tag)' } else { $x.tag } } | str join ',' | url encode)&v=($vid)&at=($at | url encode)" view: $vid around: $AROUND filter_html: (chips $f (names-of $rows))
   } | .mj render $page_tpl
 }
 # the brand's style element, as every page's stream patches it in (n2's
@@ -494,7 +494,7 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
           patches $v.rows $st.order $ids | append [($v.tabs | to datastar-patch-elements) (glance $v | to datastar-patch-elements)] | append (if "brand" in $ids { [(brand-style $rows | to datastar-patch-elements)] } else { [] })
         }
         {out: $out next: ($st | merge {order: $order full: $v.full near: $v.near})}
-      } {order: ($v.rows | get id) full: $v.full near: $v.near focus: $at wide: [] seq: 0} | flatten | prepend (do $whole $v $first)
+      } {order: ($v.rows | get id) full: $v.full near: $v.near focus: $at wide: [] seq: 0} | prepend [(do $whole $v $first)] | view settled
       } { .bus sub "n3.beat" | each {|e| {beat: ($e.value.n? | default "")} | to datastar-patch-signals } }
       | prepend ({beat: $"open:($BOOT)"} | to datastar-patch-signals) | to sse
     }

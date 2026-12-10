@@ -118,11 +118,12 @@ export def route [req: record, rows: closure, rev: string, search: closure]: not
 # thread, the home's threads, each time the board changes.
 export def live [at: string]: nothing -> any {
   if $at == "" {
-    .cat --follow --new | where topic == "n3.cols" | each { list (fold board) | to datastar-patch-elements } | to sse
+    .cat --follow --new | where topic == "n3.cols" | each { [(list (fold board) | to datastar-patch-elements)] } | view settled | to sse
   } else {
     .cat --follow --new | where topic == "n3.cols" | where {|f| ($f.meta.all? | default false) or ($at in ($f.meta.ids? | default [])) }
-    | each { draw (fold board) $at | to datastar-patch-elements }
-    | prepend (draw (fold board) $at | to datastar-patch-elements)
+    | each { [(draw (fold board) $at | to datastar-patch-elements)] }
+    | prepend [[(draw (fold board) $at | to datastar-patch-elements)]]
+    | view settled
     | to sse
   }
 }

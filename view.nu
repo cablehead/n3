@@ -318,3 +318,13 @@ export def settings [sections: list]: nothing -> string {
   } | str join
   $'<div class="settings">($cards)</div>'
 }
+
+# A stream's bursts, each a list of events, as one stream of events, each
+# burst followed 50 ms later by a comment the page ignores. WebKit leaves the
+# end of a burst unread until more comes down the stream, so the last
+# columns of a slide waited for the next heartbeat, up to 3 s (n3 #4017).
+export def settled []: any -> any {
+  each {|burst| if ($burst | is-empty) { [] } else { $burst | append {settle: true} } }
+  | flatten
+  | each {|e| if ($e.settle? | default false) { sleep 50ms; {comment: ""} } else { $e } }
+}

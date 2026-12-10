@@ -10,7 +10,7 @@ WORK_DIR holds the two stores and the servers' logs; its path must stay
 short, as an xs store's socket can't be made at a path over about 104
 characters on macOS. The results go to WORK_DIR/results.json.
 """
-import json, os, re, shutil, subprocess, sys, time, urllib.parse, urllib.request, zlib
+import json, os, re, shutil, subprocess, sys, threading, time, urllib.parse, urllib.request, zlib
 from playwright.sync_api import sync_playwright
 
 N3, WORK = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2])
@@ -1663,11 +1663,35 @@ def board_slide(b, port):
     pg.keyboard.press("Shift+H"); pg.wait_for_timeout(1500)
     pg.evaluate("""() => { window.__posts = []; const f0 = window.fetch; window.__t0 = performance.now();
       window.fetch = function (u, o) { if (String(u).includes('/view/')) window.__posts.push([Math.round(performance.now() - window.__t0), JSON.parse(o.body).focus]); return f0.apply(this, arguments); }; }""")
+    # a slide past more columns than the stream fills either side of where
+    # it stops jumps to the edge of those first, and slides the rest (n3 #4017)
+    pg.evaluate("""() => { const row = document.getElementById('niri-cols'); window.__first = null;
+      row.addEventListener('scroll', () => { if (window.__first !== null) return; const all = [...row.querySelectorAll('.niri-col')], mid = row.scrollLeft + row.clientWidth / 2;
+        window.__first = all.length - 1 - all.findIndex((c) => c.offsetLeft <= mid && mid < c.offsetLeft + c.offsetWidth); }); }""")
     pg.keyboard.press("Shift+L"); pg.wait_for_timeout(2500)
     got = pg.evaluate("""() => { const row = document.getElementById('niri-cols'), all = [...row.querySelectorAll('.niri-col')], mid = row.scrollLeft + row.clientWidth / 2;
-      return {posts: window.__posts, middle: all.find((c) => c.offsetLeft <= mid && mid < c.offsetLeft + c.offsetWidth)?.dataset.thread, moved: row.scrollLeft}; }""")
+      return {posts: window.__posts, middle: all.find((c) => c.offsetLeft <= mid && mid < c.offsetLeft + c.offsetWidth)?.dataset.thread, moved: row.scrollLeft, first: window.__first, around: +document.getElementById('niri').dataset.around}; }""")
     pg.close()
     assert len(got["posts"]) == 1 and got["posts"][0][1] == got["middle"] and got["posts"][0][0] < 100, f"Shift L didn't report once, as it started, the column it stopped on: {got}"
+    assert got["around"] > 0 and got["first"] is not None and got["first"] <= got["around"], f"Shift L didn't jump to {got['around']} columns from the end before sliding: its first scroll was {got['first']} columns from it"
+    # the stream ends each burst with a comment 50 ms later, as WebKit
+    # leaves a burst's end unread until more comes (n3 #4017)
+    v, seen, posted = str(int(time.time() * 1000)), [], []
+    def follow():
+        with urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{port}/sse?v={v}&at=", headers={"Accept": "text/event-stream", "datastar-request": "true"}), timeout=10) as r:
+            for line in r:
+                seen.append((time.time(), line))
+                if posted and line.startswith(b":") and any(b"niri-col" in l for t, l in seen if t > posted[0]): return
+    th = threading.Thread(target=follow, daemon=True); th.start()
+    until(lambda: any(b"niri-col" in l for _, l in seen), "the stream drew no columns")
+    time.sleep(0.5)
+    ids = re.findall(r'id="nc-(s?\d+)"', b"".join(l for _, l in list(seen)).decode(errors="replace"))
+    posted.append(time.time()); http(port, f"/view/{v}", {"focus": ids[-1], "wide": [], "seq": 1})
+    th.join(5)
+    after = [(t, l) for t, l in list(seen) if t > posted[0]]
+    patched = [t for t, l in after if b"niri-col" in l]
+    comment = [t for t, l in after if l.startswith(b":")]
+    assert patched and comment and comment[-1] - patched[-1] >= 0.04, f"the stream didn't end the burst of columns with a comment 50 ms later: {len(patched)} lines of columns, comments at {[round(t - patched[-1], 3) for t in comment] if patched else comment}"
 
 
 def visuals_row(b, port):
