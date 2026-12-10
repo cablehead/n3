@@ -246,6 +246,19 @@ say plainly what was done and what is only a possibility; answer what
 they last asked, near the top.
 ----------------------------------------------------------------------"
 
+# Search the board, as Find stack does (GET /search, search.nu's find):
+# the threads and documents with every word, best first, each with its
+# best passage. Every one, cleared and stashed too, unless --filter names a
+# filter as the board's address writes it (-cleared,-stashed for the usual).
+export def search [
+  ...words: string
+  --filter (-f): string  # only the threads and documents this filter shows
+]: nothing -> list {
+  let s = settings
+  let f = if $filter == null { "" } else { $"&f=($filter | url encode)" }
+  http get --insecure $"($s.url)/search?q=($words | str join ' ' | url encode)($f)" | each {|h| {thread: $h.target title: $h.title passage: $h.snippet} }
+}
+
 # A card's thread, then the reminder: the request and every card after it,
 # oldest first, each in full. A fork (from) names the card or clip it came from.
 export def thread [

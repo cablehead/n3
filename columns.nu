@@ -15,6 +15,11 @@ export def own-tags [b: record, k: string]: nothing -> list {
   $own | append $was | uniq
 }
 
+# Whether a filter (as serve.nu's filter-of reads it) shows a column with
+# these tags. The column needs every tag the filter names, and none of the
+# tags it names with a minus.
+export def fits [tags: list, f: list]: nothing -> bool { $f | all {|x| ($x.tag in $tags) != $x.not } }
+
 # what ends a stash that has a condition, in words (n3 #531)
 export def hold-note [b: record, k: string]: nothing -> string {
   let h = $b.holds? | default {} | get -o $k

@@ -1,6 +1,7 @@
 # The columns actor (n3 #791): keeps every column of the board drawn, in
 # the in-memory SQLite table n3_cols (columns.nu says what a row holds),
-# so a page never folds the store or draws the whole board itself.
+# so a page never folds the store or draws the whole board itself. It also
+# keeps search's index current, redoing each column it redraws (search.nu).
 #
 # It reads the store from the start, folding each frame as /sse used to.
 # Once live (xs.threshold), it draws every column, then after each event
@@ -10,6 +11,7 @@
 use N3_DIR/fold.nu
 use N3_DIR/view.nu
 use N3_DIR/columns.nu
+use N3_DIR/search.nu
 # Its fold, kept (n3 #2824): in n3_board for the server's routes, as of the
 # frame it last folded, at; and, once it has read the store, in a file named
 # for the store's first frame, so the next start begins from it and reads
@@ -38,6 +40,7 @@ let saved = try { let k = open $kept; if $k.fold != $version { null } else { .ge
       try { stor delete --table-name n3_cols | ignore } catch { null }
       stor create --table-name n3_cols --columns {id: str kind: str ms: int tags: str html: str meta: str} | ignore
       do $put $s.b null
+      search index $s.b
       .append n3.cols --ttl ephemeral --meta {all: true} | ignore
       try { stor delete --table-name n3_board | ignore } catch { null }
       stor create --table-name n3_board --columns {at: str b: str} | ignore
@@ -62,6 +65,7 @@ let saved = try { let k = open $kept; if $k.fold != $version { null } else { .ge
     let ids = columns changed $s.prints $prints
     if ($ids | is-not-empty) {
       do $put $b $ids
+      search index $b $ids
       .append n3.cols --ttl ephemeral --meta {ids: $ids} | ignore
     }
     # a thread in no document that got a settled card is named again, by

@@ -1,0 +1,117 @@
+# Search for the whole board (n3 #4258). Find stack, the iPhone's home and
+# engine search all call find, below. The columns actor calls index each
+# time it redraws a column, so the index is always current.
+use columns.nu
+
+# A thread or document changed this many days ago ranks as it matches.
+# Newer ones rank higher, and older ones lower.
+const RECENT = 7
+
+# Puts the board's words in a SQLite full-text table kept in memory,
+# n3_search unless a table is named. Each card is a row, and so is each
+# document's name, each clip, and each earlier version of a clip. A row has
+# four fields:
+#   doc     the thread ("4183") or document ("s3313") it belongs to
+#   target  the same, or for an earlier version "s3313@4260.2" (clip 4260,
+#           version 2), and "s3313!4260.2" when the document dropped the clip
+#   title   "#4183 " and the request's first line, or "Document " and its name
+#   body    the words searched
+# Given ids, it redoes only those threads and documents. Given none, it
+# builds the whole table again.
+export def index [b: record, ids?: list<string>, --table: string = "n3_search"]: nothing -> nothing {
+  if $ids == null {
+    try { stor open | query db $"DROP TABLE ($table)" | ignore } catch { null }
+    stor open | query db $"CREATE VIRTUAL TABLE ($table) USING fts5\(doc UNINDEXED, target UNINDEXED, title UNINDEXED, body\)" | ignore
+  } else {
+    for id in $ids { stor open | query db $"DELETE FROM ($table) WHERE doc = ?" -p [$id] | ignore }
+  }
+  let want = {|id| $ids == null or $id in $ids }
+  # every card, filed under its thread
+  let threads = $b.cards | values | group-by {|c| if $c.re == "" { $c.id | into string } else { $c.re | into string } }
+  for t in ($threads | transpose id cards | where {|t| do $want $t.id }) {
+    let q = $b.cards | get -o $t.id
+    if $q == null { continue }
+    let title = $"#($t.id) ($q.text | lines | get 0? | default '' | str substring 0..<80)"
+    for c in $t.cards { put $table $t.id $t.id $title $c.text }
+  }
+  # each document's name, its clips, their earlier versions, and every
+  # version of a clip it dropped (n3 #1173)
+  for st in ($b.stacks | values | where {|st| do $want $"s($st.id)" }) {
+    let d = $"s($st.id)"
+    let title = $"Document ($st.name)"
+    put $table $d $d $title $st.name
+    for i in $st.clips {
+      let c = $b.clips | get -o ($i | into string)
+      if $c != null { put $table $d $d $title (.cas $c.hash | into string) }
+    }
+    let kept = $st.clips | each {|i| {i: $i mark: "@" old: true} }
+    let gone = $st.dropped? | default [] | each {|i| {i: $i mark: "!" old: false} }
+    for k in ($kept | append $gone) {
+      let c = $b.clips | get -o ($k.i | into string)
+      if $c == null { continue }
+      let vs = $c.versions? | default [] | enumerate
+      let vs = if $k.old { $vs | drop 1 } else { $vs }
+      for v in $vs { put $table $d $"($d)($k.mark)($c.id).($v.index + 1)" $title (.cas $v.item.hash | into string) }
+    }
+  }
+}
+def put [table: string, doc: string, target: string, title: string, body: string] {
+  stor open | query db $"INSERT INTO ($table) VALUES \(?, ?, ?, ?\)" -p [$doc $target $title $body] | ignore
+}
+
+# Finds the threads and documents with a card or clip holding every word.
+# A word needs two letters or more, and matches the start of a word, so
+# "drag" finds "dragon". Given f, a filter as serve.nu's filter-of reads it,
+# it finds only what that filter shows.
+# It answers at most 20, each with its best passage, best first. SQLite's
+# match score (bm25) is weighed by how recently each changed (n3 #4188):
+# 1.5 for now, 1 for a week ago, 0.5 for long ago.
+# A document found only in an earlier version of a clip, or in a clip it
+# dropped, says which clip and which version.
+# Given a table and cols (each column's ms and tags by id), it searches
+# those instead of the live board's.
+export def find [q: string, --f: any, --table: string = "n3_search", --cols: any]: nothing -> list<record> {
+  let words = $q | parse -r '(?<w>[\p{L}\p{N}]{2,})' | get w
+  if ($words | is-empty) { return [] }
+  let fts = $words | each {|w| $'"($w)"*' } | str join " "
+  # each column's last change and its tags, which the columns actor keeps
+  let rows = if $cols != null { $cols } else { try { stor open | query db "SELECT id, ms, tags FROM n3_cols" } catch { [] } | reduce --fold {} {|r, acc| $acc | insert $r.id {ms: $r.ms tags: ($r.tags | from json)} } }
+  let now = (date now | into int) // 1_000_000
+  let hits = try { stor open | query db $"SELECT doc, target, title, snippet\(($table), 3, '', '', '...', 12\) AS snip, bm25\(($table)\) AS rank FROM ($table) WHERE ($table) MATCH ? ORDER BY rank LIMIT 1000" -p [$fts] } catch { [] }
+  $hits
+  | where {|r| $f == null or (($rows | get -o $r.doc) != null and (columns fits ($rows | get $r.doc).tags $f)) }
+  | update rank {|r| let ms = $rows | get -o $r.doc | get -o ms | default 0; $r.rank * (0.5 + 2 ** (-1 * ($now - $ms) / 86_400_000 / $RECENT)) }
+  | sort-by rank
+  # A document can give two results (n3 #1177). The first is its text: as
+  # it is now if the words are there, or else the newest earlier version
+  # that has them. The second is the best clip it dropped that matches.
+  | insert kind {|r| if ($r.target | str contains "!") { "!" } else { "" } }
+  | insert key {|r| $"($r.doc)($r.kind)" }
+  | group-by --to-table key | first 20
+  | each {|g|
+    let top = $g.items.0
+    let tags = $rows | get -o $top.doc | get -o tags | default []
+    let now = $g.items | where target == $top.doc | get 0?
+    if not ($top.doc | str starts-with "s") {
+      return {target: $top.doc title: $top.title snippet: ($top.snip | str replace -a "\n" " ") gone: ("cleared" in $tags)}
+    }
+    let base = {target: $top.doc snippet: (($now | default $top).snip | str replace -a "\n" " ") gone: ("stashed" in $tags)}
+    if $now != null { return ($base | insert title $top.title) }
+    let old = $g.items | each {|r| $r.target | parse -r '^s\d+(?<m>[@!])(?<c>\d+)\.(?<v>\d+)$' | get 0 | merge {snip: $r.snip} }
+    # the newest matching version, of the best matching clip when dropped
+    let pick = if $top.kind == "!" { let c = $old.0.c; $old | where c == $c | sort-by {|x| $x.v | into int } | last } else { $old | sort-by {|x| $x.v | into int } | last }
+    let was = if $pick.m == "!" { ", in a dropped clip" } else { ", words since removed" }
+    $base | merge {title: $"($top.title)($was)" snippet: ($pick.snip | str replace -a "\n" " ") clip: ($pick.c | into int) version: ($pick.v | into int) dropped: ($pick.m == "!")}
+  }
+}
+
+# Searches a board that isn't the live one, such as one of /design's made-up
+# boards. It indexes the board in a table of its own, searches it, and drops
+# the table, so the live index is never touched.
+export def find-in [b: record, q: string]: nothing -> list<record> {
+  let t = $"n3_search_(random chars --length 12 | str downcase)"
+  index $b --table $t
+  let found = find $q --table $t --cols {}
+  stor open | query db $"DROP TABLE ($t)" | ignore
+  $found
+}

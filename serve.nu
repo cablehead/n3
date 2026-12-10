@@ -11,6 +11,7 @@ use view.nu
 use design.nu
 use diff.nu
 use columns.nu
+use search.nu
 use penstar/penstar.nu
 use iphone/iphone.nu
 
@@ -84,7 +85,6 @@ def filter-of [q: any]: nothing -> list {
 }
 # a filter as an address writes it, the usual when there is none
 def filter-key [q: any]: nothing -> string { filter-of $q | each {|x| if $x.not { $'-($x.tag)' } else { $x.tag } } | str join ',' }
-def fits [tags: list, f: list]: nothing -> bool { $f | all {|x| ($x.tag in $tags) != $x.not } }
 # Board window (n3 #3831): a page draws in full only the columns near your
 # focus, AROUND on either side, a double-width one counting as two; each
 # other column comes as its own element with nothing in it (far), so the
@@ -118,7 +118,7 @@ def focus-of [path: string]: nothing -> string {
 # thread in no document, newest first; and the
 # counts, of every thread not cleared
 def board-view [rows: list, f: list, --around: any]: nothing -> record {
-  let cs = $rows | where kind in [task stack] | where {|r| fits $r.tags $f } | sort-by ms --reverse
+  let cs = $rows | where kind in [task stack] | where {|r| columns fits $r.tags $f } | sort-by ms --reverse
   # with --around {focus wide}, only the columns near the focus in full
   let near = if $around == null { null } else { near ($cs | get id) $around.focus $around.wide }
   let full = $cs
@@ -165,88 +165,6 @@ def patches [rows: list, was: list, ids: list]: nothing -> list {
   }
   $gone | append $placed
 }
-# Find stack's search (n3 #505, #518): every card's and clip's text in an
-# in-memory FTS5 table in stor, rebuilt whenever the board has changed since
-# (about 16 ms for n3's ~500 cards). A thread's row is its root's id; a
-# clip's is its stack's, as s<id>.
-def search-index [b: record] {
-  let key = [($b.cards | values | select id text cleared) ($b.clips | values | select id hash) ($b.stacks | values | select -o id name clips dropped)] | to json -r | hash md5
-  let have = try { stor open | query db "SELECT v FROM search_key" | get 0?.v } catch { null }
-  if $have == $key { return }
-  stor open | query db "DROP TABLE IF EXISTS search" | ignore
-  stor open | query db "DROP TABLE IF EXISTS search_key" | ignore
-  stor open | query db "CREATE VIRTUAL TABLE search USING fts5(target UNINDEXED, body)" | ignore
-  stor open | query db "CREATE TABLE search_key (v TEXT)" | ignore
-  for c in ($b.cards | values) {
-    let t = if $c.re == "" { $c.id } else { $c.re }
-    stor open | query db "INSERT INTO search VALUES (?, ?)" -p [($t | into string) $c.text] | ignore
-  }
-  for st in ($b.stacks | values) {
-    stor open | query db "INSERT INTO search VALUES (?, ?)" -p [$"s($st.id)" $st.name] | ignore
-    for i in $st.clips {
-      let c = $b.clips | get -o ($i | into string)
-      if $c != null { stor open | query db "INSERT INTO search VALUES (?, ?)" -p [$"s($st.id)" (.cas $c.hash | into string)] | ignore }
-    }
-    # every older version of its clips, and every version of the clips it
-    # dropped (n3 #1173): s<doc>@<clip>.<version>, s<doc>!<clip>.<version>
-    let kept = $st.clips | each {|i| {i: $i mark: "@" old: true} }
-    let gone = $st.dropped? | default [] | each {|i| {i: $i mark: "!" old: false} }
-    for k in ($kept | append $gone) {
-      let c = $b.clips | get -o ($k.i | into string)
-      if $c == null { continue }
-      let vs = $c.versions? | default [] | enumerate
-      let vs = if $k.old { $vs | drop 1 } else { $vs }
-      for v in $vs { stor open | query db "INSERT INTO search VALUES (?, ?)" -p [$"s($st.id)($k.mark)($c.id).($v.index + 1)" (.cas $v.item.hash | into string)] | ignore }
-    }
-  }
-  stor open | query db "INSERT INTO search_key VALUES (?)" -p [$key] | ignore
-}
-# a search: each word, at least two letters, matched as a word's start, all
-# of them needed; the best-ranked passage per thread or stack, best first.
-# Its rank is SQLite's (bm25) weighed by how recently the thread or document
-# last changed (n3 #4188): from 1.5 times for one changed now, through 1 at a
-# week old, to half for one long untouched. With a filter (f, as filter-of
-# reads it), only the threads and documents it shows.
-const RECENT = 7
-def search [b: record, q: string, --f: any]: nothing -> list {
-  let words = $q | parse -r '(?<w>[\p{L}\p{N}]{2,})' | get w
-  if ($words | is-empty) { return [] }
-  search-index $b
-  let fts = $words | each {|w| $'"($w)"*' } | str join " "
-  let rows = live-rows | reduce --fold {} {|r, acc| $acc | insert $r.id {ms: $r.ms tags: $r.tags} }
-  let now = (date now | into int) // 1_000_000
-  stor open | query db "SELECT target, snippet(search, 1, '', '', '...', 12) AS snip, bm25(search) AS rank FROM search WHERE search MATCH ? ORDER BY rank LIMIT 1000" -p [$fts]
-  # a document's rows (n3 #1177): one for its text, as it stands when the
-  # words are in it now, else at the newest older version that had them;
-  # and one more when a clip it dropped matches, the best such clip
-  | insert doc {|r| $r.target | parse -r '^(?<d>s\d+)[@!]' | get 0?.d | default $r.target }
-  | where {|r| $f == null or (($rows | get -o $r.doc) != null and (fits ($rows | get $r.doc).tags $f)) }
-  | update rank {|r| let ms = $rows | get -o $r.doc | get -o ms | default 0; $r.rank * (0.5 + 2 ** (-1 * ($now - $ms) / 86_400_000 / $RECENT)) }
-  | sort-by rank
-  | insert kind {|r| if ($r.target | str contains "!") { "!" } else { "" } }
-  | insert key {|r| $"($r.doc)($r.kind)" }
-  | group-by --to-table key | first 20
-  | each {|g|
-    let d = $g.items.0.doc
-    let now = $g.items | where target == $d | get 0?
-    if $now != null { $now | select target snip } else {
-      let old = $g.items | each {|r| $r.target | parse -r '^s\d+(?<m>[@!])(?<c>\d+)\.(?<v>\d+)$' | get 0 | merge {snip: $r.snip} }
-      # a version: the newest that matched; a dropped clip: the best match's newest
-      let pick = if $g.items.0.kind == "!" { let c = $old.0.c; $old | where c == $c | sort-by {|x| $x.v | into int } | last } else { $old | sort-by {|x| $x.v | into int } | last }
-      {target: $d snip: $pick.snip clip: ($pick.c | into int) version: ($pick.v | into int) dropped: ($pick.m == "!")}
-    }
-  }
-  | each {|r|
-    if ($r.target | str starts-with "s") {
-      let st = $b.stacks | get -o ($r.target | str substring 1..)
-      let was = if $r.clip? == null { "" } else if $r.dropped { ", in a dropped clip" } else { ", words since removed" }
-      {target: $r.target title: $"Document ($st.name? | default '')($was)" snippet: ($r.snip | str replace -a "\n" " ") gone: ("stashed" in (columns own-tags $b $r.target))} | merge (if $r.clip? == null { {} } else { $r | select clip version dropped })
-    } else {
-      let c = $b.cards | get -o $r.target
-      {target: $r.target title: $"#($r.target) ($c.text? | default '' | lines | get 0? | default '' | str substring 0..<80)" snippet: ($r.snip | str replace -a "\n" " ") gone: ($c.cleared? | default false)}
-    }
-  }
-}
 # the counts at the top, from the threads cols already built (n3 #746); each
 # links the first column with its status, as a place (n3 #3191)
 def glance [v: record]: nothing -> string {
@@ -282,7 +200,7 @@ def design-page [b: record, slug: string, --bare]: nothing -> string {
         let cols = if ($e.item.pick? | default "") == "head" { $v.cols | str replace -r 'class="((?:[^"]* )?niri-col)([ "])' 'class="$1 here$2' | str replace 'class="stack-head"' 'class="stack-head picked"' } else { $v.cols }
         # phone: a thread alone, as the iPhone page draws it (n3 #2475);
         # home: what the iPhone opens to, searched for home.q (n3 #3886)
-        let html = if $e.item.phone? != null { $'<div class="phone-frame">(iphone draw $d (do $e.item.phone (900000 + ($e.index + 1) * 1000)) --sheet=($e.item.sheet? | default false))</div>' } else if $e.item.home? != null { $'<div class="phone-frame">(iphone home $d {|q| search $d $q } ($e.item.home.q? | default ""))</div>' } else if $e.item.compose? != null { $'<div class="phone-frame">(if $e.item.compose == follow { iphone follow 1 --open } else { iphone compose --open })</div>' } else if ($e.item.part? | default "") == "tabs" { $'<div class="bar">($v.tabs)</div>' } else { ($e.item.controls? | default "") + $cols }
+        let html = if $e.item.phone? != null { $'<div class="phone-frame">(iphone draw $d (do $e.item.phone (900000 + ($e.index + 1) * 1000)) --sheet=($e.item.sheet? | default false))</div>' } else if $e.item.home? != null { $'<div class="phone-frame">(iphone home $d {|q| search find-in $d $q } ($e.item.home.q? | default ""))</div>' } else if $e.item.compose? != null { $'<div class="phone-frame">(if $e.item.compose == follow { iphone follow 1 --open } else { iphone compose --open })</div>' } else if ($e.item.part? | default "") == "tabs" { $'<div class="bar">($v.tabs)</div>' } else { ($e.item.controls? | default "") + $cols }
         {label: $e.item.label html: $html}
       }
     }
@@ -444,7 +362,7 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
     if $r != null { access $req; return $r }
   }
   if (iphone is-iphone $req) {
-    let r = iphone route $req {|| live-rows } $CSS_REV {|q| search (board) $q }
+    let r = iphone route $req {|| live-rows } $CSS_REV {|q| search find $q }
     if $r != null { access $req; return $r }
   }
   # a place on the board (n3 #3191): /<stack> or /<stack>/<clip>, a thread
@@ -573,7 +491,7 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
     # an iPhone's page holds its thread, or its home's list, open (iphone.nu, live)
     ["GET" "/iphone/sse"] => { access $req; iphone live ($req.query | get -o at | default "") $BOOT }
     # the iPhone home's search (iphone.nu, found)
-    ["GET" "/iphone/search"] => { access $req; iphone found $req {|q| search (board) $q } }
+    ["GET" "/iphone/search"] => { access $req; iphone found $req {|q| search find $q } }
     # the Penstar's stream test, a count once a second (penstar.nu, /count)
     ["GET" "/count/sse"] => {
       access $req
@@ -810,7 +728,7 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
       ok
     }
     ["GET" "/tags.json"] => { let b = board; $b.tags? | default {} | values | flatten | append [stashed cleared] | uniq | sort | to json -r }
-    ["GET" "/search"] => { search (board) ($req.query.q? | default "") --f (if ($req.query.f? == null) { null } else { filter-of $req.query.f }) | to json -r | metadata set { merge {'http.response': {headers: {content-type: "application/json"}}} } }
+    ["GET" "/search"] => { search find ($req.query.q? | default "") --f (if ($req.query.f? == null) { null } else { filter-of $req.query.f }) | to json -r | metadata set { merge {'http.response': {headers: {content-type: "application/json"}}} } }
     ["GET" $d] if ($req.path =~ '^/diff/\d+/\d+/?$') => {
       let ids = $req.path | parse -r '^/diff/(?<a>\d+)/(?<b>\d+)' | first
       let html = diff-page (board) ($ids.a | into int) ($ids.b | into int)

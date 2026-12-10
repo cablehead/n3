@@ -1376,6 +1376,15 @@ def find_fts(b, port):
     pg.close()
 
 
+def find_engine(b, port):
+    # the engine searches through the board's own search (n3 #4258)
+    t = request(port, "quokkacontract is the word the engine finds")
+    http(port, f"/clear/{t}", {})
+    run = lambda: subprocess.run(["nu", "-c", "use engine.nu; engine search quokkacontract | to json"], cwd=N3, capture_output=True, text=True, env={**os.environ, "N3_URL": f"http://127.0.0.1:{port}"})
+    hits = until(lambda: json.loads(run().stdout or "[]"), "engine search found nothing")
+    assert [h["thread"] for h in hits] == [t], f"engine search found {hits}, not the cleared thread {t}"
+
+
 def find_filter(b, port):
     # two threads that match alike, the first then cleared (n3 #4188)
     old = request(port, "wombatcontract alpha")
@@ -1399,9 +1408,11 @@ def find_gone(b, port):
     http(port, f"/clips/{keep}", {"clip_text": "## Kept\n\nThis clip says something else now.", "quiet": True})
     http(port, f"/stacks/{s}", {"clips": [int(keep)]})
     hits = lambda q: json.loads(http(port, f"/search?q={q}"))
-    old = until(lambda: next((h for h in hits("okapicontract") if h["target"] == f"s{s}"), None), "an old version's words weren't found")
+    # the index takes in the edit when the columns actor redraws the
+    # document, a moment after it (n3 #4258), so wait for the old version
+    old = until(lambda: next((h for h in hits("okapicontract") if h["target"] == f"s{s}" and h.get("version")), None), "an old version's words weren't found")
     assert old.get("version") == 1 and not old.get("dropped") and "words since removed" in old["title"], f"the old version's row was {old}"
-    gone = until(lambda: next((h for h in hits("gnucontract") if h["target"] == f"s{s}"), None), "a dropped clip's words weren't found")
+    gone = until(lambda: next((h for h in hits("gnucontract") if h["target"] == f"s{s}" and h.get("dropped")), None), "a dropped clip's words weren't found")
     assert gone.get("dropped") and "in a dropped clip" in gone["title"], f"the dropped clip's row was {gone}"
     pg = page(b, port, f"?f=s{s}")
     pg.keyboard.press("/"); pg.wait_for_timeout(300); pg.keyboard.type("okapicontract")
@@ -2018,7 +2029,7 @@ def pages_draw(b, port):
 
 CHECKS = {"board.draws": board_draws, "pages.draw": pages_draw, "send.new": send_new, "share.target": share_target, "share.screenshots": share_screenshots, "paisho.ink": paisho_ink, "penstar.fastink": penstar_fastink, "penstar.page": penstar_page, "penstar.count": penstar_count, "penstar.read": penstar_read, "penstar.tables": penstar_tables, "penstar.end": penstar_end, "penstar.new": penstar_new, "penstar.live": penstar_live, "iphone.page": iphone_page, "request.ua": request_ua, "iphone.search": iphone_search, "respond.inflight": respond_inflight, "ask.pick": ask_pick,
           "followup.menu": followup_menu, "clear.leaves": clear_leaves, "stash.returns": stash_returns, "tag.filter": tag_filter, "tag.prefix": tag_prefix, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
-          "board.idle": board_idle, "board.quiet": board_quiet, "focus.document": focus_document, "focus.inplace": focus_inplace, "stack.diff": stack_diff, "tab.focus": tab_focus, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.head": keys_head, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.filter": find_filter, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "bookmark": bookmark, "numbers.made": numbers_made, "rename.doc": rename_doc, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "thread.tab": thread_tab,
+          "board.idle": board_idle, "board.quiet": board_quiet, "focus.document": focus_document, "focus.inplace": focus_inplace, "stack.diff": stack_diff, "tab.focus": tab_focus, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.head": keys_head, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.filter": find_filter, "find.engine": find_engine, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "bookmark": bookmark, "numbers.made": numbers_made, "rename.doc": rename_doc, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "thread.tab": thread_tab,
           "doc.title": doc_title, "doc.projected": doc_projected, "live.column": live_column, "live.move": live_move, "row.still": row_still, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "clip.still": clip_still, "design.draws": design_draws, "chart.palette": chart_palette, "board.window": board_window, "board.slide": board_slide, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "treemap.zoom": treemap_zoom, "treemap.links": treemap_links, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "start.kept": start_kept, "real.store": real_store}
 
 
