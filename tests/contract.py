@@ -649,13 +649,14 @@ def menu_slide(b, port):
     t = request(port, "a task with a long thread")
     for i in range(10): respond(port, t, {"text": f"Card {i}. " + "A line to fill the column. " * 30, "status": "done"})
     pg = page(b, port, f"#col-{t}")
+    until(lambda: pg.evaluate("!!document.querySelector('.niri-col.here > :is(.stack-clips, .thread-cards)')"), "the thread's column wasn't drawn")
     pg.evaluate("() => { const s = document.querySelector('.niri-col.here > :is(.stack-clips, .thread-cards)'); s.scrollTop = s.scrollHeight; }")
     pg.wait_for_timeout(300)
     # Each frame, once it is drawn: the menu's top, and the bottom of the
     # column's last card.
     pg.evaluate("""() => { const m = document.getElementById('niri-menu'); window.F = []; window.go = true;
       const f = () => { if (window.T0) setTimeout(() => { const s = document.querySelector('.niri-col.here > :is(.stack-clips, .thread-cards)'); const last = [...s.children].filter((x) => x.offsetHeight).at(-1);
-        if (!m.hidden) window.F.push([m.getBoundingClientRect().top, Math.min(last.getBoundingClientRect().bottom, s.getBoundingClientRect().bottom)]); }, 0);
+        if (!m.hidden) window.F.push([m.getBoundingClientRect().top, last.getBoundingClientRect().bottom]); }, 0);
         if (window.go) requestAnimationFrame(f); }; requestAnimationFrame(f);
       document.addEventListener('keydown', (e) => { if (e.key === 'u' && e.metaKey) window.T0 = performance.now(); }, true); }""")
     pg.keyboard.press("Meta+u")
@@ -663,18 +664,22 @@ def menu_slide(b, port):
     F = pg.evaluate("window.go = false, window.F")
     tops = [round(a) for a, _ in F]
     assert len(set(tops)) > 2, f"the menu didn't slide in, its top by frame: {tops}"
-    assert all(abs(c - F[-1][0]) < 2 for _, c in F), f"the column didn't make the menu's room at once, the menu's top and the last card's bottom by frame: {[(round(a), round(c)) for a, c in F]}"
+    assert all(abs(c - a) < 3 for a, c in F), f"the cards didn't ride up with the menu, the menu's top and the last card's bottom by frame: {[(round(a), round(c)) for a, c in F]}"
     size = pg.evaluate("""() => { const c = document.querySelector('.niri-col.here'), s = c.querySelector(':scope > :is(.stack-clips, .thread-cards)').getBoundingClientRect(), m = document.getElementById('niri-menu').getBoundingClientRect();
       return {w: m.width, cw: s.width, h: m.height, ch: c.getBoundingClientRect().height}; }""")
     assert abs(size["w"] - size["cw"]) < 1, f"the menu isn't as wide as the column's cards: {size}"
     assert size["h"] <= 0.4 * size["ch"] + 1, f"the menu is taller than 40% of the column: {size}"
-    # Closing, it slides back down out of the column.
+    # Closing, it slides back down out of the column, and the cards ride
+    # down with it.
     pg.evaluate("""() => { const m = document.getElementById('niri-menu'); window.G = []; window.go = true;
-      const f = () => { setTimeout(() => { if (m.hidden && m.offsetHeight) window.G.push(m.getBoundingClientRect().top); }, 0); if (window.go) requestAnimationFrame(f); }; requestAnimationFrame(f); }""")
+      const f = () => { setTimeout(() => { const s = document.querySelector('.niri-col.here > :is(.stack-clips, .thread-cards)'); const last = [...s.children].filter((x) => x.offsetHeight).at(-1);
+        if (m.hidden && m.offsetHeight) window.G.push([m.getBoundingClientRect().top, last.getBoundingClientRect().bottom]); }, 0); if (window.go) requestAnimationFrame(f); }; requestAnimationFrame(f); }""")
     pg.keyboard.press("Escape")
     pg.wait_for_timeout(800)
-    G = [round(x) for x in pg.evaluate("window.go = false, window.G")]
-    assert len(set(G)) > 2 and G == sorted(G), f"the menu didn't slide down as it closed, its top by frame: {G}"
+    G = pg.evaluate("window.go = false, window.G")
+    tops = [round(a) for a, _ in G]
+    assert len(set(tops)) > 2 and tops == sorted(tops), f"the menu didn't slide down as it closed, its top by frame: {tops}"
+    assert all(abs(c - a) < 3 for a, c in G), f"the cards didn't ride down with the menu, the menu's top and the last card's bottom by frame: {[(round(a), round(c)) for a, c in G]}"
     pg.close()
 
 

@@ -59,9 +59,13 @@
   .menu-slot > #niri-menu { flex: none; max-height: 40%; margin-bottom: calc(-1 * var(--size-2)); }
   /* It slides up into the column from behind the footer, and back down as it
      closes: the column cuts it off at its foot. */
-  .menu-slot > #niri-menu { transition: translate 0.18s ease-out, display 0.18s allow-discrete; }
-  .menu-slot > #niri-menu[hidden] { translate: 0 100%; }
-  @starting-style { .menu-slot > #niri-menu { translate: 0 100%; } }
+  /* It slides by its height, not by moving its picture, so the column gives
+     back or takes its room a frame at a time, and the cards ride with it
+     (n3 #4774). WebKit can't animate to a natural height, so the slide runs
+     on the menu's cap. */
+  .menu-slot > #niri-menu { transition: max-height 0.18s ease-out, margin-bottom 0.18s ease-out, display 0.18s allow-discrete; }
+  .menu-slot > #niri-menu[hidden] { max-height: 0; margin-bottom: 0; }
+  @starting-style { .menu-slot > #niri-menu { max-height: 0; margin-bottom: 0; } }
   /* With no column to open in, it opens over the footer. */
   #niri-foot > #niri-menu { position: fixed; z-index: 2; left: var(--size-1); right: var(--size-1); bottom: anchor(--foot top); max-height: 40dvh; }
   /* No counts here: A goes to the nearest column that could use you instead
@@ -427,19 +431,20 @@
     const menuEl = document.getElementById('niri-menu');
     // The column's cards keep their distance from its foot as the menu
     // opens, grows, shrinks or closes under them, so what sat at the foot
-    // stays just above the menu (n3 #4546). A column keeps its scroll from
-    // the top, so this adds the menu's change in height to the scroll it had
-    // before. A column that grows clamps its scroll first, so that scroll is
-    // the last one seen, not the one there now.
-    let menuH = 0, footTop = 0;
+    // stays just above the menu (n3 #4546). The distance is the one the
+    // column's last scroll left, and each change in the menu's room scrolls
+    // the column back to it. The menu's margin slides with it, and can change
+    // while its height doesn't, so a slide is followed a frame at a time as
+    // well as on each resize (n3 #4774).
+    let fromFoot = 0, slides = 0;
     const footOf = () => { const c = menuEl.parentElement?.closest('.niri-col'), s = c && scroller(c); return s !== c ? s : null; };
-    box.addEventListener('scroll', (e) => { if (e.target === footOf()) footTop = e.target.scrollTop; }, true);
-    const fit = () => {
-      const s = footOf(), h = menuEl.offsetHeight;
-      if (s && h !== menuH) { s.scrollTop = footTop + h - menuH; footTop = s.scrollTop; }
-      menuH = h;
-    };
+    const footGap = (s) => s.scrollHeight - s.clientHeight - s.scrollTop;
+    box.addEventListener('scroll', (e) => { if (e.target === footOf()) fromFoot = footGap(e.target); }, true);
+    const fit = () => { const s = footOf(); if (s && footGap(s) !== fromFoot) s.scrollTop = s.scrollHeight - s.clientHeight - fromFoot; };
     new ResizeObserver(fit).observe(menuEl);
+    const ride = () => { fit(); if (slides) requestAnimationFrame(ride); };
+    menuEl.addEventListener('transitionrun', (e) => { if (e.target === menuEl && !slides++) requestAnimationFrame(ride); });
+    for (const t of ['transitionend', 'transitioncancel']) menuEl.addEventListener(t, (e) => { if (e.target === menuEl) slides = Math.max(0, slides - 1); });
     const mIn = menuEl.querySelector('input:not([type=hidden])'), mList = menuEl.querySelector('.choices');
     // Pictures pasted or dropped on the menu's box go with what you send (n2
     // #12613). Its hidden input takes the signal of the box it sends through,
@@ -734,9 +739,9 @@
     // opened it (n3 #4603).
     const seat = (chip) => {
       const to = (!chip && colOf(here)?.querySelector(':scope > .menu-slot')) || footEl;
-      if (menuEl.parentElement !== to) { to.prepend(menuEl); menuH = 0; }
+      if (menuEl.parentElement !== to) to.prepend(menuEl);
       menuEl.classList.toggle('from-chip', !!chip);
-      footTop = footOf()?.scrollTop || 0;
+      const s = footOf(); fromFoot = s ? footGap(s) : 0;
     };
     // A redraw that takes out the column the open menu is in, as a Clear
     // does, takes the menu with it, so it comes back at once in the column
