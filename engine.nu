@@ -546,6 +546,8 @@ export def update [
     ^git worktree remove --force $wt
     # the failures go in the error itself: a print before an error can be lost
     let failed = $check.stdout | lines | where {|l| $l | str starts-with "FAIL" } | str join "\n"
+    # a contract that stopped before its checks prints no FAIL line, only its error
+    let failed = if ($failed | is-empty) { $check.stderr | lines | last 1 | str join "" } else { $failed }
     error make {msg: $"a promise failed on the reconciled code, so nothing changed here:\n($failed)"}
   }
   # main takes the verified branch: this host's commits, now on top of

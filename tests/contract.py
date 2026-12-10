@@ -10,7 +10,7 @@ WORK_DIR holds the two stores and the servers' logs; its path must stay
 short, as an xs store's socket can't be made at a path over about 104
 characters on macOS. The results go to WORK_DIR/results.json.
 """
-import json, os, re, shutil, subprocess, sys, threading, time, urllib.parse, urllib.request, zlib
+import json, os, re, shutil, signal, subprocess, sys, threading, time, urllib.parse, urllib.request, zlib
 from playwright.sync_api import sync_playwright
 
 N3, WORK = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2])
@@ -19,6 +19,10 @@ FRESH, REAL = 3098, 3099
 
 
 def start(store, port, log):
+    # a copy an earlier run left on the port would answer in this one's place,
+    # and every check would fail against its old code (n3 #4074, #4139)
+    held = subprocess.run(["lsof", "-nP", f"-iTCP:{port}", "-sTCP:LISTEN", "-t"], capture_output=True, text=True).stdout.split()
+    if held: raise RuntimeError(f"port {port} is already held, by pid {', '.join(held)}: a copy an earlier run left?")
     p = subprocess.Popen([HTTP_NU, "--datastar", "--services", "--store", store, f"127.0.0.1:{port}", "serve.nu"],
                          cwd=N3, stdout=open(log, "w"), stderr=subprocess.STDOUT,
                          env={**os.environ, "N3_NAMER": os.path.join(N3, "tests", "namer.sh"), "N3_REC": os.path.join(N3, "tests", "rec.sh"), "N3_HAIKU": os.path.join(N3, "tests", "haiku.sh"), **({"N3_MERMAID": mermaid_drawer()} if mermaid_drawer() else {})})
@@ -1995,9 +1999,14 @@ def main():
     if any(pr["id"] == "pages.draw" for pr in promises):
         shutil.rmtree(os.path.join(WORK, "draw"), ignore_errors=True)
         subprocess.run(["cp", "-R", real, os.path.join(WORK, "draw")], stderr=subprocess.DEVNULL)
-    servers = [start(fresh, FRESH, os.path.join(WORK, "fresh.log")), start(real, REAL, os.path.join(WORK, "real.log"))]
-    results = []
+    # each copy is stopped in the finally below, even when the next fails to
+    # start, and when the run is told to stop (SIGTERM, SIGHUP), which would
+    # otherwise end Python before it (n3 #4139)
+    for sig in (signal.SIGTERM, signal.SIGHUP): signal.signal(sig, lambda n, f: sys.exit(128 + n))
+    servers, results = [], []
     try:
+        servers.append(start(fresh, FRESH, os.path.join(WORK, "fresh.log")))
+        servers.append(start(real, REAL, os.path.join(WORK, "real.log")))
         with sync_playwright() as p:
             b = p.webkit.launch()
             for pr in promises:
