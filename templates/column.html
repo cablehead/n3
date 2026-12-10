@@ -31,7 +31,7 @@
     over it. -#}
 <section class="niri-col stack-col" id="nc-s{{ s.id }}" data-thread="s{{ s.id }}" data-ms="{{ col.ms }}" data-lane="stack" data-n="{{ s.n }}" data-tags="{{ s.tags | join(' ') }}">
 <p class="stack-head" id="sh-{{ s.id }}"><b>{{ s.name }}</b> <span>document #s{{ s.id }}, {{ s.n }} clip{{ "" if s.n == 1 else "s" }}{% if s.of %}, <a href="/{{ s.of.ids[1] }}">{{ s.of.b }}</a> against <a href="/{{ s.of.ids[0] }}">{{ s.of.a }}</a>{% endif %}</span>{% for g in s.tags %} <a class="badge tag" href="/?f={{ g }}{% if g != "cleared" %},-cleared{% endif %}" title="the threads and documents tagged {{ g }}, stashed ones too">{{ g }}</a>{% endfor %}{% if s.hold %} <span class="badge">{{ s.hold }}</span>{% endif %}</p>
-<div class="stack-clips{% if s.of %} stack-diff{% endif %}">{%- for h in s.clips %}{{ h | safe }}{% endfor %}</div>
+<div class="stack-clips{% if s.of %} stack-diff{% endif %}">{%- for h in s.clips %}{{ h | safe }}{% endfor %}</div><div class="menu-slot" id="ms-s{{ s.id }}" data-ignore-morph></div>
 </section>
 {%- else %}{% set t = col.t %}
 <section class="thread niri-col" id="nc-{{ t.request.id }}" data-thread="{{ t.request.id }}" data-ms="{{ col.ms }}" data-lane="{{ t.lane }}" data-n="{{ t.responses | length }}"{% if t.stack %} data-stack="{{ t.stack }}"{% endif %} data-tags="{{ t.tags | join(' ') }}">
@@ -43,7 +43,7 @@
 {#- The Shared stack shows its shares alone: its first card only names
     it, and nobody writes in it (n3 #3307). #}
 {%- for c in (t.before or []) + ([] if t.request.shared else [t.request]) + t.responses %}{{ card(c) }}{% endfor %}
-{%- if not t.request.shared %}{{ thread_acts(t) }}{% endif %}</div></section>
+{%- if not t.request.shared %}{{ thread_acts(t) }}{% endif %}</div><div class="menu-slot" id="ms-{{ t.request.id }}" data-ignore-morph></div></section>
 {%- endif %}
 {%- endmacro %}
 {%- if col is defined %}{{ column(col) }}{% endif %}

@@ -48,9 +48,22 @@
   #niri-foot .nf-menu kbd { display: inline-grid; place-items: center; min-width: 1.6em; height: 1.6em; line-height: 1; }
   #niri-foot .nf-place { padding-left: var(--size-1); border-left: 1px solid var(--neutral-4); }
   #niri-foot .nf-here { position: fixed; position-anchor: --here; top: anchor(--foot center); left: anchor(center); transform: translate(-50%, -50%); display: flex; align-items: center; gap: var(--size-1); white-space: nowrap; }
-  /* The menu is as wide as the column it opens in, and at most 40% of its
-     height, so most of the column's cards stay in view (n3 #4546). */
-  #niri-menu { position: fixed; z-index: 2; position-anchor: --here; left: anchor(center); translate: -50% 0; bottom: anchor(--foot top); width: min(anchor-size(width), calc(100vw - 2 * var(--size-1))); max-height: calc(0.4 * anchor-size(height)); overflow-y: auto; padding: var(--size--1); border-radius: 8px 8px 0 0; background: var(--neutral-3); box-shadow: var(--shadow-3); clip-path: inset(-2rem -2rem 0 -2rem); color: var(--neutral-1-on); font-size: var(--font-size-0); }
+  #niri-menu { overflow-y: auto; border-radius: 8px 8px 0 0; background: var(--neutral-3); box-shadow: var(--shadow-3); color: var(--neutral-1-on); font-size: var(--font-size-0); }
+  /* The menu opens in the column you're on, as the last of its rows, so flex
+     sets it out: the column's cards end where it starts, and it is as wide
+     as they are (n3 #4603, #4546). The server draws each column an empty
+     slot for it, which its redraws leave alone (data-ignore-morph). It
+     reaches down over the column's padding to the footer, and takes at most
+     40% of the column, so most of its cards stay in view. */
+  .menu-slot { display: contents; }
+  .menu-slot > #niri-menu { flex: none; max-height: 40%; margin-bottom: calc(-1 * var(--size-2)); }
+  /* It slides up into the column from behind the footer, and back down as it
+     closes: the column cuts it off at its foot. */
+  .menu-slot > #niri-menu { transition: translate 0.18s ease-out, display 0.18s allow-discrete; }
+  .menu-slot > #niri-menu[hidden] { translate: 0 100%; }
+  @starting-style { .menu-slot > #niri-menu { translate: 0 100%; } }
+  /* With no column to open in, it opens over the footer. */
+  #niri-foot > #niri-menu { position: fixed; z-index: 2; left: var(--size-1); right: var(--size-1); bottom: anchor(--foot top); max-height: 40dvh; }
   /* No counts here: A goes to the nearest column that could use you instead
      (n2 #14845). */
   #sv-glance { display: none; }
@@ -75,8 +88,8 @@
   /* One left edge for the picture, the typing line and the rows' words, and
      room above a picture for its x (n2 #12646). */
   #niri-menu { padding: 0; --mi: 12px; }
-  /* The picked column is the anchor its footer, the footer's Actions and the
-     menu line up under, so CSS places them and no script measures (n3 #550).
+  /* The picked column is the anchor its footer and the footer's Actions line
+     up under, so CSS places them and no script measures (n3 #550).
      The filter chip is the menu's anchor when it opens the menu (n3 #631).
      They are fixed, so the viewport is what they're placed in, as an anchor
      must sit inside the placed element's containing block. The column is each
@@ -85,16 +98,7 @@
   .niri-col.here { anchor-name: --here; }
   #niri-foot { anchor-name: --foot; }
   #filter-add { anchor-name: --chip; }
-  /* The open menu takes the bottom of the column you're on, rather than
-     covering its last cards: the column's cards end where the menu starts
-     (n3 #4546). --menu-room is how far the menu reaches into the column. */
-  .niri-col.here > :is(.stack-clips, .thread-cards) { margin-bottom: var(--menu-room, 0px); }
-  /* The column makes room at once, and the menu slides up into it from
-     behind the footer: it starts its own height lower, cut off where the
-     footer starts, and both ease back (n3 #4603). */
-  #niri-menu:not(.from-chip) { transition: translate 0.18s ease-out, clip-path 0.18s ease-out; }
-  @starting-style { #niri-menu:not(.from-chip) { translate: -50% 100%; clip-path: inset(-2rem -2rem 100% -2rem); } }
-  #niri-menu.from-chip { position: fixed; position-anchor: --chip; top: anchor(bottom); bottom: auto; left: anchor(left); translate: none; width: min(28rem, calc(100vw - 2 * var(--size-1))); max-height: 70dvh; border-radius: 0 0 8px 8px; }
+  #niri-foot > #niri-menu.from-chip { position-anchor: --chip; top: anchor(bottom); bottom: auto; left: anchor(left); right: auto; width: min(28rem, calc(100vw - 2 * var(--size-1))); max-height: 70dvh; border-radius: 0 0 8px 8px; }
   #niri-menu .send-chips:not(:empty) { padding: 12px var(--mi) 0; }
   /* The typing line stays at the top while the rows scroll under it. */
   #niri-menu .send-box { margin: 0; position: sticky; top: 0; z-index: 1; background: var(--neutral-3); }
@@ -418,32 +422,21 @@
     // type is a note: alone, the first row sends it; on a choice, it goes
     // with the choice. With no ask, it searches the rows.
     const menuEl = document.getElementById('niri-menu');
-    // The menu's room in the column you're on (n3 #4546). As the menu opens,
-    // grows, shrinks or closes, the column's cards end where it starts, and
-    // move up or down by as much, so what sat at the column's foot stays just
-    // above the menu. CSS can't size one box by another it doesn't hold, so
-    // this follows the menu's height.
-    let room = 0;
-    new ResizeObserver(() => {
-      const c = box.querySelector('.niri-col.here'), s = c && scroller(c);
-      const open = !menuEl.hidden && !menuEl.classList.contains('from-chip') && s && s !== c;
-      // The menu's top as laid out, not where its slide has it now.
-      const menuTop = document.getElementById('niri-foot').getBoundingClientRect().top - menuEl.offsetHeight;
-      // The room the column has now: none, if it has just become the one
-      // you're on.
-      const cur = s && s !== c ? parseFloat(getComputedStyle(s).marginBottom) : 0;
-      const need = open ? Math.max(0, Math.round(s.getBoundingClientRect().bottom + cur - menuTop)) : 0;
-      if (need === room) return;
-      // Read before the room changes: a column that grows clamps its scroll
-      // first, and would move twice.
-      const top = s && s !== c ? s.scrollTop : 0;
-      // On the row of columns, not the page: a change on the page restyles
-      // all of it, about 100 ms each time, and here about 10 ms (n3 #4603).
-      // Not on the column, whose attributes the board's redraws replace.
-      document.getElementById('niri-cols').style.setProperty('--menu-room', `${need}px`);
-      if (s && s !== c) s.scrollTop = top + need - cur;
-      room = need;
-    }).observe(menuEl);
+    // The column's cards keep their distance from its foot as the menu
+    // opens, grows, shrinks or closes under them, so what sat at the foot
+    // stays just above the menu (n3 #4546). A column keeps its scroll from
+    // the top, so this adds the menu's change in height to the scroll it had
+    // before. A column that grows clamps its scroll first, so that scroll is
+    // the last one seen, not the one there now.
+    let menuH = 0, footTop = 0;
+    const footOf = () => { const c = menuEl.parentElement?.closest('.niri-col'), s = c && scroller(c); return s !== c ? s : null; };
+    box.addEventListener('scroll', (e) => { if (e.target === footOf()) footTop = e.target.scrollTop; }, true);
+    const fit = () => {
+      const s = footOf(), h = menuEl.offsetHeight;
+      if (s && h !== menuH) { s.scrollTop = footTop + h - menuH; footTop = s.scrollTop; }
+      menuH = h;
+    };
+    new ResizeObserver(fit).observe(menuEl);
     const mIn = menuEl.querySelector('input:not([type=hidden])'), mList = menuEl.querySelector('.choices');
     // Pictures pasted or dropped on the menu's box go with what you send (n2
     // #12613). Its hidden input takes the signal of the box it sends through,
@@ -702,7 +695,12 @@
       // The pointer picks a row only when it moves, as a redraw under a still
       // pointer would otherwise take the pick back from the keys (n2 #12800).
       b.addEventListener('click', () => run(n)); b.addEventListener('mousemove', (e) => { const xy = `${e.screenX},${e.screenY}`; if (xy === lastXY) return; lastXY = xy; if (sel !== n) { sel = n; draw(); } }); return b;
-    })); mList.querySelector('.picked')?.scrollIntoView({block: 'nearest'}); };
+    }));
+      // The picked row comes into view by scrolling the menu alone, as
+      // scrollIntoView would also scroll the column the menu sits in.
+      const p = mList.querySelector('.picked'), r = p?.getBoundingClientRect(), v = menuEl.getBoundingClientRect();
+      if (r?.top < v.top) menuEl.scrollTop -= v.top - r.top; else if (r?.bottom > v.bottom) menuEl.scrollTop += r.bottom - v.bottom;
+    };
     // What you typed goes back to the column's draft when the menu closes,
     // unless it was a search or a name for one of the menu's own modes, and
     // goes once a row has used it (n2 #12800). The box is left empty, so the
@@ -728,13 +726,27 @@
       const named = typeof r.label === 'string' && r.label.toLowerCase().includes(typed.toLowerCase());
       if (r.keep && !was && moded() && typed && !named) draftSet(menuFor, typed);
     };
-    const open = (mode) => {
+    // The menu opens in the slot at the foot of the column you're on, or
+    // over the footer when there is none, or under the filter chip that
+    // opened it (n3 #4603).
+    const seat = (chip) => {
+      const to = (!chip && colOf(here)?.querySelector(':scope > .menu-slot')) || footEl;
+      if (menuEl.parentElement !== to) { to.prepend(menuEl); menuH = 0; }
+      menuEl.classList.toggle('from-chip', !!chip);
+      footTop = footOf()?.scrollTop || 0;
+    };
+    // A redraw that takes out the column the open menu is in, as a Clear
+    // does, takes the menu with it, so it comes back at once in the column
+    // you're on, or over the footer.
+    new MutationObserver(() => { if (!menuEl.hidden && !menuEl.isConnected) { seat(); fit(); mIn.focus({preventScroll: true}); } }).observe(box, {childList: true, subtree: true});
+    const open = (mode, chip) => {
       // A row opening a mode keeps the menu open; run() keeps what was typed.
       if (!menuEl.hidden && !running) close();
+      seat(chip);
       menuEl.hidden = false; sleeping = mode === 'sleep'; finding = mode === 'find'; tagging = adding = moving = renaming = false; filtering = mode === 'filter'; recenting = mode === 'recent'; if (recenting) { recent = null; readRecent(); }
       menuFor = here; mIn.value = mode ? '' : drafts[here] || ''; if (!mode) draftSet(here, '');
-      build(); mIn.focus({preventScroll: true}); fetch('/tags.json').then((r) => r.json()).then((g) => { known = g; if (tagging || filtering) build(); }).catch(() => {}); };
-    document.addEventListener('click', (e) => { if (e.target.closest?.('#filter-add')) { open('filter'); menuEl.classList.add('from-chip'); } });
+      build(); fit(); mIn.focus({preventScroll: true}); fetch('/tags.json').then((r) => r.json()).then((g) => { known = g; if (tagging || filtering) build(); }).catch(() => {}); };
+    document.addEventListener('click', (e) => { if (e.target.closest?.('#filter-add')) open('filter', true); });
     // A tag's target: a thread's id, or s<id> for a document.
     const target = (c) => c.dataset.thread;
     const tag = (c, g, on) => fetch('/tag', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({target: target(c), tag: g.trim().toLowerCase(), on})});

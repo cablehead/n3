@@ -615,6 +615,7 @@ def menu_room(b, port):
     pg.wait_for_timeout(300)
     pg.keyboard.press("Meta+u")
     until(lambda: (lambda r: r["menu"] and abs(r["over"]) < 2 and r["gap"] < 2)(pg.evaluate(room)), "the open menu covers the column's foot, or the column didn't move up to just above it")
+    assert pg.evaluate("!!document.getElementById('niri-menu').closest('.niri-col.here')"), "the open menu isn't part of the column you're on"
     # A card that arrives while the menu is open redraws the column, and the
     # column keeps its room: the new card lands just above the menu.
     respond(port, t, {"text": "A card that arrives while the menu is open.", "status": "done"})
@@ -622,7 +623,7 @@ def menu_room(b, port):
     until(lambda: (lambda r: r["menu"] and abs(r["over"]) < 2 and r["gap"] < 2)(pg.evaluate(room)), "a card that arrived while the menu was open went under it")
     pg.keyboard.press("Escape")
     until(lambda: (lambda r: not r["menu"] and r["gap"] < 2)(pg.evaluate(room)), "closed, the column's foot isn't back in view")
-    until(lambda: pg.evaluate("getComputedStyle(document.querySelector('.niri-col.here > :is(.stack-clips, .thread-cards)')).marginBottom") == "0px", "closed, the column still keeps room for the menu")
+    until(lambda: pg.evaluate("document.getElementById('niri-menu').offsetHeight") == 0, "closed, the menu still takes room in the column")
     pg.close()
 
 
@@ -645,11 +646,17 @@ def menu_slide(b, port):
     tops = [round(a) for a, _ in F]
     assert len(set(tops)) > 2, f"the menu didn't slide in, its top by frame: {tops}"
     assert all(abs(c - F[-1][0]) < 2 for _, c in F), f"the column didn't make the menu's room at once, the menu's top and the last card's bottom by frame: {[(round(a), round(c)) for a, c in F]}"
-    size = pg.evaluate("""() => { const c = document.querySelector('.niri-col.here').getBoundingClientRect(), m = document.getElementById('niri-menu').getBoundingClientRect();
-      return {w: m.width, cw: c.width, h: m.height, ch: c.height}; }""")
-    assert abs(size["w"] - size["cw"]) < 1, f"the menu isn't as wide as the column: {size}"
+    size = pg.evaluate("""() => { const c = document.querySelector('.niri-col.here'), s = c.querySelector(':scope > :is(.stack-clips, .thread-cards)').getBoundingClientRect(), m = document.getElementById('niri-menu').getBoundingClientRect();
+      return {w: m.width, cw: s.width, h: m.height, ch: c.getBoundingClientRect().height}; }""")
+    assert abs(size["w"] - size["cw"]) < 1, f"the menu isn't as wide as the column's cards: {size}"
     assert size["h"] <= 0.4 * size["ch"] + 1, f"the menu is taller than 40% of the column: {size}"
+    # Closing, it slides back down out of the column.
+    pg.evaluate("""() => { const m = document.getElementById('niri-menu'); window.G = []; window.go = true;
+      const f = () => { setTimeout(() => { if (m.hidden && m.offsetHeight) window.G.push(m.getBoundingClientRect().top); }, 0); if (window.go) requestAnimationFrame(f); }; requestAnimationFrame(f); }""")
     pg.keyboard.press("Escape")
+    pg.wait_for_timeout(800)
+    G = [round(x) for x in pg.evaluate("window.go = false, window.G")]
+    assert len(set(G)) > 2 and G == sorted(G), f"the menu didn't slide down as it closed, its top by frame: {G}"
     pg.close()
 
 
