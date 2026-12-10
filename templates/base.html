@@ -713,11 +713,17 @@
       const down = th.getAttribute('aria-sort') === 'ascending';
       heads.forEach((h) => h.removeAttribute('aria-sort'));
       th.setAttribute('aria-sort', down ? 'descending' : 'ascending');
-      const rows = [...body.rows].map((r) => ({r, t: r.cells[col]?.textContent.trim() || ''}));
-      const numeric = rows.every((x) => blank(x.t) || value(x.t) !== null);
+      // A table drawn from Nushell data says each column's type on its
+      // heading, and keeps each number's value on its cell, so the sort uses
+      // the values; any other table's types are read from its text (n3 #4391).
+      const typed = /^(int|float|date|duration|filesize)$/.test(th.dataset.type || '');
+      const rows = [...body.rows].map((r) => ({r, t: r.cells[col]?.textContent.trim() || '', v: r.cells[col]?.dataset.value}));
+      const none = (x) => (typed ? x.v === undefined : blank(x.t));
+      const num = (x) => (typed ? +x.v : value(x.t));
+      const numeric = typed || rows.every((x) => blank(x.t) || value(x.t) !== null);
       rows.sort((x, y) => {
-        if (blank(x.t) || blank(y.t)) return blank(x.t) - blank(y.t);
-        const c = numeric ? value(x.t) - value(y.t) : x.t.localeCompare(y.t, undefined, {numeric: true});
+        if (none(x) || none(y)) return none(x) - none(y);
+        const c = numeric ? num(x) - num(y) : x.t.localeCompare(y.t, undefined, {numeric: true});
         return down ? -c : c;
       });
       body.append(...rows.map((x) => x.r));

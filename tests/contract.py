@@ -574,6 +574,24 @@ def table_sort(b, port):
     pg.close()
 
 
+def table_typed(b, port):
+    # a table drawn from Nushell data sorts a number column by each cell's
+    # value, as its heading says the column holds numbers (n3 #4391)
+    s = json.loads(http(port, "/stacks", {"name": "Typed table", "clips": []}))["id"]
+    rows = [("a", "-21.4", "-21"), ("b", "142.2", "+142"), ("c", "-204.1", "-204"), ("d", None, "beyond 800"), ("e", "7.3", "+7")]
+    body = "".join(f'<tr><td>{n}</td><td{"" if v is None else f" data-value={chr(34)}{v}{chr(34)}"}>{t}</td></tr>' for n, v, t in rows)
+    http(port, "/clips", {"text": f'<table><thead><tr><th data-type="string">pair</th><th data-type="float">Elo</th></tr></thead><tbody>{body}</tbody></table>', "type": "html", "stack": s})
+    pg = page(b, port, f"?f=s{s}#col-s{s}")
+    th = f"#nc-s{s} th:nth-child(2)"
+    until(lambda: pg.query_selector(th) is not None, "the table wasn't drawn")
+    order = lambda: pg.evaluate(f"[...document.querySelectorAll('#nc-s{s} tbody tr td:first-child')].map(td => td.textContent.trim()).join(',')")
+    pg.click(th)
+    until(lambda: order() == "c,a,e,b,d", f"one click didn't sort by value: {order()}")
+    pg.click(th)
+    until(lambda: order() == "b,e,a,c,d", f"a second click didn't reverse it: {order()}")
+    pg.close()
+
+
 def respond_inflight(b, port):
     t = request(port, "a task in flight")
     respond(port, t, {"text": "Working on it.", "status": "in-flight", "steps": [{"label": "Step one", "done": False}]})
@@ -2219,7 +2237,7 @@ def pages_draw(b, port):
 CHECKS = {"board.draws": board_draws, "pages.draw": pages_draw, "send.new": send_new, "share.target": share_target, "share.screenshots": share_screenshots, "paisho.ink": paisho_ink, "penstar.fastink": penstar_fastink, "penstar.page": penstar_page, "penstar.count": penstar_count, "penstar.read": penstar_read, "penstar.tables": penstar_tables, "penstar.end": penstar_end, "penstar.new": penstar_new, "penstar.live": penstar_live, "iphone.page": iphone_page, "request.ua": request_ua, "iphone.search": iphone_search, "respond.inflight": respond_inflight, "ask.pick": ask_pick,
           "followup.menu": followup_menu, "menu.room": menu_room, "menu.slide": menu_slide, "clear.leaves": clear_leaves, "stash.returns": stash_returns, "tag.filter": tag_filter, "tag.prefix": tag_prefix, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
           "board.idle": board_idle, "board.quiet": board_quiet, "focus.document": focus_document, "focus.inplace": focus_inplace, "stack.diff": stack_diff, "tab.focus": tab_focus, "tabs.glide": tabs_glide, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.head": keys_head, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.filter": find_filter, "find.engine": find_engine, "drafts.column": drafts_column, "recent.undo": recent_undo, "engine.inflight": engine_inflight, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "bookmark": bookmark, "numbers.made": numbers_made, "rename.doc": rename_doc, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "thread.tab": thread_tab,
-          "doc.title": doc_title, "doc.projected": doc_projected, "live.column": live_column, "live.move": live_move, "row.still": row_still, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "clip.still": clip_still, "design.draws": design_draws, "chart.palette": chart_palette, "board.window": board_window, "board.slide": board_slide, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "treemap.zoom": treemap_zoom, "treemap.links": treemap_links, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "start.kept": start_kept, "real.store": real_store}
+          "doc.title": doc_title, "doc.projected": doc_projected, "live.column": live_column, "live.move": live_move, "row.still": row_still, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "clip.still": clip_still, "design.draws": design_draws, "chart.palette": chart_palette, "board.window": board_window, "board.slide": board_slide, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "treemap.zoom": treemap_zoom, "treemap.links": treemap_links, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "table.typed": table_typed, "start.kept": start_kept, "real.store": real_store}
 
 
 def main():

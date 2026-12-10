@@ -189,6 +189,10 @@ export def stories [slug: string]: nothing -> list {
         (req "Which tablets are cheapest?" 8)
         (resp ($b + 1) "| tablet | price | weight |\n|---|---|---|\n| Manta | US$459 | 375 g |\n| Nomad | US$329 | 266 g |\n| Kindle Scribe | about US$500 | 400 g |\n| Paper Pro Move | not found | 230 g |" 6)
       ] }}
+      {label: "a table drawn from Nushell data: each heading says its column's type, and a number column sorts by each cell's value, signs included" frames: {|b| [
+        {topic: "n3.clip" meta: {type: "html" text: "<table><thead><tr><th data-type=\"string\">first</th><th data-type=\"string\">second</th><th data-type=\"float\">Elo</th></tr></thead><tbody>\n<tr><td>Maia 1400</td><td>Maia 1500</td><td data-value=\"-21.4\">-21</td></tr>\n<tr><td>Stockfish 1400</td><td>Rodent 1400</td><td data-value=\"142.2\">+142</td></tr>\n<tr><td>Maia 1100</td><td>Maia 1900</td><td data-value=\"-204.1\">-204</td></tr>\n<tr><td>Maia 1900</td><td>Rodent 1250</td><td data-value=\"7.3\">+7</td></tr>\n</tbody></table>" at: (ago 10)}}
+        {topic: "n3.stack" meta: {name: "Matches" clips: [($b + 1)] at: (ago 10)}}
+      ] }}
       {label: "a diagram: one the board can draw" html: (lint-code diagram)}
       {label: "a treemap: what a total is made of, a box for each part, sized by its share" frames: {|b| [
         (req "Where do this change's 1,200 new lines come from?" 8)
