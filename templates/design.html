@@ -5,7 +5,8 @@
     step through the catalog. Its own CSS is layout only. -#}
 {% block body_attrs %}{% if bare %} class="bare"{% endif %}{% endblock %}
 {% block head %}
-<link rel="stylesheet" href="/static/board.css?v={{ rev }}">
+{#- the phone's stories need the phone's look too -#}
+<link rel="stylesheet" href="/static/ios.css?v={{ rev }}">
 <style>
   /* no sidebar: the page is one column, as the board's is */
   body { grid-template-columns: minmax(0, 1fr); }

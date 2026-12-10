@@ -1699,7 +1699,7 @@ def treemap_draws(b, port):
     assert html.startswith('<div class="treemap"'), f"the drawer drew no HTML treemap: {run.stderr.strip()[:200]}"
     assert 'class="tm-leaf k1"' in html and 'class="tm-leaf k2"' in html, "a box isn't marked with its section"
     ctx = b.new_context(viewport={"width": 480, "height": 800}); pg = ctx.new_page()
-    pg.set_content(f'<link rel="stylesheet" href="http://127.0.0.1:{port}/static/stellar.css"><link rel="stylesheet" href="http://127.0.0.1:{port}/static/board.css"><figure class="diagram">{html}</figure>')
+    pg.set_content(f'<link rel="stylesheet" href="http://127.0.0.1:{port}/static/stellar.css"><link rel="stylesheet" href="http://127.0.0.1:{port}/static/common.css"><figure class="diagram">{html}</figure>')
     pg.wait_for_load_state("load")
     got = pg.evaluate("""() => {
       const as = (v, prop) => { const d = document.createElement('div'); d.style[prop] = v; document.body.appendChild(d); const c = getComputedStyle(d)[prop]; d.remove(); return c; };
@@ -1716,17 +1716,17 @@ def treemap_draws(b, port):
 
 # a pie's slices and legend, and a bar chart's bars, take the chart palette
 # in order, and their words the page's text colour: n3-mermaid leaves a
-# chart's colours to board.css, with no !important (n3 #780)
+# chart's colours to common.css, with no !important (n3 #780)
 def chart_palette(b, port):
     drawer = mermaid_drawer()
     if drawer is None: return  # diagrams are drawn only where n3-mermaid is built
     pie = subprocess.run([drawer, "d-pie"], input='pie title Pets\n  "Dogs": 386\n  "Cats": 85\n  "Rats": 15\n', capture_output=True, text=True).stdout
     bar = subprocess.run([drawer, "d-bar"], input='xychart-beta\n  title "Sales"\n  x-axis [jan, feb]\n  bar [30, 60]\n', capture_output=True, text=True).stdout
     assert pie.startswith("<svg") and bar.startswith("<svg"), "the drawer drew no pie or bar chart"
-    css = open(os.path.join(N3, "www", "board.css")).read()
-    assert "!important" not in css, "board.css still has an !important"
+    for f in ("common.css", "web.css", "ios.css"):
+        assert "!important" not in open(os.path.join(N3, "www", f)).read(), f"{f} has an !important"
     ctx = b.new_context(viewport={"width": 900, "height": 900}); pg = ctx.new_page()
-    pg.set_content(f'<link rel="stylesheet" href="http://127.0.0.1:{port}/static/stellar.css"><link rel="stylesheet" href="http://127.0.0.1:{port}/static/board.css"><figure class="diagram">{pie}</figure><figure class="diagram">{bar}</figure>')
+    pg.set_content(f'<link rel="stylesheet" href="http://127.0.0.1:{port}/static/stellar.css"><link rel="stylesheet" href="http://127.0.0.1:{port}/static/common.css"><figure class="diagram">{pie}</figure><figure class="diagram">{bar}</figure>')
     pg.wait_for_load_state("load")
     got = pg.evaluate("""() => {
       const as = (v) => { const d = document.createElementNS('http://www.w3.org/2000/svg', 'rect'); d.style.fill = v; document.querySelector('svg').appendChild(d); const c = getComputedStyle(d).fill; d.remove(); return c; };
@@ -1822,7 +1822,7 @@ def timeline_draws(b, port):
             '<div><a href="#">A thread</a><span class="tl-track"><i style="--t: 25"></i></span><span>done</span></div><hr>'
             '<div><a href="#" style="--d: 1">A tangent</a><span class="tl-track"><i style="--t: 75"></i></span><span>cleared</span></div></div>')
     ctx = b.new_context(viewport={"width": 600, "height": 400}); pg = ctx.new_page()
-    pg.set_content(f'<link rel="stylesheet" href="http://127.0.0.1:{port}/static/stellar.css"><link rel="stylesheet" href="http://127.0.0.1:{port}/static/board.css"><div style="width: 500px">{html}</div>')
+    pg.set_content(f'<link rel="stylesheet" href="http://127.0.0.1:{port}/static/stellar.css"><link rel="stylesheet" href="http://127.0.0.1:{port}/static/common.css"><div style="width: 500px">{html}</div>')
     pg.wait_for_load_state("load")
     got = pg.evaluate("""() => {
       const at = (e) => { const t = e.parentElement.getBoundingClientRect(), r = e.getBoundingClientRect(); return Math.round(100 * (r.left + r.width / 2 - t.left) / t.width); };

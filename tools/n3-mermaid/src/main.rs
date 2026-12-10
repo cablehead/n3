@@ -166,7 +166,7 @@ fn bars_from_zero_side_by_side(svg: &str, text: &str) -> String {
     out
 }
 
-/// A pie chart's colours are the page's: board.css gives its slices and
+/// A pie chart's colours are the page's: common.css gives its slices and
 /// legend the chart palette and its words the page's text colour (n3 #780).
 /// Mermaid writes colours of its own that beat any rule of the page's: rules
 /// under the diagram's id, for the slices, the rim, the title, the slice

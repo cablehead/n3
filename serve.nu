@@ -68,12 +68,12 @@ def text-diff [a: string, b: string]: nothing -> string {
   rm -f $fa $fb
   $d
 }
-# the stylesheet's version: a hash of board.css as this server started, so
+# the stylesheets' version: a hash of what they load as this server started, so
 # a page asks for it again after a change lands; /sse sends the link, so an
 # open page takes up a new stylesheet when it reconnects (n3 #1454)
 # the static/ cache-buster: what the pages load from www/ that changes
-let CSS_REV = [board.css send-files.js conn.js] | each {|f| open --raw ($DIR | path join www $f) } | str join | hash md5 | str substring 0..<8
-def css-link []: nothing -> string { $'<link id="board-css" rel="stylesheet" href="/static/board.css?v=($CSS_REV)">' }
+let CSS_REV = [common.css web.css ios.css send-files.js conn.js] | each {|f| open --raw ($DIR | path join www $f) } | str join | hash md5 | str substring 0..<8
+def css-link []: nothing -> string { $'<link id="common-css" rel="stylesheet" href="/static/common.css?v=($CSS_REV)"><link id="web-css" rel="stylesheet" href="/static/web.css?v=($CSS_REV)">' }
 # a new id each start, as n2's boot id: a page on an old stream reopens it
 let BOOT = random chars --length 8
 # The board is a filter of tags, from the address: ?f=nushell,-cleared,-stashed

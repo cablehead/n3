@@ -94,8 +94,8 @@ A stack is a document: a column of clips, each a piece of Markdown (or `html`) t
 
 [/design](/design/) shows every component of the board, each drawn from a made-up board by the code that draws the live one (`design.nu`). Everything on the board is composed of components from that page.
 
-- Before changing how the board looks or behaves, read `/design` and the code behind it: `design.nu`, `templates/cards.html`, `templates/niri_live.html`, `www/board.css`.
-- A new component, or a new state of one, goes on `/design` first, as a story in `design.nu`, then onto the board. A page's own CSS is layout only; how a component looks lives in `www/board.css`.
+- Before changing how the board looks or behaves, read `/design` and the code behind it: `design.nu`, `templates/cards.html`, `templates/niri_live.html`, and the stylesheets in `www/`.
+- A new component, or a new state of one, goes on `/design` first, as a story in `design.nu`, then onto the board. A page's own CSS is layout only. How a component looks lives in `www/common.css` when the board and the iPhone both draw it, in `www/web.css` when only the board does, and in `www/ios.css` when only the iPhone does.
 - Try a change on `/design` with a test copy before the live board.
 - A component that runs in the browser is a plain custom element. A Datastar rocket has to earn its keep: when it buys nothing over a plain custom element, write the plain one.
 - A page follows the pipeline: the server folds the store's frames (`.cat --follow | generate`) and draws HTML, and Datastar morphs it in; a write is a post that appends a frame. Nothing folds in the browser.

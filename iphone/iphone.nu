@@ -21,7 +21,6 @@ const THREAD = path self ../templates/thread.html
 const HOME = path self ../templates/phone_home.html
 const LIST = path self ../templates/phone_list.html
 const RESULTS = path self ../templates/phone_results.html
-const SHARED = path self ../templates/shared_css.html
 # how many of the newest requests the home shows
 const RECENT = 15
 
@@ -124,7 +123,7 @@ export def route [req: record, rows: closure, rev: string, search: closure]: not
       let id = thread-of $b $req.path
       let brand = do $rows | where kind == brand | get 0?.html | default ""
       let body = if $id == null { home $b $search } else { draw $b $id }
-      {thread: $body sse: $"/iphone/sse?at=($id | default '')" datastar: $DATASTAR_JS_PATH rev: $rev brand_css: $brand shared_css: ({} | .mj $SHARED) home: ($id == null)
+      {thread: $body sse: $"/iphone/sse?at=($id | default '')" datastar: $DATASTAR_JS_PATH rev: $rev brand_css: $brand home: ($id == null)
        compose: (compose)} | .mj ($TPL | path join index.html)
     }
     _ => null

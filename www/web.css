@@ -1,0 +1,264 @@
+/* web.css: the look of what only the board, in a browser, draws (n3
+   #3886): its top row (the brand, the status, the bell, the request box),
+   the documents as tabs, the menus, the columns, and the settings. Loaded
+   after common.css. */
+
+/* The request box, at the top of every page: the shared send-box, a
+   little larger. */
+.request-area { margin: 0 0 var(--size-3); }
+/* Less space above the page than notes.css gives. */
+@media (min-width: 48rem) { body { padding-top: var(--size-2); } }
+.request-area .send-box input, .request-area .send-box button { font-size: var(--font-size-0); padding: var(--size--1) var(--size-1); }
+.request-area .send-box button { padding-inline: var(--size-2); }
+/* The start of the top row: the brand, then its status. The status (connection, then
+   notifications) sits beside the brand when the nav is a sidebar, and beside
+   "contents" when it is folded on a narrow screen, so it is always in view.
+   Each state is shape, word and colour together, never colour alone. */
+.nav-top { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin: 0; }
+.nav-top .brand { font-weight: 700; color: var(--neutral-1-on); }  .nav-status { display: inline-flex; align-items: center; gap: 2px; vertical-align: middle; }
+nav summary .nav-status { margin-left: 8px; }
+/* Notifications: a bell you press, in the same colours as the
+   connection: green while on (working, like live), quiet grey with a
+   slash while off, red with a slash when the browser blocks it. While on,
+   a paper plane beside it sends a test notification. */
+/* recording your screen (n2 #12623): pressed, and pulsing while it records */
+/* while a take runs, the record button flashes a striking blue (n3 #1638) */
+.icon-btn[aria-pressed=true]#rec-btn { background: var(--info-7); color: var(--info-7-on); animation: rec-flash 1s steps(1) infinite; }
+@keyframes rec-flash { 50% { background: var(--neutral-3); color: var(--neutral-1-on); } }
+.icon-btn { display: inline-flex; align-items: center; justify-content: center; gap: 2px; min-width: 24px; height: 22px; padding: 0 3px; border: 0; border-radius: 6px; background: transparent; color: var(--neutral-1-dim); cursor: pointer; font: inherit; font-size: var(--font-size--2); font-variant-numeric: tabular-nums; }
+.icon-btn:hover, .icon-btn:focus-visible { background: var(--neutral-3); color: var(--neutral-1-on); }
+/* The drafts pencil keeps its room while there's nothing unsent, and its
+   count a slot, so it coming and going never widens the nav. */
+#drafts[hidden] { display: inline-flex; visibility: hidden; }
+/* At a glance, under the status row: a count per status that matters,
+   big, in its state colour when it has anything (amber: your attention;
+   blue: the engine at work; green: done). */
+.sv-glance { display: flex; flex-wrap: wrap; gap: 2px 4px; margin: 2px 0 0 -6px; }
+.sv-glance .glance { display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; padding: 0 6px; border: 0; border-radius: 6px; background: none; font: inherit; color: var(--neutral-1-dim); cursor: pointer; text-decoration: none; text-align: left; }
+.sv-glance .glance:hover { background: var(--neutral-3); }
+.sv-glance .g-n { font-weight: 700; font-variant-numeric: tabular-nums; }
+.sv-glance .g-l { font-size: var(--font-size--2); }
+.sv-glance .needs.has { background: var(--warn-2); color: var(--warn-8); }
+.sv-glance .moving.has .g-n { color: var(--info-8, var(--neutral-1-on)); }
+.sv-glance .finished.has .g-n { color: var(--ok-8); }
+
+/* The same for the paper plane, which shows while notifications are on. */
+#notify-test[hidden] { display: inline-flex; visibility: hidden; }
+#drafts .count { min-width: 1ch; }
+.icon-btn[data-state="on"] { color: var(--ok-8); }
+.icon-btn[data-state="blocked"] { color: var(--error-8); }
+.icon-btn[hidden] { display: none; }
+/* The brand control: a swatch of the background, and its sliders. */
+.brand-swatch { display: block; width: 13px; height: 13px; border-radius: 4px; background: var(--neutral-1); box-shadow: inset 0 0 0 1px var(--neutral-6); }
+/* the bell's note, when the browser won't let it notify (n3 #483) */
+#notify-pop[hidden] { display: none; }
+#brand-pop, #notify-pop { position: fixed; top: 44px; left: 16px; z-index: 50; width: min(22rem, calc(100vw - 32px)); padding: 10px 12px; border-radius: 8px; background: var(--neutral-2); color: var(--neutral-2-on); box-shadow: 0 4px 18px rgb(0 0 0 / 0.18); border: var(--border-width-1) solid var(--neutral-4); font-size: var(--font-size--1); }
+/* the bell's note sits at the right, under the bell (after the shared rule, so it wins) */
+#notify-pop { left: auto; right: 16px; }
+#brand-pop[hidden] { display: none; }
+#brand-pop label { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr) 3.5rem; align-items: center; gap: 8px; margin: 4px 0; }
+#brand-pop input[type=range] { width: 100%; }
+#brand-pop output { font-variant-numeric: tabular-nums; text-align: right; }
+#brand-pop .brand-ramp { display: grid; grid-template-columns: repeat(12, 1fr); gap: 2px; margin: 8px 0 4px; }
+#brand-pop .brand-ramp span { height: 18px; border-radius: 3px; display: flex; align-items: center; justify-content: center; font-size: 9px; }
+#brand-pop .brand-note { color: var(--neutral-2-dim); margin: 4px 0; }
+#brand-pop .brand-acts { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 6px; }
+.icon-btn iconify-icon { display: block; width: 15px; height: 15px; }
+/* Both icons of a pair are on the page; the state shows one. */
+html.dark #mode .when-light, html:not(.dark) #mode .when-dark,
+#notify:not([data-state="on"]) .when-on, #notify[data-state="on"] .when-off { display: none; }
+/* The light/dark crossfade (n3Mode in the head): the whole page, a
+   quarter second. */
+html.mode-fade::view-transition-old(root), html.mode-fade::view-transition-new(root) { animation-duration: 250ms; animation-timing-function: ease-in-out; }
+/* The status row keeps one width while it loads and changes state
+   (icons arriving, "connecting" becoming "live 4ms"), so a nav it sizes
+   never pushes the page sideways. */
+#mode, #notify { width: 24px; flex: none; }
+/* One width whatever it says ("live 4ms" to "not connected" or "slow
+   12000ms"), so nothing beside it moves as it changes. */
+.conn { box-sizing: border-box; width: calc(9.8em + 16px); }
+/* --- the sketch's top row (n2 #2432, step 2; on every page since n2 #2763): n2, the connection, the
+   glance and the request box on one line across the page. The script at
+   the end moves the real elements here, so every stream and script that
+   drives them keeps working. --- */
+/* Pinned: the one part of a page that never scrolls away (n2 #2763). */
+.sf-row { grid-column: 1 / -1; display: flex; align-items: center; gap: 14px; height: 46px; box-sizing: border-box; position: sticky; top: 0; z-index: 5; margin: 0 0 var(--size-0); background: var(--neutral-1); }
+.sf-row #nav-top { margin: 0; min-height: 0; flex: none; flex-wrap: nowrap; }
+.sf-row #sv-glance { margin: 0; flex: none; flex-wrap: nowrap; }
+.sf-row .request-area { margin: 0 0 0 auto; align-self: flex-start; margin-top: 9px; position: relative; flex: 0 1 14rem; transition: flex-basis 180ms ease-in-out; }
+.sf-row .request-area:focus-within, .sf-row .request-area.sf-open { flex: 0 1 100ch; margin-top: 0; }
+/* Wide too, open, it lies over the row from its right edge, as it does
+   narrow: growing into the row's free space left it squeezed beside the
+   counts when the row was full (n2 #7588). */
+@media (min-width: 64rem) { .sf-row .request-area:focus-within, .sf-row .request-area.sf-open { position: absolute; top: 4px; right: 0; width: min(100ch, 100%); z-index: 1; } }
+/* Open, it is a layer over the page: its own background, a soft edge. */
+.sf-row .request-area:focus-within, .sf-row .request-area.sf-open { background: var(--neutral-1); border-radius: 8px; box-shadow: 0 4px 16px rgb(0 0 0 / 0.18); padding: 0 0 6px; }
+@media (prefers-reduced-motion: reduce) { .sf-row .request-area { transition: none; } }
+/* The input and Send on one line; pasted images (chips) on the next. */
+.sf-row .request-area .send-box { flex-wrap: wrap; }
+.sf-row .request-area .send-box .send-chips { order: 2; flex-basis: 100%; }
+/* Folded (n2 #2608): a small pill, "New" and its keys as keycaps. */
+.sf-row .request-area:not(:focus-within):not(.sf-open) { flex: 0 0 auto; width: 7.5rem; margin-top: 4px; }
+/* As cablehead/stacks' "New" (filter.tsx, .hoverable): plain text and its
+   keycaps at rest, a background only on hover; a 1px divider before it
+   (VertDiv). n2 #2632. */
+.sf-row .request-area:not(:focus-within):not(.sf-open) .send-box input:not([type=hidden]) { height: 2.3em; font-size: var(--font-size--1); padding: 0 5.2em 0 4px; border: 0; border-radius: 4px; background: none; cursor: pointer; }
+.sf-row .request-area:not(:focus-within):not(.sf-open):hover .send-box input:not([type=hidden]) { background: var(--neutral-3); }
+.sf-row .request-area:not(:focus-within):not(.sf-open)::before { content: ""; position: absolute; left: -10px; top: 0.4em; width: 1px; height: 1.5em; background: var(--neutral-4); }
+.sf-row .request-area:not(:focus-within):not(.sf-open) .send-box input:not([type=hidden])::placeholder { color: var(--neutral-1-on); opacity: 1; }
+.sf-row .request-area:not(:focus-within):not(.sf-open) .send-box button { display: none; }
+.sf-hint { position: absolute; right: 4px; top: 0; height: 2.3em; display: flex; align-items: center; gap: 0.25ch; pointer-events: none; font: inherit; }
+/* The request box's choices, drawn as a palette (n2 #5263, after Stacks2's):
+   a rule under the box, rows without borders, the row Enter runs .picked,
+   and a fill under the pointer. design: send-box, "with its choices". */
+:is(.request-area, #niri-menu) .choices { gap: 2px; margin-top: 6px; padding: 6px 6px 0; border-top: var(--border-width-1) solid var(--neutral-4); }
+:is(.request-area, #niri-menu) .choice { display: flex; justify-content: space-between; align-items: center; gap: var(--size-2); border: 0; background: none; padding: 6px 8px; }
+:is(.request-area, #niri-menu) .choice:hover { background: var(--neutral-3); }
+:is(.request-area, #niri-menu) .choice > span { display: flex; gap: 0.25ch; }
+.sf-row .request-area:focus-within .sf-hint, .sf-row .request-area.sf-open .sf-hint { display: none; }
+/* Narrow, where the contents fold up (below 64rem): the top row wraps
+   instead of running past the window's right edge, and the request box,
+   opened, lies over the whole row rather than pushing it apart. On a
+   phone the counts take a line of their own under the brand and New. */
+@media (max-width: 63.99rem) {
+  .sf-row { flex-wrap: wrap; height: auto; padding-block: var(--size--2); row-gap: var(--size--2); }
+  /* the counts on a line of their own under the bar: a phone's width only */
+  .sf-row #sv-glance { order: 3; flex-basis: 100%; }
+  .sf-row .request-area:focus-within, .sf-row .request-area.sf-open { position: absolute; inset: env(safe-area-inset-top, 0px) var(--gutter) auto; margin: 0; z-index: 1; }
+}
+@media (max-width: 39.99rem) {
+  .sf-row #sv-glance { order: 1; flex-basis: 100%; }
+}
+/* Narrow (n2 #1872): the top row is one bar across the whole width,
+   held at the top, reaching up behind a phone's clock (viewport-fit
+   cover lets the page run under it): the brand and its connection at
+   its start, a menu of the settings at its end, New
+   before the menu, the counts on a line under them. Each opens full
+   width under the bar. The page asks for the folded bar on a wide
+   screen too with data-fold on its body (the columns page, n2 #11847):
+   html.fold is set on either. */
+html.fold {
+  .sf-row { gap: var(--size--1); margin: calc(-1 * var(--size-3)) calc(-1 * var(--gutter)) var(--size-0); padding-inline: var(--gutter); padding-top: calc(var(--size--2) + env(safe-area-inset-top, 0px)); border-bottom: var(--border-width-1) solid var(--neutral-4); }
+  /* not the wide sidebar's sticky, scrolling box: its fold hangs from the bar */
+  .sf-row > nav { order: -1; flex: none; position: static; max-height: none; overflow: visible; }
+  .sf-row > #settings { order: 2; flex: none; }
+  .sf-row .request-area { order: 1; }
+  .sf-row :is(nav > details, #settings) > summary { list-style: none; display: grid; place-items: center; width: 2.2rem; height: 2.2rem; padding: 0; border: 0; border-radius: var(--border-radius-2); background: var(--neutral-3); color: var(--neutral-1-on); cursor: pointer; }
+  .sf-row :is(nav > details, #settings) > summary::-webkit-details-marker { display: none; }
+  .sf-row nav > details > summary { font-size: 0; }
+  .sf-row nav > details > summary::before { content: "\2630"; font-size: var(--font-size-1); }
+  .sf-row :is(nav > details, #settings)[open] > summary { background: var(--neutral-5); }
+  /* Each opens down to the bottom inset, so its end clears an app's own buttons there (Pai Sho's, n2 #5418): 100% is the bar it hangs from. */
+  .sf-row #settings > menu { position: absolute; top: 100%; left: 0; right: 0; z-index: 6; max-height: calc(100dvh - 100% - env(safe-area-inset-bottom, 0px)); overflow-y: auto; margin: 0; padding: var(--size-0) var(--gutter); background: var(--neutral-1); border-bottom: var(--border-width-1) solid var(--neutral-4); box-shadow: var(--shadow-2); font-size: var(--font-size-0); }
+  #settings menu { list-style: none; }
+  #settings menu .icon-btn { width: 100%; height: auto; justify-content: flex-start; gap: var(--size-0); padding: var(--size--1) 0; font-size: var(--font-size-0); }
+  #settings menu .icon-btn::after { content: attr(aria-label); }
+  #settings menu li:has(> [hidden]) { display: none; }
+  /* No room kept for the drafts pencil here: the bar has none to spare. */
+  .sf-row #drafts[hidden] { display: none; }
+  /* Everything on the bar on one centre line, the counts close under it. */
+  .sf-row { row-gap: 4px; }
+  .sf-row > :is(nav, #settings) { flex: none; width: 2.2rem; height: 2.2rem; margin: 0; }
+  /* The connection: the dot and the round trip; its word only when it
+     isn't live. No width kept for the longest word: there's no room. */
+  .sf-row .conn { width: auto; }
+  .sf-row .conn[data-state="live"] .word { display: none; }
+  /* New, folded, is the button it is: the Send button's look. */
+  .sf-row .request-area:not(:focus-within):not(.sf-open) { align-self: center; margin: 0 0 0 auto; width: auto; }
+  .sf-row .request-area:not(:focus-within):not(.sf-open)::before { display: none; }
+  .sf-row .request-area:not(:focus-within):not(.sf-open) .send-box input:not([type=hidden]) { width: 4.5em; height: 2.2rem; padding: 0; text-align: center; border-radius: 6px; background: var(--neutral-8); font-size: var(--font-size-0); }
+  .sf-row .request-area:not(:focus-within):not(.sf-open) .send-box input:not([type=hidden])::placeholder { color: var(--neutral-1); }
+  /* The button has no room for the Cmd+U keycaps: they covered "New" in
+     a narrow window with a mouse (n2 #7576). */
+  .sf-hint { display: none; }
+}
+@media (min-width: 48rem) and (max-width: 63.99rem) {
+  .sf-row { margin-top: calc(-1 * var(--size-2)); }
+}
+/* The Cmd+U hint is for a keyboard: gone on a touch screen with no
+   mouse, whatever its width (n2 #1889). */
+@media (hover: none) and (pointer: coarse) {
+  .sf-hint { display: none; }
+}
+
+/* the open stacks as tabs across the top bar (n3 #426): the lit one is the
+   picked column's stack, as a picked row is lit elsewhere; they scroll
+   sideways when they don't fit */
+/* the top bar and its row may be narrower than their tabs, so the tabs
+   scroll; left at min-width auto, they grew to every tab's width and
+   pushed the page wider than the window (n3 #631) */
+.sf-row, .sf-row #nav-top { min-width: 0; }
+.stack-tabs { flex: 1; min-width: 0; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; margin: 0 var(--size-1); }
+.stack-tab { flex: none; max-width: 14em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: inherit; font-size: var(--font-size--1); padding: 2px 10px; border: var(--border-width-1) solid var(--neutral-4); border-radius: 6px; background: var(--neutral-2); color: var(--neutral-1-dim); cursor: pointer; }
+.stack-tab .n { margin-left: 6px; opacity: 0.7; }
+.stack-tab:hover { color: var(--neutral-1-on); }
+.stack-tab[aria-current] { background: var(--neutral-3); color: var(--neutral-1-on); font-weight: 600; }
+.stack-tab[aria-pressed="true"] { background: var(--primary-7); border-color: var(--primary-7); color: var(--primary-7-on); }
+
+/* the Cmd+K menu's groups (n3 #478): the picked clip's or card's rows, then
+   its stack's or task's, each under its name, then the rest under a line */
+#niri-menu .choices > .menu-head { margin: 0; padding: 8px 12px 2px; font-size: var(--font-size--2); font-weight: 600; color: var(--neutral-1-dim); }
+#niri-menu .choices > hr { border: 0; border-top: var(--border-width-1) solid var(--neutral-4); margin: 4px 0; }
+
+/* a Find stack hit's matching passage, under its title (n3 #518) */
+#niri-menu .choices > .choice > .lbl { display: flex; flex-direction: column; flex: 1; min-width: 0; text-align: left; }
+#niri-menu .choices > .choice > .lbl > small { font-size: var(--font-size--2); color: var(--neutral-1-dim); font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* tags (n3 #541): the filter's chips in the top bar, each a link off the
+   filter; and a thread's or document's own tags, each a link to its filter */
+.filter-chips { display: flex; gap: 4px; flex: none; align-items: center; margin-left: var(--size-1); }
+.filter-chips .chip { font: inherit; font-size: var(--font-size--1); padding: 1px 9px; border-radius: 999px; border: var(--border-width-1) solid var(--neutral-4); background: var(--neutral-3); color: var(--neutral-1-on); text-decoration: none; cursor: pointer; white-space: nowrap; }
+.filter-chips .chip > span { margin-left: 5px; opacity: 0.6; }
+.badge.tag { background: var(--neutral-3); color: var(--neutral-1-on); text-decoration: none; }
+
+/* A column of the board: a thread or a document, as the board page and
+   /design both draw it. Moved here from the board page's own style so
+   /design shows the same component (n3 #635). */
+/* an ask on a card: its question and choices to read; it's answered from
+   the menu, which works the card's own note box and choices */
+.niri-col .card > form.send-box, .niri-col .card > .choice-hint { display: none; }
+.niri-col .card > .choices { display: block; }
+/* a task's follow up, sleep and clear are in the menu (n2 #12494) */
+.niri-col .sv-thread-acts { display: none; }
+.niri-col .card > .choices > .choice { display: list-item; list-style: disc inside; border: 0; background: none; box-shadow: none; padding: 0; pointer-events: none; }
+/* a phone has no Ctrl key, and no room for the hints */
+.niri-col { z-index: 1; overflow-y: auto; min-height: 0; margin: 0 0 var(--size--1); padding: var(--size--1) var(--size--1) var(--size-2); border-radius: 0 0 8px 8px; background: var(--neutral-2); }
+/* where you are: the column comes up out of the footer, the same surface
+   with no seam, as Stacks's Cmd+K menu rises from its bar (n2 #12074);
+   its shadow stops at the footer. Amber would read as an ask waiting on you. */
+/* a column is narrow: its replies and follow-ups run its full width, not
+   indented under the request as on the wide requests page (n2 #12209) */
+.niri-col .card:is(.response, .request.followup) { margin-left: 0; }
+.niri-col.gone { position: absolute; z-index: 0; top: 0; bottom: var(--size--1); width: var(--col); pointer-events: none; }
+.niri-col.here { margin-bottom: 0; border-radius: 0; background: var(--primary-4); box-shadow: var(--shadow-3); clip-path: inset(0 -2rem); }
+/* picked whole, the column takes a colour of its own, so a whole stack picked doesn't read as one card picked with the rest at full strength (n3 #2925) */
+.niri-col.here:has(> .stack-head.picked) { background: var(--secondary-4); }
+/* the picked column's picked card, as a stack page picks a clip: the
+   others dimmed, it raised (n2 #13723) */
+/* With a column's head picked, the whole document or thread is: every clip or card shows as picked (n3 #2698, #2865). */
+.niri-col.here:not(:has(> .stack-head.picked)) .card:not(.picked) { opacity: 0.6; }
+/* a column is two rows: a document's title, or a thread's documents and
+   tags, then its clips or cards scrolling under it, so the first row stays
+   in view without being pinned (n3 #778, #964) */
+.niri-col:is(.stack-col, .thread) { display: flex; flex-direction: column; overflow: hidden; }
+.niri-col:is(.stack-col, .thread) > :is(.stack-clips, .thread-cards) { flex: 1; min-height: 0; overflow-y: auto; }
+.niri-col.here :is(.card, .stack-head).picked, .niri-col.here:has(> .stack-head.picked) :is(.stack-clips > .doc-card, .thread-cards) > .card { box-shadow: var(--shadow-2); }
+/* room left around a card the movement keys bring into view (n3 #945) */
+.niri-col .card { scroll-margin-block: var(--size-1); }
+
+/* Settings (view.nu settings, n3 #1799): a card per section, two to a row
+   when there's room; in each, a setting's name on the left and its control
+   on the right; a list of items wraps into columns as wide as it allows. */
+.settings { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--size-0); }
+.settings > .card { flex: 1 1 26rem; min-width: 0; border-radius: 8px; }
+.settings .stack-tab { max-width: none; }
+.settings dl { display: grid; grid-template-columns: 8rem minmax(0, 1fr); gap: var(--size--1) var(--size-0); margin: var(--size--1) 0 0; }
+.settings dt { color: var(--neutral-1-dim); }
+.settings dd { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.settings dd > input[type=range] { flex: 1; }
+.settings dd > ul { flex: 1; display: flex; flex-wrap: wrap; column-gap: var(--size-1); margin: 0; padding: 0; list-style: none; }
+.settings dd > ul > li { flex: 1 1 12rem; display: flex; justify-content: space-between; align-items: center; padding: 2px 0; }
+
+/* The disk's free space (#disk) wears the same pill: a green dot while
+   there is room, the word staying quiet; amber and red as above. */
+.conn[data-state="ok"] .dot { background: var(--ok-7); }

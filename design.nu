@@ -407,7 +407,7 @@ export def stories [slug: string]: nothing -> list {
     ]
     "attachments" => [
       {label: "a request with a picture and a file" frames: {|b| [
-        (req "These tabs need to scroll; the stylesheet is attached." 5 --images ["/static/design-sample.png" "/static/board.css"])
+        (req "These tabs need to scroll; the stylesheet is attached." 5 --images ["/static/design-sample.png" "/static/common.css"])
       ] }}
       {label: "a request with a screen recording, which plays where it sits; each key pressed during it drops in as a key cap at the moment it was pressed" frames: {|b| [
         (req "The tabs jump when I press l; watch the strip at the top." 5 --images ["/static/design-take/screen.mp4"])

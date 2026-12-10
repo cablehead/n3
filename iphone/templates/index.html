@@ -15,9 +15,9 @@
 </script>
 <link rel="stylesheet" href="/static/stellar.css?v={{ rev }}">
 <link rel="stylesheet" href="/static/notes.css?v={{ rev }}">
-<link rel="stylesheet" href="/static/board.css?v={{ rev }}">
+<link rel="stylesheet" href="/static/common.css?v={{ rev }}">
+<link rel="stylesheet" href="/static/ios.css?v={{ rev }}">
 <style id="brand-css">{{ brand_css | safe }}</style>
-<style>{{ shared_css | safe }}</style>
 <script type="module" src="{{ datastar }}"></script>
 <script type="module" src="/static/media-chrome.js"></script>
 <style>
@@ -31,7 +31,7 @@
   .phone-head > .phone-new { margin-inline-start: auto; }
   .phone-head { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: var(--size-0); padding: calc(env(safe-area-inset-top) + var(--size--1)) var(--size-0) var(--size--1); border-bottom: var(--border-width-1) solid var(--neutral-4); background: var(--neutral-2); }
   #live > :is(.lone-thread, .phone-home) { padding: var(--size-0); margin: 0; }
-  /* a thread's cards run edge to edge, upright (board.css, n3 #4072) */
+  /* a thread's cards run edge to edge, upright (ios.css, n3 #4072) */
   @container (max-width: 40rem) { #live > .lone-thread { padding-inline: 0; } #live > .lone-thread > :not(.card) { padding-inline: var(--size-0); } }
 </style>
 </head>

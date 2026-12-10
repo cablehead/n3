@@ -5,9 +5,7 @@
 <script>(() => { let o = null; try { o = JSON.parse(localStorage.getItem('n2-mode')); } catch {} const sys = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; document.documentElement.classList.toggle('dark', (o && o.system === sys ? o.mode : sys) === 'dark'); })();</script>
 <link rel="stylesheet" href="/static/stellar.css?v={{ rev }}">
 <link rel="stylesheet" href="/static/notes.css?v={{ rev }}">
-<link rel="stylesheet" href="/static/board.css?v={{ rev }}">
+<link rel="stylesheet" href="/static/common.css?v={{ rev }}">
+<link rel="stylesheet" href="/static/web.css?v={{ rev }}">
 <style id="brand-css">{{ brand_css | safe }}</style>
-<style>
-{% include "shared_css.html" %}
-</style>
 </head><body>{{ body | safe }}</body></html>
