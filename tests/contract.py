@@ -863,6 +863,38 @@ def clear_place(b, port):
     pg.close()
 
 
+def clear_fade(b, port):
+    # A column you clear fades at once, before the server answers. When it
+    # goes, the next column glides into its place, and the cleared one slides
+    # under the column beside it, starting with that glide and lasting as
+    # long (n3 #4990).
+    ts = [request(port, f"a thread beside one to clear and watch {k}") for k in range(3)]
+    pg = page(b, port, f"#col-{ts[1]}")
+    held = []
+    pg.route("**/clear/**", lambda r: held.append(r))
+    pg.evaluate("""() => { new MutationObserver(() => { const g = document.querySelector('.niri-col.gone'), h = document.querySelector('.niri-col.here');
+      if (g && h && !window.GA) window.GA = {ghost: g.getAnimations(), here: h.getAnimations(), id: h.dataset.thread}; }).observe(document.getElementById('niri-cols'), {childList: true}); }""")
+    pg.keyboard.press("c")
+    pg.wait_for_timeout(400)
+    assert held, "the Clear never reached the server"
+    op = pg.evaluate(f"(() => {{ const c = document.getElementById('nc-{ts[1]}'); return c && +getComputedStyle(c).opacity; }})()")
+    assert op is not None and op <= 0.25, f"the column didn't fade while the server hadn't answered, its opacity: {op}"
+    held[0].continue_()
+    until(lambda: pg.evaluate("!!window.GA"), "the cleared column left no ghost under the columns")
+    pg.wait_for_timeout(600)
+    seen = pg.evaluate("""() => { const t = (a) => ({start: a.startTime, ms: a.effect.getTiming().duration, from: `${a.effect.getKeyframes()[0].transform ?? ''}`, to: `${a.effect.getKeyframes().at(-1).transform ?? ''}`, fade: 'opacity' in a.effect.getKeyframes()[0]});
+      return {ghost: window.GA.ghost.map(t), here: window.GA.here.map(t), id: window.GA.id}; }""")
+    glide = next((a for a in seen["here"] if a["from"].startswith("translateX")), None)
+    move = next((a for a in seen["ghost"] if a["to"].startswith("translateX")), None)
+    assert glide, f"the column that took the cleared one's place didn't glide in: {seen}"
+    assert move, f"the cleared column didn't slide as it went: {seen}"
+    dx = float(glide["from"][11:].rstrip("px)"))
+    assert abs(float(move["to"][11:].rstrip("px)")) + dx) < 1, f"the cleared column slid a different way than the one taking its place: {seen}"
+    assert move["start"] is not None and move["start"] == glide["start"] and move["ms"] == glide["ms"], f"the cleared column didn't slide in step with the one taking its place: {seen}"
+    assert any(a["fade"] for a in seen["ghost"]), f"the cleared column didn't fade as it went: {seen}"
+    pg.close()
+
+
 def clear_note(b, port):
     # After a Clear, the footer says what was cleared, with Undo (n3 #2873).
     t = request(port, "a task to clear and bring back")
@@ -2533,7 +2565,7 @@ def pages_draw(b, port):
 
 
 CHECKS = {"board.draws": board_draws, "pages.draw": pages_draw, "send.new": send_new, "share.target": share_target, "share.screenshots": share_screenshots, "paisho.ink": paisho_ink, "penstar.fastink": penstar_fastink, "penstar.page": penstar_page, "penstar.count": penstar_count, "penstar.read": penstar_read, "penstar.actions": penstar_actions, "penstar.tables": penstar_tables, "penstar.end": penstar_end, "penstar.new": penstar_new, "penstar.live": penstar_live, "iphone.page": iphone_page, "request.ua": request_ua, "iphone.search": iphone_search, "respond.inflight": respond_inflight, "card.update": card_update, "card.shape": card_shape, "ask.pick": ask_pick,
-          "followup.menu": followup_menu, "menu.room": menu_room, "menu.pick": menu_pick, "menu.ghost": menu_ghost, "menu.slide": menu_slide, "clear.leaves": clear_leaves, "clear.note": clear_note, "clear.place": clear_place, "stash.returns": stash_returns, "tag.filter": tag_filter, "tag.prefix": tag_prefix, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
+          "followup.menu": followup_menu, "menu.room": menu_room, "menu.pick": menu_pick, "menu.ghost": menu_ghost, "menu.slide": menu_slide, "clear.leaves": clear_leaves, "clear.note": clear_note, "clear.place": clear_place, "clear.fade": clear_fade, "stash.returns": stash_returns, "tag.filter": tag_filter, "tag.prefix": tag_prefix, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
           "board.idle": board_idle, "board.quiet": board_quiet, "focus.document": focus_document, "focus.inplace": focus_inplace, "stack.diff": stack_diff, "tab.focus": tab_focus, "tabs.glide": tabs_glide, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.head": keys_head, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.filter": find_filter, "find.engine": find_engine, "drafts.column": drafts_column, "recent.undo": recent_undo, "engine.inflight": engine_inflight, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "bookmark": bookmark, "numbers.made": numbers_made, "rename.doc": rename_doc, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "clip.far": clip_far, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "thread.tab": thread_tab,
           "doc.title": doc_title, "doc.projected": doc_projected, "live.column": live_column, "live.move": live_move, "row.still": row_still, "view.gap": view_gap, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "clip.still": clip_still, "clip.retype": clip_retype, "design.draws": design_draws, "chart.palette": chart_palette, "board.window": board_window, "board.slide": board_slide, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "treemap.zoom": treemap_zoom, "treemap.links": treemap_links, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "card.html": card_html, "table.typed": table_typed, "start.kept": start_kept, "start.stopped": start_stopped, "start.log": start_log, "real.store": real_store}
 

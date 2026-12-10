@@ -169,6 +169,10 @@
     // where it is now, so a thread you send in visibly travels to the front,
     // and one that stayed put doesn't move (n2 #12024).
     let seenAt = {};
+    // Where the picked column should stand after a redraw, when it took the
+    // place of one that went: the gone column's spot, while it glides there
+    // from where it was (n3 #4990).
+    let stand;
     // offsetLeft leaves out any glide still running on the column, as it
     // ignores transforms. The row is the column's offsetParent.
     const at = (c) => { const row = c.parentElement; return row.getBoundingClientRect().left + row.clientLeft + c.offsetLeft - row.scrollLeft; };
@@ -296,7 +300,16 @@
           c.classList.add('gone'); c.classList.remove('here');
           c.style.left = `${was - row.getBoundingClientRect().left - row.clientLeft + row.scrollLeft}px`;
           row.append(c);
-          c.animate([{opacity: 1}, {opacity: 0}], {duration: 320, easing: 'ease-in'}).finished.then(() => c.remove());
+          // It moves with the column that takes its place, under the one
+          // beside it, as one (n3 #4990): that column's glide started as the
+          // redraw landed, and this starts at the same moment.
+          const op = +getComputedStyle(c).opacity;
+          const g = cols().find((x) => Math.abs(at(x) - was) < 2)?.getAnimations().find((a) => `${a.effect?.getKeyframes?.()[0]?.transform}`.startsWith('translateX'));
+          const dx = g ? parseFloat(`${g.effect.getKeyframes()[0].transform}`.slice(11)) : 0;
+          const fade = c.animate(dx ? [{opacity: op}, {opacity: op, offset: 0.6}, {opacity: 0}] : [{opacity: op}, {opacity: 0}], {duration: 320, easing: dx ? 'linear' : 'ease-in'});
+          const move = dx ? c.animate([{transform: 'none'}, {transform: `translateX(${-dx}px)`}], {duration: 320, easing: 'ease-out'}) : null;
+          if (g?.startTime != null) { fade.startTime = g.startTime; if (move) move.startTime = g.startTime; }
+          fade.finished.then(() => c.remove(), () => c.remove());
         });
       }
     };
@@ -382,7 +395,7 @@
       // place takes over and you stay where you were (n2 #11782): it is held
       // where the gone one was seen, not where it was itself, a column over
       // (n3 #2873).
-      if (!all.some((c) => c.dataset.thread === here) && performance.now() > holdHere) { const was = here, to = landOn && all.some((c) => c.dataset.thread === landOn) ? landOn : ''; here = (to || all[Math.min(Math.max(place, 0), all.length - 1)]?.dataset.thread) || ''; if (!to && seenAt[was] !== undefined) seenAt[here] = seenAt[was]; landOn = ''; sessionStorage.setItem('niri-here', here); place = -1; }
+      if (!all.some((c) => c.dataset.thread === here) && performance.now() > holdHere) { const was = here, to = landOn && all.some((c) => c.dataset.thread === landOn) ? landOn : ''; here = (to || all[Math.min(Math.max(place, 0), all.length - 1)]?.dataset.thread) || ''; if (!to && seenAt[was] !== undefined) stand = seenAt[was]; landOn = ''; sessionStorage.setItem('niri-here', here); place = -1; }
       // Each step is timed for the heartbeat's telemetry (n3 #1780).
       const t0 = performance.now();
       all.forEach((c) => c.classList.toggle('here', c.dataset.thread === here));
@@ -405,10 +418,11 @@
         const r = all[i].getBoundingClientRect(), row = all[i].parentElement.getBoundingClientRect();
         t5 = performance.now();
         if (near) { if (r.left < row.left || r.right > row.right) all[i].scrollIntoView({inline: 'nearest', block: 'nearest', behavior: slide ? 'smooth' : 'auto'}); }
-        else if (!slide && seenAt[here] !== undefined) all[i].parentElement.scrollLeft += at(all[i]) - seenAt[here];
+        else if (!slide && (stand ?? seenAt[here]) !== undefined) all[i].parentElement.scrollLeft += at(all[i]) - (stand ?? seenAt[here]);
         else settle(all[i], slide);
         t6 = performance.now();
       }
+      stand = undefined;
       // Told after the slide starts, so the report names where it stops.
       tell();
       const ms = (a, b) => Math.round((b - a) * 10) / 10;
@@ -811,8 +825,9 @@
     const clear = (c) => {
       landOn = c.dataset.thread === here ? (c.dataset.stack || '').split(' ')[0] : '';
       noteClear(c);
+      // It fades at once, before the server answers (n3 #4990).
+      c.classList.add('clearing');
       if (c.dataset.lane === 'stack') return tag(c, 'cleared', true);
-      c.classList.add('leaving');
       return fetch(`/clear/${c.dataset.thread}`, {method: 'POST'});
     };
     // After a Clear, the footer says what left the row, with Undo to bring
@@ -824,7 +839,7 @@
       const id = c.dataset.thread, a = document.createElement('a'), b = document.createElement('button');
       a.href = pathOf(id); a.textContent = c.dataset.lane === 'stack' ? c.querySelector(':scope > .stack-head b')?.textContent.trim() || `document ${id.slice(1)}` : `#${id}`;
       b.type = 'button'; b.className = 'act'; b.textContent = 'Undo';
-      b.addEventListener('click', () => { noteEl.hidden = true; c.classList.remove('leaving'); untag(c, 'cleared'); drawn(id, () => go(id)); });
+      b.addEventListener('click', () => { noteEl.hidden = true; c.classList.remove('clearing'); untag(c, 'cleared'); drawn(id, () => go(id)); });
       noteEl.replaceChildren('Cleared ', a, '. ', b); noteEl.hidden = false;
       clearTimeout(noteT); noteT = setTimeout(() => { noteEl.hidden = true; }, 10000);
     };

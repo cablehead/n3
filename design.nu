@@ -27,14 +27,32 @@ const CLEAR_CONTROLS = '<div class="clear-demo bar"><span class="conn" id="demo-
   const conn = document.getElementById("demo-conn"), down = document.getElementById("demo-down");
   down.addEventListener("change", () => { conn.dataset.state = down.checked ? "slow" : "live"; conn.querySelector(".word").textContent = down.checked ? "stream stuck" : "live"; });
   const note = () => document.getElementById("demo-note");
+  // The answer from the server, as the board draws it (n3 #4990): the column goes,
+  // the next glides into its place, and the faded one slides under the one
+  // before it in step with it.
+  let waiting = null;
+  const answer = (c) => {
+    if (!c.isConnected || !c.classList.contains("clearing")) return;
+    waiting = null;
+    const row = c.parentNode, r = row.getBoundingClientRect(), left = (x) => x.getBoundingClientRect().left;
+    const before = new Map(cols().map((x) => [x, left(x)])), was = before.get(c), op = +getComputedStyle(c).opacity;
+    c.remove();
+    const now = new Map(cols().map((x) => [x, left(x)]));
+    let dx = 0;
+    for (const [x, l] of now) { const d = before.get(x) - l; if (Math.abs(d) > 1) x.animate([{transform: `translateX(${d}px)`}, {transform: "none"}], {duration: 320, easing: "ease-out"}); if (Math.abs(l - was) < 2) dx = d; }
+    c.classList.add("gone"); c.style.left = `${was - r.left - row.clientLeft + row.scrollLeft}px`; row.append(c);
+    if (dx) c.animate([{transform: "none"}, {transform: `translateX(${-dx}px)`}], {duration: 320, easing: "ease-out"});
+    c.animate(dx ? [{opacity: op}, {opacity: op, offset: 0.6}, {opacity: 0}] : [{opacity: op}, {opacity: 0}], {duration: 320}).finished.then(() => { c.remove(); c.classList.remove("gone"); c.style.left = ""; });
+  };
+  down.addEventListener("change", () => { if (!down.checked && waiting) answer(waiting); });
   document.getElementById("demo-clear").addEventListener("click", () => {
-    const c = cols()[1]; if (!c || c.classList.contains("leaving")) return;
+    const c = cols()[1]; if (!c || c.classList.contains("clearing")) return;
     const row = c.parentNode, next = c.nextSibling, a = document.createElement("a"), undo = document.createElement("button");
-    c.classList.add("leaving");
-    if (!down.checked) setTimeout(() => c.remove(), 300);
+    c.classList.add("clearing"); waiting = c;
+    if (!down.checked) setTimeout(() => answer(c), 300);
     a.href = "#"; a.textContent = "#" + c.dataset.thread;
     undo.type = "button"; undo.className = "act"; undo.textContent = "Undo";
-    undo.addEventListener("click", () => { note().hidden = true; c.classList.remove("leaving"); if (!c.isConnected) row.insertBefore(c, next); });
+    undo.addEventListener("click", () => { note().hidden = true; c.classList.remove("clearing"); waiting = null; if (!c.isConnected) row.insertBefore(c, next); });
     note().replaceChildren("Cleared ", a, ". ", undo); note().hidden = false;
   });
   document.getElementById("demo-reset").addEventListener("click", () => location.reload());
@@ -323,7 +341,7 @@ export def stories [slug: string]: nothing -> list {
       ] }}
     ]
     "clear" => [
-      {label: "three threads: clear the middle one, with the live stream up, then down; the footer then says what was cleared, with Undo to bring it back" controls: $CLEAR_CONTROLS after: $CLEAR_FOOT frames: {|b| [
+      {label: "three threads: clear the middle one. It fades at once. With the live stream down it pulses after a second, until the stream comes back. When the server answers, the next column glides into its place and the faded one slides under the column before it. The footer says what was cleared, with Undo to bring it back" controls: $CLEAR_CONTROLS after: $CLEAR_FOOT frames: {|b| [
         (req "Which browsers support anchor positioning?" 30)
         (resp ($b + 1) "**All of them, for about a year.**" 28)
         (req "Make the tabs scroll sideways." 20)
