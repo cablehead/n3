@@ -1414,6 +1414,24 @@ def find_engine(b, port):
     assert [h["thread"] for h in hits] == [t], f"engine search found {hits}, not the cleared thread {t}"
 
 
+def engine_inflight(b, port):
+    # The board keeps the engine's open promises when the engine's context
+    # doesn't (n3 #4387).
+    busy = request(port, "a thread the engine is working on")
+    respond(port, busy, {"text": "Working on it.", "status": "in-flight", "steps": [{"label": "One", "done": True}, {"label": "Two", "done": False}]})
+    answered = request(port, "a thread the engine has answered")
+    respond(port, answered, {"text": "Working on it.", "status": "in-flight"})
+    respond(port, answered, {"text": "Done.", "status": "done"})
+    cleared = request(port, "a cleared thread with a card in flight")
+    respond(port, cleared, {"text": "Working on it.", "status": "in-flight"})
+    http(port, f"/clear/{cleared}", {})
+    run = lambda: subprocess.run(["nu", "-c", "use engine.nu; engine inflight | to json"], cwd=N3, capture_output=True, text=True, env={**os.environ, "N3_URL": f"http://127.0.0.1:{port}"})
+    mine = lambda: [r for r in json.loads(run().stdout or "[]") if str(r["thread"]) in (busy, answered, cleared)]
+    rows = until(mine, "engine inflight listed none of the three threads")
+    assert [str(r["thread"]) for r in rows] == [busy], f"engine inflight listed {rows}, not only {busy}"
+    assert rows[0]["steps"] == "1 of 2", f"engine inflight gave the steps as {rows[0]['steps']}"
+
+
 def find_filter(b, port):
     # two threads that match alike, the first then cleared (n3 #4188)
     old = request(port, "wombatcontract alpha")
@@ -2058,7 +2076,7 @@ def pages_draw(b, port):
 
 CHECKS = {"board.draws": board_draws, "pages.draw": pages_draw, "send.new": send_new, "share.target": share_target, "share.screenshots": share_screenshots, "paisho.ink": paisho_ink, "penstar.fastink": penstar_fastink, "penstar.page": penstar_page, "penstar.count": penstar_count, "penstar.read": penstar_read, "penstar.tables": penstar_tables, "penstar.end": penstar_end, "penstar.new": penstar_new, "penstar.live": penstar_live, "iphone.page": iphone_page, "request.ua": request_ua, "iphone.search": iphone_search, "respond.inflight": respond_inflight, "ask.pick": ask_pick,
           "followup.menu": followup_menu, "clear.leaves": clear_leaves, "stash.returns": stash_returns, "tag.filter": tag_filter, "tag.prefix": tag_prefix, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
-          "board.idle": board_idle, "board.quiet": board_quiet, "focus.document": focus_document, "focus.inplace": focus_inplace, "stack.diff": stack_diff, "tab.focus": tab_focus, "tabs.glide": tabs_glide, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.head": keys_head, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.filter": find_filter, "find.engine": find_engine, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "bookmark": bookmark, "numbers.made": numbers_made, "rename.doc": rename_doc, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "thread.tab": thread_tab,
+          "board.idle": board_idle, "board.quiet": board_quiet, "focus.document": focus_document, "focus.inplace": focus_inplace, "stack.diff": stack_diff, "tab.focus": tab_focus, "tabs.glide": tabs_glide, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.head": keys_head, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.filter": find_filter, "find.engine": find_engine, "engine.inflight": engine_inflight, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "bookmark": bookmark, "numbers.made": numbers_made, "rename.doc": rename_doc, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "thread.tab": thread_tab,
           "doc.title": doc_title, "doc.projected": doc_projected, "live.column": live_column, "live.move": live_move, "row.still": row_still, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "clip.still": clip_still, "design.draws": design_draws, "chart.palette": chart_palette, "board.window": board_window, "board.slide": board_slide, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "treemap.zoom": treemap_zoom, "treemap.links": treemap_links, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "start.kept": start_kept, "real.store": real_store}
 
 
@@ -2095,7 +2113,8 @@ def main():
                 try:
                     CHECKS[pr["id"]](b, port); ok, why = True, ""
                 except Exception as e:
-                    # the check's own line that failed: a wait's timeout doesn't say which wait
+                    # A wait's timeout doesn't say which wait, so the failure
+                    # names the check's own line.
                     line = next((f.lineno for f in reversed(traceback.extract_tb(e.__traceback__)) if f.filename == os.path.abspath(__file__)), None)
                     ok, why = False, (str(e) or type(e).__name__).splitlines()[0] + (f" (contract.py:{line})" if line else "")
                 results.append({"id": pr["id"], "says": pr["says"], "ok": ok, "why": why, "s": round(time.time() - t, 1)})

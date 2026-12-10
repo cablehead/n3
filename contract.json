@@ -34,6 +34,7 @@
     {"id": "keys.head", "says": "in a document or a thread, Shift+K picks the whole document or thread, its head, as K from the first clip or card does, and J from the head picks the first clip or card; with the head picked, every clip or card shows as picked and the column takes a background of its own, unlike one card picked; a redraw that resets the classes keeps the column and the pick marked"},
     {"id": "keys.jk", "says": "K picks the card before, J the next one"},
     {"id": "find.fts", "says": "Find stack (/) lists a thread whose card holds the words typed"},
+    {"id": "engine.inflight", "says": "engine inflight lists every thread not cleared whose last card is in flight, oldest first, and no thread whose in-flight card was since answered or which was cleared"},
     {"id": "find.engine", "says": "engine search finds the threads and documents with the words given, cleared ones too, as Find stack does"},
     {"id": "find.filter", "says": "Find stack lists only the threads and documents the board's filter shows, and of two that match alike, the one changed last comes first"},
     {"id": "find.gone", "says": "Find stack finds words a document no longer holds: in an older version of a clip, opened at that version, or in a clip taken out, put back at the end of its document when picked"},

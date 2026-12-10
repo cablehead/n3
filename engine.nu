@@ -7,6 +7,7 @@
 #   engine reload         stop, then start: loads an edit to serve.nu
 #   engine wait           the next request, follow-up or answer, with its thread
 #   engine thread <id>    a card's thread and the reminder, before writing a card
+#   engine inflight       every thread not cleared whose last card is in flight
 #   engine check <f..>    the card check on card files, one line per break
 #   engine answer <id> f  post a finished card once it passes the card check
 #   engine spawn          start a long-running process on the engine's list
@@ -266,6 +267,26 @@ export def thread [
     if ($c.answer_images? | default [] | is-not-empty) { print $"\(attached to the answer: ($c.answer_images | str join ' ')\)" }
   }
   print $REMINDER
+}
+
+# Every thread not cleared whose last card is in flight, oldest first: work
+# the engine said it is doing and hasn't answered. The engine's context can
+# be summarised away, but these cards stay, so the engine reads this list at
+# every start and after every summary (n3 #4387).
+export def inflight []: nothing -> table {
+  let s = settings
+  let cards = http get --insecure $"($s.url)/cards.json"
+  let open = $cards | where {|c| ($c.re? | default "" | into string) == "" and not ($c.cleared? | default false) } | each {|c| $c.id | into string }
+  $cards
+  | where {|c| ($c.re? | default "" | into string) in $open }
+  | group-by {|c| $c.re | into string }
+  | items {|t, cs| $cs | sort-by id | last | insert thread ($t | into int) }
+  | where {|c| ($c.status? | default "") == "in-flight" }
+  | sort-by id
+  | each {|c|
+    let steps = $c.steps? | default []
+    {thread: $c.thread card: $c.id at: ($c.at? | default "") steps: $"($steps | where done | length) of ($steps | length)" text: ($c.text? | default "" | lines | get 0? | default "" | str substring 0..<120)}
+  }
 }
 
 # ------------------------------------------------------------ the card check
@@ -530,6 +551,11 @@ export def update [
   print $"rebased ($mine) commit\(s\) of this host's onto ($behind) from GitHub; checking the contract"
   let check = do { cd $wt; with-env {N3_REAL_STORE: $s.store} { ^nu -c "use engine.nu; engine contract" } } | complete
   if $check.exit_code != 0 {
+    # The contract's logs are kept before its worktree goes, so the error's
+    # "see <log>" still leads to the log (n3 #4268).
+    let kept = $s.local | path join update-failed
+    rm -rf $kept; mkdir $kept
+    glob ($wt | path join local contract "*.log") | each {|f| cp $f $kept } | ignore
     ^git worktree remove --force $wt
     # The failures go in the error itself, as a print before an error can be
     # lost.
@@ -537,6 +563,7 @@ export def update [
     # A contract that stopped before its checks prints no FAIL line, only its
     # error.
     let failed = if ($failed | is-empty) { $check.stderr | lines | last 1 | str join "" } else { $failed }
+    let failed = $failed | str replace -a ($wt | path join local contract) $kept
     error make {msg: $"a promise failed on the reconciled code, so nothing changed here:\n($failed)"}
   }
   # main takes the verified branch. main was checked clean above, so --keep
