@@ -357,8 +357,24 @@
       window.n3LastMark = null;
       requestAnimationFrame(() => requestAnimationFrame(() => tel.nav.push({key: e.key, ms: Math.round(performance.now() - t0), steps: window.n3LastMark})));
     }, true);
-    const frameTick = (now) => { tel.gap = Math.max(tel.gap, Math.round(now - tel.frame)); tel.frame = now; requestAnimationFrame(frameTick); };
-    requestAnimationFrame(frameTick);
+    // The gap is watched only while something happens: from a key, a click,
+    // a scroll or a redraw from the stream until a second after the last, so
+    // an idle page asks for no frames (n3 #3367). The heartbeat's status, the
+    // unsent-text pencil and the time labels change without waking it.
+    let watchUntil = 0, watching = false;
+    const frameTick = (now) => {
+      tel.gap = Math.max(tel.gap, Math.round(now - tel.frame)); tel.frame = now;
+      if (performance.now() < watchUntil) requestAnimationFrame(frameTick); else watching = false;
+    };
+    const wake = () => {
+      watchUntil = performance.now() + 1000;
+      if (watching) return;
+      watching = true; tel.frame = performance.now(); requestAnimationFrame(frameTick);
+    };
+    for (const ev of ['keydown', 'pointerdown', 'wheel', 'scroll']) addEventListener(ev, wake, {capture: true, passive: true});
+    const quiet = (n) => (n.nodeType === 1 ? n : n.parentElement)?.closest?.('#conn, #drafts, n3-ago');
+    new MutationObserver((rs) => { if (rs.some((r) => !quiet(r.target))) wake(); }).observe(document.documentElement, {childList: true, subtree: true});
+    wake();
     // a hidden page draws no frames: the time it was hidden is no pause
     document.addEventListener('visibilitychange', () => { tel.frame = performance.now(); });
     const telemetry = () => {
@@ -606,8 +622,10 @@
       const t = f.querySelector('input:not([type=hidden])');
       return t && !t.disabled && (t.value.trim() !== '' || f.querySelector('.send-chips .chip'));
     });
+    let shown = -1;
     const sync = () => {
       const n = unsent().length;
+      if (n === shown) return; shown = n;
       btn.hidden = n === 0;
       btn.querySelector('.count').textContent = n > 1 ? n : '';
       btn.title = n === 1 ? 'a box has text you have not sent: go to it' : `${n} boxes have text you have not sent: go to the next`;
@@ -632,8 +650,11 @@
       form.classList.add('found'); setTimeout(() => form.classList.remove('found'), 1500);
     });
     document.addEventListener('input', sync, true);
-    // Datastar clears a box without an input event, so look again each second.
-    setInterval(sync, 1000);
+    // Datastar sets a box's value without an input event, after a signal
+    // patch it announces; a heartbeat's patch carries only the beat
+    // (n3 #3367). A redraw can add or take away a box.
+    document.addEventListener('datastar-signal-patch', (e) => { if (Object.keys(e.detail || {}).some((k) => k !== 'beat')) sync(); });
+    new MutationObserver((rs) => { if (rs.some((r) => [...r.addedNodes, ...r.removedNodes].some((n) => n.nodeType === 1 && (n.matches('.send-box') || n.querySelector('.send-box'))))) sync(); }).observe(document.documentElement, {childList: true, subtree: true});
     sync();
   })();
   // flip on a card (n2 #5893): show its back (the engine's note on it) in
