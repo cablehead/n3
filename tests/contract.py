@@ -1533,6 +1533,18 @@ def video_inline(b, port):
     pg.close()
 
 
+def clip_still(b, port):
+    c = json.loads(http(port, "/clips", {"text": "## Count\n\n1 game."}))["id"]
+    s = json.loads(http(port, "/stacks", {"name": "Upkeep document", "clips": [int(c)]}))["id"]
+    at = lambda: next(x["at"] for x in json.loads(http(port, "/stacks.json")) if x["id"] == s)
+    before = at(); time.sleep(1.1)
+    http(port, f"/clips/{c}", {"clip_text": "## Count\n\n2 games.", "quiet": True, "still": True})
+    until(lambda: "2 games." in json.loads(http(port, f"/clips.json?only={c}"))[0]["text"], "the still rewrite wasn't kept")
+    assert at() == before, f"a still rewrite moved its document: {before} became {at()}"
+    http(port, f"/clips/{c}", {"clip_text": "## Count\n\n3 games.", "quiet": True})
+    until(lambda: at() != before, "a rewrite that isn't still didn't move its document")
+
+
 def clip_versions(b, port):
     c = json.loads(http(port, "/clips", {"text": "## Keys\n\nThe first version."}))["id"]
     s = str(json.loads(http(port, "/stacks", {"name": "Versions document", "clips": [int(c)]}))["id"])
@@ -1846,7 +1858,7 @@ def pages_draw(b, port):
 CHECKS = {"board.draws": board_draws, "pages.draw": pages_draw, "send.new": send_new, "share.target": share_target, "share.screenshots": share_screenshots, "paisho.ink": paisho_ink, "penstar.fastink": penstar_fastink, "penstar.page": penstar_page, "penstar.count": penstar_count, "penstar.read": penstar_read, "penstar.tables": penstar_tables, "penstar.end": penstar_end, "penstar.new": penstar_new, "penstar.live": penstar_live, "iphone.page": iphone_page, "iphone.search": iphone_search, "respond.inflight": respond_inflight, "ask.pick": ask_pick,
           "followup.menu": followup_menu, "clear.leaves": clear_leaves, "stash.returns": stash_returns, "tag.filter": tag_filter, "tag.prefix": tag_prefix, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
           "board.idle": board_idle, "board.quiet": board_quiet, "focus.document": focus_document, "stack.diff": stack_diff, "tab.focus": tab_focus, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.head": keys_head, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "numbers.made": numbers_made, "rename.doc": rename_doc, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "thread.tab": thread_tab,
-          "doc.title": doc_title, "doc.projected": doc_projected, "live.column": live_column, "live.move": live_move, "row.still": row_still, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "design.draws": design_draws, "chart.palette": chart_palette, "board.window": board_window, "board.slide": board_slide, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "treemap.zoom": treemap_zoom, "treemap.links": treemap_links, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "start.kept": start_kept, "real.store": real_store}
+          "doc.title": doc_title, "doc.projected": doc_projected, "live.column": live_column, "live.move": live_move, "row.still": row_still, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "clip.still": clip_still, "design.draws": design_draws, "chart.palette": chart_palette, "board.window": board_window, "board.slide": board_slide, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "treemap.zoom": treemap_zoom, "treemap.links": treemap_links, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "start.kept": start_kept, "real.store": real_store}
 
 
 def main():

@@ -468,12 +468,15 @@ export def answer [
 # posted while it names a break. A new clip goes in --stack, made from the
 # thread --source; with --id it rewrites that clip instead, quietly, as the
 # engine's own edits are, so the rewrite files no task in the clip's stacks.
+# A rewrite that is upkeep (a count, a progress line) passes --still, and its
+# documents keep their place among the most recent (n3 #4081).
 export def clip [
   file: path
   --stack: int    # the document a new clip goes in
   --source: int   # the thread the clip was made from
   --id: int       # rewrite this clip
   --html          # the clip is HTML, not Markdown
+  --still         # a rewrite that leaves its documents' time as it was
 ] {
   let s = settings
   let text = open --raw $file
@@ -482,7 +485,7 @@ export def clip [
   if ($breaks | is-not-empty) { error make {msg: "the card check found breaks; nothing was posted"} }
   let src = if $source == null { {} } else { {source: $source} }
   if $id != null {
-    http post --insecure --content-type application/json $"($s.url)/clips/($id)" ({clip_text: $text quiet: true} | merge $src)
+    http post --insecure --content-type application/json $"($s.url)/clips/($id)" ({clip_text: $text quiet: true} | merge $src | if $still { insert still true } else { $in })
   } else {
     http post --insecure --content-type application/json $"($s.url)/clips" ({text: $text type: (if $html { "html" } else { "Markdown" }) stack: $stack} | merge $src)
   }

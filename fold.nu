@@ -181,7 +181,8 @@ export def step [f: record]: record -> record {
       # through (n3 #1108)
       let v = {hash: $f.hash at: ($m.at? | default $c.at) source: ($m.source? | default null)}
       let b = $b | update clips { upsert $k ($c | merge {hash: $f.hash at: ($m.at? | default $c.at) source: ($m.source? | default ($c.source? | default null)) versions: ($c.versions? | default [] | append $v)}) }
-      # the stacks holding it moved too
+      # the stacks holding it moved too, unless the rewrite was upkeep
+      if ($m.still? | default false) { return $b }
       $b.stacks | values | where {|s| $c.id in $s.clips } | reduce --fold $b {|s, acc| $acc | put-stack ($s | update at ($m.at? | default $s.at)) }
     }
     "n3.stack" => {

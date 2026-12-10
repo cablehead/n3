@@ -686,7 +686,8 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
     # An edit of a clip starts a thread of its own in each of the clip's
     # stacks, holding what changed, so it reaches the engine whatever
     # became of the thread the clip came from (n3 #255). The engine's own
-    # updates pass quiet.
+    # updates pass quiet, and upkeep passes still too, which leaves the
+    # clip's stacks where they were among the most recent (n3 #4081).
     ["POST" "/clips/:id"] => {
       let b = $raw | from json
       let text = $b | get -o clip_text | default ""
@@ -694,7 +695,7 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
       if ($text | str trim | is-empty) or $clip == null { return ("No such clip, or no text" | metadata set { merge {'http.response': {status: 400}} }) }
       let old = .cas $clip.hash
       let src = $b | get -o source
-      $text | .append n3.clip.update --meta ({id: ($id | into int) at: (now)} | if $src != null { insert source $src } else { $in }) | ignore
+      $text | .append n3.clip.update --meta ({id: ($id | into int) at: (now)} | if $src != null { insert source $src } else { $in } | if ($b.still? | default false) { insert still true } else { $in }) | ignore
       if not ($b.quiet? | default false) and $old != $text {
         let ss = (board).stacks | values | where {|s| ($id | into int) in $s.clips }
         let d = text-diff $old $text
