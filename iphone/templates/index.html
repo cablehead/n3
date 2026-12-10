@@ -37,16 +37,41 @@
 </head>
 <body data-signals:beat__ifmissing="''" data-stream>
 <span hidden data-effect="$beat && window.n3Beat && window.n3Beat($beat)"></span>
-<header class="phone-head"><a href="/" class="brand">n3</a><button type="button" class="phone-new" id="compose-open">New request</button><span id="conn" class="conn" role="status" aria-live="polite" title="connection to the server: a beat every 3 seconds, timed through the page's stream"><span class="dot"></span><span class="word">connecting</span><span class="ms"></span></span></header>
-{{ compose | safe }}
+<header class="phone-head"><a href="/" class="brand">n3</a><button type="button" class="phone-new" id="compose-open" data-opens="compose">New request</button><span id="conn" class="conn" role="status" aria-live="polite" title="connection to the server: a beat every 3 seconds, timed through the page's stream"><span class="dot"></span><span class="word">connecting</span><span class="ms"></span></span></header>
+{{ compose | safe }}{{ follow | safe }}
 <div id="live" data-init="@get('{{ sse }}', {retry: 'always', openWhenHidden: true})">{{ thread | safe }}</div>
 <script src="/static/send-files.js?v={{ rev }}"></script>
 <script src="/static/conn.js?v={{ rev }}"></script>
+<script src="/static/cards.js?v={{ rev }}"></script>
 <script>
   (() => {
-    const box = document.getElementById('compose');
-    document.getElementById('compose-open').addEventListener('click', () => { box.showModal(); box.querySelector('textarea').focus(); });
-    document.getElementById('compose-close').addEventListener('click', () => box.close());
+    // A button names the box or sheet it opens (data-opens): New request in
+    // the header, a thread's Actions, and Follow up in its sheet, which
+    // gives way to the box it opens (n3 #4078, #4167). A box opens ready
+    // for words.
+    document.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-opens]'); if (!b) return;
+      const d = document.getElementById(b.dataset.opens); if (!d) return;
+      b.closest('dialog')?.close(); d.showModal(); d.querySelector('textarea')?.focus();
+    });
+    // Close, Cancel, and a tap on the page dimmed above a sheet close it.
+    document.addEventListener('click', (e) => {
+      const d = e.target.closest('dialog'); if (!d) return;
+      if (e.target.closest('[data-close]') || (e.target === d && d.matches('.phone-sheet'))) d.close();
+    });
+    // A follow-up's box closes as it sends: the follow-up lands on the
+    // thread as its newest card.
+    document.addEventListener('submit', (e) => { e.target.closest('dialog[data-sent-closes]')?.close(); });
+    // An action in a sheet posts its address, with sleep's time worked out
+    // here; Sleep and Clear then go home (data-home), and the rest close
+    // the sheet on the thread, which redraws.
+    document.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-post]'); if (!b) return;
+      b.disabled = true;
+      fetch(b.dataset.post + (b.dataset.sleep ? window.n3Sleep.query(b.dataset.sleep) : ''), {method: 'POST'})
+        .then((r) => { if (!r.ok) throw new Error(r.status); if ('home' in b.dataset) location.href = '/'; else b.closest('dialog')?.close(); })
+        .catch(() => { b.disabled = false; b.textContent = `${b.textContent.replace(/ didn't work$/, '')} didn't work`; });
+    });
   })();
   (() => {
     // a request in the home's list opens its thread from anywhere on it, as

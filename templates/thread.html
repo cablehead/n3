@@ -1,15 +1,12 @@
 {#- One thread or document alone on a page, as a phone shows it (n3 #2475,
     #4162): its name, then its cards oldest first, or a document's clips
     drawn as cards; each open ask with its box for a note and its choices to
-    tap, and under a thread's newest card the box to follow up. On the
-    board these sit in the Actions bar; here they sit where they apply.
-    Rendered with title, label (#N, or document #sN), cards, attrs (the
-    page's own, on main) and follow, the follow-up box. -#}
+    tap, and at a thread's foot its Actions (n3 #4167). Rendered with
+    title, label (#N, or document #sN), cards, attrs (the page's own, on
+    main) and foot. -#}
 {%- from "cards.html" import card %}
 <main class="thread lone-thread" id="thread" {{ attrs | safe }}>
 <h1 class="lone-title">{{ title }} <span>{{ label }}</span></h1>
 {%- for c in cards %}{{ card(c) }}{% endfor %}
-{%- if follow %}
-<div class="lone-follow">{{ follow | safe }}</div>
-{%- endif %}
+{{- foot | default("") | safe }}
 </main>

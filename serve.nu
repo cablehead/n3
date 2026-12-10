@@ -72,7 +72,7 @@ def text-diff [a: string, b: string]: nothing -> string {
 # a page asks for it again after a change lands; /sse sends the link, so an
 # open page takes up a new stylesheet when it reconnects (n3 #1454)
 # the static/ cache-buster: what the pages load from www/ that changes
-let CSS_REV = [common.css web.css ios.css send-files.js conn.js] | each {|f| open --raw ($DIR | path join www $f) } | str join | hash md5 | str substring 0..<8
+let CSS_REV = [common.css web.css ios.css send-files.js conn.js cards.js] | each {|f| open --raw ($DIR | path join www $f) } | str join | hash md5 | str substring 0..<8
 def css-link []: nothing -> string { $'<link id="common-css" rel="stylesheet" href="/static/common.css?v=($CSS_REV)"><link id="web-css" rel="stylesheet" href="/static/web.css?v=($CSS_REV)">' }
 # a new id each start, as n2's boot id: a page on an old stream reopens it
 let BOOT = random chars --length 8
@@ -270,7 +270,7 @@ def design-page [b: record, slug: string, --bare]: nothing -> string {
         let cols = if ($e.item.pick? | default "") == "head" { $v.cols | str replace -r 'class="((?:[^"]* )?niri-col)([ "])' 'class="$1 here$2' | str replace 'class="stack-head"' 'class="stack-head picked"' } else { $v.cols }
         # phone: a thread alone, as the iPhone page draws it (n3 #2475);
         # home: what the iPhone opens to, searched for home.q (n3 #3886)
-        let html = if $e.item.phone? != null { $'<div class="phone-frame">(iphone draw $d (do $e.item.phone (900000 + ($e.index + 1) * 1000)))</div>' } else if $e.item.home? != null { $'<div class="phone-frame">(iphone home $d {|q| search $d $q } ($e.item.home.q? | default ""))</div>' } else if $e.item.compose? != null { $'<div class="phone-frame">(iphone compose --open)</div>' } else if ($e.item.part? | default "") == "tabs" { $'<div class="bar">($v.tabs)</div>' } else { ($e.item.controls? | default "") + $cols }
+        let html = if $e.item.phone? != null { $'<div class="phone-frame">(iphone draw $d (do $e.item.phone (900000 + ($e.index + 1) * 1000)) --sheet=($e.item.sheet? | default false))</div>' } else if $e.item.home? != null { $'<div class="phone-frame">(iphone home $d {|q| search $d $q } ($e.item.home.q? | default ""))</div>' } else if $e.item.compose? != null { $'<div class="phone-frame">(if $e.item.compose == follow { iphone follow 1 --open } else { iphone compose --open })</div>' } else if ($e.item.part? | default "") == "tabs" { $'<div class="bar">($v.tabs)</div>' } else { ($e.item.controls? | default "") + $cols }
         {label: $e.item.label html: $html}
       }
     }

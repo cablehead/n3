@@ -6,11 +6,12 @@
 # The page shows one thread (n3 #2475): the one its address names, as the
 # board's does (/<thread>, or /<thread>/<card>, n3 #3191), or one document
 # (/<document>, or /<document>/<clip>, n3 #4162). Its stream redraws it
-# whenever the columns actor says it changed. With no
-# thread in its address it shows the home (n3 #3886): a search over
-# threads, the threads you pinned and the newest requests. New request, in
-# the header of every page, opens a box for a new request over the whole
-# screen (n3 #4078).
+# whenever the columns actor says it changed. A thread's Actions, at its
+# foot, opens a sheet of what can be done to it (n3 #4167). With no thread
+# in its address it shows the home (n3 #3886): a search over threads, the
+# threads you pinned and the newest requests. New request, in the header
+# of every page, opens a box for a new request over the whole screen (n3
+# #4078), as a thread's Follow up opens one for a follow-up.
 use http-nu/datastar *
 use ../fold.nu
 use ../view.nu
@@ -92,18 +93,47 @@ export def home [b: record, search: closure, q: string = ""]: nothing -> string 
   {results: (results $b $q $search) list: (list $b)} | .mj $HOME
 }
 
-# New request, from any page's header (n3 #4078): a box over the whole
-# screen made for writing one. Sent, it opens the thread it made; closed,
-# its words stay for next time. --open draws it open, for /design.
+# A box over the whole screen made for writing (n3 #4078): its name
+# between Close and Send on its top row, any pictures pasted under them, and
+# the words filling the rest. Closed, its words stay for next time. --open
+# draws it open, for /design.
+def box [id: string, name: string, sig: string, url: string, attrs: list<string>, --open]: nothing -> string {
+  let a = [(if $open { "open" } else { "" }) (view busy-area $sig)] | append $attrs | where $it != "" | str join " "
+  $"<dialog id=\"($id)\" class=\"phone-compose\" aria-label=\"($name)\" ($a)><header><button type=\"button\" data-close>Close</button><b>($name)</b></header>(view send-box $sig $url $name --area)</dialog>"
+}
+
+# New request, from any page's header: sent, it opens the thread it made.
 export def compose [--open]: nothing -> string {
   let go = "$input_made && (el.close(), location.href = '/' + $input_made)"
-  let attrs = [(if $open { "open" } else { "" }) (view busy-area input) "data-signals:input_made__ifmissing=\"''\"" $"data-effect=\"($go)\""] | where $it != "" | str join " "
-  $"<dialog id=\"compose\" class=\"phone-compose\" aria-label=\"New request\" ($attrs)><header><button type=\"button\" id=\"compose-close\">Close</button><b>New request</b></header>(view send-box input '/request' 'New request' --area)</dialog>"
+  box compose "New request" input /request ["data-signals:input_made__ifmissing=\"''\"" $"data-effect=\"($go)\""] --open=$open
+}
+
+# A thread's Follow up (n3 #4167), from its Actions: sent, it closes on the
+# thread, where the follow-up lands as its newest card.
+export def follow [id: string, --open]: nothing -> string {
+  box $"follow-($id)" "Follow up" $"fu($id)" $"/followup/($id)" ["data-sent-closes"] --open=$open
+}
+
+# A thread's actions (n3 #4167): Actions, at its foot, opens them in a sheet
+# from the bottom of the screen, as the board's Actions bar holds them.
+# Follow up opens its box; Sleep and Clear put the thread away and go home;
+# Wake and Bring back undo them where the thread is. --open draws the
+# sheet open, for /design.
+export def acts [t: record, --open]: nothing -> string {
+  let id = $t.request.id
+  let b = {|label, attrs| $"<button type=\"button\" ($attrs)>($label)</button>" }
+  let follow = if $t.lane in [finished snoozed moving] { do $b "Follow up" $'data-opens="follow-($id)"' }
+  let sleep = if $t.lane in [moving cleared] { null } else if $t.asleep { do $b "Wake" $'data-post="/tag?target=($id)&tag=stashed&on=false"' } else {
+    [[k label]; [morning "until morning"] [monday "until Monday"] [hours "for 2 hours"]] | each {|s| do $b $"Sleep ($s.label)" $'data-post="/tag?target=($id)&tag=stashed&" data-sleep="($s.k)" data-home' }
+  }
+  let clear = if $t.lane == cleared { do $b "Bring back" $'data-post="/clear/($id)?undo=1"' } else if $t.lane != moving { do $b "Clear" $'data-post="/clear/($id)" data-home' }
+  let rows = [$follow $sleep $clear] | flatten | compact | str join ""
+  $'<div class="lone-acts"><button type="button" data-opens="acts-($id)">Actions</button></div><dialog id="acts-($id)" class="phone-sheet" aria-label="Actions" data-preserve-attr="open"(if $open { " open" } else { "" })>($rows)<button type="button" data-close>Cancel</button></dialog>'
 }
 
 # The thread, or the document (sN), drawn by templates/thread.html. A phone
 # has no editor to annotate a card or edit a clip in, so they carry no edit.
-export def draw [b: record, id: any]: nothing -> string {
+export def draw [b: record, id: any, --sheet]: nothing -> string {
   if ($id | default "" | into string | str starts-with "s") {
     let s = $b | view stacks --only [($id | str substring 1..)] {|c| $c | reject -o edit } | get 0?
     return ({title: $s.name label: $"document #($id)" cards: $s.clips attrs: $'data-doc="($id)"'} | .mj $THREAD)
@@ -112,7 +142,7 @@ export def draw [b: record, id: any]: nothing -> string {
   if $t == null { return '<main class="thread lone-thread" id="thread"><p class="sv-help">No open threads.</p></main>' }
   let t = $t | update request { reject -o edit } | update responses { each { reject -o edit } } | update before { each { reject -o edit } }
   let title = $b.titles? | default {} | get -o ($id | into string) | default (columns first-line $t.request.text)
-  {title: $title label: $"#($id)" cards: ($t.before | append $t.request | append $t.responses) follow: $t.followup_box
+  {title: $title label: $"#($id)" cards: ($t.before | append $t.request | append $t.responses) foot: (acts $t --open=$sheet)
    attrs: $'data-thread="($t.request.id)" data-lane="($t.lane)" ($t.area)'} | .mj $THREAD
 }
 
@@ -124,7 +154,7 @@ export def route [req: record, rows: closure, rev: string, search: closure]: not
       let brand = do $rows | where kind == brand | get 0?.html | default ""
       let body = if $id == null { home $b $search } else { draw $b $id }
       {thread: $body sse: $"/iphone/sse?at=($id | default '')" datastar: $DATASTAR_JS_PATH rev: $rev brand_css: $brand home: ($id == null)
-       compose: (compose)} | .mj ($TPL | path join index.html)
+       compose: (compose) follow: (if $id != null and not ($id | str starts-with "s") { follow $id } else { "" })} | .mj ($TPL | path join index.html)
     }
     _ => null
   }

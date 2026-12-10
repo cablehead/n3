@@ -52,6 +52,13 @@ def until(test, what, timeout=8):
     raise AssertionError(what)
 
 
+# a page that navigates: wait for it to load at path, as asking the page
+# where it is while it navigates fails
+def at(pg, path, what, timeout=8):
+    try: pg.wait_for_url(lambda u: urllib.parse.urlparse(u).path == path, timeout=timeout * 1000)
+    except Exception: raise AssertionError(what)
+
+
 def request(port, text, page="", images=""):
     http(port, "/request" + (f"?page={urllib.request.quote(page, safe='')}" if page else ""), {"input": text, "input_images": images})
     t = until(lambda: next((str(c["id"]) for c in cards(port) if c["text"] == text and not c.get("re")), None), f"request not stored: {text}")
@@ -397,10 +404,10 @@ def iphone_page(b, port):
     pg = ctx.new_page(); pg.goto(f"http://127.0.0.1:{port}/{t}")
     assert pg.query_selector(".niri-col") is None, "the iPhone got the board"
     assert pg.query_selector('link[rel="manifest"]') is not None, "the iPhone page links no manifest"
-    # one thread alone (n3 #2475): its cards, oldest first, and the box to follow up
+    # one thread alone (n3 #2475): its cards, oldest first, and Actions at its foot (n3 #4167)
     texts = pg.eval_on_selector_all("#thread .card", "(cs) => cs.map((c) => c.textContent)")
     assert len(texts) == 2 and "a thread to read on a phone" in texts[0] and "An answer to read on a phone" in texts[1], f"the iPhone page doesn't show the thread: {texts}"
-    assert pg.query_selector("#thread .lone-follow form.send-box") is not None, "the iPhone page has no box to follow up"
+    assert pg.query_selector("#thread .lone-acts [data-opens]") is not None, "the iPhone thread has no Actions at its foot"
     # a card added to the thread reaches the page on its stream (n3 #3886)
     respond(port, t, {"text": "**A second answer, sent while the page is open.**", "status": "done"})
     until(lambda: "A second answer, sent while the page is open" in (pg.evaluate("document.getElementById('thread')?.textContent") or ""), "a new card didn't reach the iPhone page without a reload")
@@ -413,11 +420,22 @@ def iphone_page(b, port):
     # in flight, so nothing but the follow-up's own answer frees its box (n3 #4074)
     respond(port, t, {"text": "Working on it, from the phone's test.", "status": "in-flight"})
     until(lambda: pg.evaluate("document.getElementById('thread')?.dataset.lane") == "moving", "the iPhone thread didn't redraw as moving")
+    # Actions opens a sheet of what can be done to it, Follow up alone while
+    # it moves; Follow up gives way to a box over the whole screen, ready
+    # for words (n3 #4167)
+    pg.click("#thread .lone-acts button")
+    until(lambda: pg.evaluate(f"document.getElementById('acts-{t}')?.open"), "Actions didn't open the thread's sheet on the iPhone")
+    rows = pg.eval_on_selector_all(f"#acts-{t} button", "(bs) => bs.map((b) => b.textContent)")
+    assert rows == ["Follow up", "Cancel"], f"a moving thread's sheet should hold Follow up and Cancel: {rows}"
+    pg.click(f"#acts-{t} [data-opens]")
+    box = pg.evaluate(f"(() => {{ const d = document.getElementById('follow-{t}'), r = d.getBoundingClientRect(); return {{open: d.open, sheet: document.getElementById('acts-{t}').open, top: Math.round(r.top), h: Math.round(r.height), ih: innerHeight, focus: document.activeElement?.tagName}}; }})()")
+    assert box["open"] and not box["sheet"] and box["top"] == 0 and box["h"] == box["ih"] and box["focus"] == "TEXTAREA", f"Follow up didn't open its box over the whole screen, ready for words: {box}"
     # a picture pasted into the box to follow up goes with the words (n3 #3886)
-    pg.evaluate("""() => { const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='), c => c.charCodeAt(0)); const dt = new DataTransfer(); dt.items.add(new File([png], 'image.png', {type: 'image/png'})); document.querySelector('#thread .lone-follow input:not([type=hidden])').dispatchEvent(new ClipboardEvent('paste', {clipboardData: dt, bubbles: true, cancelable: true})); }""")
-    until(lambda: pg.query_selector("#thread .lone-follow .send-chips .chip img") is not None, "a picture pasted on the iPhone showed no chip")
+    pg.evaluate("""() => { const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='), c => c.charCodeAt(0)); const dt = new DataTransfer(); dt.items.add(new File([png], 'image.png', {type: 'image/png'})); document.querySelector('dialog[id^=follow-] textarea').dispatchEvent(new ClipboardEvent('paste', {clipboardData: dt, bubbles: true, cancelable: true})); }""")
+    until(lambda: pg.query_selector(f"#follow-{t} .send-chips .chip img") is not None, "a picture pasted on the iPhone showed no chip")
     text = f"a picture from the phone {time.time()}"
-    pg.fill("#thread .lone-follow input:not([type=hidden])", text); pg.press("#thread .lone-follow input:not([type=hidden])", "Enter")
+    pg.fill(f"#follow-{t} textarea", text); pg.click(f"#follow-{t} form button[type=submit]")
+    until(lambda: not pg.evaluate(f"document.getElementById('follow-{t}').open"), "the follow-up's box didn't close as it sent")
     sent = until(lambda: next((c for c in cards(port) if c["text"] == text), None), "the follow-up with a picture wasn't sent from the iPhone")
     assert sent.get("images"), "the picture pasted on the iPhone didn't go with the follow-up"
     # sent, the box is free again, even in a thread still moving (n3 #4074)
@@ -439,7 +457,7 @@ def iphone_page(b, port):
     assert "the newest request, on the phone's home" in first, f"the newest request isn't the first card on the iPhone home: {first[:80]!r}"
     # a tap anywhere on a request's card opens its thread (n3 #3886)
     pg.click("#home-list .transclusion .card .text")
-    until(lambda: pg.evaluate("location.pathname") == f"/{newest}", "tapping a request's card on the iPhone home didn't open its thread")
+    at(pg, f"/{newest}", "tapping a request's card on the iPhone home didn't open its thread")
     # New request, in the header of any page, opens a box over the whole
     # screen, ready for words; Send files them and opens the thread they
     # made (n3 #4078)
@@ -449,7 +467,7 @@ def iphone_page(b, port):
     words = f"a request written on the phone {time.time()}\nwith a second line"
     pg.fill("#compose textarea", words); pg.click("#compose form button[type=submit]")
     made = until(lambda: next((c for c in cards(port) if c["text"] == words), None), "Send in the phone's box didn't file the request")
-    until(lambda: pg.evaluate("location.pathname") == f"/{made['id']}", "Send in the phone's box didn't open the thread it made")
+    at(pg, f"/{made['id']}", "Send in the phone's box didn't open the thread it made")
     # and records the browser that sent it (n3 #4166)
     assert made.get("ua") == IPHONE_UA, f"the phone's request didn't record its browser: {made.get('ua')!r}"
     # a link to a clip (/<document>/<clip>) opens its document alone, at
@@ -463,6 +481,28 @@ def iphone_page(b, port):
     gap = until(lambda: pg.evaluate(f"(() => {{ const c = document.getElementById('c-{cid}').getBoundingClientRect().top, h = document.querySelector('.phone-head').getBoundingClientRect().bottom; return Math.abs(c - h) < 2 ? 'ok' : null; }})()"), "the phone didn't open the document at the clip the link names")
     http(port, f"/clips/{cid}", {"clip_text": "the clip, edited", "quiet": True})
     until(lambda: "the clip, edited" in pg.inner_text(f"#c-{cid}"), "a clip's edit didn't redraw the document on the phone")
+    ctx.close()
+    # a finished thread's sheet holds Follow up, Sleep's three times and
+    # Clear; Clear puts it away and goes home (n3 #4167)
+    ctx = b.new_context(user_agent=IPHONE_UA, viewport={"width": 393, "height": 852}, has_touch=True); pg = ctx.new_page()
+    t = request(port, "a thread to clear on a phone")
+    respond(port, t, {"text": "**Done, with a picture.**\n\n![a picture](/static/design-sample.png)", "status": "done"})
+    pg.goto(f"http://127.0.0.1:{port}/{t}")
+    # a picture in a card fills the screen when tapped; Back closes it and
+    # stays on the thread, as does a tap at the page's own size (n3 #4134)
+    pg.click("#thread .card img")
+    until(lambda: pg.query_selector(".zoom figure img") is not None, "a tapped picture didn't fill the iPhone's screen")
+    pg.go_back(); until(lambda: pg.query_selector(".zoom") is None, "Back didn't close the picture on the iPhone")
+    assert pg.evaluate("location.pathname") == f"/{t}", "Back left the thread instead of closing the picture"
+    pg.click("#thread .card img"); until(lambda: pg.query_selector(".zoom") is not None, "the picture didn't open again")
+    pg.click(".zoom", position={"x": 20, "y": 400}); until(lambda: pg.query_selector(".zoom") is None, "a tap didn't close the picture")
+    pg.click("#thread .lone-acts button")
+    rows = pg.eval_on_selector_all(f"#acts-{t} button", "(bs) => bs.map((b) => b.textContent)")
+    assert rows == ["Follow up", "Sleep until morning", "Sleep until Monday", "Sleep for 2 hours", "Clear", "Cancel"], f"a finished thread's sheet holds the wrong actions: {rows}"
+    pg.click(f"#acts-{t} button:text-is('Cancel')"); until(lambda: not pg.evaluate(f"document.getElementById('acts-{t}').open"), "Cancel didn't close the sheet")
+    pg.click("#thread .lone-acts button"); pg.click(f"#acts-{t} button:text-is('Clear')")
+    at(pg, "/", "Clear didn't go home on the iPhone")
+    until(lambda: next((c for c in cards(port) if str(c["id"]) == t and c.get("cleared")), None), "Clear on the iPhone didn't clear the thread")
     ctx.close()
 
 def request_ua(b, port):
