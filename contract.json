@@ -35,6 +35,7 @@
     {"id": "keys.jk", "says": "K picks the card before, J the next one"},
     {"id": "find.fts", "says": "Find stack (/) lists a thread whose card holds the words typed"},
     {"id": "engine.inflight", "says": "engine inflight lists every thread not cleared whose last card is in flight, oldest first, and no thread whose in-flight card was since answered or which was cleared"},
+    {"id": "drafts.column", "says": "what you type in the Actions menu on a column and don't send waits as that column's draft: another column's menu opens empty, the draft's tab shows a pencil, it outlives a reload, the pencil in the status row goes to it, and sending it clears it"},
     {"id": "find.engine", "says": "engine search finds the threads and documents with the words given, cleared ones too, as Find stack does"},
     {"id": "find.filter", "says": "Find stack lists only the threads and documents the board's filter shows, and of two that match alike, the one changed last comes first"},
     {"id": "find.gone", "says": "Find stack finds words a document no longer holds: in an older version of a clip, opened at that version, or in a clip taken out, put back at the end of its document when picked"},

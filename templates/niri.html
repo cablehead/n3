@@ -124,6 +124,21 @@
     const colOf = (id) => id && box.querySelector(`.niri-col[data-thread="${id}"]:not(.gone)`);
     const stackOf = (c) => !c ? [] : c.dataset.lane === 'stack' ? [c.dataset.thread] : (c.dataset.stack || '').split(' ').filter(Boolean);
     const cols = () => [...box.querySelectorAll('.niri-col:not(.gone)')];
+    // A draft for each column (n3 #2825): what you typed in the Actions menu
+    // on a column and didn't send waits under the column's id, and comes back
+    // when the menu opens on that column again. The tab holding the column is
+    // marked, and the pencil counts it. Kept for the tab's session, so a
+    // reload keeps it.
+    const drafts = JSON.parse(sessionStorage.getItem('n3-drafts') || '{}');
+    const draftSet = (id, t) => {
+      if (!id || (drafts[id] || '') === (t || '')) return;
+      if (t) drafts[id] = t; else delete drafts[id];
+      sessionStorage.setItem('n3-drafts', JSON.stringify(drafts));
+      document.dispatchEvent(new Event('n3-drafts'));
+    };
+    window.n3Drafts = () => Object.keys(drafts);
+    // Drafts kept from before a reload are counted once the page is up.
+    if (Object.keys(drafts).length) setTimeout(() => document.dispatchEvent(new Event('n3-drafts')));
     const seen = {};
     let place = -1;
     // After a redraw, a column that moved glides from where you saw it to
@@ -271,7 +286,9 @@
       const el = tabsEl(); if (!el) return;
       const cur = box.querySelector(`.niri-col[data-thread="${here}"]:not(.gone)`);
       const lit = !cur ? [] : cur.dataset.lane === 'stack' || !cur.dataset.stack ? [cur.dataset.thread] : cur.dataset.stack.split(' ');
-      for (const b of el.querySelectorAll('.stack-tab')) b.toggleAttribute('aria-current', lit.includes(b.dataset.id));
+      // A thread in no document has a tab of its own; one in documents marks theirs.
+      const drafted = new Set(Object.keys(drafts).flatMap((id) => { const c = colOf(id); return !c ? [] : c.dataset.lane === 'stack' || !c.dataset.stack ? [id] : stackOf(c); }));
+      for (const b of el.querySelectorAll('.stack-tab')) { b.toggleAttribute('aria-current', lit.includes(b.dataset.id)); b.toggleAttribute('data-draft', drafted.has(b.dataset.id)); }
       const on = el.querySelector('[aria-current]');
       if (on && (on.offsetLeft < el.scrollLeft || on.offsetLeft + on.offsetWidth > el.scrollLeft + el.clientWidth)) el.scrollLeft = on.offsetLeft - (el.clientWidth - on.offsetWidth) / 2;
       // The lit tab is bold, so wider, and moves the tabs after it. Their
@@ -637,11 +654,32 @@
       // pointer would otherwise take the pick back from the keys (n2 #12800).
       b.addEventListener('click', () => run(n)); b.addEventListener('mousemove', (e) => { const xy = `${e.screenX},${e.screenY}`; if (xy === lastXY) return; lastXY = xy; if (sel !== n) { sel = n; draw(); } }); return b;
     })); mList.querySelector('.picked')?.scrollIntoView({block: 'nearest'}); };
-    const close = () => { menuEl.hidden = true; menuEl.classList.remove('from-chip'); };
-    // What you typed stays in the box when the menu closes, and goes once a
-    // row has used it (n2 #12800).
-    const run = (n) => { const r = rows[n]; if (!r?.run) return; if (!r.keep) close(); r?.run(); if (!r?.keep) mIn.value = ''; };
-    const open = (mode) => { menuEl.hidden = false; sleeping = mode === 'sleep'; finding = mode === 'find'; tagging = adding = moving = renaming = false; filtering = mode === 'filter'; build(); mIn.focus({preventScroll: true}); fetch('/tags.json').then((r) => r.json()).then((g) => { known = g; if (tagging || filtering) build(); }).catch(() => {}); };
+    // What you typed goes back to the column's draft when the menu closes,
+    // unless it was a search or a name for one of the menu's own modes, and
+    // goes once a row has used it (n2 #12800). The box is left empty, so the
+    // pencil counts the draft once.
+    let menuFor = '';
+    const close = () => {
+      if (menuEl.hidden) return;
+      menuEl.hidden = true; menuEl.classList.remove('from-chip');
+      const t = mIn.value; mIn.value = '';
+      if (!moded()) draftSet(menuFor, t.trim() ? t : '');
+    };
+    // A row that opens one of the menu's modes, such as Rename… or Sleep…,
+    // takes the box for its own words, so what you typed waits as the draft.
+    const moded = () => sleeping || finding || tagging || adding || moving || filtering || renaming;
+    const run = (n) => {
+      const r = rows[n]; if (!r?.run) return;
+      const was = moded(), typed = mIn.value;
+      if (!r.keep) { mIn.value = ''; close(); }
+      r.run();
+      if (r.keep && !was && moded() && typed.trim()) draftSet(menuFor, typed);
+    };
+    const open = (mode) => {
+      if (!menuEl.hidden) close();
+      menuEl.hidden = false; sleeping = mode === 'sleep'; finding = mode === 'find'; tagging = adding = moving = renaming = false; filtering = mode === 'filter';
+      menuFor = here; mIn.value = mode ? '' : drafts[here] || ''; if (!mode) draftSet(here, '');
+      build(); mIn.focus({preventScroll: true}); fetch('/tags.json').then((r) => r.json()).then((g) => { known = g; if (tagging || filtering) build(); }).catch(() => {}); };
     document.addEventListener('click', (e) => { if (e.target.closest?.('#filter-add')) { open('filter'); menuEl.classList.add('from-chip'); } });
     // A tag's target: a thread's id, or s<id> for a document.
     const target = (c) => c.dataset.thread;
@@ -670,7 +708,8 @@
     window.n3Actions = () => (menuEl.hidden ? open() : close());
     // base.html's unsent-text pencil opens a column with its text in the
     // menu.
-    window.n3MenuWith = (id, t) => { go(id); open(); put(mIn, t); };
+    window.n3MenuWith = (id, t) => { go(id); open(); if (t != null) put(mIn, t); };
+    document.addEventListener('n3-drafts', () => drawTabs());
     footEl.querySelector('.nf-menu').addEventListener('click', () => window.n3Actions());
     // A press anywhere in the menu but its box keeps the cursor in the box,
     // so the menu stays open (n2 #12631).
@@ -682,7 +721,7 @@
       const down = e.key === 'ArrowDown' || (e.ctrlKey && e.key === 'n'), up = e.key === 'ArrowUp' || (e.ctrlKey && e.key === 'p');
       if (down || up) { e.preventDefault(); if (!rows.some((r) => r.run)) return; do { sel = (sel + (down ? 1 : -1) + rows.length) % rows.length; } while (!rows[sel].run); draw(); }
       else if (e.key === 'Enter') { e.preventDefault(); run(sel); }
-      else if (e.key === 'Escape') { e.preventDefault(); if (sleeping || finding || tagging || adding || filtering || renaming) { sleeping = finding = tagging = adding = filtering = renaming = false; mIn.value = ''; build(); } else close(); }
+      else if (e.key === 'Escape') { e.preventDefault(); if (sleeping || finding || tagging || adding || filtering || renaming) { sleeping = finding = tagging = adding = filtering = renaming = false; mIn.value = drafts[menuFor] || ''; draftSet(menuFor, ''); build(); } else close(); }
     });
     mIn.addEventListener('blur', () => setTimeout(() => { if (!menuEl.contains(document.activeElement)) close(); }));
     // A column asked for can arrive from the stream before the answer that

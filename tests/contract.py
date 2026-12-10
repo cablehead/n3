@@ -1432,6 +1432,29 @@ def engine_inflight(b, port):
     assert rows[0]["steps"] == "1 of 2", f"engine inflight gave the steps as {rows[0]['steps']}"
 
 
+def drafts_column(b, port):
+    # a draft for each column, kept by the page (n3 #2825)
+    a, z = request(port, "a thread holding a draft"), request(port, "a thread with an empty box")
+    for t in (a, z): respond(port, t, {"text": "Done.", "status": "done"})
+    pg = page(b, port, a)
+    box = lambda: pg.evaluate("document.querySelector('#niri-menu input:not([type=hidden])').value")
+    marked = lambda: pg.evaluate("[...document.querySelectorAll('#stack-tabs .stack-tab[data-draft]')].map((t) => t.dataset.id)")
+    pg.keyboard.press("Meta+u"); pg.wait_for_timeout(300); pg.keyboard.type("words for later"); pg.keyboard.press("Escape")
+    until(lambda: a in marked(), f"the draft's tab has no pencil: {marked()}")
+    pg.goto(f"http://127.0.0.1:{port}/{z}"); pg.wait_for_selector(".niri-col", timeout=15000); pg.wait_for_timeout(1200)
+    pg.keyboard.press("Meta+u"); pg.wait_for_timeout(300)
+    assert box() == "", f"another column's menu opened with {box()!r}"
+    pg.keyboard.press("Escape")
+    until(lambda: a in marked(), f"after a reload the draft's tab has no pencil: {marked()}")
+    pg.click("#drafts")
+    until(lambda: box() == "words for later", f"the pencil didn't open the menu with the draft: {box()!r}")
+    assert pg.evaluate("sessionStorage.getItem('niri-here')") == a, "the pencil didn't go to the draft's column"
+    pg.keyboard.press("Enter")
+    until(lambda: any(c["text"] == "words for later" and str(c.get("re")) == a for c in cards(port)), "sending the draft didn't follow up on its thread")
+    until(lambda: a not in marked(), f"the sent draft's tab still has its pencil: {marked()}")
+    pg.close()
+
+
 def find_filter(b, port):
     # two threads that match alike, the first then cleared (n3 #4188)
     old = request(port, "wombatcontract alpha")
@@ -2076,7 +2099,7 @@ def pages_draw(b, port):
 
 CHECKS = {"board.draws": board_draws, "pages.draw": pages_draw, "send.new": send_new, "share.target": share_target, "share.screenshots": share_screenshots, "paisho.ink": paisho_ink, "penstar.fastink": penstar_fastink, "penstar.page": penstar_page, "penstar.count": penstar_count, "penstar.read": penstar_read, "penstar.tables": penstar_tables, "penstar.end": penstar_end, "penstar.new": penstar_new, "penstar.live": penstar_live, "iphone.page": iphone_page, "request.ua": request_ua, "iphone.search": iphone_search, "respond.inflight": respond_inflight, "ask.pick": ask_pick,
           "followup.menu": followup_menu, "clear.leaves": clear_leaves, "stash.returns": stash_returns, "tag.filter": tag_filter, "tag.prefix": tag_prefix, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
-          "board.idle": board_idle, "board.quiet": board_quiet, "focus.document": focus_document, "focus.inplace": focus_inplace, "stack.diff": stack_diff, "tab.focus": tab_focus, "tabs.glide": tabs_glide, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.head": keys_head, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.filter": find_filter, "find.engine": find_engine, "engine.inflight": engine_inflight, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "bookmark": bookmark, "numbers.made": numbers_made, "rename.doc": rename_doc, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "thread.tab": thread_tab,
+          "board.idle": board_idle, "board.quiet": board_quiet, "focus.document": focus_document, "focus.inplace": focus_inplace, "stack.diff": stack_diff, "tab.focus": tab_focus, "tabs.glide": tabs_glide, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.head": keys_head, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.filter": find_filter, "find.engine": find_engine, "drafts.column": drafts_column, "engine.inflight": engine_inflight, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "bookmark": bookmark, "numbers.made": numbers_made, "rename.doc": rename_doc, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "thread.tab": thread_tab,
           "doc.title": doc_title, "doc.projected": doc_projected, "live.column": live_column, "live.move": live_move, "row.still": row_still, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "clip.still": clip_still, "design.draws": design_draws, "chart.palette": chart_palette, "board.window": board_window, "board.slide": board_slide, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "treemap.zoom": treemap_zoom, "treemap.links": treemap_links, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "start.kept": start_kept, "real.store": real_store}
 
 

@@ -442,6 +442,15 @@ export def stories [slug: string]: nothing -> list {
         (req "can you see this crazy flickering?" 8)
         {topic: "n3.title" meta: {task: ($b + 6) name: "Column flicker, fixed"}}
       ] }}
+      {label: "a draft: what you typed in the Actions menu on a column and didn't send waits for that column, and its tab shows a pencil; here the xs #214 document holds one" part: "tabs" drafts: {|b| [$"s($b + 5)"]} frames: {|b| [
+        {topic: "n3.clip" meta: {type: "Markdown" text: "## Keys" at: (ago 30)}}
+        {topic: "n3.stack" meta: {name: "http-nu internationalisation" clips: [($b + 1)] at: (ago 30)}}
+        (req "Which projects key messages by name?" 20 --page $"/stacks/($b + 2)/")
+        {topic: "n3.clip" meta: {type: "Markdown" text: "Status" at: (ago 10)}}
+        {topic: "n3.stack" meta: {name: "xs #214 docs: the page's contents on the right" clips: [($b + 4)] at: (ago 10)}}
+        (req "can you see this crazy flickering?" 8)
+        {topic: "n3.title" meta: {task: ($b + 6) name: "Column flicker, fixed"}}
+      ] }}
       {label: "a document in focus (Shift-click its tab, or F): its tab pressed in the brand's colour, and the only tab, as focus shows one document and its threads" part: "tabs" focus: {|b| $"s($b + 2)"} frames: {|b| [
         {topic: "n3.clip" meta: {type: "Markdown" text: "## Keys" at: (ago 30)}}
         {topic: "n3.stack" meta: {name: "http-nu internationalisation" clips: [($b + 1)] at: (ago 30)}}

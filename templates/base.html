@@ -144,10 +144,12 @@
   // Unsent text: the pencil in the status row.
   (() => {
     const btn = document.getElementById('drafts'); let next = 0;
-    const unsent = () => [...document.querySelectorAll('.send-box')].filter((f) => {
+    // The boxes holding text, then the board's drafts kept for its columns
+    // (n3 #2825), each a column's id.
+    const unsent = () => [...[...document.querySelectorAll('.send-box')].filter((f) => {
       const t = f.querySelector('input:not([type=hidden])');
       return t && !t.disabled && (t.value.trim() !== '' || f.querySelector('.send-chips .chip'));
-    });
+    }), ...(window.n3Drafts?.() || [])];
     let shown = -1;
     const sync = () => {
       const n = unsent().length;
@@ -160,6 +162,7 @@
     btn.addEventListener('click', () => {
       const list = unsent(); if (!list.length) return;
       const form = list[next++ % list.length];
+      if (typeof form === 'string') { window.n3MenuWith?.(form); return; }
       if (form.closest('#niri-menu')) { if (form.closest('#niri-menu').hidden) window.n3Actions?.(); return; }
       // The board keeps a thread's follow-up box and an ask's note box
       // hidden, so the click goes to the box's column and opens the menu
@@ -175,6 +178,7 @@
       form.classList.add('found'); setTimeout(() => form.classList.remove('found'), 1500);
     });
     document.addEventListener('input', sync, true);
+    document.addEventListener('n3-drafts', sync);
     // Datastar sets a box's value without an input event, after a signal
     // patch it announces. A heartbeat's patch carries only the beat, and is
     // skipped (n3 #3367). A redraw can add or take away a box.

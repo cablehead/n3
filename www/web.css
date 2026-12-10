@@ -162,6 +162,9 @@ html.fold {
 .stack-tab .n { margin-left: 6px; opacity: 0.7; }
 .stack-tab:hover { color: var(--neutral-1-on); }
 .stack-tab[aria-current] { background: var(--neutral-3); color: var(--neutral-1-on); font-weight: 600; }
+/* A tab whose column holds a draft shows a pencil before its name, so a
+   name cut short keeps it (n3 #2825). */
+.stack-tab[data-draft]::before { content: "\270E"; margin-right: var(--size--2); }
 .stack-tab[aria-pressed="true"] { background: var(--primary-7); border-color: var(--primary-7); color: var(--primary-7-on); }
 
 /* The menu's groups (n3 #478). */
