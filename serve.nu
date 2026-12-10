@@ -234,6 +234,66 @@ def access [req: record] {
   try { mkdir ($ACCESS | path dirname); $"(date now | format date '%Y-%m-%dT%H:%M:%S%z') ($req.method) ($path)($last) ($ua)\n" | save --append $ACCESS }
 }
 def ua-of [req: record]: nothing -> string { $req.headers | get -o user-agent | default "" }
+
+# Recent… (n3 #2873) lists the changes made on the board's pages, newest
+# first, each with an undo. A page's change is a frame whose user agent is a
+# browser's: the engine changes the board with curl and nu, and its actors
+# write frames with none. A thread's Bring back also tags it not cleared, as
+# older threads were cleared by tag, so that tag is left out as the same change.
+const UNDOABLE = [n3.clear n3.tag n3.stack.drop n3.clip.update]
+def thread-name [b: record, k: string]: nothing -> string {
+  if ($k | str starts-with "s") { return $"document “($b.stacks | get -o ($k | str substring 1..) | get -o name | default $k)”" }
+  let t = $b.titles? | default {} | get -o $k | default ($b.cards | get -o $k | get -o text | default "" | lines | get 0? | default "" | str substring --grapheme-clusters 0..39)
+  $"#($k) “($t)”"
+}
+def change-label [b: record, f: record]: nothing -> string {
+  let m = $f.meta
+  match $f.topic {
+    "n3.clear" => { let x = thread-name $b ($m.task | into string); if ($m.undo? | default false) { $"Brought back ($x)" } else { $"Cleared ($x)" } }
+    "n3.tag" => {
+      let x = thread-name $b ($m.target | into string)
+      let on = $m.on? | default true
+      match $m.tag {
+        "stashed" => (if $on { $"Stashed ($x)" } else { $"Unstashed ($x)" })
+        "cleared" => (if $on { $"Cleared ($x)" } else { $"Brought back ($x)" })
+        _ => (if $on { $"Tagged ($x) ($m.tag)" } else { $"Took the tag ($m.tag) off ($x)" })
+      }
+    }
+    "n3.stack.drop" => { let x = thread-name $b $"s($m.id)"; if ($m.undo? | default false) { $"Put clip #($m.clip) back in ($x)" } else { $"Dropped clip #($m.clip) from ($x)" } }
+    "n3.clip.update" => {
+      let x = $b.stacks | values | where {|s| ($m.id | into int) in ($s.clips | each { into int }) } | get 0? | if $in == null { "" } else { $" in (thread-name $b $"s($in.id)")" }
+      if $m.undid? == null { $"Edited clip #($m.id)($x)" } else { $"Took back an edit of clip #($m.id)($x)" }
+    }
+    _ => $f.topic
+  }
+}
+def recent [b: record, n: int]: nothing -> list<record> {
+  let fs = $UNDOABLE | each {|t| .cat -T $t | last 200 } | flatten
+    | where {|f| ($f.meta.ua? | default "") starts-with "Mozilla/" }
+    | where {|f| not ($f.topic == "n3.tag" and $f.meta.tag? == "cleared" and not ($f.meta.target | into string | str starts-with "s")) }
+    | sort-by id --reverse | first $n
+  # Newest first, an undo that still stands marks the change it undid as
+  # undone; an undo itself undone marks nothing.
+  let undone = $fs | reduce --fold [] {|f, acc| if $f.id not-in $acc and $f.meta.undid? != null { $acc | append $f.meta.undid } else { $acc } }
+  $fs | each {|f| {frame: $f.id what: (change-label $b $f) ago: (if $f.meta.at? == null { "" } else { view ago-text ($f.meta.at | into datetime | into int | $in // 1000000) }) undone: ($f.id in $undone)} }
+}
+# An undo writes the change that reverses one, marked with the frame it undid.
+# An edit is undone by the clip's text before it, which tells the engine
+# nothing, as the engine's own rewrites don't.
+def undo [f: record, ua: string]: nothing -> nothing {
+  let m = $f.meta
+  let mark = {undid: $f.id ua: $ua at: (now)}
+  match $f.topic {
+    "n3.clear" => { .append n3.clear --meta ({task: $m.task undo: (not ($m.undo? | default false))} | merge $mark) | ignore }
+    "n3.tag" => { .append n3.tag --meta ({target: $m.target tag: $m.tag on: (not ($m.on? | default true))} | merge $mark) | ignore }
+    "n3.stack.drop" => { .append n3.stack.drop --meta ({id: $m.id clip: $m.clip undo: (not ($m.undo? | default false))} | merge $mark) | ignore }
+    "n3.clip.update" => {
+      let before = .cat -T n3.clip.update | where {|x| $x.id < $f.id and $x.meta.id == $m.id } | last
+      let hash = if $before != null { $before.hash } else { (board).clips | get -o ($m.id | into string) | get -o frame | if $in == null { null } else { (.get $in).hash } }
+      if $hash != null { .cas $hash | .append n3.clip.update --meta ({id: $m.id} | merge $mark) | ignore }
+    }
+  }
+}
 def rec-running []: nothing -> bool { $TAKES | path join current | path exists }
 def proc-alive [pid: string]: nothing -> bool { $pid != "" and (^ps -p $pid | complete).exit_code == 0 }
 def rec-toggle []: nothing -> record {
@@ -465,7 +525,14 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
       }
       ok
     }
-    ["POST" "/clear/:id"] => { .append n3.clear --meta {task: ($id | into int) undo: ($req.query.undo? == "1")} | ignore; ok }
+    ["POST" "/clear/:id"] => { .append n3.clear --meta {task: ($id | into int) undo: ($req.query.undo? == "1") ua: (ua-of $req) at: (now)} | ignore; ok }
+    ["POST" $u] if ($req.path =~ '^/undo/[0-9a-z]+$') => {
+      let f = try { .get ($req.path | str substring 6..) } catch { null }
+      if $f == null or $f.topic not-in $UNDOABLE { return ("No such change" | metadata set { merge {'http.response': {status: 404}} }) }
+      undo $f (ua-of $req)
+      ok
+    }
+    ["GET" "/recent.json"] => { recent (board) 30 | to json -r | metadata set { merge {'http.response': {headers: {content-type: "application/json"}}} } }
     ["GET" "/rec"] => { {recording: (rec-running)} | to json }
     ["POST" "/rec"] => { rec-toggle | to json }
     ["GET" $t] if ($t | str starts-with "/takes/") => { .static $TAKES ($req.path | str replace "/takes/" "/") }
@@ -543,7 +610,7 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
       if ($text | str trim | is-empty) or $clip == null { return ("No such clip, or no text" | metadata set { merge {'http.response': {status: 400}} }) }
       let old = .cas $clip.hash
       let src = $b | get -o source
-      $text | .append n3.clip.update --meta ({id: ($id | into int) at: (now)} | if $src != null { insert source $src } else { $in } | if ($b.still? | default false) { insert still true } else { $in }) | ignore
+      $text | .append n3.clip.update --meta ({id: ($id | into int) ua: (ua-of $req) at: (now)} | if $src != null { insert source $src } else { $in } | if ($b.still? | default false) { insert still true } else { $in }) | ignore
       if not ($b.quiet? | default false) and $old != $text {
         let ss = (board).stacks | values | where {|s| ($id | into int) in $s.clips }
         let d = text-diff $old $text
@@ -567,7 +634,7 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
       # Drop clip sends only the clip taken out, and the fold works out the
       # document's clips from it (n3 #3770).
       if $b.drop? != null {
-        .append n3.stack.drop --meta {id: ($id | into int) clip: ($b.drop | into int) at: (now)} | ignore
+        .append n3.stack.drop --meta {id: ($id | into int) clip: ($b.drop | into int) ua: (ua-of $req) at: (now)} | ignore
       } else {
         .append n3.stack.update --meta ($b | select -o name clips | merge {id: ($id | into int) at: (now)}) | ignore
       }
@@ -624,7 +691,7 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
     ["POST" "/tag"] => {
       let m = try { $raw | from json } catch { {} } | default {} | merge $req.query | upsert on {|x| ($x.on? | default true | into string) != "false" }
       if ($m.target? | default "" | into string) == "" or ($m.tag? | default "" | str trim) == "" { return ("A tag needs a target and a tag" | metadata set { merge {'http.response': {status: 400}} }) }
-      .append n3.tag --meta ({target: ($m.target | into string) tag: ($m.tag | str trim | str downcase) on: ($m.on? | default true) at: (now)} | merge ([until after note] | where {|k| ($m | get -o $k) != null } | reduce --fold {} {|k, acc| $acc | insert $k ($m | get $k) })) | ignore
+      .append n3.tag --meta ({target: ($m.target | into string) tag: ($m.tag | str trim | str downcase) on: ($m.on? | default true) ua: (ua-of $req) at: (now)} | merge ([until after note] | where {|k| ($m | get -o $k) != null } | reduce --fold {} {|k, acc| $acc | insert $k ($m | get $k) })) | ignore
       ok
     }
     ["GET" "/tags.json"] => { let b = board; $b.tags? | default {} | values | flatten | append [stashed cleared] | uniq | sort | to json -r }

@@ -47,8 +47,10 @@
 #                                       that one (Stacks2: one name, one stack)
 #   n3.stack.update {id, name?, clips?, at}; closed?, from before tags, is
 #                   read as stashing the document (n3 #808)
-#   n3.stack.drop   {id, clip, at}     Drop clip: that one clip out of the
-#                                       document, kept as dropped (n3 #3770)
+#   n3.stack.drop   {id, clip, undo?, at}  Drop clip: that one clip out of
+#                                       the document, kept as dropped (n3 #3770);
+#                                       undo: true puts it back where it was
+#   undid, on any change: the frame it undoes, written by Recent… (n3 #2873)
 #   n3.brand        {hue, chroma, css} the colours picked with the page's
 #                   brand control, or {reset: true} for stellar's own
 
@@ -247,8 +249,15 @@ export def step [f: record]: record -> record {
       if $s == null { return $b }
       let k = $m.clip | into int
       let clips = $s.clips | each { into int }
+      # A drop undone (n3 #2873) puts the clip back where it was.
+      if ($m.undo? | default false) {
+        if $k in $clips { return $b }
+        let i = [($s.places? | default {} | get -o ($k | into string) | default ($clips | length)) ($clips | length)] | math min
+        return ($b | put-stack ($s | update clips ($clips | insert $i $k) | upsert dropped ($s.dropped? | default [] | where $it != $k) | update at ($m.at? | default $s.at)))
+      }
       if $k not-in $clips { return $b }
-      $b | put-stack ($s | update clips ($clips | where $it != $k) | upsert dropped ($s.dropped? | default [] | append $k | uniq) | update at ($m.at? | default $s.at))
+      let i = $clips | enumerate | where item == $k | get 0.index
+      $b | put-stack ($s | update clips ($clips | where $it != $k) | upsert dropped ($s.dropped? | default [] | append $k | uniq) | upsert places ($s.places? | default {} | upsert ($k | into string) $i) | update at ($m.at? | default $s.at))
     }
     # A bookmark puts the clip itself, not a copy, at the top of the Bookmarks
     # document (n3 #4134).

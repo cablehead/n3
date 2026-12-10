@@ -419,7 +419,7 @@
       // Its chips are that box's, none carried over from another (n2 #12848).
       window.n3ChipsDraw?.(menuEl.querySelector('form'));
     };
-    let rows = [], sel = 0, sleeping = false, finding = false, tagging = false, filtering = false, adding = false, moving = false, renaming = false, known = [], docs = [];
+    let rows = [], sel = 0, sleeping = false, finding = false, tagging = false, filtering = false, adding = false, moving = false, renaming = false, recenting = false, recent = null, known = [], docs = [];
     // Proofread (n3 #1414): your words go to the proofread action, and its
     // edit streams into the menu. Enter puts the edit in the box in place of
     // yours, and Keep mine leaves yours.
@@ -557,6 +557,16 @@
       // Find stack… (n3 #197, #518): with nothing typed, the columns as they
       // sit; typed, the search over every thread and document the filter
       // shows, ranked, each with the passage that matched (n3 #822).
+      // Recent… (n3 #2873): the changes made on the board's pages, newest
+      // first, as the server lists them from the store. A row undoes its
+      // change, and the list is read again.
+      if (recenting) {
+        const head = menuEl.querySelector(':scope > p'); head.hidden = false; head.textContent = 'Recent: pick a change to undo it';
+        const undo = (r) => fetch(`/undo/${r.frame}`, {method: 'POST'}).then(readRecent);
+        rows = recent === null ? [{head: 'Reading\u2026'}] : recent.length === 0 ? [{head: 'No changes made on the board yet'}]
+          : recent.filter((r) => !t || hit(r.what)).map((r) => ({label: r.what, note: r.undone ? `${r.ago}, undone` : r.ago, keep: true, run: r.undone ? null : () => undo(r)}));
+        sel = rows.findIndex((r) => r.run); if (sel < 0) sel = 0; draw(); return;
+      }
       if (finding) {
         const words = t.match(/[\p{L}\p{N}]{2,}/gu) || [];
         const name = (x) => x.dataset.lane === 'stack' ? `Document ${x.dataset.name || x.querySelector('.stack-head b')?.textContent || ''}` : `#${x.dataset.thread} ${cut(x.dataset.name || x.querySelector('.card .text')?.textContent.trim() || '')}`;
@@ -668,7 +678,8 @@
     // A row that opens one of the menu's modes, such as Rename… or Sleep…,
     // takes the box for its own words, so what you typed waits as the draft,
     // unless it was the search that found the row.
-    const moded = () => sleeping || finding || tagging || adding || moving || filtering || renaming;
+    const moded = () => sleeping || finding || tagging || adding || moving || filtering || renaming || recenting;
+    const readRecent = () => fetch('/recent.json').then((r) => r.json()).then((l) => { recent = l; if (recenting && !menuEl.hidden) build(); }).catch(() => {});
     let running = false;
     const run = (n) => {
       const r = rows[n]; if (!r?.run) return;
@@ -681,7 +692,7 @@
     const open = (mode) => {
       // A row opening a mode keeps the menu open; run() keeps what was typed.
       if (!menuEl.hidden && !running) close();
-      menuEl.hidden = false; sleeping = mode === 'sleep'; finding = mode === 'find'; tagging = adding = moving = renaming = false; filtering = mode === 'filter';
+      menuEl.hidden = false; sleeping = mode === 'sleep'; finding = mode === 'find'; tagging = adding = moving = renaming = false; filtering = mode === 'filter'; recenting = mode === 'recent'; if (recenting) { recent = null; readRecent(); }
       menuFor = here; mIn.value = mode ? '' : drafts[here] || ''; if (!mode) draftSet(here, '');
       build(); mIn.focus({preventScroll: true}); fetch('/tags.json').then((r) => r.json()).then((g) => { known = g; if (tagging || filtering) build(); }).catch(() => {}); };
     document.addEventListener('click', (e) => { if (e.target.closest?.('#filter-add')) { open('filter'); menuEl.classList.add('from-chip'); } });
@@ -725,7 +736,7 @@
       const down = e.key === 'ArrowDown' || (e.ctrlKey && e.key === 'n'), up = e.key === 'ArrowUp' || (e.ctrlKey && e.key === 'p');
       if (down || up) { e.preventDefault(); if (!rows.some((r) => r.run)) return; do { sel = (sel + (down ? 1 : -1) + rows.length) % rows.length; } while (!rows[sel].run); draw(); }
       else if (e.key === 'Enter') { e.preventDefault(); run(sel); }
-      else if (e.key === 'Escape') { e.preventDefault(); if (sleeping || finding || tagging || adding || filtering || renaming) { sleeping = finding = tagging = adding = filtering = renaming = false; mIn.value = drafts[menuFor] || ''; draftSet(menuFor, ''); build(); } else close(); }
+      else if (e.key === 'Escape') { e.preventDefault(); if (sleeping || finding || tagging || adding || filtering || renaming || recenting) { sleeping = finding = tagging = adding = filtering = renaming = recenting = false; mIn.value = drafts[menuFor] || ''; draftSet(menuFor, ''); build(); } else close(); }
     });
     mIn.addEventListener('blur', () => setTimeout(() => { if (!menuEl.contains(document.activeElement)) close(); }));
     // A column asked for can arrive from the stream before the answer that
@@ -902,6 +913,7 @@
       {label: 'New thread', key: 'N', rest: (c) => c?.dataset.lane !== 'stack', run: () => newTask()},
       {label: 'Filter\u2026', rest: true, keep: true, found: true, run: () => { filtering = true; mIn.value = ''; build(); }},
       {label: 'Find stack\u2026', key: '/', rest: true, keep: true, found: true, run: () => open('find')},
+      {label: 'Recent\u2026', rest: true, keep: true, found: true, run: () => open('recent')},
       {label: 'Keyboard shortcuts', key: '?', rest: true, run: () => keysShow()},
       {label: 'Actions', key: '\u2318U', menu: false, run: () => open()},
     ];
