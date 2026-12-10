@@ -69,9 +69,16 @@ Every card is one of four kinds. Pick the kind before posting:
 
 Answer each task on its own card, even when several arrive together. Never clear a task for the person (`POST /clear/<task>`) unless they ask. A follow-up that reads `Clear if settled.` (the menu's Clear if settled sends it) is that ask, on one condition: when every tangent of the thread is closed or open in a linked thread, post the settled card and clear the thread; otherwise post an ask about what is still open, and leave it on the board. Before calling an open ask still open, look past the thread: an ask whose choice was since made or done elsewhere (on another thread, or in a commit) is closed, and the settled card links to where. A thread whose question is answered can still be a step in a line of inquiry: look at where it was sent from before calling it finished.
 
-## Documents: stacks and clips
+## Stacks: threads and documents
 
-A stack is a document: a column of clips, each a piece of Markdown (or `html`) the person reads and edits in place. A thread can belong to stacks, and focusing a stack brings its threads along.
+A **stack** is an ordered list of **clips**, and each column on the board is one. A card is a clip in a thread. A stack is one of two kinds:
+
+- A **thread** is a line of thought between the person and the engine: the person's request, the engine's responses (an ask when one offers choices), and the person's follow-ups. Its clips stay as they were sent, in the order sent.
+- A **document** is a stack the person and the engine tend together. Its clips are pieces of Markdown (or `html`), edited in place, each edit a new version, and they stand in the order they were put. Editing a clip starts a thread in that document with the diff.
+
+When the person says stack, they mean either kind. The person's rule is that every action on a stack works the same on both kinds: Move to, Add to, Fork, Drop clip, Clear and Stash. Where the board still treats the two kinds apart, that is a gap in the code to close, not a difference to build on. A thread can belong to documents, and focusing a document brings its threads along. A tag is a label on any stack; clear and stash are tags.
+
+The calls below name documents `stacks`, as the code does: a call that takes a `stack` takes a document.
 
 | call | body |
 |---|---|
@@ -84,10 +91,10 @@ A stack is a document: a column of clips, each a piece of Markdown (or `html`) t
 | `GET /clips.json` | `?only=<ids>` |
 | `GET /stacks.json` | |
 
-- `source` is the task a clip was made from. When the engine makes a stack from a thread, that thread goes in the stack too (`task` on `POST /stacks`, or `POST /tasks/<id> {stack}`).
+- `source` is the task a clip was made from. When the engine makes a document from a thread, that thread goes in the document too (`task` on `POST /stacks`, or `POST /tasks/<id> {stack}`).
 - Where a clip came from is metadata, never its text: the thread goes in `source` (`POST /clips`, or `POST /clips/<id>` to change it), and the clip's header shows it. No "From #N" line, date or "as of" goes in a clip's text.
 - The person's own prose in a document is theirs: rewrite it only when asked.
-- The engine posts a clip with `engine clip <file>` (`--stack`, `--source`, `--html`), and rewrites one with `engine clip <file> --id <clip>`. It runs the card check first, as `engine answer` does, and its rewrite is quiet: a rewrite posted without `quiet: true` files a task in each of the clip's stacks, as the person's edits do.
+- The engine posts a clip with `engine clip <file>` (`--stack`, `--source`, `--html`), and rewrites one with `engine clip <file> --id <clip>`. It runs the card check first, as `engine answer` does, and its rewrite is quiet: a rewrite posted without `quiet: true` files a task in each of the clip's documents, as the person's edits do.
 - Everything decided goes into the document, not only into the cards: the document is what is understood; the cards are history. Change the document first, then answer the task with what changed in it.
 - A document says where things stand now, short enough to take in at once. A document about code states its design as the code first: the types and the signatures, a now and an after where something changes.
 - When asked to start a document "with a single clip", the clip is the title they gave, word for word. Write a section only when asked to expand it.
