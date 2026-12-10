@@ -9,7 +9,7 @@
 # is on serve.nu's own routes, as serve.nu reads what this module answers
 # whole before handing it on. Each event's id is the seconds since the stream
 # opened, so a stream that drops and opens again names how long the last one
-# lasted, as its Last-Event-ID in local/access.log.
+# lasted, as its Last-Event-ID in local/server.log.
 use ../fold.nu
 use ../view.nu
 

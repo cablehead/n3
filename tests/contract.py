@@ -923,6 +923,43 @@ def doc_projected(b, port):
     pg.close()
 
 
+def start_log(b, port):
+    # engine start keeps one log, local/server.log: every request a JSON
+    # line with its headers, the user agent among them, and a start adds to
+    # it (n3 #4163). Its own store, port and local folder, so the live
+    # board's log and pid are never touched.
+    k, store, local = 3097, os.path.join(WORK, "log"), os.path.join(WORK, "log-local")
+    for d in (store, local): shutil.rmtree(d, ignore_errors=True)
+    held = subprocess.run(["lsof", "-nP", f"-iTCP:{k}", "-sTCP:LISTEN", "-t"], capture_output=True, text=True).stdout.split()
+    assert not held, f"port {k} is already held, by pid {', '.join(held)}"
+    env = {**os.environ, "N3_PORT": str(k), "N3_STORE": store, "N3_TLS": "", "N3_URL": f"http://127.0.0.1:{k}", "N3_LOCAL": local,
+           "N3_NAMER": os.path.join(N3, "tests", "namer.sh"), "N3_REC": os.path.join(N3, "tests", "rec.sh"), "N3_HAIKU": os.path.join(N3, "tests", "haiku.sh")}
+    engine = lambda cmd: subprocess.run(["nu", "-c", f"use engine.nu; engine {cmd}"], cwd=N3, capture_output=True, text=True, env=env, timeout=180)
+    pidfile, log = os.path.join(local, "server.pid"), os.path.join(local, "server.log")
+    def ours():
+        # the pid engine start wrote in this check's own folder, still on this check's port
+        pid = open(pidfile).read().strip() if os.path.exists(pidfile) else ""
+        return pid if pid and pid in subprocess.run(["lsof", "-nP", f"-iTCP:{k}", "-sTCP:LISTEN", "-t"], capture_output=True, text=True).stdout.split() else ""
+    def visit(ua):
+        urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{k}/", headers={"user-agent": ua}), timeout=30).read()
+    try:
+        r = engine("start")
+        assert ours(), f"engine start left no board of its own on {k}: {r.stdout}{r.stderr}"
+        visit("ContractLog/1.0 first")
+        # a reload stops the board by its pid file, so only once that file is this check's own
+        r = engine("reload")
+        assert ours(), f"the board didn't start again on {k}: {r.stdout}{r.stderr}"
+        visit("ContractLog/1.0 second")
+        def logged():
+            lines = [json.loads(l) for l in open(log) if l.strip()]
+            uas = [x["request"]["headers"].get("user-agent", "") for x in lines if x.get("message") == "request"]
+            return len([x for x in lines if x.get("message") == "started"]) == 2 and "ContractLog/1.0 first" in uas and "ContractLog/1.0 second" in uas
+        until(logged, "local/server.log isn't one JSON line a request, with the user agent, kept across a start")
+    finally:
+        pid = ours()
+        if pid: os.kill(int(pid), signal.SIGTERM)
+
+
 def start_stopped(b, port):
     # the actor that draws the columns, stopped by an error, is started again
     # with the board, which otherwise stays blank (n3 #4977): its own store and port
@@ -2460,7 +2497,7 @@ def pages_draw(b, port):
 CHECKS = {"board.draws": board_draws, "pages.draw": pages_draw, "send.new": send_new, "share.target": share_target, "share.screenshots": share_screenshots, "paisho.ink": paisho_ink, "penstar.fastink": penstar_fastink, "penstar.page": penstar_page, "penstar.count": penstar_count, "penstar.read": penstar_read, "penstar.tables": penstar_tables, "penstar.end": penstar_end, "penstar.new": penstar_new, "penstar.live": penstar_live, "iphone.page": iphone_page, "request.ua": request_ua, "iphone.search": iphone_search, "respond.inflight": respond_inflight, "card.update": card_update, "card.shape": card_shape, "ask.pick": ask_pick,
           "followup.menu": followup_menu, "menu.room": menu_room, "menu.pick": menu_pick, "menu.ghost": menu_ghost, "menu.slide": menu_slide, "clear.leaves": clear_leaves, "clear.note": clear_note, "clear.place": clear_place, "stash.returns": stash_returns, "tag.filter": tag_filter, "tag.prefix": tag_prefix, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
           "board.idle": board_idle, "board.quiet": board_quiet, "focus.document": focus_document, "focus.inplace": focus_inplace, "stack.diff": stack_diff, "tab.focus": tab_focus, "tabs.glide": tabs_glide, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.head": keys_head, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.filter": find_filter, "find.engine": find_engine, "drafts.column": drafts_column, "recent.undo": recent_undo, "engine.inflight": engine_inflight, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "bookmark": bookmark, "numbers.made": numbers_made, "rename.doc": rename_doc, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "clip.far": clip_far, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "thread.tab": thread_tab,
-          "doc.title": doc_title, "doc.projected": doc_projected, "live.column": live_column, "live.move": live_move, "row.still": row_still, "view.gap": view_gap, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "clip.still": clip_still, "clip.retype": clip_retype, "design.draws": design_draws, "chart.palette": chart_palette, "board.window": board_window, "board.slide": board_slide, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "treemap.zoom": treemap_zoom, "treemap.links": treemap_links, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "card.html": card_html, "table.typed": table_typed, "start.kept": start_kept, "start.stopped": start_stopped, "real.store": real_store}
+          "doc.title": doc_title, "doc.projected": doc_projected, "live.column": live_column, "live.move": live_move, "row.still": row_still, "view.gap": view_gap, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "clip.still": clip_still, "clip.retype": clip_retype, "design.draws": design_draws, "chart.palette": chart_palette, "board.window": board_window, "board.slide": board_slide, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "treemap.zoom": treemap_zoom, "treemap.links": treemap_links, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "card.html": card_html, "table.typed": table_typed, "start.kept": start_kept, "start.stopped": start_stopped, "start.log": start_log, "real.store": real_store}
 
 
 def main():

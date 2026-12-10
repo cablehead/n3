@@ -24,6 +24,8 @@
 #   N3_TLS    a PEM with the certificate and its key, to serve https;
 #             default ~/.config/n3/combined.pem when it exists, else http
 #   N3_URL    where the board is reached from here (from the port and TLS)
+#   N3_LOCAL  this host's own folder: the board's log and pid, the cursor,
+#             the engine's process list (./local, beside this file)
 #   N3_PYTHON a Python with Playwright and its WebKit, for engine contract
 #             (~/.local/share/webkit-test/bin/python when it exists)
 
@@ -42,7 +44,7 @@ export def settings []: nothing -> record {
     store: ($env.N3_STORE? | default ($here | path join store))
     tls: $tls
     url: ($env.N3_URL? | default $"($scheme)://127.0.0.1:($port)")
-    local: ($here | path join local)
+    local: ($env.N3_LOCAL? | default ($here | path join local))
   }
 }
 
@@ -50,7 +52,7 @@ export def settings []: nothing -> record {
 # started it. macOS has no setsid command, so perl's POSIX::setsid does it
 # there.
 def --wrapped detach [log: string, ...cmd: string]: nothing -> int {
-  with-env {N3_LOG: $log} { ^sh -c 'if command -v setsid > /dev/null; then set -- setsid "$@"; else set -- perl -MPOSIX -e "POSIX::setsid(); exec @ARGV or die" "$@"; fi; "$@" > "$N3_LOG" 2>&1 < /dev/null & echo $!' sh ...$cmd } | str trim | into int
+  with-env {N3_LOG: $log} { ^sh -c 'if command -v setsid > /dev/null; then set -- setsid "$@"; else set -- perl -MPOSIX -e "POSIX::setsid(); exec @ARGV or die" "$@"; fi; "$@" >> "$N3_LOG" 2>&1 < /dev/null & echo $!' sh ...$cmd } | str trim | into int
 }
 
 def alive [pid: int]: nothing -> bool { ps | where pid == $pid | is-not-empty }
@@ -67,7 +69,10 @@ export def start [] {
   cd $s.here
   let http_nu = which http-nu | get 0?.path | default http-nu
   let tls = if ($s.tls | is-empty) { [] } else { [--tls $s.tls] }
-  let pid = detach $log $http_nu --datastar --services ...$tls --store $s.store $"127.0.0.1:($s.port)" serve.nu
+  # One log, local/server.log, as JSON lines: every request, with its
+  # headers, so the user agent tells your devices apart (n3 #4163). A start
+  # adds to it.
+  let pid = detach $log $http_nu --datastar --services --log-format jsonl ...$tls --store $s.store $"127.0.0.1:($s.port)" serve.nu
   $pid | into string | save -f ($s.local | path join server.pid)
   for _ in 1..60 {
     if (answering $s) { print $"n3 on ($s.url), pid ($pid), log ($log)"; return }

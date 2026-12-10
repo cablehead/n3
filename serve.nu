@@ -261,16 +261,6 @@ def form-parts [body: binary, ctype: string]: nothing -> list {
     }
   } | compact
 }
-# Every request reaches the board from 127.0.0.1, as pai-sho forwards a
-# peer's, so the access log's user agent is what tells the devices apart.
-const ACCESS = path self local/access.log
-def access [req: record] {
-  let q = $req.query | url build-query
-  let path = if ($q | is-empty) { $req.path } else { $"($req.path)?($q)" }
-  let ua = $req.headers | get -o user-agent | default "-"
-  let last = $req.headers | get -o last-event-id | if $in == null { "" } else { $" last-event-id=($in)" }
-  try { mkdir ($ACCESS | path dirname); $"(date now | format date '%Y-%m-%dT%H:%M:%S%z') ($req.method) ($path)($last) ($ua)\n" | save --append $ACCESS }
-}
 def ua-of [req: record]: nothing -> string { $req.headers | get -o user-agent | default "" }
 
 # Recent… (n3 #2873) lists the changes made on the board's pages, newest
@@ -393,18 +383,18 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
   let raw = try { $body | default "" | if ($in | describe) == binary { decode utf-8 } else { into string } } catch { "" }
   let id = $req.path | parse -r '^/[a-z]+/(?<id>\d+)$' | get 0?.id
   let to = if $req.method == "GET" { old-place $req } else { null }
-  if $to != null { access $req; return (null | metadata set { merge {'http.response': {status: 302 headers: {location: $to}}} }) }
+  if $to != null { return (null | metadata set { merge {'http.response': {status: 302 headers: {location: $to}}} }) }
   # The Penstar and the iPhone have pages of their own (penstar/, iphone/).
   # A request they have no route for falls through to the board's routes.
   if (penstar is-penstar $req) {
     let r = penstar route $req
-    if $r != null { access $req; return $r }
+    if $r != null { return $r }
   }
   if (iphone is-iphone $req) {
     let r = iphone route $req {|| live-rows } $CSS_REV {|q| search find $q }
-    if $r != null { access $req; return $r }
+    if $r != null { return $r }
   }
-  if $req.method == "GET" and $req.path =~ '^/(\d+(/\d+)?)?$' { access $req; return (page ($req.query | get -o f) $req.path) }
+  if $req.method == "GET" and $req.path =~ '^/(\d+(/\d+)?)?$' { return (page ($req.query | get -o f) $req.path) }
   match [$req.method ($req.path | str replace -r '/\d+$' '/:id')] {
     # Old addresses, still in cards' "sent from" links and in pages opened
     # before the board moved.
@@ -431,7 +421,6 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
     # A page POSTs /heartbeat and reads its beat back on this stream
     # (base.html). The stream sends a beat of its own the moment it opens.
     ["GET" "/sse"] => {
-      access $req
       let fk = filter-key ($req.query | get -o f)
       let vid = $req.query | get -o v | default "" | into string
       let first = board-rows (filter-of $fk)
@@ -510,12 +499,11 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
       }
       null | metadata set { merge {'http.response': {status: 204}} }
     }
-    ["GET" "/penstar/sse"] => { access $req; penstar live ($req.query | get -o at | default "/") ($req.query | get -o after | default "") }
-    ["GET" "/iphone/sse"] => { access $req; iphone live ($req.query | get -o at | default "") $BOOT }
-    ["GET" "/iphone/search"] => { access $req; iphone found $req {|q| search find $q } }
+    ["GET" "/penstar/sse"] => { penstar live ($req.query | get -o at | default "/") ($req.query | get -o after | default "") }
+    ["GET" "/iphone/sse"] => { iphone live ($req.query | get -o at | default "") $BOOT }
+    ["GET" "/iphone/search"] => { iphone found $req {|q| search find $q } }
     # The Penstar's test of a stream: a count, once a second.
     ["GET" "/count/sse"] => {
-      access $req
       generate {|i| if $i > 1 { sleep 1sec }; {out: {id: ($i | into string) data: ($i mod 100 | fill -a r -c '0' -w 2)} next: ($i + 1)} } 1 | to sse
     }
     ["GET" "/ping"] | ["HEAD" "/ping"] => { null | metadata set { merge {'http.response': {status: 204 headers: {'cache-control': 'no-store'}}} } }
