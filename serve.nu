@@ -71,7 +71,8 @@ def text-diff [a: string, b: string]: nothing -> string {
 # the stylesheet's version: a hash of board.css as this server started, so
 # a page asks for it again after a change lands; /sse sends the link, so an
 # open page takes up a new stylesheet when it reconnects (n3 #1454)
-let CSS_REV = open --raw ($DIR | path join www board.css) | hash md5 | str substring 0..<8
+# the static/ cache-buster: what the pages load from www/ that changes
+let CSS_REV = [board.css send-files.js] | each {|f| open --raw ($DIR | path join www $f) } | str join | hash md5 | str substring 0..<8
 def css-link []: nothing -> string { $'<link id="board-css" rel="stylesheet" href="/static/board.css?v=($CSS_REV)">' }
 # a new id each start, as n2's boot id: a page on an old stream reopens it
 let BOOT = random chars --length 8

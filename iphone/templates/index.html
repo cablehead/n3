@@ -31,8 +31,17 @@
 <body>
 <header class="phone-head"><a href="/" class="brand">n3</a></header>
 <div id="live" data-init="@get('{{ sse }}', {retry: 'always', openWhenHidden: true})">{{ thread | safe }}</div>
+<script src="/static/send-files.js?v={{ rev }}"></script>
 <script>
   (() => {
+    // a request in the home's list opens its thread from anywhere on it, as
+    // its name does; a link, a button or a player on its card does its own
+    // thing (n3 #3886)
+    document.addEventListener('click', (e) => {
+      const t = e.target.closest('#home-list .transclusion');
+      if (!t || e.target.closest('a[href], button, summary, input, video, audio, media-controller') || getSelection().toString()) return;
+      location.href = t.querySelector('.transclusion-head').href;
+    });
     // An old link to a thread (/requests/#t-N) opens that thread here, at
     // its path (n3 #3191); the server never sees what follows #.
     document.addEventListener('click', (e) => {

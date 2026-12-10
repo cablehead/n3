@@ -404,6 +404,13 @@ def iphone_page(b, port):
     # a card added to the thread reaches the page on its stream (n3 #3886)
     respond(port, t, {"text": "**A second answer, sent while the page is open.**", "status": "done"})
     until(lambda: "A second answer, sent while the page is open" in (pg.evaluate("document.getElementById('thread')?.textContent") or ""), "a new card didn't reach the iPhone page without a reload")
+    # a picture pasted into the box to follow up goes with the words (n3 #3886)
+    pg.evaluate("""() => { const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='), c => c.charCodeAt(0)); const dt = new DataTransfer(); dt.items.add(new File([png], 'image.png', {type: 'image/png'})); document.querySelector('#thread .lone-follow input:not([type=hidden])').dispatchEvent(new ClipboardEvent('paste', {clipboardData: dt, bubbles: true, cancelable: true})); }""")
+    until(lambda: pg.query_selector("#thread .lone-follow .send-chips .chip img") is not None, "a picture pasted on the iPhone showed no chip")
+    text = f"a picture from the phone {time.time()}"
+    pg.fill("#thread .lone-follow input:not([type=hidden])", text); pg.press("#thread .lone-follow input:not([type=hidden])", "Enter")
+    sent = until(lambda: next((c for c in cards(port) if c["text"] == text), None), "the follow-up with a picture wasn't sent from the iPhone")
+    assert sent.get("images"), "the picture pasted on the iPhone didn't go with the follow-up"
     # the home (n3 #3886): a box for a new request, a search, the pinned
     # threads as summaries, the newest requests as their first cards
     pinned = request(port, "a thread pinned on the phone")
@@ -415,6 +422,9 @@ def iphone_page(b, port):
     assert pg.query_selector(f'#home-list a.thread-summary[href="/{pinned}"]') is not None, "the pinned thread isn't on the iPhone home"
     first = pg.evaluate("document.querySelector('#home-list .transclusion .card')?.textContent || ''")
     assert "the newest request, on the phone's home" in first, f"the newest request isn't the first card on the iPhone home: {first[:80]!r}"
+    # a tap anywhere on a request's card opens its thread (n3 #3886)
+    pg.click("#home-list .transclusion .card .text")
+    until(lambda: pg.evaluate("location.pathname") == f"/{newest}", "tapping a request's card on the iPhone home didn't open its thread")
     ctx.close()
 
 def iphone_search(b, port):
