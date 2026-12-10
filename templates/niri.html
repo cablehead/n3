@@ -284,6 +284,10 @@
         // waits a frame to decide.
         requestAnimationFrame(() => {
           if (box.querySelector(`.niri-col[data-thread="${c.dataset.thread}"]:not(.gone)`)) return;
+          // The Actions menu waits in the slot of the column it last opened
+          // in, but it isn't the column's: it stays behind with its id, or
+          // the ghost would take the id its look hangs on (n3 #4887).
+          if (c.contains(menuEl)) footEl.prepend(menuEl);
           c.removeAttribute('id'); for (const x of c.querySelectorAll('[id]')) x.removeAttribute('id');
           c.classList.add('gone'); c.classList.remove('here');
           c.style.left = `${was - row.getBoundingClientRect().left - row.clientLeft + row.scrollLeft}px`;
