@@ -226,7 +226,10 @@
     const middle = () => {
       const all = cols(), row = all[0]?.parentElement; if (!row) return here;
       const mid = (slideTo ?? row.scrollLeft) + row.clientWidth / 2;
-      return all.find((c) => c.offsetLeft <= mid && mid < c.offsetLeft + c.offsetWidth)?.dataset.thread || here;
+      // A middle on the strip between two columns counts as the column after
+      // it. Falling back to the column you're on, which can be far from
+      // what's on screen, emptied the columns you were looking at (n3 #4362).
+      return all.find((c) => mid < c.offsetLeft + c.offsetWidth)?.dataset.thread || here;
     };
     const tell = () => {
       const view = box.dataset.view, focus = middle(); if (!view || !focus) return;
