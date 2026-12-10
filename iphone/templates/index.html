@@ -35,37 +35,14 @@
   @container (max-width: 40rem) { #live > .lone-thread { padding-inline: 0; } #live > .lone-thread > :not(.card) { padding-inline: var(--size-0); } }
 </style>
 </head>
-<body data-signals:beat__ifmissing="''">
+<body data-signals:beat__ifmissing="''" data-stream>
 <span hidden data-effect="$beat && window.n3Beat && window.n3Beat($beat)"></span>
 <header class="phone-head"><a href="/" class="brand">n3</a><button type="button" class="phone-new" id="compose-open">New request</button><span id="conn" class="conn" role="status" aria-live="polite" title="connection to the server: a beat every 3 seconds, timed through the page's stream"><span class="dot"></span><span class="word">connecting</span><span class="ms"></span></span></header>
 {{ compose | safe }}
 <div id="live" data-init="@get('{{ sse }}', {retry: 'always', openWhenHidden: true})">{{ thread | safe }}</div>
 <script src="/static/send-files.js?v={{ rev }}"></script>
+<script src="/static/conn.js?v={{ rev }}"></script>
 <script>
-  // The connection's status and its round trip, as on the board (n3 #4065):
-  // a beat posted every 3 seconds comes back out on the page's stream.
-  // Over 600 ms it's slow; no echo for 9 seconds, the stream is stuck; two
-  // beats that fail, or the stream failing, not connected.
-  (() => {
-    const el = document.getElementById('conn'), word = el.querySelector('.word'), ms = el.querySelector('.ms');
-    const beats = new Map(); let misses = 0, lastEcho = performance.now(), last = null;
-    const show = (state, text, t) => { el.dataset.state = state; word.textContent = text; ms.textContent = t == null ? '' : `${t}ms`; };
-    window.n3Beat = (n) => {
-      const now = performance.now();
-      if (String(n).startsWith('open:')) { lastEcho = now; misses = 0; show(last > 600 ? 'slow' : 'live', last > 600 ? 'slow' : 'live', last); return; }
-      const t0 = beats.get(n); if (t0 == null) return; beats.delete(n);
-      last = Math.round(now - t0); lastEcho = now; misses = 0;
-      show(last > 600 ? 'slow' : 'live', last > 600 ? 'slow' : 'live', last);
-    };
-    const beat = () => {
-      const n = Math.random().toString(36).slice(2, 10); beats.set(n, performance.now()); if (beats.size > 20) beats.delete(beats.keys().next().value);
-      fetch('/heartbeat', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({n})})
-        .then((r) => { if (!r.ok) throw new Error(r.status); }).catch(() => { misses += 1; if (misses >= 2) show('down', 'not connected'); });
-      if (misses < 2 && performance.now() - lastEcho > 9000) show('slow', 'stream stuck');
-    };
-    document.addEventListener('datastar-fetch', (e) => { if (['error', 'retrying', 'retries-failed'].includes(e.detail?.type)) { misses = 2; show('down', 'not connected'); } });
-    beat(); setInterval(beat, 3000);
-  })();
   (() => {
     const box = document.getElementById('compose');
     document.getElementById('compose-open').addEventListener('click', () => { box.showModal(); box.querySelector('textarea').focus(); });
