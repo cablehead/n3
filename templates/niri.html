@@ -448,8 +448,25 @@
     let fromFoot = 0, slides = 0;
     const footOf = () => { const c = menuEl.parentElement?.closest('.niri-col'), s = c && scroller(c); return s !== c ? s : null; };
     const footGap = (s) => s.scrollHeight - s.clientHeight - s.scrollTop;
-    box.addEventListener('scroll', (e) => { if (e.target === footOf()) fromFoot = footGap(e.target); }, true);
-    const fit = () => { const s = footOf(); if (s && footGap(s) !== fromFoot) s.scrollTop = s.scrollHeight - s.clientHeight - fromFoot; };
+    // With a card picked, the menu opens under it instead: the column
+    // scrolls so the card's foot sits one gap above the menu, the room
+    // between two cards, as far as the column scrolls. The card stays there
+    // as the menu grows and shrinks, until you scroll the column yourself or
+    // the menu closes (n3 #5094). As the menu slides open, the column scrolls
+    // once, to where the card sits when the menu is all the way up.
+    let pin = '', pinTop = -1;
+    const pinned = (s) => {
+      const k = pin && s.querySelector(`#${CSS.escape(pin)}`), c = slotCol(); if (!k || !c) return null;
+      const d = getComputedStyle(k.closest('.doc-card') || k), gap = Math.max(parseFloat(d.marginTop) || 0, parseFloat(d.marginBottom) || 0);
+      const rise = Math.max(0, Math.min(menuEl.scrollHeight, cap(c)) - menuEl.offsetHeight);
+      return Math.min(s.scrollHeight - s.clientHeight + rise, Math.max(0, Math.round(s.scrollTop + k.getBoundingClientRect().bottom + gap + rise - s.getBoundingClientRect().bottom)));
+    };
+    box.addEventListener('scroll', (e) => { if (e.target !== footOf()) return; if (pin && Math.abs(e.target.scrollTop - pinTop) > 1) pin = ''; fromFoot = footGap(e.target); }, true);
+    const fit = () => {
+      const s = footOf(); if (!s) return;
+      const t = pinned(s); if (t != null) { if (Math.abs(s.scrollTop - t) > 1) s.scrollTop = t; pinTop = s.scrollTop; return; }
+      if (footGap(s) !== fromFoot) s.scrollTop = s.scrollHeight - s.clientHeight - fromFoot;
+    };
     new ResizeObserver(fit).observe(menuEl);
     // As it slides, its rows keep their place over the footer, so it rises
     // out of the footer and pushes the cards up, and sinks back into it,
@@ -736,6 +753,7 @@
     let menuFor = '';
     const close = () => {
       if (menuEl.hidden) return;
+      pin = '';
       const c = slotCol(); if (c) held = menuEl.scrollTop + room(c);
       menuEl.hidden = true; menuEl.classList.remove('from-chip');
       const t = mIn.value; mIn.value = '';
@@ -771,7 +789,12 @@
     const open = (mode, chip) => {
       // A row opening a mode keeps the menu open; run() keeps what was typed.
       if (!menuEl.hidden && !running) close();
+      // The picked card is pinned only when it's in view and the column
+      // isn't at its foot: at the foot, the foot stays just above the menu,
+      // so a card that arrives lands there (menu.room).
       seat(chip);
+      const pk = !chip && pickedCard(), ps = footOf(), pr = pk?.getBoundingClientRect(), sr = ps?.getBoundingClientRect();
+      pin = (pk && ps && footGap(ps) > 1 && pr.bottom > sr.top && pr.top < sr.bottom && pk.id) || ''; pinTop = -1;
       menuEl.hidden = false; sleeping = mode === 'sleep'; finding = mode === 'find'; tagging = adding = moving = renaming = false; filtering = mode === 'filter'; recenting = mode === 'recent'; if (recenting) { recent = null; readRecent(); }
       menuFor = here; mIn.value = mode ? '' : drafts[here] || ''; if (!mode) draftSet(here, '');
       build(); const c = slotCol(); if (c) { held = Math.min(menuEl.scrollHeight, cap(c)); hold(); }

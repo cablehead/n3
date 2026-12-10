@@ -699,6 +699,35 @@ def menu_room(b, port):
     pg.close()
 
 
+def menu_pick(b, port):
+    # With a card picked, the menu opens under it: the column scrolls so the
+    # card's foot sits one gap above the menu, and a scroll of your own lets
+    # go of it (n3 #5094).
+    t = request(port, "a task with a card to pick")
+    ids = [respond(port, t, {"text": f"Card {i}. " + "A line to fill the column. " * 30, "status": "done"}) for i in range(8)]
+    pg = page(b, port, f"#col-{t}")
+    gap = """(id) => { const c = document.querySelector('.niri-col.here'), m = document.getElementById('niri-menu'), k = document.getElementById('c-' + id), s = c.querySelector(':scope > .thread-cards');
+      return {open: !m.hidden, gap: m.getBoundingClientRect().top - k.getBoundingClientRect().bottom, want: parseFloat(getComputedStyle(k).marginTop), top: s.scrollTop}; }"""
+    pg.click(f"#c-{ids[2]} .card-head .who")
+    # the picked card in view, near the column's foot, with the column not at its own foot
+    pg.evaluate(f"() => {{ const s = document.querySelector('.niri-col.here > .thread-cards'), k = document.getElementById('c-{ids[2]}'); s.scrollTop += k.getBoundingClientRect().bottom - s.getBoundingClientRect().bottom + 40; }}")
+    pg.wait_for_timeout(300)
+    pg.keyboard.press("Meta+u")
+    until(lambda: (lambda r: r["open"] and abs(r["gap"] - r["want"]) < 2)(pg.evaluate(gap, ids[2])), "the picked card isn't one gap above the open menu")
+    pg.evaluate("() => document.querySelector('.niri-col.here > .thread-cards').scrollBy(0, 200)")
+    pg.wait_for_timeout(300)
+    pg.keyboard.type("zz")
+    until(lambda: (lambda r: r["open"] and r["gap"] > 100)(pg.evaluate(gap, ids[2])), "a scroll of your own didn't let go of the picked card")
+    pg.keyboard.press("Escape")
+    # at the column's top, the request above the menu stays where it is
+    pg.evaluate("() => { document.querySelector('.niri-col.here > .thread-cards').scrollTop = 0; }")
+    pg.click(f"#c-{t} .card-head .who")
+    pg.wait_for_timeout(300)
+    pg.keyboard.press("Meta+u")
+    until(lambda: (lambda r: r["open"] and r["top"] == 0 and r["gap"] > 0)(pg.evaluate(gap, t)), "the column moved though it was at its top with the picked card in view")
+    pg.close()
+
+
 def menu_ghost(b, port):
     # a column that leaves the board fades as a ghost with its ids dropped;
     # the menu waiting in its slot stays behind with its id, which its look
@@ -2429,7 +2458,7 @@ def pages_draw(b, port):
 
 
 CHECKS = {"board.draws": board_draws, "pages.draw": pages_draw, "send.new": send_new, "share.target": share_target, "share.screenshots": share_screenshots, "paisho.ink": paisho_ink, "penstar.fastink": penstar_fastink, "penstar.page": penstar_page, "penstar.count": penstar_count, "penstar.read": penstar_read, "penstar.tables": penstar_tables, "penstar.end": penstar_end, "penstar.new": penstar_new, "penstar.live": penstar_live, "iphone.page": iphone_page, "request.ua": request_ua, "iphone.search": iphone_search, "respond.inflight": respond_inflight, "card.update": card_update, "card.shape": card_shape, "ask.pick": ask_pick,
-          "followup.menu": followup_menu, "menu.room": menu_room, "menu.ghost": menu_ghost, "menu.slide": menu_slide, "clear.leaves": clear_leaves, "clear.note": clear_note, "clear.place": clear_place, "stash.returns": stash_returns, "tag.filter": tag_filter, "tag.prefix": tag_prefix, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
+          "followup.menu": followup_menu, "menu.room": menu_room, "menu.pick": menu_pick, "menu.ghost": menu_ghost, "menu.slide": menu_slide, "clear.leaves": clear_leaves, "clear.note": clear_note, "clear.place": clear_place, "stash.returns": stash_returns, "tag.filter": tag_filter, "tag.prefix": tag_prefix, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
           "board.idle": board_idle, "board.quiet": board_quiet, "focus.document": focus_document, "focus.inplace": focus_inplace, "stack.diff": stack_diff, "tab.focus": tab_focus, "tabs.glide": tabs_glide, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.head": keys_head, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.filter": find_filter, "find.engine": find_engine, "drafts.column": drafts_column, "recent.undo": recent_undo, "engine.inflight": engine_inflight, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "bookmark": bookmark, "numbers.made": numbers_made, "rename.doc": rename_doc, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "clip.far": clip_far, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "thread.tab": thread_tab,
           "doc.title": doc_title, "doc.projected": doc_projected, "live.column": live_column, "live.move": live_move, "row.still": row_still, "view.gap": view_gap, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "clip.still": clip_still, "clip.retype": clip_retype, "design.draws": design_draws, "chart.palette": chart_palette, "board.window": board_window, "board.slide": board_slide, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "treemap.zoom": treemap_zoom, "treemap.links": treemap_links, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "card.html": card_html, "table.typed": table_typed, "start.kept": start_kept, "start.stopped": start_stopped, "real.store": real_store}
 
