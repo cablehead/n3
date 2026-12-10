@@ -184,6 +184,17 @@
       row.scrollTo({left, behavior: smooth ? 'smooth' : 'auto'});
     };
     const scroller = (c) => c.querySelector(':scope > :is(.stack-clips, .thread-cards)') || c;
+    // a card brought into view in its own column, up or down only, leaving
+    // its scroll-margin. scrollIntoView would scroll the row too, and undo
+    // the slide that puts a column you went to in the middle (n3 #4338). A
+    // card above the view, or taller than it, shows from its top; one below
+    // it, at the view's foot.
+    const reveal = (k, behavior) => {
+      const s = scroller(k.closest('.niri-col')), r = k.getBoundingClientRect(), v = s.getBoundingClientRect(), m = getComputedStyle(k);
+      const top = r.top - parseFloat(m.scrollMarginTop) - v.top, foot = r.bottom + parseFloat(m.scrollMarginBottom) - v.bottom;
+      const dy = top < 0 || foot - top > v.height ? top : Math.max(foot, 0);
+      if (dy) s.scrollBy({top: dy, behavior});
+    };
     // a column's cards, in order; a stack's head comes first: picked, a
     // request is about the whole stack rather than one clip (n2 #13971)
     // a projected document's clips each sit in their comparison (n3 #2669)
@@ -607,7 +618,7 @@
     const land = (h) => {
       if (h.clip == null) return;
       const c = document.getElementById(`nc-${h.target}`); if (!c) return;
-      const pick = (k) => { cardPick = k.id; markCard(); if (!h.dropped) window.n3ShowVersion?.(k, h.version); k.scrollIntoView({block: 'nearest'}); };
+      const pick = (k) => { cardPick = k.id; markCard(); if (!h.dropped) window.n3ShowVersion?.(k, h.version); reveal(k, 'auto'); };
       const k = document.getElementById(`c-${h.clip}`);
       if (k || !h.dropped) { if (k) pick(k); return; }
       const ids = [...c.querySelectorAll(':scope > .stack-clips > .doc-card > .card')].map((x) => +x.id.slice(2));
@@ -916,7 +927,7 @@
       // page opened at a card (a notification's link) stayed at the column's
       // newest (n3 #661). A page just loaded jumps too.
       const id = card.closest('.niri-col').dataset.thread, moved = id !== here; go(id);
-      cardPick = card.id; markCard(); card.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: jump || moved ? 'auto' : 'smooth'});
+      cardPick = card.id; markCard(); reveal(card, jump || moved ? 'auto' : 'smooth');
     };
     // a card by its number alone, as an old link names one (#N can be any
     // card, n3 #243): in its own column first, else wherever it is

@@ -1324,6 +1324,13 @@ def clip_link(b, port):
     # the document is on the board: the link goes to its column, at the clip
     pg.click(f'#c-{k} a[href="/{s}/{far}"]'); pg.wait_for_timeout(800)
     until(at_clip, "a link to a clip in an open document didn't go to the clip")
+    # and its column is in the middle of the window, as far as the row's
+    # ends allow, where H and L put one (n3 #4338): bringing the clip into
+    # view used to scroll the row too, leaving the column at the window's edge
+    middle = lambda: pg.evaluate(f"""(() => {{ const c = document.getElementById('nc-s{s}'), row = c.parentElement, all = [...row.querySelectorAll('.niri-col:not(.gone)')], gap = parseFloat(getComputedStyle(row).columnGap) || 0;
+      const lo = all[0].offsetLeft - gap, hi = all.at(-1).offsetLeft + all.at(-1).offsetWidth + gap - row.clientWidth;
+      return Math.abs(row.scrollLeft - Math.max(lo, Math.min(hi, c.offsetLeft + (c.offsetWidth - row.clientWidth) / 2))) < 2; }})()""")
+    until(middle, "a link to a clip didn't put its document's column in the middle of the window")
     assert pg.evaluate("location.pathname") == f"/{s}/{far}", "the clip isn't the place in the address"
     # the document is closed: the link opens it, at the clip
     pg.go_back(); pg.wait_for_timeout(500)
