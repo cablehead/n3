@@ -410,6 +410,9 @@ def iphone_page(b, port):
     pg.evaluate("scrollTo(0, 0)"); pg.wait_for_timeout(200); pg.evaluate("window.scrollBy(0, 400)"); pg.wait_for_timeout(300)
     head = pg.evaluate("(() => { const h = document.querySelector('.phone-head'), r = h.getBoundingClientRect(); return {top: Math.round(r.top), home: h.querySelector('a[href=\"/\"]') !== null, ms: document.getElementById('conn').textContent}; })()")
     assert head["top"] == 0 and head["home"] and re.search(r"live\s*\d+ms", head["ms"]), f"the iPhone header isn't at the top with the way home and the round trip: {head}"
+    # in flight, so nothing but the follow-up's own answer frees its box (n3 #4074)
+    respond(port, t, {"text": "Working on it, from the phone's test.", "status": "in-flight"})
+    until(lambda: pg.evaluate("document.getElementById('thread')?.dataset.lane") == "moving", "the iPhone thread didn't redraw as moving")
     # a picture pasted into the box to follow up goes with the words (n3 #3886)
     pg.evaluate("""() => { const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='), c => c.charCodeAt(0)); const dt = new DataTransfer(); dt.items.add(new File([png], 'image.png', {type: 'image/png'})); document.querySelector('#thread .lone-follow input:not([type=hidden])').dispatchEvent(new ClipboardEvent('paste', {clipboardData: dt, bubbles: true, cancelable: true})); }""")
     until(lambda: pg.query_selector("#thread .lone-follow .send-chips .chip img") is not None, "a picture pasted on the iPhone showed no chip")
@@ -417,6 +420,11 @@ def iphone_page(b, port):
     pg.fill("#thread .lone-follow input:not([type=hidden])", text); pg.press("#thread .lone-follow input:not([type=hidden])", "Enter")
     sent = until(lambda: next((c for c in cards(port) if c["text"] == text), None), "the follow-up with a picture wasn't sent from the iPhone")
     assert sent.get("images"), "the picture pasted on the iPhone didn't go with the follow-up"
+    # sent, the box is free again, even in a thread still moving (n3 #4074)
+    until(lambda: not pg.evaluate("document.getElementById('thread').classList.contains('busy')"), "the iPhone thread stayed busy after its follow-up was sent")
+    # upright, a thread's cards run edge to edge, unframed (n3 #4072)
+    edge = pg.evaluate("(() => { const c = document.querySelector('#thread .card.response'), s = getComputedStyle(c), r = c.getBoundingClientRect(); return {border: s.borderLeftWidth, left: Math.round(r.left), right: Math.round(r.right), w: innerWidth}; })()")
+    assert edge["border"] == "0px" and edge["left"] == 0 and edge["right"] == edge["w"], f"the iPhone thread's cards aren't edge to edge, unframed: {edge}"
     # the home (n3 #3886): a box for a new request, a search, the pinned
     # threads as summaries, the newest requests as their first cards
     pinned = request(port, "a thread pinned on the phone")

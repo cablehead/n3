@@ -30,6 +30,8 @@
      still sits below. */
   .phone-head { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: var(--size-0); padding: calc(env(safe-area-inset-top) + var(--size--1)) var(--size-0) var(--size--1); border-bottom: var(--border-width-1) solid var(--neutral-4); background: var(--neutral-2); }
   #live > :is(.lone-thread, .phone-home) { padding: var(--size-0); margin: 0; }
+  /* a thread's cards run edge to edge, upright (board.css, n3 #4072) */
+  @container (max-width: 40rem) { #live > .lone-thread { padding-inline: 0; } #live > .lone-thread > :not(.card) { padding-inline: var(--size-0); } }
 </style>
 </head>
 <body data-signals:beat__ifmissing="''">

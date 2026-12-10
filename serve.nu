@@ -587,8 +587,10 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
       if $text != "" { .append n3.request --meta ($meta | merge {re: ($id | into int) images: (images $s $"fu($id)") at: (now)}) | ignore }
       # the box empties once its text is taken, as the request box does: left
       # in it, the text came back with the box after the answer, the pencil
-      # counted it unsent, and it could be sent twice (n3 #394)
-      {$"fu($id)": "" $"fu($id)_images": ""} | to datastar-patch-signals | to sse
+      # counted it unsent, and it could be sent twice (n3 #394); and the box
+      # is free again, as the request box is once its text is taken: a thread
+      # still moving redraws with nothing that frees it (n3 #4074)
+      {$"fu($id)": "" $"fu($id)_images": "" $"fu($id)_busy": false} | to datastar-patch-signals | to sse
     }
     ["POST" "/answer/:id"] => {
       let s = $raw | signals $req

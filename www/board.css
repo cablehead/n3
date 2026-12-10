@@ -35,6 +35,16 @@
    is the whole card. */
 .thread .card-head:only-child { margin-bottom: calc(-1 * var(--size--1)); border-bottom: 0; border-radius: 5px; }
 .thread .card.response, .thread .card.request.followup { margin: 6px 0 0 var(--size-3); }
+/* One thread alone at a phone's width, held upright (n3 #4072): its cards
+   run edge to edge with no frame and none set in, each card's head the
+   band between them. The column's box is what it measures, so /design's
+   phone shows it too. */
+:has(> .lone-thread) { container-type: inline-size; }
+@container (max-width: 40rem) {
+  .lone-thread .card, .lone-thread .card-head, .lone-thread .card-head:only-child { border-inline: 0; border-radius: 0; }
+  .lone-thread .card { border-block: 0; }
+  .lone-thread .card.response, .lone-thread .card.request.followup { margin: 0; }
+}
 /* A card in a document (```card): one answer on its own, framed as in a
    thread but not set in, since no request sits above it. */
 .thread.doc-card { margin: var(--size-1) 0 var(--size-2); }
