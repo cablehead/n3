@@ -71,7 +71,7 @@ Answer each task on its own card, even when several arrive together. Never clear
 
 ## Stacks and clips
 
-Threads and documents are both **stacks**: each is a column on the board. Cards and clips are both **clips**: a card is a clip in a thread. A stack is an ordered list of clips, of one of two kinds:
+Threads and documents are both **stacks**: each is a column on the board. Stacks hold **clips**. A **card** is a clip drawn as rich HTML, as the board draws every clip, so a document has cards as much as a thread does. A stack is an ordered list of clips, of one of two kinds:
 
 - A **thread** is a line of thought between the person and the engine: the person's request, the engine's responses (an ask when one offers choices), and the person's follow-ups. Its clips stay as they were sent, in the order sent.
 - A **document** is a stack the person and the engine tend together. Its clips are pieces of Markdown (or `html`), edited in place, each edit a new version, and they stand in the order they were put. Editing a clip starts a thread in that document with the diff.
