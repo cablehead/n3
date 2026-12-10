@@ -967,7 +967,9 @@ def whole(b, port, col, ids, at):
     until(lambda: pg.evaluate(f"document.getElementById('nc-{col}').classList.contains('here')") and picked() == head, f"a redraw that reset the classes left {col} or its head unmarked")
     # J from the head picks the first clip or card (n3 #4114)
     pg.keyboard.press("j"); until(lambda: picked() == ids[0], f"J from the head didn't pick the first, in {col}: {picked()}")
-    if len(ids) > 1: pg.keyboard.press("k"); until(lambda: picked() == ids[0], f"K from the second didn't pick the first in {col}: {picked()}")
+    if len(ids) > 1:
+        pg.keyboard.press("j"); until(lambda: picked() == ids[1], f"J from the first didn't pick the second in {col}: {picked()}")
+        pg.keyboard.press("k"); until(lambda: picked() == ids[0], f"K from the second didn't pick the first in {col}: {picked()}")
     pg.keyboard.press("k"); until(lambda: picked() == head, f"K from the first didn't pick {col} whole: {picked()}")
     pg.close()
 
@@ -1536,7 +1538,7 @@ def video_inline(b, port):
 def clip_still(b, port):
     c = json.loads(http(port, "/clips", {"text": "## Count\n\n1 game."}))["id"]
     s = json.loads(http(port, "/stacks", {"name": "Upkeep document", "clips": [int(c)]}))["id"]
-    at = lambda: next(x["at"] for x in json.loads(http(port, "/stacks.json")) if x["id"] == s)
+    at = lambda: next(x["at"] for x in json.loads(http(port, "/stacks.json")) if str(x["id"]) == str(s))
     before = at(); time.sleep(1.1)
     http(port, f"/clips/{c}", {"clip_text": "## Count\n\n2 games.", "quiet": True, "still": True})
     until(lambda: "2 games." in json.loads(http(port, f"/clips.json?only={c}"))[0]["text"], "the still rewrite wasn't kept")
