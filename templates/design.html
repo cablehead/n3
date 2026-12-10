@@ -12,6 +12,9 @@
   body > nav { display: none; }
   /* a phone's story at a phone's width */
   .phone-frame { max-inline-size: 24rem; }
+  /* the phone's full-screen box, held to the frame (n3 #4078) */
+  .phone-frame:has(> .phone-compose) { position: relative; block-size: 36rem; }
+  .phone-frame > .phone-compose[open] { position: absolute; }
   .design-main { display: grid; grid-template-columns: minmax(12rem, 18rem) minmax(0, 1fr); gap: var(--size-2); align-items: start; padding: var(--size-1); }
   .design-nav { position: sticky; top: var(--size-1); display: flex; flex-direction: column; gap: 2px; }
   .design-nav a { display: block; padding: var(--size--2) var(--size--1); border-radius: 6px; color: var(--neutral-1-on); text-decoration: none; }

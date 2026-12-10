@@ -425,13 +425,14 @@ def iphone_page(b, port):
     # upright, a thread's cards run edge to edge, unframed (n3 #4072)
     edge = pg.evaluate("(() => { const c = document.querySelector('#thread .card.response'), s = getComputedStyle(c), r = c.getBoundingClientRect(); return {border: s.borderLeftWidth, left: Math.round(r.left), right: Math.round(r.right), w: innerWidth}; })()")
     assert edge["border"] == "0px" and edge["left"] == 0 and edge["right"] == edge["w"], f"the iPhone thread's cards aren't edge to edge, unframed: {edge}"
-    # the home (n3 #3886): a box for a new request, a search, the pinned
-    # threads as summaries, the newest requests as their first cards
+    # the home (n3 #3886): a search, the pinned threads as summaries, the
+    # newest requests as their first cards; the box for a new request is in
+    # the header (n3 #4078)
     pinned = request(port, "a thread pinned on the phone")
     http(port, "/tag", {"target": pinned, "tag": "pinned"})
     newest = request(port, "the newest request, on the phone's home")
     pg.goto(f"http://127.0.0.1:{port}/")
-    assert pg.query_selector("#home .request-area form.send-box") is not None, "the iPhone home has no box for a new request"
+    assert pg.query_selector("#home form.send-box") is None, "the iPhone home still has a box for a new request"
     assert pg.query_selector("#home .phone-search input") is not None, "the iPhone home has no search"
     assert pg.query_selector(f'#home-list a.thread-summary[href="/{pinned}"]') is not None, "the pinned thread isn't on the iPhone home"
     first = pg.evaluate("document.querySelector('#home-list .transclusion .card')?.textContent || ''")
@@ -439,6 +440,16 @@ def iphone_page(b, port):
     # a tap anywhere on a request's card opens its thread (n3 #3886)
     pg.click("#home-list .transclusion .card .text")
     until(lambda: pg.evaluate("location.pathname") == f"/{newest}", "tapping a request's card on the iPhone home didn't open its thread")
+    # New request, in the header of any page, opens a box over the whole
+    # screen, ready for words; Send files them and opens the thread they
+    # made (n3 #4078)
+    pg.click("#compose-open")
+    box = pg.evaluate("(() => { const d = document.getElementById('compose'), r = d.getBoundingClientRect(); return {open: d.open, top: Math.round(r.top), left: Math.round(r.left), w: Math.round(r.width), h: Math.round(r.height), iw: innerWidth, ih: innerHeight, focus: document.activeElement?.tagName}; })()")
+    assert box["open"] and box["top"] == 0 and box["left"] == 0 and box["w"] == box["iw"] and box["h"] == box["ih"] and box["focus"] == "TEXTAREA", f"New request didn't open a box over the whole screen, ready for words: {box}"
+    words = f"a request written on the phone {time.time()}\nwith a second line"
+    pg.fill("#compose textarea", words); pg.click("#compose form button[type=submit]")
+    made = until(lambda: next((c for c in cards(port) if c["text"] == words), None), "Send in the phone's box didn't file the request")
+    until(lambda: pg.evaluate("location.pathname") == f"/{made['id']}", "Send in the phone's box didn't open the thread it made")
     ctx.close()
 
 def iphone_search(b, port):

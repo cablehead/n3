@@ -28,6 +28,7 @@
      connection's status (n3 #4064, #4065). It reaches up behind the clock,
      so where the page runs under it (pai-sho's full screen) its content
      still sits below. */
+  .phone-head > .phone-new { margin-inline-start: auto; }
   .phone-head { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: var(--size-0); padding: calc(env(safe-area-inset-top) + var(--size--1)) var(--size-0) var(--size--1); border-bottom: var(--border-width-1) solid var(--neutral-4); background: var(--neutral-2); }
   #live > :is(.lone-thread, .phone-home) { padding: var(--size-0); margin: 0; }
   /* a thread's cards run edge to edge, upright (board.css, n3 #4072) */
@@ -36,7 +37,8 @@
 </head>
 <body data-signals:beat__ifmissing="''">
 <span hidden data-effect="$beat && window.n3Beat && window.n3Beat($beat)"></span>
-<header class="phone-head"><a href="/" class="brand">n3</a><span id="conn" class="conn" role="status" aria-live="polite" title="connection to the server: a beat every 3 seconds, timed through the page's stream"><span class="dot"></span><span class="word">connecting</span><span class="ms"></span></span></header>
+<header class="phone-head"><a href="/" class="brand">n3</a><button type="button" class="phone-new" id="compose-open">New request</button><span id="conn" class="conn" role="status" aria-live="polite" title="connection to the server: a beat every 3 seconds, timed through the page's stream"><span class="dot"></span><span class="word">connecting</span><span class="ms"></span></span></header>
+{{ compose | safe }}
 <div id="live" data-init="@get('{{ sse }}', {retry: 'always', openWhenHidden: true})">{{ thread | safe }}</div>
 <script src="/static/send-files.js?v={{ rev }}"></script>
 <script>
@@ -63,6 +65,11 @@
     };
     document.addEventListener('datastar-fetch', (e) => { if (['error', 'retrying', 'retries-failed'].includes(e.detail?.type)) { misses = 2; show('down', 'not connected'); } });
     beat(); setInterval(beat, 3000);
+  })();
+  (() => {
+    const box = document.getElementById('compose');
+    document.getElementById('compose-open').addEventListener('click', () => { box.showModal(); box.querySelector('textarea').focus(); });
+    document.getElementById('compose-close').addEventListener('click', () => box.close());
   })();
   (() => {
     // a request in the home's list opens its thread from anywhere on it, as

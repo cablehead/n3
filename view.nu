@@ -7,14 +7,17 @@ const HERE = path self .
 
 export def esc-html []: string -> string { str replace -a '&' '&amp;' | str replace -a '<' '&lt;' | str replace -a '>' '&gt;' | str replace -a '"' '&quot;' }
 
-export def send-box [sig: string, url: string, placeholder: string, --token, --label: string = "Send"]: nothing -> string {
+# --area: the words in a textarea, lines and all (the iPhone's new request, n3 #4078)
+export def send-box [sig: string, url: string, placeholder: string, --token, --label: string = "Send", --area]: nothing -> string {
   let busy = $"($sig)_busy"
   let post = "@post('" + $url + "')"
   let submit = if $token { "$" + $sig + ".trim() && ($" + $sig + "_token = Math.random().toString(36).slice(2), $" + $busy + " = true, " + $post + ")" } else { "$" + $sig + ".trim() && ($" + $busy + " = true, " + $post + ")" }
   let token_def = if $token { $" data-signals:($sig)_token__ifmissing=\"''\"" } else { "" }
   let images = $"($sig)_images"
   let chips = $"<div class=\"send-chips\" data-ignore-morph data-effect=\"$($images) === '' && el.dispatchEvent\(new CustomEvent\('n3-chips-clear', {bubbles: true}\)\)\"></div><input type=\"hidden\" data-bind:($images)>"
-  $"<form class=\"send-box\" data-signals:($sig)__ifmissing=\"''\" data-signals:($images)__ifmissing=\"''\"($token_def) data-on:submit=\"($submit)\">($chips)<input data-bind:($sig) data-attr:disabled=\"$($busy)\" autocapitalize=\"off\" autocorrect=\"off\" autocomplete=\"off\" placeholder=\"($placeholder)\" aria-label=\"($placeholder)\"><button type=\"submit\" data-attr:disabled=\"$($busy)\">($label)</button></form>"
+  let words = $"data-bind:($sig) data-attr:disabled=\"$($busy)\" autocapitalize=\"off\" autocorrect=\"off\" autocomplete=\"off\" placeholder=\"($placeholder)\" aria-label=\"($placeholder)\""
+  let field = if $area { $"<textarea ($words)></textarea>" } else { $"<input ($words)>" }
+  $"<form class=\"send-box\" data-signals:($sig)__ifmissing=\"''\" data-signals:($images)__ifmissing=\"''\"($token_def) data-on:submit=\"($submit)\">($chips)($field)<button type=\"submit\" data-attr:disabled=\"$($busy)\">($label)</button></form>"
 }
 export def busy-area [...sigs: string]: nothing -> string {
   let defs = $sigs | each {|s| $"data-signals:($s)_busy=\"false\"" } | str join " "

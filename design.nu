@@ -96,7 +96,8 @@ export const CATALOG = [
   {slug: "fork" title: "fork" desc: "a new thread forked from a card or a clip: the stack it came from, up to that card or clip, shown above what is written in it."}
   {slug: "attachments" title: "attachments" desc: "pictures and files sent with a request: a picture drawn, a file as a plate to download."}
   {slug: "send-box" title: "send box" desc: "the box you write in: a new request, a follow-up, a note on an ask."}
-  {slug: "phone-home" title: "phone home" desc: "what an iPhone opens to: the box for a new request, a search over threads, the threads you pinned in a line or two each, and the newest requests, each its first card under its thread's name."}
+  {slug: "phone-home" title: "phone home" desc: "what an iPhone opens to: a search over threads, the threads you pinned in a line or two each, and the newest requests, each its first card under its thread's name."}
+  {slug: "phone-compose" title: "phone new request" desc: "New request, in the header of every iPhone page, opens a box over the whole screen made for writing one: Close and Send on its top row, any pictures pasted under them, and the words filling the rest. Sent, it opens the thread it made."}
   {slug: "phone-thread" title: "phone thread" desc: "one thread alone, as the iPhone page shows it: its name, its cards oldest first, and the box to follow up kept at the bottom of the screen."}
   {slug: "stack-diff" title: "document diff" desc: "two documents compared, clip by clip: in a changed clip, the words taken out struck through and the words put in marked; a clip in only one of them shown whole, put in or taken out."}
   {slug: "tabs" title: "tabs" desc: "one tab per document shown, with its open threads counted, then one per thread in no document, by its name; the tab of the column you're in is marked on the board."}
@@ -367,6 +368,9 @@ export def stories [slug: string]: nothing -> list {
         {topic: "n3.stack" meta: {name: "Board window" clips: [($b + 1) ($b + 2) ($b + 3)] at: (ago 60)}}
         {topic: "n3.fork" meta: {from: ($b + 2) focus: $"/($b + 4)/($b + 2)" at: (ago 5)}}
       ] }}
+    ]
+    "phone-compose" => [
+      {label: "open, as New request in the header leaves it, empty and ready for words" compose: true frames: {|b| []}}
     ]
     "phone-home" => [
       {label: "the home: a pinned thread, then the newest requests, newest first, each saying where it stands" home: {} frames: {|b| [

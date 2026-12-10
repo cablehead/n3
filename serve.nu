@@ -270,7 +270,7 @@ def design-page [b: record, slug: string, --bare]: nothing -> string {
         let cols = if ($e.item.pick? | default "") == "head" { $v.cols | str replace -r 'class="((?:[^"]* )?niri-col)([ "])' 'class="$1 here$2' | str replace 'class="stack-head"' 'class="stack-head picked"' } else { $v.cols }
         # phone: a thread alone, as the iPhone page draws it (n3 #2475);
         # home: what the iPhone opens to, searched for home.q (n3 #3886)
-        let html = if $e.item.phone? != null { $'<div class="phone-frame">(iphone draw $d (do $e.item.phone (900000 + ($e.index + 1) * 1000)))</div>' } else if $e.item.home? != null { $'<div class="phone-frame">(iphone home $d {|q| search $d $q } ($e.item.home.q? | default ""))</div>' } else if ($e.item.part? | default "") == "tabs" { $'<div class="bar">($v.tabs)</div>' } else { ($e.item.controls? | default "") + $cols }
+        let html = if $e.item.phone? != null { $'<div class="phone-frame">(iphone draw $d (do $e.item.phone (900000 + ($e.index + 1) * 1000)))</div>' } else if $e.item.home? != null { $'<div class="phone-frame">(iphone home $d {|q| search $d $q } ($e.item.home.q? | default ""))</div>' } else if $e.item.compose? != null { $'<div class="phone-frame">(iphone compose --open)</div>' } else if ($e.item.part? | default "") == "tabs" { $'<div class="bar">($v.tabs)</div>' } else { ($e.item.controls? | default "") + $cols }
         {label: $e.item.label html: $html}
       }
     }
@@ -562,8 +562,9 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
       let s = $raw | signals $req
       let text = $s.input? | default "" | str trim
       # about=1: the request joins the document its focus is in (Follow up in a document's Cmd+U menu)
-      if $text != "" { .append n3.request --meta {text: $text page: ($req.query.page? | default "") focus: ($req.query.focus? | default "") about: (($req.query.about? | default "") == "1") images: (images $s input) at: (now)} | ignore }
-      {input: "" input_images: "" input_busy: false} | to datastar-patch-signals | to sse
+      let f = if $text != "" { .append n3.request --meta {text: $text page: ($req.query.page? | default "") focus: ($req.query.focus? | default "") about: (($req.query.about? | default "") == "1") images: (images $s input) at: (now)} } else { null }
+      # input_made: the thread it made, which the iPhone's box opens (n3 #4078)
+      {input: "" input_images: "" input_busy: false input_made: (if $f == null { "" } else { made $f | default "" | into string })} | to datastar-patch-signals | to sse
     }
     # Fork (n3 #3222): a new thread from the card or clip id, forked in the
     # stack ?in=, answered with its id. A clip's fork is in a document that

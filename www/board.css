@@ -464,11 +464,9 @@ figure.diff pre code > span.file { color: var(--neutral-1-dim); font-weight: 600
 .lone-follow .send-box { display: flex; gap: var(--size--1); margin: 0; }
 .lone-follow .send-box input { flex: 1; min-inline-size: 0; }
 
-/* What an iPhone opens to (n3 #3886): the box for a new request, a search,
-   then threads in a line or two each (pinned, or found) and the newest
-   requests as their first card, under the thread's name and where it stands. */
-.phone-home > .request-area .send-box { display: flex; gap: var(--size--1); margin: 0; }
-.phone-home > .request-area .send-box input { flex: 1; min-inline-size: 0; }
+/* What an iPhone opens to (n3 #3886): a search, then threads in a line or
+   two each (pinned, or found) and the newest requests as their first card,
+   under the thread's name and where it stands. */
 .phone-search { display: block; margin-block: var(--size--1); }
 .phone-search input { box-sizing: border-box; inline-size: 100%; font: inherit; padding: var(--size--2) var(--size--1); border: var(--border-width-1) solid var(--neutral-4); border-radius: 6px; background: var(--neutral-1); color: var(--neutral-1-on); }
 .phone-label { font-size: var(--font-size--1); font-weight: normal; color: var(--neutral-1-dim); margin: var(--size-1) 0 var(--size--2); }
@@ -484,6 +482,26 @@ figure.diff pre code > span.file { color: var(--neutral-1-dim); font-weight: 600
 /* Connection: a dot, a word, and the round trip. Grey while connecting,
    green while live (Stellar has no green: darker on light, lighter on
    dark), the page's red when not connected. */
+/* New request on an iPhone (n3 #4078): a box over the whole screen, Close
+   and Send on its top row with its name between, any pictures under them,
+   and the words filling the rest. The form inside lays its parts out on
+   the box's own grid. */
+.phone-compose[open] {
+  position: fixed; inset: 0; inline-size: 100%; block-size: 100%; max-inline-size: none; max-block-size: none; margin: 0; border: 0; box-sizing: border-box;
+  display: grid; grid-template: "close name send" auto "chips chips chips" auto "words words words" 1fr / 1fr auto 1fr; gap: var(--size--1);
+  padding: calc(env(safe-area-inset-top) + var(--size--1)) var(--size-0) calc(env(safe-area-inset-bottom) + var(--size-0));
+  background: var(--neutral-2); color: inherit;
+}
+.phone-compose > header, .phone-compose > form { display: contents; }
+.phone-compose > header > button { grid-area: close; justify-self: start; }
+.phone-compose > header > b { grid-area: name; align-self: center; }
+.phone-compose .send-chips { grid-area: chips; }
+.phone-compose .send-chips:empty { display: none; }
+.phone-compose textarea { grid-area: words; resize: none; font: inherit; font-size: var(--font-size-1); padding: var(--size--1); border: var(--border-width-1) solid var(--neutral-4); border-radius: 6px; background: var(--neutral-1); color: inherit; }
+.phone-compose form > button { grid-area: send; justify-self: end; font-weight: 600; }
+/* the button that opens it, in the header, and its Close and Send: a
+   finger's size */
+.phone-head > .phone-new, .phone-compose > header > button, .phone-compose form > button { font-size: var(--font-size-0); padding: var(--size--2) var(--size-0); }
 .conn { display: inline-flex; align-items: center; gap: 5px; font-size: var(--font-size--2); font-variant-numeric: tabular-nums; padding: 1px 8px 1px 7px; border-radius: 10px; background: var(--neutral-3); color: var(--neutral-1-dim); white-space: nowrap; }
 .conn .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--neutral-6); flex: none; }
 .conn .ms { min-width: 3.2ch; text-align: right; }

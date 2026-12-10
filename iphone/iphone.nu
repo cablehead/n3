@@ -6,9 +6,10 @@
 # The page shows one thread (n3 #2475): the one its address names, as the
 # board's does (/<thread>, or /<thread>/<card>, n3 #3191). Its stream
 # redraws the thread whenever the columns actor says it changed. With no
-# thread in its address it shows the home (n3 #3886): a box for a new
-# request, a search over threads, the threads you pinned and the newest
-# requests.
+# thread in its address it shows the home (n3 #3886): a search over
+# threads, the threads you pinned and the newest requests. New request, in
+# the header of every page, opens a box for a new request over the whole
+# screen (n3 #4078).
 use http-nu/datastar *
 use ../fold.nu
 use ../view.nu
@@ -82,9 +83,18 @@ export def results [b: record, q: string, search: closure]: nothing -> string {
   {q: ($q | str trim) hits: $hits} | .mj $RESULTS
 }
 
-# The home: the box for a new request, the search, and the threads
+# The home: the search, and the threads
 export def home [b: record, search: closure, q: string = ""]: nothing -> string {
-  {area: (view busy-area input) send_box: (view send-box input "/request" "New request") results: (results $b $q $search) list: (list $b)} | .mj $HOME
+  {results: (results $b $q $search) list: (list $b)} | .mj $HOME
+}
+
+# New request, from any page's header (n3 #4078): a box over the whole
+# screen made for writing one. Sent, it opens the thread it made; closed,
+# its words stay for next time. --open draws it open, for /design.
+export def compose [--open]: nothing -> string {
+  let go = "$input_made && (el.close(), location.href = '/' + $input_made)"
+  let attrs = [(if $open { "open" } else { "" }) (view busy-area input) "data-signals:input_made__ifmissing=\"''\"" $"data-effect=\"($go)\""] | where $it != "" | str join " "
+  $"<dialog id=\"compose\" class=\"phone-compose\" aria-label=\"New request\" ($attrs)><header><button type=\"button\" id=\"compose-close\">Close</button><b>New request</b></header>(view send-box input '/request' 'New request' --area)</dialog>"
 }
 
 # The thread, drawn by templates/thread.html. A phone has no editor to
@@ -104,7 +114,8 @@ export def route [req: record, rows: closure, rev: string, search: closure]: not
       let id = thread-of $b $req.path
       let brand = do $rows | where kind == brand | get 0?.html | default ""
       let body = if $id == null { home $b $search } else { draw $b $id }
-      {thread: $body sse: $"/iphone/sse?at=($id | default '')" datastar: $DATASTAR_JS_PATH rev: $rev brand_css: $brand shared_css: ({} | .mj $SHARED) home: ($id == null)} | .mj ($TPL | path join index.html)
+      {thread: $body sse: $"/iphone/sse?at=($id | default '')" datastar: $DATASTAR_JS_PATH rev: $rev brand_css: $brand shared_css: ({} | .mj $SHARED) home: ($id == null)
+       compose: (compose)} | .mj ($TPL | path join index.html)
     }
     _ => null
   }
