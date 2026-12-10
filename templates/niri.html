@@ -212,6 +212,8 @@
     // stop as it starts, and nothing while it runs, so the columns it passes
     // aren't filled for nothing, and no fill lands mid-slide (n3 #3927)
     let told = '', toldAt = 0, tellT = 0, seq = 0, slideTo = null, slideT = 0;
+    // the filter, as the address has it: null for the usual one
+    const filterNow = () => new URLSearchParams(location.search).get('f');
     const middle = () => {
       const all = cols(), row = all[0]?.parentElement; if (!row) return here;
       const mid = (slideTo ?? row.scrollLeft) + row.clientWidth / 2;
@@ -220,7 +222,7 @@
     const tell = () => {
       const view = box.dataset.view, focus = middle(); if (!view || !focus) return;
       let wide = []; try { wide = JSON.parse(localStorage.getItem('n3-wide') || '[]'); } catch {}
-      const msg = JSON.stringify({focus, wide});
+      const msg = JSON.stringify({focus, wide, f: filterNow()});
       if (msg === told) return;
       const wait = toldAt + 40 - performance.now();
       clearTimeout(tellT); if (wait > 0) { tellT = setTimeout(tell, wait); return; }
@@ -228,7 +230,13 @@
       // numbered, so a report that overtakes an older one on the way wins
       fetch(`/view/${view}`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({...JSON.parse(msg), seq: ++seq})}).catch(() => { told = ''; });
     };
-    const opened = window.n3OnOpen; window.n3OnOpen = () => { opened?.(); told = ''; tell(); };
+    // A stream that opens again (the server restarted) draws the filter in
+    // its address, the one the page loaded with, until the page's report
+    // brings it back to this one: till then the column you're on stays
+    // yours, though that filter may not show it.
+    const loadedF = filterNow();
+    let holdHere = 0;
+    const opened = window.n3OnOpen; window.n3OnOpen = () => { opened?.(); if (filterNow() !== loadedF) holdHere = performance.now() + 3000; told = ''; tell(); };
     // a slide is over when the row ends its scroll, or has been still a while
     const slid = () => { clearTimeout(slideT); if (slideTo === null) return; slideTo = null; tell(); };
     const sliding = (left) => { slideTo = left; clearTimeout(slideT); slideT = setTimeout(slid, 150); };
@@ -306,7 +314,7 @@
       const all = cols();
       // the column you were in has gone (cleared): the one now in its place
       // takes over, so you stay where you were (n2 #11782)
-      if (!all.some((c) => c.dataset.thread === here)) { here = (landOn && all.some((c) => c.dataset.thread === landOn) ? landOn : all[Math.min(Math.max(place, 0), all.length - 1)]?.dataset.thread) || ''; landOn = ''; sessionStorage.setItem('niri-here', here); place = -1; }
+      if (!all.some((c) => c.dataset.thread === here) && performance.now() > holdHere) { here = (landOn && all.some((c) => c.dataset.thread === landOn) ? landOn : all[Math.min(Math.max(place, 0), all.length - 1)]?.dataset.thread) || ''; landOn = ''; sessionStorage.setItem('niri-here', here); place = -1; }
       // each step is timed, for the heartbeat's telemetry (n3 #1780)
       const t0 = performance.now();
       all.forEach((c) => c.classList.toggle('here', c.dataset.thread === here));
@@ -516,7 +524,7 @@
         const usual = now.length === 2 && now.includes('-cleared') && now.includes('-stashed');
         rows = [
           ...now.filter((x) => !t || hit(say(x))).map((x) => ({label: `Take off: ${say(x)}`, run: () => filterTo(now.filter((y) => y !== x))})),
-          ...(usual ? [] : [{label: 'Back to the usual board', run: () => { location.href = location.pathname; }}]),
+          ...(usual ? [] : [{label: 'Back to the usual board', run: () => filterTo(null)}]),
           ...known.filter((g) => !now.includes(g) && !now.includes('-' + g) && (!t || hit(g))).flatMap((g) => [{label: `Only tagged ${g}`, run: () => filterTo([...now.filter((x) => !(usual && x === '-stashed')), g])}, {label: `Hide ${g}`, run: () => filterTo([...now, '-' + g])}]),
         ];
         sel = 0; const head = menuEl.querySelector(':scope > p'); head.hidden = false; head.textContent = `Filter: ${chip?.textContent.replace(/\u25be/, '').trim() || 'Open'}`; draw(); return;
@@ -740,8 +748,14 @@
       window.n3Note?.(`focus on ${id || 'nothing'}: ${s || 'none'}`);
       filterTo(s && s !== focused() ? [...rest, s] : rest);
     };
-    // a new filter is a new page, at the same place (n3 #3191)
-    const filterTo = (ts) => { location.href = location.pathname + '?f=' + encodeURIComponent(ts.join(',')).replace(/%2C/g, ','); };
+    // A new filter is a step in this page, at the same place (n3 #3191,
+    // #4243): the address takes it, so Back undoes it, and the page's report
+    // tells its stream, which redraws the board for it around the column
+    // you're on. null is the usual filter.
+    const filterTo = (ts) => {
+      const q = ts == null ? '' : '?f=' + encodeURIComponent(ts.join(',')).replace(/%2C/g, ',');
+      history.replaceState(history.state, '', addr(spotPath())); history.pushState(null, '', spotPath() + q); tell();
+    };
     // what has focus, as a new thread's place (n3 #1392, #3191):
     // /<stack>/<clip>, with @<version> for a document's clip
     const placeOf = () => {
@@ -928,6 +942,9 @@
     };
     document.addEventListener('click', (e) => {
       const a = e.target.closest?.('a[href]'); if (!a || a.origin !== location.origin || e.metaKey || e.ctrlKey || e.shiftKey) return;
+      // a link to a filter (a tag's badge) changes this page's
+      const lf = a.pathname === '/' && !a.hash ? new URLSearchParams(a.search).get('f') : null;
+      if (lf != null) { e.preventDefault(); e.stopPropagation(); filterTo(lf.split(',')); return; }
       const p = linkPath(a); if (!p) return;
       // a link in a diagram opened to fill the window closes it (n3 #2650)
       e.preventDefault(); e.stopPropagation(); document.querySelectorAll('.zoom').forEach((l) => l.remove());
@@ -942,7 +959,7 @@
         for (const sk of w.stashed) fetch('/tag', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({target: sk, tag: 'stashed', on: false})});
       });
     }, true);
-    addEventListener('popstate', () => toSpot(location.pathname));
+    addEventListener('popstate', () => { tell(); toSpot(location.pathname); });
     // each redraw from the stream: keep the view on the thread you are in
     // The columns in order, newest first, by data-ms: a column the server
     // morphed in place with a new time moves to its place here (n3 #933).

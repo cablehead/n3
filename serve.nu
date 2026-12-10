@@ -82,6 +82,8 @@ def filter-of [q: any]: nothing -> list {
   let q = $q | default "-cleared,-stashed" | into string
   $q | split row "," | each { str trim | str downcase } | where $it not-in ["" "-"] | each {|x| if ($x | str starts-with "-") { {tag: ($x | str substring 1..) not: true} } else { {tag: $x not: false} } }
 }
+# a filter as an address writes it, the usual when there is none
+def filter-key [q: any]: nothing -> string { filter-of $q | each {|x| if $x.not { $'-($x.tag)' } else { $x.tag } } | str join ',' }
 def fits [tags: list, f: list]: nothing -> bool { $f | all {|x| ($x.tag in $tags) != $x.not } }
 # Board window (n3 #3831): a page draws in full only the columns near your
 # focus, AROUND on either side, a double-width one counting as two; each
@@ -320,7 +322,7 @@ def page [fq: any = null, path: string = "/"]: nothing -> string {
     brand_css: $brand.html brand_pick: (if $brand.meta.hue? == null { null } else { $brand.meta | select hue chroma } | to json -r) own_stream: false datastar: $DATASTAR_JS_PATH icons: (view icons) sid: "" page_script: "/static/push.js"
     glance: (glance $v) request_area: (view busy-area input) request_box: (view send-box input "/request?focus=" "New request")
     brand_link: $"<a id=\"brand-name\" href=\"/\" class=\"brand\">($name)</a>" disk: "" rename_area: "" rename_box: ""
-    live: $v.cols tabs_html: $v.tabs sse: $"/sse?f=(filter-of $fq | each {|x| if $x.not { $'-($x.tag)' } else { $x.tag } } | str join ',' | url encode)&v=($vid)&at=($at | url encode)" view: $vid around: $AROUND filter_html: (chips $f (names-of $rows))
+    live: $v.cols tabs_html: $v.tabs sse: $"/sse?f=(filter-key $fq | url encode)&v=($vid)&at=($at | url encode)" view: $vid around: $AROUND filter_html: (chips $f (names-of $rows))
   } | .mj render $page_tpl
 }
 # the brand's style element, as every page's stream patches it in (n2's
@@ -475,16 +477,17 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
     # a beat of its own the moment the stream opens
     ["GET" "/sse"] => {
       access $req
-      let f = filter-of ($req.query | get -o f)
+      let fk = filter-key ($req.query | get -o f)
       let vid = $req.query | get -o v | default "" | into string
       let first = live-rows
       let at = $req.query | get -o at | default "" | into string
-      let v = board-view $first $f --around {focus: $at wide: []}
-      let whole = {|v, rows| [(css-link | to datastar-patch-elements) ($v.tabs | to datastar-patch-elements) ($v.cols | to datastar-patch-elements) (glance $v | to datastar-patch-elements) (brand-style $rows | to datastar-patch-elements)] }
+      let v = board-view $first (filter-of $fk) --around {focus: $at wide: []}
+      let whole = {|v, rows, fk| [(css-link | to datastar-patch-elements) ($v.tabs | to datastar-patch-elements) ($v.cols | to datastar-patch-elements) (glance $v | to datastar-patch-elements) (brand-style $rows | to datastar-patch-elements) (chips (filter-of $fk) (names-of $rows) | to datastar-patch-elements)] }
       # then, on each change the columns actor announces, only what changed;
       # and on each move of the page's focus (POST /view), the columns that
       # came near, in full, and those that went far, emptied, from the
-      # columns the stream last read (n3 #3831)
+      # columns the stream last read (n3 #3831); and on a new filter in the
+      # page's report, the board for it, drawn around the focus (n3 #4243)
       null | interleave {
         null | interleave { .cat --follow --new | where topic == "n3.cols" | each {|fr| {cols: ($fr.meta? | default {})} } } { .bus sub "n3.view" | where {|e| ($e.value.v? | default "") == $vid } | each {|e| {view: $e.value} } }
         | generate {|ev, st|
@@ -492,6 +495,11 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
           # a report older than the last one taken came in late: it changes nothing
           if $ev.view.seq <= $st.seq { return {out: [] next: $st} }
           let st = $st | merge {focus: $ev.view.focus wide: $ev.view.wide seq: $ev.view.seq}
+          if $ev.view.f? != null and $ev.view.f != $st.fk {
+            let rows = live-rows
+            let v = board-view $rows (filter-of $ev.view.f) --around {focus: $st.focus wide: $st.wide}
+            return {out: (do $whole $v $rows $ev.view.f) next: ($st | merge {fk: $ev.view.f order: ($v.rows | get id) full: $v.full near: $v.near})}
+          }
           let ids = $st.full | get id
           let near = near $ids $st.focus $st.wide
           let moved = $near | where $it not-in $st.near | append ($st.near | where $it not-in $near)
@@ -499,23 +507,25 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
           return {out: (patches $rows $ids $moved) next: ($st | update near $near)}
         }
         let rows = live-rows
-        let v = board-view $rows $f --around {focus: $st.focus wide: $st.wide}
+        let v = board-view $rows (filter-of $st.fk) --around {focus: $st.focus wide: $st.wide}
         let order = $v.rows | get id
         let moved = $v.near | where $it not-in $st.near | append ($st.near | where {|x| $x not-in $v.near and $x in $order })
         let ids = $ev.cols.ids? | default [] | append $moved | uniq
-        let out = if ($ev.cols.all? | default false) or ($st.order | is-empty) or ($order | is-empty) { do $whole $v $rows } else {
+        let out = if ($ev.cols.all? | default false) or ($st.order | is-empty) or ($order | is-empty) { do $whole $v $rows $st.fk } else {
           patches $v.rows $st.order $ids | append [($v.tabs | to datastar-patch-elements) (glance $v | to datastar-patch-elements)] | append (if "brand" in $ids { [(brand-style $rows | to datastar-patch-elements)] } else { [] })
         }
         {out: $out next: ($st | merge {order: $order full: $v.full near: $v.near})}
-      } {order: ($v.rows | get id) full: $v.full near: $v.near focus: $at wide: [] seq: 0} | prepend [(do $whole $v $first)] | view settled
+      } {order: ($v.rows | get id) full: $v.full near: $v.near focus: $at wide: [] seq: 0 fk: $fk} | prepend [(do $whole $v $first $fk)] | view settled
       } { .bus sub "n3.beat" | each {|e| {beat: ($e.value.n? | default "")} | to datastar-patch-signals } }
       | prepend ({beat: $"open:($BOOT)"} | to datastar-patch-signals) | to sse
     }
-    # where a page's focus is, and which columns it draws double width: its
-    # stream (/sse?v=<id>) fills in the columns near it (n3 #3831)
+    # where a page's focus is, which columns it draws double width, and its
+    # filter (f, as its address has it, null for the usual): its stream
+    # (/sse?v=<id>) fills in the columns near it (n3 #3831), and redraws the
+    # board for a new filter (n3 #4243)
     ["POST" "/view/:id"] => {
       let m = $raw | from json
-      {v: ($req.path | parse -r '/(?<id>\d+)$' | get 0.id) focus: ($m.focus? | default "" | into string) wide: ($m.wide? | default [] | each { into string }) seq: ($m.seq? | default 0 | into int)} | .bus pub "n3.view"
+      {v: ($req.path | parse -r '/(?<id>\d+)$' | get 0.id) focus: ($m.focus? | default "" | into string) wide: ($m.wide? | default [] | each { into string }) seq: ($m.seq? | default 0 | into int) f: (if "f" in ($m | columns) { filter-key $m.f } else { null })} | .bus pub "n3.view"
       ok
     }
     # a draft, proofread (n3 #1414): the call goes to the proofread action,

@@ -852,7 +852,8 @@ def tag_zoom(b, port):
         pg.wait_for_url(re.compile(r"[?&]f=.*contractz"), timeout=15000); pg.wait_for_selector(f"#nc-{a}", timeout=15000)
         f = urllib.parse.unquote(urllib.parse.urlparse(pg.url).query)
         assert sorted(f.removeprefix("f=").split(",")) == ["-cleared", "contractz"], f"{how} sets the filter {f}"
-        assert pg.locator(f"#nc-{s}").count() == 1, f"{how} doesn't show the stashed thread"
+        # the board is redrawn over the page's stream, a moment after the address changes (n3 #4243)
+        until(lambda: pg.locator(f"#nc-{s}").count() == 1, f"{how} doesn't show the stashed thread")
         assert pg.locator(f"#nc-{c}").count() == 0, f"{how} shows the cleared thread"
     pg = page(b, port)
     pg.click(f"#nc-{a} a.badge.tag[href*=contractz]"); shows(pg, "the tag's link")
@@ -891,6 +892,29 @@ def focus_document(b, port):
     until(lambda: on_board(port, a, f"s{s}"), "the document's thread isn't in its focus")
     assert on_board(port, f"s{s}", f"s{s}"), "the document isn't in its own focus"
     assert not on_board(port, z, f"s{s}"), "a thread outside the document is in its focus"
+
+
+def focus_inplace(b, port):
+    # a filter is a step in the page: its stream redraws the board around the
+    # column you're on (n3 #4243)
+    a, z = request(port, "a thread in the in-place document"), request(port, "a thread outside the in-place document")
+    s = document(port, "In-place focus document", task=a)
+    until(lambda: on_board(port, a, f"s{s}"), "the document's thread isn't in its focus")
+    pg = page(b, port, a)
+    pg.evaluate("window.n3SamePage = true")
+    shown = lambda: pg.evaluate("[...document.querySelectorAll('.niri-col:not(.gone)')].map((c) => c.dataset.thread)")
+    here = lambda: pg.evaluate("document.querySelector('.niri-col.here')?.dataset.thread")
+    pg.keyboard.press("F")
+    until(lambda: z not in shown() and a in shown(), f"F didn't redraw the board as the document's focus: {shown()}")
+    assert f"s{s}" in urllib.parse.unquote(pg.url), f"the address didn't take the focus: {pg.url}"
+    assert here() == a, f"the column you were on changed to {here()}"
+    pg.keyboard.press("Escape")
+    until(lambda: z in shown(), "Esc didn't bring back the threads outside the document")
+    assert here() == a, f"after Esc, the column you were on changed to {here()}"
+    pg.go_back()
+    until(lambda: z not in shown(), "Back didn't bring back the document's focus")
+    assert pg.evaluate("window.n3SamePage === true"), "a new page was loaded"
+    pg.close()
 
 
 def tab_focus(b, port):
@@ -1994,7 +2018,7 @@ def pages_draw(b, port):
 
 CHECKS = {"board.draws": board_draws, "pages.draw": pages_draw, "send.new": send_new, "share.target": share_target, "share.screenshots": share_screenshots, "paisho.ink": paisho_ink, "penstar.fastink": penstar_fastink, "penstar.page": penstar_page, "penstar.count": penstar_count, "penstar.read": penstar_read, "penstar.tables": penstar_tables, "penstar.end": penstar_end, "penstar.new": penstar_new, "penstar.live": penstar_live, "iphone.page": iphone_page, "request.ua": request_ua, "iphone.search": iphone_search, "respond.inflight": respond_inflight, "ask.pick": ask_pick,
           "followup.menu": followup_menu, "clear.leaves": clear_leaves, "stash.returns": stash_returns, "tag.filter": tag_filter, "tag.prefix": tag_prefix, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
-          "board.idle": board_idle, "board.quiet": board_quiet, "focus.document": focus_document, "stack.diff": stack_diff, "tab.focus": tab_focus, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.head": keys_head, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.filter": find_filter, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "bookmark": bookmark, "numbers.made": numbers_made, "rename.doc": rename_doc, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "thread.tab": thread_tab,
+          "board.idle": board_idle, "board.quiet": board_quiet, "focus.document": focus_document, "focus.inplace": focus_inplace, "stack.diff": stack_diff, "tab.focus": tab_focus, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.head": keys_head, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.filter": find_filter, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "bookmark": bookmark, "numbers.made": numbers_made, "rename.doc": rename_doc, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "thread.tab": thread_tab,
           "doc.title": doc_title, "doc.projected": doc_projected, "live.column": live_column, "live.move": live_move, "row.still": row_still, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "clip.still": clip_still, "design.draws": design_draws, "chart.palette": chart_palette, "board.window": board_window, "board.slide": board_slide, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "treemap.zoom": treemap_zoom, "treemap.links": treemap_links, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "start.kept": start_kept, "real.store": real_store}
 
 
