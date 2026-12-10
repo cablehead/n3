@@ -10,7 +10,7 @@ WORK_DIR holds the two stores and the servers' logs; its path must stay
 short, as an xs store's socket can't be made at a path over about 104
 characters on macOS. The results go to WORK_DIR/results.json.
 """
-import json, os, re, shutil, signal, subprocess, sys, threading, time, traceback, urllib.parse, urllib.request, zlib
+import json, os, re, shutil, signal, sqlite3, subprocess, sys, threading, time, traceback, urllib.parse, urllib.request, zlib
 from playwright.sync_api import sync_playwright
 
 N3, WORK = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2])
@@ -689,24 +689,47 @@ def doc_projected(b, port):
 
 
 def start_kept(b, port):
-    # a board started again begins from the fold it kept at its last start,
-    # reading only the events after it (n3 #2824): its own store and port
+    # a board started again begins from its snapshot, the in-memory SQLite
+    # saved with its fold as of a frame (n3 #2824, #3776): its own store and port
     store, log, k = os.path.join(WORK, "kept"), os.path.join(WORK, "kept.log"), 3096
     shutil.rmtree(store, ignore_errors=True)
+    frames = lambda: [json.loads(l) for l in subprocess.run(["curl", "-s", "--unix-socket", os.path.join(store, "sock"), "http://l/"], capture_output=True, text=True).stdout.splitlines()]
+    began = lambda: [f["meta"].get("start") for f in frames() if f["topic"] == "xs.actor.n3cols.active"][-1]
+    drawn = lambda *ts: until(lambda: all(f'id="nc-{x}"' in http(k, "/") for x in ts), f"threads {ts} aren't all drawn")
+    def snapshot(sql, *args):
+        db = sqlite3.connect(snap); db.execute(sql, args); db.commit(); db.close()
     p = start(store, k, log)
     try:
         t = request(k, "a thread before the second start")
         p.terminate(); p.wait()
+        # the second start reads the whole store, and saves the snapshot once it has
         p = start(store, k, log)
+        snap = os.path.join(N3, "local", "snapshot", frames()[0]["id"] + ".db")
+        until(lambda: os.path.exists(snap), "the second start saved no snapshot")
         u = request(k, "a thread after the second start")
         p.terminate(); p.wait()
+        # a mark put in the first thread's saved column stays: the third start
+        # loads the snapshot, reads only the events after it, and doesn't draw
+        # that column again
+        snapshot("UPDATE n3_cols SET html = replace(html, ?, ?) WHERE id = ?", f'id="nc-{t}"', f'id="nc-{t}" data-kept', t)
         p = start(store, k, log)
-        frames = [json.loads(l) for l in subprocess.run(["curl", "-s", "--unix-socket", os.path.join(store, "sock"), "http://l/"], capture_output=True, text=True).stdout.splitlines()]
-        began = [f["meta"].get("start") for f in frames if f["topic"] == "xs.actor.n3cols.active"][-1]
-        assert isinstance(began, dict) and began.get("after"), f"the third start began from {began!r}, not after a kept fold"
-        html = http(k, "/")
-        for x in (t, u): assert f'id="nc-{x}"' in html, f"thread {x} isn't drawn after the third start"
+        assert isinstance(began(), dict) and began().get("after"), f"the third start began from {began()!r}, not after the snapshot"
+        drawn(t, u)
+        assert "data-kept" in http(k, "/"), "the third start drew again a column no event since the snapshot changed"
         assert {t, u} <= {str(c["id"]) for c in cards(k)}, "/cards.json is missing a thread after the third start"
+        p.terminate(); p.wait()
+        # a snapshot from other drawing code keeps its fold, and every column is drawn again
+        snapshot("UPDATE n3_board SET draw = 'other code'")
+        p = start(store, k, log)
+        assert isinstance(began(), dict) and began().get("after"), f"with other drawing code, the start began from {began()!r}, not after the snapshot"
+        drawn(t, u)
+        assert "data-kept" not in http(k, "/"), "a snapshot from other drawing code kept its drawn columns"
+        p.terminate(); p.wait()
+        # one from another fold.nu isn't used: the fold starts over
+        snapshot("UPDATE n3_board SET fold = 'other code'")
+        p = start(store, k, log)
+        assert began() == "first", f"with another fold.nu, the start began from {began()!r}, not the first frame"
+        drawn(t, u)
     finally:
         p.kill()
 

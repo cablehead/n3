@@ -11,17 +11,35 @@ use N3_DIR/view.nu
 use N3_DIR/columns.nu
 use N3_DIR/search.nu
 # Its fold is kept (n3 #2824) in n3_board for the server's routes, as of the
-# frame it last folded. Once it has read the store, the fold is also kept in a
-# file named for the store's first frame, so the next start reads only the
-# frames after it. A file from another fold.nu, or whose frame isn't in this
-# store, is not used.
-let kept = try { "N3_DIR/local/fold" | path join $"(.cat --limit 1 | get 0.id).json" } catch { null }
-let version = open --raw N3_DIR/fold.nu | hash md5
-let saved = try { let k = open $kept; if $k.fold != $version { null } else { .get $k.at | ignore; $k } } catch { null }
+# frame it last folded. The whole in-memory SQLite is saved as a snapshot
+# (n3 #3776), in a file named for the store's first frame: once it has read
+# the store, then at most once a minute while it runs. A start loads the
+# snapshot and reads only the frames after it, so it redraws only the columns
+# those frames changed. A snapshot from another fold.nu, or whose frame isn't
+# in this store, is not used. One from other drawing code keeps its fold, and
+# every column is drawn again.
+let snap = try { "N3_DIR/local/snapshot" | path join $"(.cat --limit 1 | get 0.id).db" } catch { null }
+let fold_v = open --raw N3_DIR/fold.nu | hash md5
+let draw_v = [fold.nu columns.nu view.nu diff.nu search.nu actors/columns.nu templates/column.html templates/doc_card.html templates/cards.html] | each {|f| open --raw ("N3_DIR" | path join $f) } | str join | hash md5
+let saved = try { let k = open $snap | query db "select at, fold, draw from n3_board" | get 0; if $k.fold != $fold_v { null } else { .get $k.at | ignore; $k } } catch { null }
+# A snapshot that fails to load is treated as none: the fold starts over, and
+# every column is drawn again.
+let loaded = if $saved == null { null } else {
+  try {
+    stor import --file-name $snap | ignore
+    if $saved.draw != $draw_v { for t in [n3_cols n3_search] { stor open | query db $"DROP TABLE IF EXISTS ($t)" | ignore } }
+    let r = stor open | query db "select b, prints from n3_board" | get 0
+    {at: $saved.at b: ($r.b | from json) prints: (if $saved.draw == $draw_v { $r.prints | from json } else { null })}
+  } catch { null }
+}
 {
-  start: ($saved.at? | default "first")
+  start: ($loaded.at? | default "first")
   # The closure sees none of the lets above, so what it needs is in its state.
-  initial: {b: ($saved.b? | default (fold empty)) live: false prints: {} at: $saved.at? kept: $kept version: $version}
+  # Its prints are null until it has columns drawn by this code.
+  initial: {
+    b: ($loaded.b? | default (fold empty)) live: false at: $loaded.at? prints: $loaded.prints? saved: (date now)
+    snap: $snap fold_v: $fold_v draw_v: $draw_v
+  }
   run: {|frame, s|
     let tpl = {|| {col: (.mj compile "N3_DIR/templates/column.html") doc: (.mj compile "N3_DIR/templates/doc_card.html")} }
     let put = {|b, ids|
@@ -33,30 +51,49 @@ let saved = try { let k = open $kept; if $k.fold != $version { null } else { .ge
       for r in $rows { stor insert --table-name n3_cols --data-record ($r | update tags { to json -r } | update meta { to json -r }) | ignore }
     }
     let with_brand = {|b| columns prints $b | insert brand ($b.brand | to json -r | hash md5) | insert titles ($b.titles? | default {} | to json -r | hash md5) }
+    # The snapshot is written beside its file and moved over it, so a start
+    # never reads one half written. A save that fails never stops the columns.
+    let save = {|s, prints|
+      if $s.snap == null or $s.at == null { return }
+      try {
+        stor update --table-name n3_board --update-record {prints: ($prints | to json -r)} | ignore
+        mkdir ($s.snap | path dirname)
+        let tmp = $"($s.snap).tmp"
+        rm -f $tmp
+        stor export --file-name $tmp | ignore
+        mv -f $tmp $s.snap
+      } catch { null }
+    }
     if $frame.topic == "xs.threshold" {
-      try { stor delete --table-name n3_cols | ignore } catch { null }
-      stor create --table-name n3_cols --columns {id: str kind: str ms: int tags: str html: str meta: str} | ignore
-      do $put $s.b null
-      search index $s.b
+      let prints = do $with_brand $s.b
+      if $s.prints == null {
+        try { stor delete --table-name n3_cols | ignore } catch { null }
+        stor create --table-name n3_cols --columns {id: str kind: str ms: int tags: str html: str meta: str} | ignore
+        do $put $s.b null
+        search index $s.b
+      } else {
+        let ids = columns changed $s.prints $prints
+        if ($ids | is-not-empty) { do $put $s.b $ids; search index $s.b $ids }
+      }
       .append n3.cols --ttl ephemeral --meta {all: true} | ignore
       try { stor delete --table-name n3_board | ignore } catch { null }
-      stor create --table-name n3_board --columns {at: str b: str} | ignore
+      stor create --table-name n3_board --columns {at: str b: str prints: str fold: str draw: str} | ignore
       if $s.at? != null {
-        stor insert --table-name n3_board --data-record {at: $s.at b: ($s.b | to json -r)} | ignore
-        if $s.kept != null { try { mkdir ($s.kept | path dirname); {fold: $s.version at: $s.at b: $s.b} | to json -r | save -f $s.kept } catch { null } }
+        stor insert --table-name n3_board --data-record {at: $s.at b: ($s.b | to json -r) prints: "" fold: $s.fold_v draw: $s.draw_v} | ignore
+        do $save $s $prints
       }
       for q in ($s.b.cards | values | where re == "" | where {|q| ($s.b.titles? | default {} | get -o ($q.id | into string)) == null }) {
         let k = $q.id | into string
         let ask = try { columns title-ask $s.b $k } catch { null }
         if $ask != null { $ask | .append n3.title.want --ttl ephemeral --meta {task: $k old: ""} | ignore }
       }
-      return {next: ($s | update live true | update prints (do $with_brand $s.b))}
+      return {next: ($s | merge {live: true prints: $prints saved: (date now)})}
     }
     if not ($frame.topic | str starts-with "n3.") or $frame.topic in [n3.cols n3.upload n3.title.want n3.tags.want n3.telemetry] { return {next: $s} }
     let b = $s.b | fold step $frame
     if not $s.live { return {next: ($s | update b $b | update at $frame.id)} }
     let row = {at: $frame.id b: ($b | to json -r)}
-    if $s.at == null { stor insert --table-name n3_board --data-record $row } else { stor update --table-name n3_board --update-record $row } | ignore
+    if $s.at == null { stor insert --table-name n3_board --data-record ($row | merge {prints: "" fold: $s.fold_v draw: $s.draw_v}) } else { stor update --table-name n3_board --update-record $row } | ignore
     let prints = do $with_brand $b
     let ids = columns changed $s.prints $prints
     if ($ids | is-not-empty) {
@@ -73,6 +110,9 @@ let saved = try { let k = open $kept; if $k.fold != $version { null } else { .ge
     # (n3 #3310).
     let t = if $frame.topic == "n3.request" and $frame.meta.re? == null { try { columns tags-ask $b $k } catch { null } } else { null }
     if $t != null { $t.ask | .append n3.tags.want --ttl ephemeral --meta {task: $k tags: $t.tags} | ignore }
-    {next: ($s | merge {b: $b prints: $prints at: $frame.id})}
+    let s = $s | merge {b: $b prints: $prints at: $frame.id}
+    if ((date now) - $s.saved) < 1min { return {next: $s} }
+    do $save $s $prints
+    {next: ($s | update saved (date now))}
   }
 }
