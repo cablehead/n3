@@ -450,7 +450,42 @@ def iphone_page(b, port):
     pg.fill("#compose textarea", words); pg.click("#compose form button[type=submit]")
     made = until(lambda: next((c for c in cards(port) if c["text"] == words), None), "Send in the phone's box didn't file the request")
     until(lambda: pg.evaluate("location.pathname") == f"/{made['id']}", "Send in the phone's box didn't open the thread it made")
+    # and records the browser that sent it (n3 #4166)
+    assert made.get("ua") == IPHONE_UA, f"the phone's request didn't record its browser: {made.get('ua')!r}"
+    # a link to a clip (/<document>/<clip>) opens its document alone, at
+    # that clip, under the header; a clip's edit redraws it (n3 #4162)
+    sid = json.loads(http(port, "/stacks", {"name": f"A document on the phone {time.time()}", "clips": []}))["id"]
+    above = [json.loads(http(port, "/clips", {"text": f"a long clip {i}\n\n" + "words " * 300, "stack": str(sid)}))["id"] for i in range(3)]
+    cid = json.loads(http(port, "/clips", {"text": "the clip a link names", "stack": str(sid)}))["id"]
+    for i in range(3): http(port, "/clips", {"text": f"a long clip after {i}\n\n" + "words " * 300, "stack": str(sid)})
+    pg.goto(f"http://127.0.0.1:{port}/{sid}/{cid}")
+    until(lambda: pg.evaluate(f"document.querySelector('#thread[data-doc=\"s{sid}\"] #c-{above[0]}') !== null"), "a link to a clip didn't open its document on the phone")
+    gap = until(lambda: pg.evaluate(f"(() => {{ const c = document.getElementById('c-{cid}').getBoundingClientRect().top, h = document.querySelector('.phone-head').getBoundingClientRect().bottom; return Math.abs(c - h) < 2 ? 'ok' : null; }})()"), "the phone didn't open the document at the clip the link names")
+    http(port, f"/clips/{cid}", {"clip_text": "the clip, edited", "quiet": True})
+    until(lambda: "the clip, edited" in pg.inner_text(f"#c-{cid}"), "a clip's edit didn't redraw the document on the phone")
     ctx.close()
+
+def request_ua(b, port):
+    # each request records the browser that sent it, and engine thread shows
+    # it (n3 #4166)
+    ua = f"a test browser {time.time()}"
+    def sent(path, body):
+        r = urllib.request.Request(f"http://127.0.0.1:{port}{path}", data=json.dumps(body).encode(), headers={"content-type": "application/json", "user-agent": ua})
+        urllib.request.urlopen(r, timeout=30).read()
+    text = f"a request with its browser {time.time()}"
+    sent("/request", {"input": text})
+    t = until(lambda: next((c for c in cards(port) if c["text"] == text), None), "the request wasn't stored")
+    assert t.get("ua") == ua, f"the request didn't record its browser: {t.get('ua')!r}"
+    sent(f"/followup/{t['id']}", {f"fu{t['id']}": "and a follow-up"})
+    f = until(lambda: next((c for c in cards(port) if c["text"] == "and a follow-up" and str(c.get("re")) == str(t["id"])), None), "the follow-up wasn't stored")
+    assert f.get("ua") == ua, f"the follow-up didn't record its browser: {f.get('ua')!r}"
+    a = respond(port, t["id"], {"text": "An ask.", "choices": ["This", "That"]})
+    sent(f"/answer/{a}?c=0", {})
+    got = until(lambda: next((c for c in cards(port) if str(c["id"]) == a and c.get("answer")), None), "the answer wasn't stored")
+    assert got.get("answer_ua") == ua, f"the answer didn't record its browser: {got.get('answer_ua')!r}"
+    out = subprocess.run(["nu", "-c", f"use engine.nu; engine thread {t['id']}"], cwd=N3, capture_output=True, text=True, env={**os.environ, "N3_URL": f"http://127.0.0.1:{port}"}).stdout
+    assert f"(sent with {ua})" in out, f"engine thread didn't show the browser:\n{out[-600:]}"
+
 
 def iphone_search(b, port):
     t = request(port, "a thread about quokkaflan, to find on the phone")
@@ -1897,7 +1932,7 @@ def pages_draw(b, port):
     assert not fails, f"{len(fails)} pages failed to draw, the first: {fails[0]}"
 
 
-CHECKS = {"board.draws": board_draws, "pages.draw": pages_draw, "send.new": send_new, "share.target": share_target, "share.screenshots": share_screenshots, "paisho.ink": paisho_ink, "penstar.fastink": penstar_fastink, "penstar.page": penstar_page, "penstar.count": penstar_count, "penstar.read": penstar_read, "penstar.tables": penstar_tables, "penstar.end": penstar_end, "penstar.new": penstar_new, "penstar.live": penstar_live, "iphone.page": iphone_page, "iphone.search": iphone_search, "respond.inflight": respond_inflight, "ask.pick": ask_pick,
+CHECKS = {"board.draws": board_draws, "pages.draw": pages_draw, "send.new": send_new, "share.target": share_target, "share.screenshots": share_screenshots, "paisho.ink": paisho_ink, "penstar.fastink": penstar_fastink, "penstar.page": penstar_page, "penstar.count": penstar_count, "penstar.read": penstar_read, "penstar.tables": penstar_tables, "penstar.end": penstar_end, "penstar.new": penstar_new, "penstar.live": penstar_live, "iphone.page": iphone_page, "request.ua": request_ua, "iphone.search": iphone_search, "respond.inflight": respond_inflight, "ask.pick": ask_pick,
           "followup.menu": followup_menu, "clear.leaves": clear_leaves, "stash.returns": stash_returns, "tag.filter": tag_filter, "tag.prefix": tag_prefix, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
           "board.idle": board_idle, "board.quiet": board_quiet, "focus.document": focus_document, "stack.diff": stack_diff, "tab.focus": tab_focus, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.head": keys_head, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "bookmark": bookmark, "numbers.made": numbers_made, "rename.doc": rename_doc, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "thread.tab": thread_tab,
           "doc.title": doc_title, "doc.projected": doc_projected, "live.column": live_column, "live.move": live_move, "row.still": row_still, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "clip.still": clip_still, "design.draws": design_draws, "chart.palette": chart_palette, "board.window": board_window, "board.slide": board_slide, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "treemap.zoom": treemap_zoom, "treemap.links": treemap_links, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "start.kept": start_kept, "real.store": real_store}

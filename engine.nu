@@ -262,6 +262,7 @@ export def thread [
     if ($c.from? | default null) != null and $c.id == $root { print $"\(forked from (if ($cards | any {|x| $x.id == $c.from }) { 'card' } else { 'clip' }) #($c.from)\)" }
     let at = if ($c.focus? | default "") != "" { $"($c.focus)(if ($c.about? | default false) { ', asked about it' } else { '' })" } else { $c.page? | default "" }
     if $at != "" { print $"\(sent from ($at)\)" }
+    if ($c.ua? | default "") != "" { print $"\(sent with ($c.ua)\)" }
     print ($c.text? | default "" | str trim)
     if ($c.diff? | default "") != "" { print $"```diff\n($c.diff)\n```" }
     if ($c.images? | default [] | is-not-empty) { print $"\(attached: ($c.images | str join ' ')\)" }

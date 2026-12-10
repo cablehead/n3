@@ -96,7 +96,7 @@ export def word [text: string]: nothing -> any {
 export def step [f: record]: record -> record {
   let b = $in
   let m = $f.meta? | default {}
-  let new = {|kind, re| {id: ($b.n + 1) frame: ($f.id? | default "") kind: $kind re: ($re | default "" | into string) text: ($m.text? | default "") at: ($m.at? | default "") status: ($m.status? | default "") steps: ($m.steps? | default []) choices: ($m.choices? | default []) answer: "" cleared: false page: ($m.page? | default "") images: ($m.images? | default []) from: ($m.from? | default null) diff: ($m.diff? | default "") focus: ($m.focus? | default "") about: ($m.about? | default false) focus_doc: (focus-doc $b ($m.focus? | default ""))} }
+  let new = {|kind, re| {id: ($b.n + 1) frame: ($f.id? | default "") kind: $kind re: ($re | default "" | into string) text: ($m.text? | default "") at: ($m.at? | default "") status: ($m.status? | default "") steps: ($m.steps? | default []) choices: ($m.choices? | default []) answer: "" cleared: false page: ($m.page? | default "") images: ($m.images? | default []) from: ($m.from? | default null) diff: ($m.diff? | default "") focus: ($m.focus? | default "") about: ($m.about? | default false) focus_doc: (focus-doc $b ($m.focus? | default "")) ua: ($m.ua? | default "")} }
   match $f.topic {
     # a follow-up to a task that doesn't exist is ignored, as /design's made-up
     # cards send (n3 #806)
@@ -139,7 +139,7 @@ export def step [f: record]: record -> record {
     }
     # a fork is a request with no words yet, and nothing for the engine
     "n3.fork" => { $b | step {topic: "n3.request" id: ($f.id? | default "") meta: ($m | reject -o re text | insert about true)} }
-    "n3.answer" => { let c = $b | card $m.card; if $c == null or $c.answer != "" { return $b }; $b | put ($c | update answer $m.answer | upsert answer_images ($m.images? | default []) | upsert answered_at ($m.at? | default $c.at)) }
+    "n3.answer" => { let c = $b | card $m.card; if $c == null or $c.answer != "" { return $b }; $b | put ($c | update answer $m.answer | upsert answer_images ($m.images? | default []) | upsert answer_ua ($m.ua? | default "") | upsert answered_at ($m.at? | default $c.at)) }
     "n3.clear" => { let c = $b | card $m.task; if $c == null { return $b }; $b | put ($c | update cleared (not ($m.undo? | default false))) }
     # Sleep, before it was a stash with a time (n3 #531)
     "n3.sleep" => { $b | step {topic: "n3.tag" meta: {target: ($m.task | into string) tag: stashed on: true until: $m.until}} }

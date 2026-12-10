@@ -360,6 +360,9 @@ def access [req: record] {
   let last = $req.headers | get -o last-event-id | if $in == null { "" } else { $" last-event-id=($in)" }
   try { mkdir ($ACCESS | path dirname); $"(date now | format date '%Y-%m-%dT%H:%M:%S%z') ($req.method) ($path)($last) ($ua)\n" | save --append $ACCESS }
 }
+# the browser that sent a request (n3 #4166): its user agent, recorded with
+# each request, follow-up, answer and edit, as the access log keeps it
+def ua-of [req: record]: nothing -> string { $req.headers | get -o user-agent | default "" }
 def rec-running []: nothing -> bool { $TAKES | path join current | path exists }
 def proc-alive [pid: string]: nothing -> bool { $pid != "" and (^ps -p $pid | complete).exit_code == 0 }
 def rec-toggle []: nothing -> record {
@@ -562,7 +565,7 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
       let s = $raw | signals $req
       let text = $s.input? | default "" | str trim
       # about=1: the request joins the document its focus is in (Follow up in a document's Cmd+U menu)
-      let f = if $text != "" { .append n3.request --meta {text: $text page: ($req.query.page? | default "") focus: ($req.query.focus? | default "") about: (($req.query.about? | default "") == "1") images: (images $s input) at: (now)} } else { null }
+      let f = if $text != "" { .append n3.request --meta {text: $text page: ($req.query.page? | default "") focus: ($req.query.focus? | default "") about: (($req.query.about? | default "") == "1") images: (images $s input) ua: (ua-of $req) at: (now)} } else { null }
       # input_made: the thread it made, which the iPhone's box opens (n3 #4078)
       {input: "" input_images: "" input_busy: false input_made: (if $f == null { "" } else { made $f | default "" | into string })} | to datastar-patch-signals | to sse
     }
@@ -585,7 +588,7 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
       let from = $s | get -o $"fu($id)_from" | default "" | into string | parse -r '^(?<n>\d+)$' | get 0?.n
       let card = if $from == null { null } else { (board).cards | get -o $from }
       let meta = if $card == null { {text: $text} } else { {text: $"Annotated card #($from)." diff: (text-diff $card.text $text) from: ($from | into int)} }
-      if $text != "" { .append n3.request --meta ($meta | merge {re: ($id | into int) images: (images $s $"fu($id)") at: (now)}) | ignore }
+      if $text != "" { .append n3.request --meta ($meta | merge {re: ($id | into int) images: (images $s $"fu($id)") ua: (ua-of $req) at: (now)}) | ignore }
       # the box empties once its text is taken, as the request box does: left
       # in it, the text came back with the box after the answer, the pencil
       # counted it unsent, and it could be sent twice (n3 #394); and the box
@@ -600,7 +603,7 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
       let typed = $s | get -o $"ans($id)" | default "" | str trim
       if $c != null and $c.answer == "" {
         let pick = if $i == null { $typed } else if $typed == "" { $c.choices | get $i } else { $"($c.choices | get $i)\n($typed)" }
-        .append n3.answer --meta {card: ($id | into int) answer: $pick images: (images $s $"ans($id)") at: (now)} | ignore
+        .append n3.answer --meta {card: ($id | into int) answer: $pick images: (images $s $"ans($id)") ua: (ua-of $req) at: (now)} | ignore
       }
       ok
     }
@@ -701,7 +704,7 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
         let ss = (board).stacks | values | where {|s| ($id | into int) in $s.clips }
         let d = text-diff $old $text
         let where = $ss | each {|s| $"\"($s.name)\"" } | str join ", " | if $in == "" { "" } else { $" in ($in)" }
-        let tid = made (.append n3.request --meta {text: $"Edited clip #($id)($where)." diff: $d page: (if ($ss | is-empty) { "" } else { $"/stacks/($ss.0.id)/" }) images: [] at: (now)})
+        let tid = made (.append n3.request --meta {text: $"Edited clip #($id)($where)." diff: $d page: (if ($ss | is-empty) { "" } else { $"/stacks/($ss.0.id)/" }) images: [] ua: (ua-of $req) at: (now)})
         for s in $ss { .append n3.task --meta {task: $tid stack: ($s.id | into string) out: false} | ignore }
       }
       $text | view clip-html ($clip.type? | default '')

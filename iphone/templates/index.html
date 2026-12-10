@@ -79,8 +79,16 @@
     };
     const tick = () => document.querySelectorAll('time[data-ms]').forEach((t) => { const v = ago(Number(t.dataset.ms)); if (t.textContent !== v) t.textContent = v; });
     tick(); setInterval(tick, 30000);
-    // a thread opens at its newest card, at the bottom; the home at its top
-    if (document.getElementById('thread')) scrollTo(0, document.body.scrollHeight);
+    // an address that names a card or a clip (/N/M) opens at it, under the
+    // header; any other thread at its newest card, at the bottom; a
+    // document and the home at their top (n3 #4162); again once the
+    // pictures above have loaded and moved it
+    const at = document.getElementById(`c-${location.pathname.split('/')[2]}`);
+    const go = () => {
+      if (at) scrollTo(0, scrollY + at.getBoundingClientRect().top - document.querySelector('.phone-head').getBoundingClientRect().bottom);
+      else if (document.querySelector('#thread[data-thread]')) scrollTo(0, document.body.scrollHeight);
+    };
+    go(); addEventListener('load', go, {once: true});
     new MutationObserver(tick).observe(document.getElementById('live'), {childList: true, subtree: true});
   })();
 </script>

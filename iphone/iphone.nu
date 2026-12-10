@@ -4,8 +4,9 @@
 # (/ping, /static, ...).
 #
 # The page shows one thread (n3 #2475): the one its address names, as the
-# board's does (/<thread>, or /<thread>/<card>, n3 #3191). Its stream
-# redraws the thread whenever the columns actor says it changed. With no
+# board's does (/<thread>, or /<thread>/<card>, n3 #3191), or one document
+# (/<document>, or /<document>/<clip>, n3 #4162). Its stream redraws it
+# whenever the columns actor says it changed. With no
 # thread in its address it shows the home (n3 #3886): a search over
 # threads, the threads you pinned and the newest requests. New request, in
 # the header of every page, opens a box for a new request over the whole
@@ -31,10 +32,14 @@ export def is-iphone [req: record]: nothing -> bool {
   $req.headers | get -o user-agent | default "" | str contains "iPhone"
 }
 
-# The thread a path names, /N or /N/M, by its card; null when it names none.
+# The thread a path names, /N or /N/M, by its card; or the document, as
+# sN, when /N is one (a link to a clip in it is /N/M, n3 #4162); null when
+# it names neither.
 def thread-of [b: record, path: string]: nothing -> any {
-  let n = $path | parse -r '^/(?:\d+/)?(?<n>\d+)$' | get 0?.n
-  let c = if $n == null { null } else { $b.cards | get -o $n }
+  let p = $path | parse -r '^/(?<n>\d+)(?:/(?<m>\d+))?$' | get 0?
+  if $p == null { return null }
+  if ($b.stacks | get -o $p.n) != null { return $"s($p.n)" }
+  let c = $b.cards | get -o ($p.m? | default "" | if $in == "" { $p.n } else { $in })
   if $c == null { null } else if $c.re == "" { $c.id | into string } else { $c.re | into string }
 }
 
@@ -97,14 +102,19 @@ export def compose [--open]: nothing -> string {
   $"<dialog id=\"compose\" class=\"phone-compose\" aria-label=\"New request\" ($attrs)><header><button type=\"button\" id=\"compose-close\">Close</button><b>New request</b></header>(view send-box input '/request' 'New request' --area)</dialog>"
 }
 
-# The thread, drawn by templates/thread.html. A phone has no editor to
-# annotate a card in, so its cards carry no edit.
+# The thread, or the document (sN), drawn by templates/thread.html. A phone
+# has no editor to annotate a card or edit a clip in, so they carry no edit.
 export def draw [b: record, id: any]: nothing -> string {
+  if ($id | default "" | into string | str starts-with "s") {
+    let s = $b | view stacks --only [($id | str substring 1..)] {|c| $c | reject -o edit } | get 0?
+    return ({title: $s.name label: $"document #($id)" cards: $s.clips attrs: $'data-doc="($id)"'} | .mj $THREAD)
+  }
   let t = if $id == null { null } else { $b | view threads --all --only [($id | into string)] | get 0? }
   if $t == null { return '<main class="thread lone-thread" id="thread"><p class="sv-help">No open threads.</p></main>' }
   let t = $t | update request { reject -o edit } | update responses { each { reject -o edit } } | update before { each { reject -o edit } }
   let title = $b.titles? | default {} | get -o ($id | into string) | default (columns first-line $t.request.text)
-  {t: $t title: $title} | .mj $THREAD
+  {title: $title label: $"#($id)" cards: ($t.before | append $t.request | append $t.responses) follow: $t.followup_box
+   attrs: $'data-thread="($t.request.id)" data-lane="($t.lane)" ($t.area)'} | .mj $THREAD
 }
 
 export def route [req: record, rows: closure, rev: string, search: closure]: nothing -> any {

@@ -98,7 +98,7 @@ export const CATALOG = [
   {slug: "send-box" title: "send box" desc: "the box you write in: a new request, a follow-up, a note on an ask."}
   {slug: "phone-home" title: "phone home" desc: "what an iPhone opens to: a search over threads, the threads you pinned in a line or two each, and the newest requests, each its first card under its thread's name."}
   {slug: "phone-compose" title: "phone new request" desc: "New request, in the header of every iPhone page, opens a box over the whole screen made for writing one: Close and Send on its top row, any pictures pasted under them, and the words filling the rest. Sent, it opens the thread it made."}
-  {slug: "phone-thread" title: "phone thread" desc: "one thread alone, as the iPhone page shows it: its name, its cards oldest first, and the box to follow up kept at the bottom of the screen."}
+  {slug: "phone-thread" title: "phone thread" desc: "one thread alone, as the iPhone page shows it: its name, its cards oldest first, and the box to follow up kept at the bottom of the screen; or one document alone, its clips drawn as cards, as a link to a clip in it opens it."}
   {slug: "stack-diff" title: "document diff" desc: "two documents compared, clip by clip: in a changed clip, the words taken out struck through and the words put in marked; a clip in only one of them shown whole, put in or taken out."}
   {slug: "tabs" title: "tabs" desc: "one tab per document shown, with its open threads counted, then one per thread in no document, by its name; the tab of the column you're in is marked on the board."}
   {slug: "filter" title: "filter" desc: "the top bar's filter: the tags the board shows, and those it hides."}
@@ -398,6 +398,11 @@ export def stories [slug: string]: nothing -> list {
         (req "Why does the tab strip jump when I press l?" 30)
         (resp ($b + 1) "**The strip scrolls the new tab into view before it has its width.** It now waits a frame, so the tab lands where it stays." 25)
         {topic: "n3.title" meta: {task: ($b + 1) name: "Tab strip jump"}}
+      ] }}
+      {label: "a document at a phone's width, as a link to a clip in it opens it: its name, and its clips drawn as cards" phone: {|b| $"s($b + 3)" } frames: {|b| [
+        {topic: "n3.clip" meta: {type: "Markdown" text: "## Dates and numbers\n\nDanish writes 1.234,5 where English writes 1,234.5, and dates differ the same way." at: (ago 20)}}
+        {topic: "n3.clip" meta: {type: "Markdown" text: "## Keys\n\nA message's key is either its text in the base language or a name. gettext keys by the text; Fluent by a name." at: (ago 20)}}
+        {topic: "n3.stack" meta: {name: "http-nu internationalisation" clips: [($b + 1) ($b + 2)] at: (ago 20)}}
       ] }}
     ]
     "attachments" => [
