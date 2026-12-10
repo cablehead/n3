@@ -293,7 +293,7 @@ def penstar_read(b, port):
     until(lambda: next((c for c in cards(port) if str(c["id"]) == str(a) and c.get("answer") == "This"), None), "the ask wasn't answered")
     ctx = b.new_context(user_agent=PENSTAR_UA, viewport={"width": 930, "height": 1240}); ctx.add_init_script(PAISHO)
     pg = ctx.new_page(); home = f"http://127.0.0.1:{port}/"; pg.goto(home)
-    assert pg.query_selector(f'a[href="/{t}"]') is not None, "the thread isn't listed"
+    assert pg.query_selector(f'a[href="/{t}?p=Infinity"]') is not None, "the thread isn't listed"
     at = lambda: pg.inner_text("#at")
     def swipe(sel, x0, x1):
         pg.evaluate("""([sel, x0, x1]) => { const el = document.querySelector(sel);
@@ -308,9 +308,12 @@ def penstar_read(b, port):
     pg.reload(); pg.wait_for_function("document.getElementById('at').textContent.startsWith('page 2 of ')", timeout=5000)
     pg.keyboard.press("ArrowLeft"); assert at().startswith("page 1 of "), f"the page key didn't turn the list back: {at()}"
     for _ in range(10):
-        if 0 <= pg.evaluate(f"document.querySelector('a[href=\"/{s}\"]').getBoundingClientRect().left") < 930: break
+        if 0 <= pg.evaluate(f"document.querySelector('a[href=\"/{s}?p=Infinity\"]').getBoundingClientRect().left") < 930: break
         pg.keyboard.press("ArrowRight")
-    pg.click(f'a[href="/{s}"]'); pg.wait_for_selector("#doc")
+    pg.click(f'a[href="/{s}?p=Infinity"]'); pg.wait_for_selector("#doc")
+    # a document opens on its last page, where its newest clip is (n3 #4488)
+    pg.wait_for_function("() => { const m = document.getElementById('at').textContent.match(/^page (\\d+) of (\\d+)$/); return m && m[1] === m[2] && +m[2] > 1; }", timeout=5000)
+    pg.goto(f"http://127.0.0.1:{port}/{s}"); pg.wait_for_selector("#doc")
     assert at().startswith("page 1 of ") and not at().endswith(" 1"), f"the stack isn't in pages: {at()}"
     left = lambda: pg.evaluate("document.querySelector('.clip').getBoundingClientRect().left")
     first = left()
@@ -375,13 +378,18 @@ def penstar_live(b, port):
     pg = ctx.new_page(); pg.goto(f"http://127.0.0.1:{port}/"); pg.wait_for_selector("ul.stacks")
     # the list draws itself again when a thread arrives
     t2 = request(port, "Penstar thread that arrives")
-    pg.wait_for_selector(f'a[href="/{t2}"]', timeout=10000)
+    pg.wait_for_selector(f'a[href="/{t2}?p=Infinity"]', timeout=10000)
     # an open thread draws itself again when a card arrives, on its last
     # page, where the card is
     pg.goto(f"http://127.0.0.1:{port}/{t}"); pg.wait_for_selector("#doc")
     for i in range(3): respond(port, t, {"text": f"Filler {i}. " + "Words to fill the page. " * 40, "status": "done"})
     respond(port, t, {"text": "A card that arrives while the thread is open.", "status": "done"})
     pg.wait_for_function("(document.getElementById('doc')?.innerText || '').includes('A card that arrives while the thread is open.')", timeout=10000)
+    pg.wait_for_function("(() => { const m = document.getElementById('at').textContent.match(/^page (\\d+) of (\\d+)$/); return m && m[1] === m[2] && +m[2] > 1; })()", timeout=5000)
+    # a thread tapped in the list opens on its last page too, at its newest
+    # card (n3 #4488)
+    pg.goto(f"http://127.0.0.1:{port}/"); pg.wait_for_selector("ul.stacks")
+    pg.click(f'a[href="/{t}?p=Infinity"]'); pg.wait_for_selector("#doc")
     pg.wait_for_function("(() => { const m = document.getElementById('at').textContent.match(/^page (\\d+) of (\\d+)$/); return m && m[1] === m[2] && +m[2] > 1; })()", timeout=5000)
     # with Fast ink on, it says a card arrived and waits; after Send it draws
     # itself again

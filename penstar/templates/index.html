@@ -239,15 +239,16 @@
 <main id="pages" class="list">
   <div id="flow">
     <h2>Threads</h2>
-    <ul class="stacks">{% for t in threads %}<li><a href="/{{ t.id }}"><span>{{ t.name }}</span><small>{{ t.stands }}, {{ t.when }}</small></a></li>{% endfor %}</ul>
+    <ul class="stacks">{% for t in threads %}<li><a href="/{{ t.id }}?p=Infinity"><span>{{ t.name }}</span><small>{{ t.stands }}, {{ t.when }}</small></a></li>{% endfor %}</ul>
     <h2>Stacks</h2>
-    <ul class="stacks">{% for s in stacks %}<li><a href="/{{ s.id }}"><span>{{ s.name }}</span><small>{{ s.n }} {% if s.n == 1 %}clip{% else %}clips{% endif %}</small></a></li>{% endfor %}</ul>
+    <ul class="stacks">{% for s in stacks %}<li><a href="/{{ s.id }}?p=Infinity"><span>{{ s.name }}</span><small>{{ s.n }} {% if s.n == 1 %}clip{% else %}clips{% endif %}</small></a></li>{% endfor %}</ul>
     <span class="end"></span>
   </div>
 </main>
 <script>
   // The list, a page at a time. A swipe that starts on a link turns the page
-  // instead of opening it.
+  // instead of opening it. A thread or a document opens on its last page,
+  // where its newest card or clip is (n3 #4488).
   pager(document.getElementById('pages'), document.getElementById('flow')).layout();
 </script>
 {% endif %}
