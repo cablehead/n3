@@ -1467,7 +1467,12 @@ def drafts_column(b, port):
     pg.goto(f"http://127.0.0.1:{port}/{z}"); pg.wait_for_selector(".niri-col", timeout=15000); pg.wait_for_timeout(1200)
     pg.keyboard.press("Meta+u"); pg.wait_for_timeout(300)
     assert box() == "", f"another column's menu opened with {box()!r}"
-    pg.keyboard.press("Escape")
+    # words that found a row are a search, not a draft
+    pg.keyboard.type("find stack"); pg.keyboard.press("Enter"); pg.wait_for_timeout(300)
+    pg.keyboard.press("Escape"); pg.wait_for_timeout(200)
+    assert box() == "", f"leaving Find stack brought back {box()!r}"
+    pg.keyboard.press("Escape"); pg.wait_for_timeout(300)
+    assert z not in marked(), f"the words that found Find stack were kept as a draft: {marked()}"
     until(lambda: a in marked(), f"after a reload the draft's tab has no pencil: {marked()}")
     pg.click("#drafts")
     until(lambda: box() == "words for later", f"the pencil didn't open the menu with the draft: {box()!r}")

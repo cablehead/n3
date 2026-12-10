@@ -666,17 +666,21 @@
       if (!moded()) draftSet(menuFor, t.trim() ? t : '');
     };
     // A row that opens one of the menu's modes, such as Rename… or Sleep…,
-    // takes the box for its own words, so what you typed waits as the draft.
+    // takes the box for its own words, so what you typed waits as the draft,
+    // unless it was the search that found the row.
     const moded = () => sleeping || finding || tagging || adding || moving || filtering || renaming;
+    let running = false;
     const run = (n) => {
       const r = rows[n]; if (!r?.run) return;
-      const was = moded(), typed = mIn.value;
+      const was = moded(), typed = mIn.value.trim();
       if (!r.keep) { mIn.value = ''; close(); }
-      r.run();
-      if (r.keep && !was && moded() && typed.trim()) draftSet(menuFor, typed);
+      running = true; try { r.run(); } finally { running = false; }
+      const named = typeof r.label === 'string' && r.label.toLowerCase().includes(typed.toLowerCase());
+      if (r.keep && !was && moded() && typed && !named) draftSet(menuFor, typed);
     };
     const open = (mode) => {
-      if (!menuEl.hidden) close();
+      // A row opening a mode keeps the menu open; run() keeps what was typed.
+      if (!menuEl.hidden && !running) close();
       menuEl.hidden = false; sleeping = mode === 'sleep'; finding = mode === 'find'; tagging = adding = moving = renaming = false; filtering = mode === 'filter';
       menuFor = here; mIn.value = mode ? '' : drafts[here] || ''; if (!mode) draftSet(here, '');
       build(); mIn.focus({preventScroll: true}); fetch('/tags.json').then((r) => r.json()).then((g) => { known = g; if (tagging || filtering) build(); }).catch(() => {}); };
