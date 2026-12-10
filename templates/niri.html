@@ -56,7 +56,7 @@
      reaches down over the column's padding to the footer, and takes at most
      40% of the column, so most of its cards stay in view. */
   .menu-slot { display: contents; }
-  .menu-slot > #niri-menu { flex: none; max-height: 40%; margin-bottom: calc(-1 * var(--size-2)); }
+  .menu-slot > #niri-menu { flex: none; --cap: 0.4; max-height: calc(var(--cap) * 100%); margin-bottom: calc(-1 * var(--size-2)); }
   /* It slides up into the column from behind the footer, and back down as it
      closes: the column cuts it off at its foot. */
   /* It slides by its height, not by moving its picture, so the column gives
@@ -446,7 +446,19 @@
     box.addEventListener('scroll', (e) => { if (e.target === footOf()) fromFoot = footGap(e.target); }, true);
     const fit = () => { const s = footOf(); if (s && footGap(s) !== fromFoot) s.scrollTop = s.scrollHeight - s.clientHeight - fromFoot; };
     new ResizeObserver(fit).observe(menuEl);
-    const ride = () => { fit(); if (slides) requestAnimationFrame(ride); };
+    // As it slides, its rows keep their place over the footer, so it rises
+    // out of the footer and pushes the cards up, and sinks back into it,
+    // rather than unrolling down from the cards (n3 #4774). Each frame
+    // scrolls it so the row that sits on the column's foot when it is open,
+    // or did as it began to close, stays there: its top edge is all that
+    // moves. Its foot slides too, with its margin, so the column's is the
+    // one that holds still.
+    let held = 0;
+    const slotCol = () => menuEl.parentElement?.closest('.niri-col');
+    const cap = (c) => { const s = getComputedStyle(c); return getComputedStyle(menuEl).getPropertyValue('--cap') * (c.clientHeight - parseFloat(s.paddingTop) - parseFloat(s.paddingBottom)); };
+    const room = (c) => c.getBoundingClientRect().bottom - menuEl.getBoundingClientRect().top;
+    const hold = () => { const c = slotCol(); if (c) menuEl.scrollTop = Math.max(0, held - room(c)); };
+    const ride = () => { fit(); hold(); if (slides) requestAnimationFrame(ride); };
     menuEl.addEventListener('transitionrun', (e) => { if (e.target === menuEl && !slides++) requestAnimationFrame(ride); });
     for (const t of ['transitionend', 'transitioncancel']) menuEl.addEventListener(t, (e) => { if (e.target === menuEl) slides = Math.max(0, slides - 1); });
     const mIn = menuEl.querySelector('input:not([type=hidden])'), mList = menuEl.querySelector('.choices');
@@ -720,6 +732,7 @@
     let menuFor = '';
     const close = () => {
       if (menuEl.hidden) return;
+      const c = slotCol(); if (c) held = menuEl.scrollTop + room(c);
       menuEl.hidden = true; menuEl.classList.remove('from-chip');
       const t = mIn.value; mIn.value = '';
       if (!moded()) draftSet(menuFor, t.trim() ? t : '');
@@ -757,7 +770,8 @@
       seat(chip);
       menuEl.hidden = false; sleeping = mode === 'sleep'; finding = mode === 'find'; tagging = adding = moving = renaming = false; filtering = mode === 'filter'; recenting = mode === 'recent'; if (recenting) { recent = null; readRecent(); }
       menuFor = here; mIn.value = mode ? '' : drafts[here] || ''; if (!mode) draftSet(here, '');
-      build(); fit(); mIn.focus({preventScroll: true}); fetch('/tags.json').then((r) => r.json()).then((g) => { known = g; if (tagging || filtering) build(); }).catch(() => {}); };
+      build(); const c = slotCol(); if (c) { held = Math.min(menuEl.scrollHeight, cap(c)); hold(); }
+      fit(); mIn.focus({preventScroll: true}); fetch('/tags.json').then((r) => r.json()).then((g) => { known = g; if (tagging || filtering) build(); }).catch(() => {}); };
     document.addEventListener('click', (e) => { if (e.target.closest?.('#filter-add')) open('filter', true); });
     // A tag's target: a thread's id, or s<id> for a document.
     const target = (c) => c.dataset.thread;
