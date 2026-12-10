@@ -10,7 +10,7 @@ WORK_DIR holds the two stores and the servers' logs; its path must stay
 short, as an xs store's socket can't be made at a path over about 104
 characters on macOS. The results go to WORK_DIR/results.json.
 """
-import json, os, re, shutil, signal, sqlite3, subprocess, sys, threading, time, traceback, urllib.parse, urllib.request, zlib
+import json, os, re, shutil, signal, sqlite3, subprocess, sys, threading, time, traceback, urllib.error, urllib.parse, urllib.request, zlib
 from playwright.sync_api import sync_playwright
 
 N3, WORK = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2])
@@ -45,6 +45,14 @@ def http(port, path, body=None):
 
 def cards(port):
     return json.loads(http(port, "/cards.json"))
+
+
+def post_status(port, path, body):
+    # a post's status and body, a refusal included
+    try:
+        return 200, http(port, path, body)
+    except urllib.error.HTTPError as e:
+        return e.code, e.read().decode()
 
 
 def until(test, what, timeout=8):
@@ -609,11 +617,33 @@ def card_update(b, port):
     # An update with none of text, status or steps once broke every fold after it (n3 #2873).
     t = request(port, "a task whose card gets an empty update")
     c = respond(port, t, {"text": "Working.", "status": "in-flight", "steps": [{"label": "Work", "done": False}]})
-    http(port, f"/cards/{c}", {"choices": ["One", "Two"]})
+    post_status(port, f"/cards/{c}", {"choices": ["One", "Two"]})
     card = lambda: next(x for x in cards(port) if str(x["id"]) == c)
     assert card()["steps"] == [{"label": "Work", "done": False}], f"the empty update changed the card: {card()}"
     http(port, f"/cards/{c}", {"steps": [{"label": "Work", "done": True}]})
     until(lambda: card()["steps"][0]["done"], "a steps update after the empty one didn't apply")
+
+
+def card_shape(b, port):
+    # A card the fold couldn't read is refused before it reaches the store,
+    # with what's wrong (n3 #4975).
+    t = request(port, "a task sent cards of the wrong shape")
+    c = respond(port, t, {"text": "Working.", "status": "in-flight", "steps": [{"label": "Work", "done": False}]})
+    bad = [
+        (f"/respond/{t}", {"text": "Pick one.", "status": "", "choices": "One Two"}, "choices"),
+        (f"/respond/{t}", {"text": "Working.", "status": "in-flight", "steps": [{"label": "Work"}]}, "done"),
+        (f"/cards/{c}", {"choices": ["One", "Two"]}, "choices"),
+        (f"/cards/{c}", {}, "text, status or steps"),
+    ]
+    for path, body, says in bad:
+        code, answer = post_status(port, path, body)
+        assert code == 400, f"a card of the wrong shape wasn't refused: {path} {body} answered {code} {answer}"
+        assert says in answer, f"the refusal of {body} didn't say what's wrong: {answer}"
+    thread = lambda: [x for x in cards(port) if str(x.get("re")) == t]
+    assert [str(x["id"]) for x in thread()] == [c], f"a refused card reached the board: {thread()}"
+    assert next(x for x in thread() if str(x["id"]) == c)["steps"] == [{"label": "Work", "done": False}], "a refused update changed the card"
+    ok = respond(port, t, {"text": "Pick one.", "status": "", "choices": ["One", "Two"]})
+    until(lambda: any(str(x["id"]) == ok and x.get("choices") == ["One", "Two"] for x in thread()), "a card of the right shape didn't post")
 
 
 def respond_inflight(b, port):
@@ -2384,7 +2414,7 @@ def pages_draw(b, port):
     assert not fails, f"{len(fails)} pages failed to draw, the first: {fails[0]}"
 
 
-CHECKS = {"board.draws": board_draws, "pages.draw": pages_draw, "send.new": send_new, "share.target": share_target, "share.screenshots": share_screenshots, "paisho.ink": paisho_ink, "penstar.fastink": penstar_fastink, "penstar.page": penstar_page, "penstar.count": penstar_count, "penstar.read": penstar_read, "penstar.tables": penstar_tables, "penstar.end": penstar_end, "penstar.new": penstar_new, "penstar.live": penstar_live, "iphone.page": iphone_page, "request.ua": request_ua, "iphone.search": iphone_search, "respond.inflight": respond_inflight, "card.update": card_update, "ask.pick": ask_pick,
+CHECKS = {"board.draws": board_draws, "pages.draw": pages_draw, "send.new": send_new, "share.target": share_target, "share.screenshots": share_screenshots, "paisho.ink": paisho_ink, "penstar.fastink": penstar_fastink, "penstar.page": penstar_page, "penstar.count": penstar_count, "penstar.read": penstar_read, "penstar.tables": penstar_tables, "penstar.end": penstar_end, "penstar.new": penstar_new, "penstar.live": penstar_live, "iphone.page": iphone_page, "request.ua": request_ua, "iphone.search": iphone_search, "respond.inflight": respond_inflight, "card.update": card_update, "card.shape": card_shape, "ask.pick": ask_pick,
           "followup.menu": followup_menu, "menu.room": menu_room, "menu.ghost": menu_ghost, "menu.slide": menu_slide, "clear.leaves": clear_leaves, "clear.note": clear_note, "clear.place": clear_place, "stash.returns": stash_returns, "tag.filter": tag_filter, "tag.prefix": tag_prefix, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
           "board.idle": board_idle, "board.quiet": board_quiet, "focus.document": focus_document, "focus.inplace": focus_inplace, "stack.diff": stack_diff, "tab.focus": tab_focus, "tabs.glide": tabs_glide, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.head": keys_head, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.filter": find_filter, "find.engine": find_engine, "drafts.column": drafts_column, "recent.undo": recent_undo, "engine.inflight": engine_inflight, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "bookmark": bookmark, "numbers.made": numbers_made, "rename.doc": rename_doc, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "clip.far": clip_far, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "thread.tab": thread_tab,
           "doc.title": doc_title, "doc.projected": doc_projected, "live.column": live_column, "live.move": live_move, "row.still": row_still, "view.gap": view_gap, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "clip.still": clip_still, "design.draws": design_draws, "chart.palette": chart_palette, "board.window": board_window, "board.slide": board_slide, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "treemap.zoom": treemap_zoom, "treemap.links": treemap_links, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "card.html": card_html, "table.typed": table_typed, "start.kept": start_kept, "start.stopped": start_stopped, "real.store": real_store}

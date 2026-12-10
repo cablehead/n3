@@ -5,6 +5,7 @@
     {"id": "send.new", "says": "N opens the New box; a request typed there and sent becomes the board's first column"},
     {"id": "respond.inflight", "says": "the engine's in-flight card shows in its thread with its steps"},
     {"id": "card.update", "says": "an update to a card that sets none of its text, status or steps leaves the card as it was and the board answering"},
+    {"id": "card.shape", "says": "a card or a card update of the wrong shape (choices that aren't a list of labels, a step without done, an update that sets none of text, status or steps) is refused with what's wrong and never reaches the board, while a card of the right shape still posts"},
     {"id": "ask.pick", "says": "picking an ask's choice in its thread's Cmd+U menu closes it, \"answer submitted\", and the store holds the answer"},
     {"id": "followup.menu", "says": "Cmd+U opens a thread's Actions menu, and the footer reads Actions \u2318 U; Cmd+K opens nothing, so it can't be mixed up with Shift+K; text typed in the menu and sent becomes a follow-up in that thread"},
     {"id": "menu.room", "says": "the open Actions menu is part of the column you are on, at its foot, instead of covering it: the column's cards end where the menu starts, and what sat at the column's foot moves up to just above the menu; closed, the column has its whole height back and its foot in view"},

@@ -9,7 +9,7 @@
 #   engine thread <id>    a card's thread and the reminder, before writing a card
 #   engine inflight       every thread not cleared whose last card is in flight
 #   engine check <f..>    the card check on card files, one line per break
-#   engine answer <id> f  post a finished card once it passes the card check
+#   {..} | engine answer <id>   post a card, a record, once it passes the card and shape checks
 #   engine spawn          start a long-running process on the engine's list
 #   engine stop <pid>     stop a process on that list, if the pid still runs it
 #   engine procs          the list, and whether each is still running
@@ -28,6 +28,8 @@
 #             (~/.local/share/webkit-test/bin/python when it exists)
 
 const here = path self .
+
+use shapes.nu
 
 export def settings []: nothing -> record {
   let port = $env.N3_PORT? | default 3093 | into int
@@ -459,23 +461,26 @@ export def check [...cards: path] {
   if $found > 0 { error make --unspanned {msg: "the card check found breaks"} }
 }
 
-# n3 itself checks nothing, so the card check here is the only check: nothing
-# is posted while it names a break.
-export def answer [
-  task: string
-  file: path
-  --choices: list<string> = []   # an ask: these are its choices
-  --snooze                       # a wait on something outside: the task goes to Snoozed
-  --settled                      # the thread is closed: each tangent closed, or open in a linked thread
-  --html                         # the card is HTML built from /design's components, not Markdown
-] {
+# A card comes in as a record, so its fields are data from the start and no
+# shell splits them (n3 #4975):
+#
+#   {text: (open --raw card.md), choices: ["Strip over the column", "Beside the controls"]} | engine answer 2873
+#   {text: (open --raw card.md), status: snoozed} | engine answer 2873
+#   {text: (open --raw card.html), type: html} | engine answer 2873
+#
+# With no status it is done, or an ask when it has choices. Nothing is
+# posted while the card check names a break in its text or the shape check a
+# problem in its fields; the board refuses a card of the wrong shape too.
+export def answer [task: string]: record -> any {
+  let given = $in
+  let card = if "status" in ($given | columns) { $given } else { $given | insert status (if "choices" in ($given | columns) { "" } else { "done" }) }
   let s = settings
-  let text = open --raw $file
-  let breaks = $text | card-breaks
-  $breaks | each {|b| print $"($file) ($b)" }
-  if ($breaks | is-not-empty) { error make {msg: "the card check found breaks; nothing was posted"} }
-  let body = if ($choices | is-not-empty) { {text: $text, status: "", choices: $choices} } else if $snooze { {text: $text, status: snoozed} } else if $settled { {text: $text, status: settled} } else { {text: $text, status: done} }
-  http post --insecure --content-type application/json $"($s.url)/respond/($task)" (if $html { $body | insert type html } else { $body })
+  let text = $card.text? | describe
+  let hint = if ($text | str starts-with "table") or ($text | str starts-with "list") { ["text came in as a table: read the file with open --raw"] } else { [] }
+  let problems = ($card | shapes card) ++ $hint ++ (if $text == "string" { $card.text | card-breaks } else { [] })
+  $problems | each {|p| print $"card for ($task): ($p)" }
+  if ($problems | is-not-empty) { error make --unspanned {msg: "the card has problems; nothing was posted"} }
+  http post --insecure --content-type application/json $"($s.url)/respond/($task)" $card
 }
 
 # A rewrite (--id) is quiet, as the engine's own edits are, so it files no

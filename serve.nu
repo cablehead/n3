@@ -10,6 +10,7 @@ use design.nu
 use diff.nu
 use columns.nu
 use search.nu
+use shapes.nu
 use penstar/penstar.nu
 use iphone/iphone.nu
 
@@ -234,6 +235,8 @@ def brand-style [r: record]: nothing -> string { $"<style id=\"brand-css\">($r.e
 const BRAND_CSS = '^:root \{ (--neutral-\d{1,2}(-on|-dim)?: #[0-9a-f]{6}; )+\} :root\.dark \{ (--neutral-\d{1,2}(-on|-dim)?: #[0-9a-f]{6}; )+\}$'
 def signals [req: record]: string -> record { let r = $in; if ($r | is-empty) { {} } else { $r | from datastar-signals $req | default {} } }
 def ok [] { null | metadata set { merge {'http.response': {status: 204}} } }
+# A post whose shape is wrong: 400, with each problem (n3 #4975).
+def refused [problems: list<string>] { {error: "refused: the card's shape is wrong" problems: $problems} | to json -r | metadata set { merge {'http.response': {status: 400 headers: {content-type: application/json}}} } }
 # The record button's takes (tools/n3-rec). Each is a folder of takes/ named
 # for when it started, with the screen in screen.mp4 and every key, pointer
 # move, click and scroll in events.jsonl. takes/current names the take
@@ -607,9 +610,14 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
       if $a >= $size or $a > $b { return ("" | metadata set { merge {'http.response': {status: 416 headers: {content-range: $"bytes */($size)"}}} }) }
       $data | bytes at $a..$b | metadata set { merge {'http.response': {status: 206 headers: ($head | insert content-range $"bytes ($a)-($b)/($size)")}} }
     }
+    # A card is checked for its shape before it's appended, and one the fold
+    # couldn't read is refused with what's wrong, so it never reaches the
+    # store (n3 #4975).
     ["POST" "/respond/:id"] => {
-      let b = $raw | from json
-      let f = .append n3.respond --meta ($b | select -o text type status steps choices | merge {task: ($id | into int) at: (now)})
+      let b = try { $raw | from json } catch { null }
+      let bad = $b | shapes card
+      if ($bad | is-not-empty) { return (refused $bad) }
+      let f = .append n3.respond --meta ($b | merge {task: ($id | into int) at: (now)})
       {id: (made $f)} | to json
     }
     ["POST" "/tasks/:id"] => {
@@ -621,8 +629,11 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
     # With {to}, the card moves to the thread of card to. A thread's first
     # card takes the whole thread with it (n3 #2921).
     ["POST" "/cards/:id"] => {
-      let m = $raw | from json
-      if ($m.to? | default null) != null { .append n3.move --meta {card: ($id | into int) to: ($m.to | into int)} | ignore } else { .append n3.card --meta ($m | merge {id: ($id | into int)}) | ignore }
+      let m = try { $raw | from json } catch { null }
+      if ($m | describe | str starts-with "record") and ($m.to? | default null) != null { .append n3.move --meta {card: ($id | into int) to: ($m.to | into int)} | ignore; return ({ok: true id: $id} | to json) }
+      let bad = $m | shapes update
+      if ($bad | is-not-empty) { return (refused $bad) }
+      .append n3.card --meta ($m | merge {id: ($id | into int)}) | ignore
       {ok: true id: $id} | to json
     }
     ["GET" "/cards.json"] => { (board).cards | values | sort-by id | to json }
