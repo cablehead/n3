@@ -91,21 +91,40 @@ def far [r: record]: nothing -> string {
 def focus-of [path: string]: nothing -> string {
   $path | parse -r '^/(?<n>\d+)' | get 0?.n | default ""
 }
-def board-view [rows: list, f: list, --around: any]: nothing -> record {
-  let cs = $rows | where kind in [task stack] | where {|r| columns fits $r.tags $f } | sort-by ms --reverse
+# The board a page draws, read from a table of drawn columns, n3_cols unless
+# another is named (n3 #4243). SQLite picks the columns the filter shows,
+# newest first, so only those rows come back to Nushell. The rest of the
+# board comes back as small answers: the lanes the head counts, the
+# documents' names, and the brand and thread names rows.
+def board-rows [f: list, --table: string = "n3_cols"]: nothing -> record {
+  let q = {|sql, p| try { stor open | query db $sql -p $p } catch { [] } }
+  let parse = {|r| $r | update tags { from json } | update meta { from json } }
+  let fits = $f | each {|x| $"EXISTS \(SELECT 1 FROM json_each\(tags\) WHERE value = ?\) = (if $x.not { 0 } else { 1 })" }
+  let where = ["kind IN ('task', 'stack')"] | append $fits | str join " AND "
+  {
+    f: $f
+    shown: (do $q $"SELECT * FROM ($table) WHERE ($where) ORDER BY ms DESC, rowid DESC" ($f | get tag) | each $parse)
+    empty: (do $q $"SELECT 1 FROM ($table) LIMIT 1" [] | is-empty)
+    lanes: (do $q $"SELECT json_extract\(meta, '$.lane'\) AS lane FROM ($table) WHERE kind = 'task' AND NOT COALESCE\(json_extract\(meta, '$.cleared'\), 0\)" [])
+    names: (do $q $"SELECT id, json_extract\(meta, '$.name'\) AS name FROM ($table) WHERE kind = 'stack'" [] | reduce --fold {} {|r, acc| $acc | upsert $r.id $r.name })
+    extra: (do $q $"SELECT * FROM ($table) WHERE id IN \('brand', 'titles'\)" [] | each $parse)
+  }
+}
+def board-view [r: record, --around: any]: nothing -> record {
+  let cs = $r.shown
   let near = if $around == null { null } else { near ($cs | get id) $around.focus $around.wide }
   let full = $cs
   let cs = if $near == null { $cs } else { $cs | each {|r| if $r.id in $near { $r } else { $r | update html (far $r) } } }
   let shown = $cs | where kind == task
   let tabs = $cs | where kind == stack | each {|s| let mine = $shown | where {|t| $s.id in $t.meta.stacks }; {id: $s.id name: $s.meta.name short: $s.meta.short n: ($mine | length) ms: ($mine | get ms | append $s.ms | math max)} }
-  let titles = $rows | where id == titles | get 0?.meta | default {}
+  let titles = $r.extra | where id == titles | get 0?.meta | default {}
   let tabs = $tabs | append ($shown | where {|t| $t.meta.stacks? | default [] | is-empty } | each {|t| let name = $titles | get -o $t.id | default ($t.meta.ask? | default $t.id); {id: $t.id name: $name short: $name n: 0 ms: $t.ms} }) | sort-by ms --reverse
   {
     rows: $cs full: $full near: $near
-    counts: (view counts ($rows | where kind == task | where {|t| not $t.meta.cleared } | each {|t| {lane: $t.meta.lane} }))
+    counts: (view counts $r.lanes)
     # No rows at all means the columns actor is still reading the store after a start.
-    cols: (if ($rows | is-empty) { '<div id="niri-cols"><p class="sv-help" id="starting">Reading the board.</p></div>' } else if ($cs | is-empty) { '<div id="niri-cols"><p class="sv-help">No open threads.</p></div>' } else { $"<div id=\"niri-cols\">($cs | get html | str join "\n")</div>" })
-    tabs: ({tabs: $tabs focus: ($f | where {|x| not $x.not and $x.tag =~ '^s?\d+$' } | get 0?.tag | default '')} | .mj render $tabs_tpl)
+    cols: (if $r.empty { '<div id="niri-cols"><p class="sv-help" id="starting">Reading the board.</p></div>' } else if ($cs | is-empty) { '<div id="niri-cols"><p class="sv-help">No open threads.</p></div>' } else { $"<div id=\"niri-cols\">($cs | get html | str join "\n")</div>" })
+    tabs: ({tabs: $tabs focus: ($r.f | where {|x| not $x.not and $x.tag =~ '^s?\d+$' } | get 0?.tag | default '')} | .mj render $tabs_tpl)
   }
 }
 # Empty until the columns actor has drawn the board after a start. It then
@@ -113,8 +132,17 @@ def board-view [rows: list, f: list, --around: any]: nothing -> record {
 def live-rows []: nothing -> list {
   try { stor open | query db "select * from n3_cols" } catch { [] } | each {|r| $r | update tags { from json } | update meta { from json } }
 }
-def cols [b: record, f: list, --around: any]: nothing -> record { board-view (columns rows $b $column_tpl $doc_card_tpl | append (columns titles-row $b)) $f --around $around }
-def names-of [rows: list]: nothing -> record { $rows | where kind == stack | reduce --fold ($rows | where id == titles | get 0?.meta | default {}) {|r, acc| $acc | upsert $r.id $r.meta.name } }
+# A made-up board, as /design draws, is put in a table of its own and read
+# the same way, then the table is dropped.
+def cols [b: record, f: list, --around: any]: nothing -> record {
+  let t = $"n3_cols_(random chars --length 12 | str downcase)"
+  stor create --table-name $t --columns {id: str kind: str ms: int tags: str html: str meta: str} | ignore
+  for r in (columns rows $b $column_tpl $doc_card_tpl | append (columns titles-row $b)) { stor insert --table-name $t --data-record ($r | update tags { to json -r } | update meta { to json -r }) | ignore }
+  let v = board-view (board-rows $f --table $t) --around $around
+  stor open | query db $"DROP TABLE ($t)" | ignore
+  $v
+}
+def names-of [r: record]: nothing -> record { $r.extra | where id == titles | get 0?.meta | default {} | merge $r.names }
 # A column still shown is morphed in place, and the page sorts its columns
 # by data-ms, so a column whose time changed slides to its new place. A move
 # sent as a remove and an insert lost the column (n3 #933).
@@ -179,22 +207,22 @@ def diff-page [b: record, ia: int, ib: int]: nothing -> string {
 }
 def page [fq: any = null, path: string = "/"]: nothing -> string {
   let f = filter-of $fq
-  let rows = live-rows
+  let r = board-rows $f
   let at = focus-of $path
-  let v = board-view $rows $f --around {focus: $at wide: []}
+  let v = board-view $r --around {focus: $at wide: []}
   # The id of this page's stream, which its focus reports name (POST /view/<id>).
   let vid = random int 100000000..999999999
-  let brand = $rows | where kind == brand | get 0? | default {html: "" meta: {}}
+  let brand = $r.extra | where kind == brand | get 0? | default {html: "" meta: {}}
   let name = $brand.meta.name? | default "n3"
   {
     title: $name description: "" current: "/" rev: $CSS_REV pages: [] nav_rev: "" brand: $name
     brand_css: $brand.html brand_pick: (if $brand.meta.hue? == null { null } else { $brand.meta | select hue chroma } | to json -r) own_stream: false datastar: $DATASTAR_JS_PATH icons: (view icons) sid: "" page_script: "/static/push.js"
     glance: (glance $v) request_area: (view busy-area input) request_box: (view send-box input "/request?focus=" "New request")
     brand_link: $"<a id=\"brand-name\" href=\"/\" class=\"brand\">($name)</a>" disk: "" rename_area: "" rename_box: ""
-    live: $v.cols tabs_html: $v.tabs sse: $"/sse?f=(filter-key $fq | url encode)&v=($vid)&at=($at | url encode)" view: $vid around: $AROUND filter_html: (chips $f (names-of $rows))
+    live: $v.cols tabs_html: $v.tabs sse: $"/sse?f=(filter-key $fq | url encode)&v=($vid)&at=($at | url encode)" view: $vid around: $AROUND filter_html: (chips $f (names-of $r))
   } | .mj render $page_tpl
 }
-def brand-style [rows: list]: nothing -> string { $"<style id=\"brand-css\">($rows | where kind == brand | get 0?.html | default '')</style>" }
+def brand-style [r: record]: nothing -> string { $"<style id=\"brand-css\">($r.extra | where kind == brand | get 0?.html | default '')</style>" }
 # The only CSS the brand control may save: neutral colours, light and dark.
 const BRAND_CSS = '^:root \{ (--neutral-\d{1,2}(-on|-dim)?: #[0-9a-f]{6}; )+\} :root\.dark \{ (--neutral-\d{1,2}(-on|-dim)?: #[0-9a-f]{6}; )+\}$'
 def signals [req: record]: string -> record { let r = $in; if ($r | is-empty) { {} } else { $r | from datastar-signals $req | default {} } }
@@ -379,9 +407,9 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
       let id = $x | str replace "/experiments/" "" | str trim -c "/"
       let f = $DIR | path join experiments $"($id).nu"
       if ($id !~ '^[0-9a-z]{25}$') or not ($f | path exists) { return ("No such experiment" | metadata set { merge {'http.response': {status: 404}} }) }
-      let rows = live-rows
-      let body = {cols: (board-view $rows (filter-of null)).cols} | to json | ^nu --stdin $f
-      {title: $"experiment ($id)" rev: $CSS_REV brand_css: ($rows | where kind == brand | get 0?.html | default "") body: $body} | .mj render $experiment_tpl
+      let r = board-rows (filter-of null)
+      let body = {cols: (board-view $r).cols} | to json | ^nu --stdin $f
+      {title: $"experiment ($id)" rev: $CSS_REV brand_css: ($r.extra | where kind == brand | get 0?.html | default "") body: $body} | .mj render $experiment_tpl
     }
     ["GET" "/design"] | ["GET" "/design/"] => { null | metadata set { merge {'http.response': {status: 302 headers: {location: $"/design/($design.CATALOG | first | get slug)"}}} } }
     ["GET" $d] if ($req.path | str starts-with "/design/") => {
@@ -396,9 +424,9 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
       access $req
       let fk = filter-key ($req.query | get -o f)
       let vid = $req.query | get -o v | default "" | into string
-      let first = live-rows
+      let first = board-rows (filter-of $fk)
       let at = $req.query | get -o at | default "" | into string
-      let v = board-view $first (filter-of $fk) --around {focus: $at wide: []}
+      let v = board-view $first --around {focus: $at wide: []}
       let whole = {|v, rows, fk| [(css-link | to datastar-patch-elements) ($v.tabs | to datastar-patch-elements) ($v.cols | to datastar-patch-elements) (glance $v | to datastar-patch-elements) (brand-style $rows | to datastar-patch-elements) (chips (filter-of $fk) (names-of $rows) | to datastar-patch-elements)] }
       # After the whole board, the stream sends only what changed. A move
       # of the page's focus (POST /view) sends the columns that came near in
@@ -413,8 +441,8 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
           if $ev.view.seq <= $st.seq { return {out: [] next: $st} }
           let st = $st | merge {focus: $ev.view.focus wide: $ev.view.wide seq: $ev.view.seq}
           if $ev.view.f? != null and $ev.view.f != $st.fk {
-            let rows = live-rows
-            let v = board-view $rows (filter-of $ev.view.f) --around {focus: $st.focus wide: $st.wide}
+            let rows = board-rows (filter-of $ev.view.f)
+            let v = board-view $rows --around {focus: $st.focus wide: $st.wide}
             return {out: (do $whole $v $rows $ev.view.f) next: ($st | merge {fk: $ev.view.f order: ($v.rows | get id) full: $v.full near: $v.near})}
           }
           let ids = $st.full | get id
@@ -423,8 +451,8 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
           let rows = $st.full | each {|r| if $r.id in $moved and $r.id not-in $near { $r | update html (far $r) } else { $r } }
           return {out: (patches $rows $ids $moved) next: ($st | update near $near)}
         }
-        let rows = live-rows
-        let v = board-view $rows (filter-of $st.fk) --around {focus: $st.focus wide: $st.wide}
+        let rows = board-rows (filter-of $st.fk)
+        let v = board-view $rows --around {focus: $st.focus wide: $st.wide}
         let order = $v.rows | get id
         let moved = $v.near | where $it not-in $st.near | append ($st.near | where {|x| $x not-in $v.near and $x in $order })
         let ids = $ev.cols.ids? | default [] | append $moved | uniq
