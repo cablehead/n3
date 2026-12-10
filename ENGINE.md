@@ -83,7 +83,7 @@ The calls below name documents `stacks`, as the code does: a call that takes a `
 | call | body |
 |---|---|
 | `POST /clips` | `{text, type?, stack?, source?}`; answers `{id}` |
-| `POST /clips/<id>` | `{clip_text, source?, quiet?}` |
+| `POST /clips/<id>` | `{clip_text, source?, quiet?, type?}` |
 | `POST /stacks` | `{name, clips, task?}`; answers `{id}` |
 | `POST /stacks/<id>` | `{name?, clips?}` or `{drop}` |
 | `POST /tasks/<id>` | `{stack}`, or `{stack, out: true}` |
@@ -94,7 +94,7 @@ The calls below name documents `stacks`, as the code does: a call that takes a `
 - `source` is the task a clip was made from. When the engine makes a document from a thread, that thread goes in the document too (`task` on `POST /stacks`, or `POST /tasks/<id> {stack}`).
 - Where a clip came from is metadata, never its text: the thread goes in `source` (`POST /clips`, or `POST /clips/<id>` to change it), and the clip's header shows it. No "From #N" line, date or "as of" goes in a clip's text.
 - The person's own prose in a document is theirs: rewrite it only when asked.
-- The engine posts a clip with `engine clip <file>` (`--stack`, `--source`, `--html`), and rewrites one with `engine clip <file> --id <clip>`. It runs the card check first, as `engine answer` does, and its rewrite is quiet: a rewrite posted without `quiet: true` files a task in each of the clip's documents, as the person's edits do.
+- The engine posts a clip with `engine clip <file>` (`--stack`, `--source`, `--html`), and rewrites one with `engine clip <file> --id <clip>`, which `--html` turns into an html clip. It runs the card check first, as `engine answer` does, and its rewrite is quiet: a rewrite posted without `quiet: true` files a task in each of the clip's documents, as the person's edits do.
 - Everything decided goes into the document, not only into the cards: the document is what is understood; the cards are history. Change the document first, then answer the task with what changed in it.
 - A document says where things stand now, short enough to take in at once. A document about code states its design as the code first: the types and the signatures, a now and an after where something changes.
 - When asked to start a document "with a single clip", the clip is the title they gave, word for word. Write a section only when asked to expand it.

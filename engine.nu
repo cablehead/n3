@@ -492,7 +492,7 @@ export def clip [
   --stack: int    # the document a new clip goes in
   --source: int   # the thread the clip was made from
   --id: int       # rewrite this clip
-  --html          # the clip is HTML, not Markdown
+  --html          # the clip is HTML, not Markdown; with --id, it becomes HTML
   --still         # a rewrite that leaves its documents' time as it was
 ] {
   let s = settings
@@ -502,7 +502,7 @@ export def clip [
   if ($breaks | is-not-empty) { error make {msg: "the card check found breaks; nothing was posted"} }
   let src = if $source == null { {} } else { {source: $source} }
   if $id != null {
-    http post --insecure --content-type application/json $"($s.url)/clips/($id)" ({clip_text: $text quiet: true} | merge $src | if $still { insert still true } else { $in })
+    http post --insecure --content-type application/json $"($s.url)/clips/($id)" ({clip_text: $text quiet: true} | merge $src | if $html { insert type html } else { $in } | if $still { insert still true } else { $in })
   } else {
     http post --insecure --content-type application/json $"($s.url)/clips" ({text: $text type: (if $html { "html" } else { "Markdown" }) stack: $stack} | merge $src)
   }

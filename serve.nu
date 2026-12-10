@@ -656,7 +656,9 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
       if ($text | str trim | is-empty) or $clip == null { return ("No such clip, or no text" | metadata set { merge {'http.response': {status: 400}} }) }
       let old = .cas $clip.hash
       let src = $b | get -o source
-      $text | .append n3.clip.update --meta ({id: ($id | into int) ua: (ua-of $req) at: (now)} | if $src != null { insert source $src } else { $in } | if ($b.still? | default false) { insert still true } else { $in }) | ignore
+      let type = $b | get -o type
+      if $type != null and $type not-in [Markdown html] { return ("A clip's type is Markdown or html" | metadata set { merge {'http.response': {status: 400}} }) }
+      $text | .append n3.clip.update --meta ({id: ($id | into int) ua: (ua-of $req) at: (now)} | if $src != null { insert source $src } else { $in } | if $type != null { insert type $type } else { $in } | if ($b.still? | default false) { insert still true } else { $in }) | ignore
       if not ($b.quiet? | default false) and $old != $text {
         let ss = (board).stacks | values | where {|s| ($id | into int) in $s.clips }
         let d = text-diff $old $text

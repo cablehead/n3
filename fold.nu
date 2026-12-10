@@ -37,7 +37,7 @@
 #
 #   n3.clip         {type, stack?, source?, at}  content: the text; source:
 #                                       the task it was made from
-#   n3.clip.update  {id, at}            content: the new text
+#   n3.clip.update  {id, at, type?}     content: the new text
 #   n3.stack        {name, clips, task?, of?, at}  task: the thread that made it,
 #                                       which is in it; a stack named as one already is,
 #                                       that one (Stacks2: one name, one stack)
@@ -172,7 +172,8 @@ export def step [f: record]: record -> record {
       # Every version stays, oldest first, so the clip can be stepped back
       # through (n3 #1108).
       let v = {hash: $f.hash at: ($m.at? | default $c.at) source: ($m.source? | default null)}
-      let b = $b | update clips { upsert $k ($c | merge {hash: $f.hash at: ($m.at? | default $c.at) source: ($m.source? | default ($c.source? | default null)) versions: ($c.versions? | default [] | append $v)}) }
+      # A rewrite may change the clip's type, as from Markdown to html (n3 #5128).
+      let b = $b | update clips { upsert $k ($c | merge {type: ($m.type? | default $c.type) hash: $f.hash at: ($m.at? | default $c.at) source: ($m.source? | default ($c.source? | default null)) versions: ($c.versions? | default [] | append $v)}) }
       # The stacks holding the clip count as changed too, unless the rewrite
       # was upkeep (n3 #4081).
       if ($m.still? | default false) { return $b }
