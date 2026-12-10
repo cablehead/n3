@@ -7,6 +7,7 @@
     {"id": "ask.pick", "says": "picking an ask's choice in its thread's Cmd+U menu closes it, \"answer submitted\", and the store holds the answer"},
     {"id": "followup.menu", "says": "Cmd+U opens a thread's Actions menu, and the footer reads Actions \u2318 U; Cmd+K opens nothing, so it can't be mixed up with Shift+K; text typed in the menu and sent becomes a follow-up in that thread"},
     {"id": "menu.room", "says": "the open Actions menu takes the bottom of the column you are on instead of covering it: the column's cards end where the menu starts, and what sat at the column's foot moves up to just above the menu; closed, the column has its whole height back and its foot in view"},
+    {"id": "menu.slide", "says": "the Actions menu opens as wide as the column you are on and at most 40% of its height, the column makes its room at once and the menu slides up into it from the footer"},
     {"id": "clear.leaves", "says": "C clears the thread: it leaves the board, and the cleared filter shows it"},
     {"id": "clear.doc", "says": "clearing the thread you are on lands you on its document, when it is in one"},
     {"id": "keys.two", "says": "? shows the keys in two columns, filled down the first, on a wide window, and in one column on a narrow one"},

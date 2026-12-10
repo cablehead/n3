@@ -48,7 +48,9 @@
   #niri-foot .nf-menu kbd { display: inline-grid; place-items: center; min-width: 1.6em; height: 1.6em; line-height: 1; }
   #niri-foot .nf-place { padding-left: var(--size-1); border-left: 1px solid var(--neutral-4); }
   #niri-foot .nf-here { position: fixed; position-anchor: --here; top: anchor(--foot center); left: anchor(center); transform: translate(-50%, -50%); display: flex; align-items: center; gap: var(--size-1); white-space: nowrap; }
-  #niri-menu { position: fixed; z-index: 2; position-anchor: --here; left: anchor(center); translate: -50% 0; bottom: anchor(--foot top); width: min(28rem, anchor-size(width), calc(100vw - 2 * var(--size-1))); max-height: 70dvh; overflow-y: auto; padding: var(--size--1); border-radius: 8px 8px 0 0; background: var(--neutral-3); box-shadow: var(--shadow-3); clip-path: inset(-2rem -2rem 0 -2rem); color: var(--neutral-1-on); font-size: var(--font-size-0); }
+  /* The menu is as wide as the column it opens in, and at most 40% of its
+     height, so most of the column's cards stay in view (n3 #4546). */
+  #niri-menu { position: fixed; z-index: 2; position-anchor: --here; left: anchor(center); translate: -50% 0; bottom: anchor(--foot top); width: min(anchor-size(width), calc(100vw - 2 * var(--size-1))); max-height: calc(0.4 * anchor-size(height)); overflow-y: auto; padding: var(--size--1); border-radius: 8px 8px 0 0; background: var(--neutral-3); box-shadow: var(--shadow-3); clip-path: inset(-2rem -2rem 0 -2rem); color: var(--neutral-1-on); font-size: var(--font-size-0); }
   /* No counts here: A goes to the nearest column that could use you instead
      (n2 #14845). */
   #sv-glance { display: none; }
@@ -87,9 +89,15 @@
      covering its last cards: the column's cards end where the menu starts
      (n3 #4546). --menu-room is how far the menu reaches into the column. */
   .niri-col.here > :is(.stack-clips, .thread-cards) { margin-bottom: var(--menu-room, 0px); }
-  #niri-menu.from-chip { position: fixed; position-anchor: --chip; top: anchor(bottom); bottom: auto; left: anchor(left); translate: none; width: min(28rem, calc(100vw - 2 * var(--size-1))); border-radius: 0 0 8px 8px; }
+  /* The column makes room at once, and the menu slides up into it from
+     behind the footer: it starts its own height lower, cut off where the
+     footer starts, and both ease back (n3 #4603). */
+  #niri-menu:not(.from-chip) { transition: translate 0.18s ease-out, clip-path 0.18s ease-out; }
+  @starting-style { #niri-menu:not(.from-chip) { translate: -50% 100%; clip-path: inset(-2rem -2rem 100% -2rem); } }
+  #niri-menu.from-chip { position: fixed; position-anchor: --chip; top: anchor(bottom); bottom: auto; left: anchor(left); translate: none; width: min(28rem, calc(100vw - 2 * var(--size-1))); max-height: 70dvh; border-radius: 0 0 8px 8px; }
   #niri-menu .send-chips:not(:empty) { padding: 12px var(--mi) 0; }
-  #niri-menu .send-box { margin: 0; }
+  /* The typing line stays at the top while the rows scroll under it. */
+  #niri-menu .send-box { margin: 0; position: sticky; top: 0; z-index: 1; background: var(--neutral-3); }
   #niri-menu .send-box input { border: 0; border-radius: 0; background: none; box-shadow: none; outline: none; padding: var(--size--1) var(--mi); }
   #niri-menu .choices { flex-direction: column; margin: 0; padding: 4px 0; border-top: 1px solid var(--neutral-4); }
   #niri-menu .choice { padding: 4px var(--mi); }
@@ -419,13 +427,21 @@
     new ResizeObserver(() => {
       const c = box.querySelector('.niri-col.here'), s = c && scroller(c);
       const open = !menuEl.hidden && !menuEl.classList.contains('from-chip') && s && s !== c;
-      const need = open ? Math.max(0, Math.round(s.getBoundingClientRect().bottom + room - menuEl.getBoundingClientRect().top)) : 0;
+      // The menu's top as laid out, not where its slide has it now.
+      const menuTop = document.getElementById('niri-foot').getBoundingClientRect().top - menuEl.offsetHeight;
+      // The room the column has now: none, if it has just become the one
+      // you're on.
+      const cur = s && s !== c ? parseFloat(getComputedStyle(s).marginBottom) : 0;
+      const need = open ? Math.max(0, Math.round(s.getBoundingClientRect().bottom + cur - menuTop)) : 0;
       if (need === room) return;
       // Read before the room changes: a column that grows clamps its scroll
       // first, and would move twice.
       const top = s && s !== c ? s.scrollTop : 0;
-      document.documentElement.style.setProperty('--menu-room', `${need}px`);
-      if (s && s !== c) s.scrollTop = top + need - room;
+      // On the row of columns, not the page: a change on the page restyles
+      // all of it, about 100 ms each time, and here about 10 ms (n3 #4603).
+      // Not on the column, whose attributes the board's redraws replace.
+      document.getElementById('niri-cols').style.setProperty('--menu-room', `${need}px`);
+      if (s && s !== c) s.scrollTop = top + need - cur;
       room = need;
     }).observe(menuEl);
     const mIn = menuEl.querySelector('input:not([type=hidden])'), mList = menuEl.querySelector('.choices');

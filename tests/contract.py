@@ -615,9 +615,41 @@ def menu_room(b, port):
     pg.wait_for_timeout(300)
     pg.keyboard.press("Meta+u")
     until(lambda: (lambda r: r["menu"] and abs(r["over"]) < 2 and r["gap"] < 2)(pg.evaluate(room)), "the open menu covers the column's foot, or the column didn't move up to just above it")
+    # A card that arrives while the menu is open redraws the column, and the
+    # column keeps its room: the new card lands just above the menu.
+    respond(port, t, {"text": "A card that arrives while the menu is open.", "status": "done"})
+    until(lambda: pg.evaluate("document.querySelector('.niri-col.here').textContent.includes('arrives while the menu is open')"), "the new card didn't reach the column")
+    until(lambda: (lambda r: r["menu"] and abs(r["over"]) < 2 and r["gap"] < 2)(pg.evaluate(room)), "a card that arrived while the menu was open went under it")
     pg.keyboard.press("Escape")
     until(lambda: (lambda r: not r["menu"] and r["gap"] < 2)(pg.evaluate(room)), "closed, the column's foot isn't back in view")
-    assert pg.evaluate("getComputedStyle(document.querySelector('.niri-col.here > :is(.stack-clips, .thread-cards)')).marginBottom") == "0px", "closed, the column still keeps room for the menu"
+    until(lambda: pg.evaluate("getComputedStyle(document.querySelector('.niri-col.here > :is(.stack-clips, .thread-cards)')).marginBottom") == "0px", "closed, the column still keeps room for the menu")
+    pg.close()
+
+
+def menu_slide(b, port):
+    t = request(port, "a task with a long thread")
+    for i in range(10): respond(port, t, {"text": f"Card {i}. " + "A line to fill the column. " * 30, "status": "done"})
+    pg = page(b, port, f"#col-{t}")
+    pg.evaluate("() => { const s = document.querySelector('.niri-col.here > :is(.stack-clips, .thread-cards)'); s.scrollTop = s.scrollHeight; }")
+    pg.wait_for_timeout(300)
+    # Each frame, once it is drawn: the menu's top, and the bottom of the
+    # column's last card.
+    pg.evaluate("""() => { const m = document.getElementById('niri-menu'); window.F = []; window.go = true;
+      const f = () => { if (window.T0) setTimeout(() => { const s = document.querySelector('.niri-col.here > :is(.stack-clips, .thread-cards)'); const last = [...s.children].filter((x) => x.offsetHeight).at(-1);
+        if (!m.hidden) window.F.push([m.getBoundingClientRect().top, Math.min(last.getBoundingClientRect().bottom, s.getBoundingClientRect().bottom)]); }, 0);
+        if (window.go) requestAnimationFrame(f); }; requestAnimationFrame(f);
+      document.addEventListener('keydown', (e) => { if (e.key === 'u' && e.metaKey) window.T0 = performance.now(); }, true); }""")
+    pg.keyboard.press("Meta+u")
+    pg.wait_for_timeout(800)
+    F = pg.evaluate("window.go = false, window.F")
+    tops = [round(a) for a, _ in F]
+    assert len(set(tops)) > 2, f"the menu didn't slide in, its top by frame: {tops}"
+    assert all(abs(c - F[-1][0]) < 2 for _, c in F), f"the column didn't make the menu's room at once, the menu's top and the last card's bottom by frame: {[(round(a), round(c)) for a, c in F]}"
+    size = pg.evaluate("""() => { const c = document.querySelector('.niri-col.here').getBoundingClientRect(), m = document.getElementById('niri-menu').getBoundingClientRect();
+      return {w: m.width, cw: c.width, h: m.height, ch: c.height}; }""")
+    assert abs(size["w"] - size["cw"]) < 1, f"the menu isn't as wide as the column: {size}"
+    assert size["h"] <= 0.4 * size["ch"] + 1, f"the menu is taller than 40% of the column: {size}"
+    pg.keyboard.press("Escape")
     pg.close()
 
 
@@ -2178,7 +2210,7 @@ def pages_draw(b, port):
 
 
 CHECKS = {"board.draws": board_draws, "pages.draw": pages_draw, "send.new": send_new, "share.target": share_target, "share.screenshots": share_screenshots, "paisho.ink": paisho_ink, "penstar.fastink": penstar_fastink, "penstar.page": penstar_page, "penstar.count": penstar_count, "penstar.read": penstar_read, "penstar.tables": penstar_tables, "penstar.end": penstar_end, "penstar.new": penstar_new, "penstar.live": penstar_live, "iphone.page": iphone_page, "request.ua": request_ua, "iphone.search": iphone_search, "respond.inflight": respond_inflight, "ask.pick": ask_pick,
-          "followup.menu": followup_menu, "menu.room": menu_room, "clear.leaves": clear_leaves, "stash.returns": stash_returns, "tag.filter": tag_filter, "tag.prefix": tag_prefix, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
+          "followup.menu": followup_menu, "menu.room": menu_room, "menu.slide": menu_slide, "clear.leaves": clear_leaves, "stash.returns": stash_returns, "tag.filter": tag_filter, "tag.prefix": tag_prefix, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
           "board.idle": board_idle, "board.quiet": board_quiet, "focus.document": focus_document, "focus.inplace": focus_inplace, "stack.diff": stack_diff, "tab.focus": tab_focus, "tabs.glide": tabs_glide, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.head": keys_head, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.filter": find_filter, "find.engine": find_engine, "drafts.column": drafts_column, "recent.undo": recent_undo, "engine.inflight": engine_inflight, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "bookmark": bookmark, "numbers.made": numbers_made, "rename.doc": rename_doc, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "thread.tab": thread_tab,
           "doc.title": doc_title, "doc.projected": doc_projected, "live.column": live_column, "live.move": live_move, "row.still": row_still, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "clip.still": clip_still, "design.draws": design_draws, "chart.palette": chart_palette, "board.window": board_window, "board.slide": board_slide, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "treemap.zoom": treemap_zoom, "treemap.links": treemap_links, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "start.kept": start_kept, "real.store": real_store}
 
