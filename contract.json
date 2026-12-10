@@ -10,6 +10,7 @@
     {"id": "menu.ghost", "says": "the Actions menu keeps its look after the column it last opened in leaves the board, as a Clear takes it out"},
     {"id": "menu.slide", "says": "the Actions menu opens as wide as the cards of the column you are on and at most 40% of its height; the menu rises out of the footer as it opens and sinks back into it as it closes, its rows holding still as its top edge moves, with no gap between it and the footer, and the column's cards ride with that edge both ways; open, it shows its first rows, with the picked one in view"},
     {"id": "clear.leaves", "says": "C clears the thread: it leaves the board, and the cleared filter shows it"},
+    {"id": "clear.place", "says": "after a Clear, the column that takes the cleared one's place stands where the cleared one stood, so the row doesn't move"},
     {"id": "clear.note", "says": "after a Clear, the footer says which thread or document was cleared, with Undo, which brings it back and goes to it, for ten seconds; the footer stays inside the window"},
     {"id": "clear.doc", "says": "clearing the thread you are on lands you on its document, when it is in one"},
     {"id": "keys.two", "says": "? shows the keys in two columns, filled down the first, on a wide window, and in one column on a narrow one"},

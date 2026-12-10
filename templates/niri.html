@@ -379,8 +379,10 @@
     const mark = (scroll, slide, near) => {
       const all = cols();
       // The column you were in has gone (cleared), so the one now in its
-      // place takes over and you stay where you were (n2 #11782).
-      if (!all.some((c) => c.dataset.thread === here) && performance.now() > holdHere) { here = (landOn && all.some((c) => c.dataset.thread === landOn) ? landOn : all[Math.min(Math.max(place, 0), all.length - 1)]?.dataset.thread) || ''; landOn = ''; sessionStorage.setItem('niri-here', here); place = -1; }
+      // place takes over and you stay where you were (n2 #11782): it is held
+      // where the gone one was seen, not where it was itself, a column over
+      // (n3 #2873).
+      if (!all.some((c) => c.dataset.thread === here) && performance.now() > holdHere) { const was = here, to = landOn && all.some((c) => c.dataset.thread === landOn) ? landOn : ''; here = (to || all[Math.min(Math.max(place, 0), all.length - 1)]?.dataset.thread) || ''; if (!to && seenAt[was] !== undefined) seenAt[here] = seenAt[was]; landOn = ''; sessionStorage.setItem('niri-here', here); place = -1; }
       // Each step is timed for the heartbeat's telemetry (n3 #1780).
       const t0 = performance.now();
       all.forEach((c) => c.classList.toggle('here', c.dataset.thread === here));
