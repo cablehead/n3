@@ -121,7 +121,9 @@ export def step [f: record]: record -> record {
     "n3.card" => {
       let c = $b | card $m.id
       if $c == null { return $b }
-      $b | put ($c | merge ($m | select -o text status steps | transpose k v | where v != null | transpose -rd | default {}))
+      let set = $m | select -o text status steps | transpose k v | where v != null
+      if ($set | is-empty) { return $b }
+      $b | put ($c | merge ($set | transpose -rd))
     }
     "n3.share" => {
       let root = $b.shared? | default "" | into string
