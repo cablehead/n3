@@ -10,7 +10,7 @@ WORK_DIR holds the two stores and the servers' logs; its path must stay
 short, as an xs store's socket can't be made at a path over about 104
 characters on macOS. The results go to WORK_DIR/results.json.
 """
-import json, os, re, shutil, signal, subprocess, sys, threading, time, urllib.parse, urllib.request, zlib
+import json, os, re, shutil, signal, subprocess, sys, threading, time, traceback, urllib.parse, urllib.request, zlib
 from playwright.sync_api import sync_playwright
 
 N3, WORK = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2])
@@ -2095,7 +2095,9 @@ def main():
                 try:
                     CHECKS[pr["id"]](b, port); ok, why = True, ""
                 except Exception as e:
-                    ok, why = False, str(e) or type(e).__name__
+                    # the check's own line that failed: a wait's timeout doesn't say which wait
+                    line = next((f.lineno for f in reversed(traceback.extract_tb(e.__traceback__)) if f.filename == os.path.abspath(__file__)), None)
+                    ok, why = False, (str(e) or type(e).__name__).splitlines()[0] + (f" (contract.py:{line})" if line else "")
                 results.append({"id": pr["id"], "says": pr["says"], "ok": ok, "why": why, "s": round(time.time() - t, 1)})
                 print(f"{'ok  ' if ok else 'FAIL'} {pr['id']:<18} {why}", flush=True)
             b.close()

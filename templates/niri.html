@@ -322,7 +322,7 @@
     // from where it was to its new place, a new one slides in as it fades in,
     // and one that went fades out where it was, a copy of it standing in.
     // Places are kept from offsetLeft, which leaves out a glide still running.
-    let tabsSeen = new Map();
+    let tabsSeen = new Map(), tabsGone = 0;
     const tabsAt = (el) => { const r = el.getBoundingClientRect(); return (b) => ({x: r.left + el.clientLeft + b.offsetLeft - el.scrollLeft, y: r.top + el.clientTop + b.offsetTop}); };
     const tabsKeep = () => { const el = tabsEl(); if (!el) return; const at = tabsAt(el); tabsSeen = new Map([...el.querySelectorAll('.stack-tab[data-id]')].map((b) => [b.dataset.id, {...at(b), html: b.outerHTML}])); };
     const tabsGlide = () => {
@@ -338,7 +338,11 @@
       for (const [id, w] of was) {
         if (el.querySelector(`.stack-tab[data-id="${CSS.escape(id)}"]`)) continue;
         const t = document.createElement('template'); t.innerHTML = w.html;
-        const g = t.content.firstElementChild; g.removeAttribute('data-id'); g.removeAttribute('aria-current'); g.classList.add('gone'); g.inert = true;
+        // an id of its own: the stream's morph pairs an old element with a new
+        // one of the same tag when the old has no id, so a redraw during the
+        // fade would make this copy a real tab, and its remove() below would
+        // then take that tab away (n3 #4268)
+        const g = t.content.firstElementChild; g.removeAttribute('data-id'); g.removeAttribute('aria-current'); g.classList.add('gone'); g.inert = true; g.id = `stack-tab-gone-${++tabsGone}`;
         g.style.left = `${w.x - r.left - el.clientLeft + el.scrollLeft}px`; g.style.top = `${w.y - r.top - el.clientTop}px`;
         el.prepend(g); // first, so a tab gliding over it is drawn on top
         g.animate([{opacity: 1}, {opacity: 0}], {duration: 320, easing: 'ease-in'}).finished.then(() => g.remove());
