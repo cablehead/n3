@@ -313,7 +313,48 @@
       for (const b of el.querySelectorAll('.stack-tab')) b.toggleAttribute('aria-current', lit.includes(b.dataset.id));
       const on = el.querySelector('[aria-current]');
       if (on && (on.offsetLeft < el.scrollLeft || on.offsetLeft + on.offsetWidth > el.scrollLeft + el.clientWidth)) el.scrollLeft = on.offsetLeft - (el.clientWidth - on.offsetWidth) / 2;
+      // the lit tab is bold, so wider, and moves those after it: their places
+      // are kept again, unless a redraw's glide is waiting on the old ones
+      if (!tabsQueued) tabsKeep();
     };
+    // The tabs glide as the columns do (n3 #4340). When a redraw changes them
+    // (a focus, a document opening or closing), each tab that stays slides
+    // from where it was to its new place, a new one slides in as it fades in,
+    // and one that went fades out where it was, a copy of it standing in.
+    // Places are kept from offsetLeft, which leaves out a glide still running.
+    let tabsSeen = new Map();
+    const tabsAt = (el) => { const r = el.getBoundingClientRect(); return (b) => ({x: r.left + el.clientLeft + b.offsetLeft - el.scrollLeft, y: r.top + el.clientTop + b.offsetTop}); };
+    const tabsKeep = () => { const el = tabsEl(); if (!el) return; const at = tabsAt(el); tabsSeen = new Map([...el.querySelectorAll('.stack-tab[data-id]')].map((b) => [b.dataset.id, {...at(b), html: b.outerHTML}])); };
+    const tabsGlide = () => {
+      const el = tabsEl(); if (!el) return;
+      const was = tabsSeen; tabsKeep();
+      if (still.matches || !was.size) return;
+      const at = tabsAt(el), r = el.getBoundingClientRect();
+      for (const b of el.querySelectorAll('.stack-tab[data-id]')) {
+        const w = was.get(b.dataset.id), x = at(b).x;
+        if (!w) b.animate([{opacity: 0, translate: '1rem 0'}, {opacity: 1, translate: '0 0'}], {duration: 320, easing: 'ease-out'});
+        else if (Math.abs(w.x - x) > 1) b.animate([{translate: `${w.x - x}px 0`}, {translate: '0 0'}], {duration: 320, easing: 'ease-out'});
+      }
+      for (const [id, w] of was) {
+        if (el.querySelector(`.stack-tab[data-id="${CSS.escape(id)}"]`)) continue;
+        const t = document.createElement('template'); t.innerHTML = w.html;
+        const g = t.content.firstElementChild; g.removeAttribute('data-id'); g.removeAttribute('aria-current'); g.classList.add('gone'); g.inert = true;
+        g.style.left = `${w.x - r.left - el.clientLeft + el.scrollLeft}px`; g.style.top = `${w.y - r.top - el.clientTop}px`;
+        el.prepend(g); // first, so a tab gliding over it is drawn on top
+        g.animate([{opacity: 1}, {opacity: 0}], {duration: 320, easing: 'ease-in'}).finished.then(() => g.remove());
+      }
+    };
+    // after the redraw and the page's own changes to it, before it is drawn
+    let tabsQueued = false;
+    new MutationObserver((rs) => {
+      const mine = rs.some((x) => (x.type !== 'attributes' || x.attributeName === 'data-id') && ((x.target.nodeType === 1 ? x.target : x.target.parentElement)?.closest('#stack-tabs') || [...x.addedNodes].some((n) => n.id === 'stack-tabs')) && !(x.type === 'childList' && [...x.addedNodes, ...x.removedNodes].every((n) => n.classList?.contains('gone'))));
+      if (!mine || tabsQueued) return;
+      tabsQueued = true; requestAnimationFrame(() => { tabsQueued = false; tabsGlide(); });
+    }).observe(document.getElementById('nav-top'), {childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['data-id']});
+    addEventListener('scroll', (e) => { if (e.target.id === 'stack-tabs') tabsKeep(); }, true);
+    addEventListener('resize', tabsKeep);
+    document.fonts?.ready.then(tabsKeep);
+    tabsKeep();
     // Shift-click on a document's tab focuses it, or leaves its focus (n3 #2677).
     // Each click in the tab bar goes in the page's diagnostics (n3 #2731).
     document.addEventListener('click', (e) => {

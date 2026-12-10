@@ -22,6 +22,7 @@
     {"id": "new.folds", "says": "a request sent from the New box folds the box once the board has it"},
     {"id": "tag.zoom", "says": "a thread's tag, and Only tagged in the Filter menu, show the tag's threads, stashed ones too, and not its cleared ones"},
     {"id": "tab.focus", "says": "Shift-click on a document's tab focuses it, with its tab pressed, and Shift-click again leaves the focus; Shift-click on the tab of a thread in no document shows that thread alone, the same way"},
+    {"id": "tabs.glide", "says": "when the tabs change, as a focus starts or ends, each tab that stays glides from where it was to its new place, one that comes slides in as it fades in, and one that goes fades out where it was"},
     {"id": "stack.diff", "says": "/diff/<a>/<b>/ compares two documents clip by clip: in a changed clip the words taken out and put in are marked, and a clip in only one of them shows whole, taken out or put in"},
     {"id": "focus.document", "says": "a document's focus shows the document and its threads, and nothing else"},
     {"id": "focus.inplace", "says": "focusing a document, leaving its focus with Esc, and Back each redraw the board on the page that is open, without loading a new one, and the column you are on stays the one you are on"},
