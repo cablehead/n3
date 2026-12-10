@@ -26,18 +26,25 @@ let diff_tpl = .mj compile ($TPL | path join stack_diff.html)
 
 # Each actor is registered with the store only when its script has changed.
 # http-nu runs the actors only when it is started with --services.
+# An actor that stopped on an error stays stopped through a restart, so it is
+# registered again, which starts it (n3 #4977).
+def stopped [name: string] {
+  let made = .cat -T $"xs.actor.($name).create" | last | get id? | default ""
+  let failed = .cat -T $"xs.actor.($name).fin.error" | last | get id? | default ""
+  $failed > $made
+}
 let notify = open --raw ($DIR | path join actors notify.nu) | str replace -a "N3_DIR" $DIR | str replace -a "DENO" (which deno | get 0?.path | default "deno") | str replace -a "SEND" ($DIR | path join tools push send.ts)
 let registered = .cat -T xs.actor.n3notify.create | last | if $in == null { "" } else { .cas $in.hash | into string }
-if $registered != $notify { $notify | .append xs.actor.n3notify.create | ignore }
+if $registered != $notify or (stopped n3notify) { $notify | .append xs.actor.n3notify.create | ignore }
 let stash = open --raw ($DIR | path join actors stash.nu)
 let stash_registered = .cat -T xs.actor.n3stash.create | last | if $in == null { "" } else { .cas $in.hash | into string }
-if $stash_registered != $stash { $stash | .append xs.actor.n3stash.create | ignore }
+if $stash_registered != $stash or (stopped n3stash) { $stash | .append xs.actor.n3stash.create | ignore }
 let columns_actor = open --raw ($DIR | path join actors columns.nu) | str replace -a "N3_DIR" $DIR
 let columns_registered = .cat -T xs.actor.n3cols.create | last | if $in == null { "" } else { .cas $in.hash | into string }
-if $columns_registered != $columns_actor { $columns_actor | .append xs.actor.n3cols.create | ignore }
+if $columns_registered != $columns_actor or (stopped n3cols) { $columns_actor | .append xs.actor.n3cols.create | ignore }
 let namer_actor = open --raw ($DIR | path join actors namer.nu) | str replace -a "NAMER" ($env.N3_NAMER? | default ($DIR | path join local bin n3-namer))
 let namer_registered = .cat -T xs.actor.n3namer.create | last | if $in == null { "" } else { .cas $in.hash | into string }
-if $namer_registered != $namer_actor { $namer_actor | .append xs.actor.n3namer.create | ignore }
+if $namer_registered != $namer_actor or (stopped n3namer) { $namer_actor | .append xs.actor.n3namer.create | ignore }
 
 let proofread_action = open --raw ($DIR | path join actions proofread.nu) | str replace -a "HAIKU" ($env.N3_HAIKU? | default ($env.HOME | path join .local bin claude))
 let proofread_registered = .cat -T xs.action.proofread.create | last | if $in == null { "" } else { .cas $in.hash | into string }

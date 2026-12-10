@@ -110,6 +110,7 @@
     {"id": "treemap.draws", "says": "where n3-mermaid is built, a card's treemap (Mermaid's treemap-beta) is HTML: each section's boxes in the board's chart palette, their words in the colour drawn on it, at the card's own text size even in a narrow column"},
     {"id": "timeline.draws", "says": "a timeline in an html clip (a day report's) draws each dot and hour at its share of its row's track, indents a name a step for each level of --d, and parts chains with a rule across the rows"},
     {"id": "start.kept", "says": "a board started again begins from its snapshot, the tables it keeps in memory saved with its fold at most once a minute: it reads only the events after it and draws again only the columns they changed; a snapshot from other drawing code keeps its fold and every column is drawn again, and one from another fold.nu is not used"},
+    {"id": "start.stopped", "says": "a board started again starts the part that draws its columns, even when it had stopped on an error, so the board never stays blank after a restart"},
     {"id": "pages.draw", "says": "every thread and document in a copy of the real store draws as the board's column, the Penstar's page and the iPhone's page, so no page fails to open on a thread or document; a thread with an answered ask opens on the Penstar with your pick beside its choices"},
     {"id": "real.store", "says": "the board draws from a copy of the real store, a new /sse connection gets its columns, and a new thread is drawn"}
   ]
