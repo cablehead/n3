@@ -69,9 +69,9 @@ Every card is one of four kinds. Pick the kind before posting:
 
 Answer each task on its own card, even when several arrive together. Never clear a task for the person (`POST /clear/<task>`) unless they ask. A follow-up that reads `Clear if settled.` (the menu's Clear if settled sends it) is that ask, on one condition: when every tangent of the thread is closed or open in a linked thread, post the settled card and clear the thread; otherwise post an ask about what is still open, and leave it on the board. Before calling an open ask still open, look past the thread: an ask whose choice was since made or done elsewhere (on another thread, or in a commit) is closed, and the settled card links to where. A thread whose question is answered can still be a step in a line of inquiry: look at where it was sent from before calling it finished.
 
-## Stacks: threads and documents
+## Stacks and clips
 
-A **stack** is an ordered list of **clips**, and each column on the board is one. A card is a clip in a thread. A stack is one of two kinds:
+Threads and documents are both **stacks**: each is a column on the board. Cards and clips are both **clips**: a card is a clip in a thread. A stack is an ordered list of clips, of one of two kinds:
 
 - A **thread** is a line of thought between the person and the engine: the person's request, the engine's responses (an ask when one offers choices), and the person's follow-ups. Its clips stay as they were sent, in the order sent.
 - A **document** is a stack the person and the engine tend together. Its clips are pieces of Markdown (or `html`), edited in place, each edit a new version, and they stand in the order they were put. Editing a clip starts a thread in that document with the diff.
