@@ -13,9 +13,8 @@
 <body>
 <div id="n" role="status">--</div>
 <script>
-  // The board counts up once a second over one stream, from 01 each time
-  // the stream opens; -- while it is down. The browser opens it again on
-  // its own after a drop.
+  // The count shows -- while the stream is down. The browser opens it again
+  // on its own after a drop.
   const n = document.getElementById('n');
   const es = new EventSource('/count/sse');
   es.onmessage = (e) => { n.textContent = e.data; };

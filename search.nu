@@ -26,7 +26,6 @@ export def index [b: record, ids?: list<string>, --table: string = "n3_search"]:
     for id in $ids { stor open | query db $"DELETE FROM ($table) WHERE doc = ?" -p [$id] | ignore }
   }
   let want = {|id| $ids == null or $id in $ids }
-  # every card, filed under its thread
   let threads = $b.cards | values | group-by {|c| if $c.re == "" { $c.id | into string } else { $c.re | into string } }
   for t in ($threads | transpose id cards | where {|t| do $want $t.id }) {
     let q = $b.cards | get -o $t.id
@@ -74,7 +73,6 @@ export def find [q: string, --f: any, --table: string = "n3_search", --cols: any
   let words = $q | parse -r '(?<w>[\p{L}\p{N}]{2,})' | get w
   if ($words | is-empty) { return [] }
   let fts = $words | each {|w| $'"($w)"*' } | str join " "
-  # each column's last change and its tags, which the columns actor keeps
   let rows = if $cols != null { $cols } else { try { stor open | query db "SELECT id, ms, tags FROM n3_cols" } catch { [] } | reduce --fold {} {|r, acc| $acc | insert $r.id {ms: $r.ms tags: ($r.tags | from json)} } }
   let now = (date now | into int) // 1_000_000
   let hits = try { stor open | query db $"SELECT doc, target, title, snippet\(($table), 3, '', '', '...', 12\) AS snip, bm25\(($table)\) AS rank FROM ($table) WHERE ($table) MATCH ? ORDER BY rank LIMIT 1000" -p [$fts] } catch { [] }
@@ -98,7 +96,6 @@ export def find [q: string, --f: any, --table: string = "n3_search", --cols: any
     let base = {target: $top.doc snippet: (($now | default $top).snip | str replace -a "\n" " ") gone: ("stashed" in $tags)}
     if $now != null { return ($base | insert title $top.title) }
     let old = $g.items | each {|r| $r.target | parse -r '^s\d+(?<m>[@!])(?<c>\d+)\.(?<v>\d+)$' | get 0 | merge {snip: $r.snip} }
-    # the newest matching version, of the best matching clip when dropped
     let pick = if $top.kind == "!" { let c = $old.0.c; $old | where c == $c | sort-by {|x| $x.v | into int } | last } else { $old | sort-by {|x| $x.v | into int } | last }
     let was = if $pick.m == "!" { ", in a dropped clip" } else { ", words since removed" }
     $base | merge {title: $"($top.title)($was)" snippet: ($pick.snip | str replace -a "\n" " ") clip: ($pick.c | into int) version: ($pick.v | into int) dropped: ($pick.m == "!")}

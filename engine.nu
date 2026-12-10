@@ -1,6 +1,5 @@
 # The engine's commands for n3: run the board, wait on it, read a thread,
 # check and post a card, and keep a list of the processes it starts.
-# Ported from n2.nu, for n3's routes.
 #
 #   use engine.nu
 #   engine start          the board in the background, unless one answers
@@ -44,9 +43,9 @@ export def settings []: nothing -> record {
   }
 }
 
-# Start a command detached from this shell, so it outlives the session that
-# started it, output to a log. Its pid. macOS has no setsid command: perl's
-# POSIX::setsid does the same there.
+# Starts a command detached from this shell, so it outlives the session that
+# started it. macOS has no setsid command, so perl's POSIX::setsid does it
+# there.
 def --wrapped detach [log: string, ...cmd: string]: nothing -> int {
   with-env {N3_LOG: $log} { ^sh -c 'if command -v setsid > /dev/null; then set -- setsid "$@"; else set -- perl -MPOSIX -e "POSIX::setsid(); exec @ARGV or die" "$@"; fi; "$@" > "$N3_LOG" 2>&1 < /dev/null & echo $!' sh ...$cmd } | str trim | into int
 }
@@ -57,9 +56,6 @@ def answering [s: record]: nothing -> bool {
   try { http head --insecure --max-time 2sec $"($s.url)/ping" | ignore; true } catch { false }
 }
 
-# The board in the background, with its services (the notify actor). The
-# log and the pid live in local/. A board that already answers is left
-# alone; a new one is waited for until it answers.
 export def start [] {
   let s = settings
   if (answering $s) { print $"n3 already on ($s.url)"; return }
@@ -81,8 +77,6 @@ export def start [] {
 
 export def reload [] { stop; start }
 
-# Stop what engine start started, by its saved pid. With a pid: stop that
-# process from the engine's list instead (engine spawn).
 export def stop [
   pid?: int  # a process engine procs lists; without one, the board
 ] {
@@ -103,7 +97,6 @@ export def stop [
 
 def procs-dir [s: record]: nothing -> string { $s.local | path join procs }
 
-# A process's command line; null once the pid is gone.
 def command-of [pid: int]: nothing -> any {
   let r = do { ^ps -ww -o args= -p $pid } | complete
   if $r.exit_code != 0 { return null }
@@ -115,10 +108,6 @@ def group-pids [pgid: int]: nothing -> list<int> {
   ^ps -A -o pid= -o pgid= | lines | each {|l| $l | str trim | split row -r '\s+' } | where {|r| ($r | length) == 2 and ($r.1 | into int) == $pgid } | each {|r| $r.0 | into int }
 }
 
-# Start a long-running process for a task (a preview, a scratch server),
-# detached, and put it on the engine's list:
-#   engine spawn <task> --why "preview of xs #213 on :3068" -- <command...>
-# Its output goes to local/procs/<pid>.log. Returns the pid.
 export def --wrapped spawn [
   task: string    # the task it is for
   --why: string   # what it is for, in a few words
@@ -145,8 +134,8 @@ export def --wrapped spawn [
   $pid
 }
 
-# Stop a process on the list, only if the pid still runs the command it was
-# listed with: SIGTERM to it and the group it leads, SIGKILL after 5s.
+# Stops a listed process only if the pid still runs the command it was listed
+# with: SIGTERM to it and the group it leads, then SIGKILL after 5 s.
 def stop-listed [s: record, pid: int] {
   let file = procs-dir $s | path join $"($pid).json"
   if not ($file | path exists) { error make --unspanned {msg: $"pid ($pid) is not on the engine's list \(no local/procs/($pid).json\), so it is not the engine's to stop: nothing was signalled. engine procs lists what is."} }
@@ -183,21 +172,21 @@ export def procs []: nothing -> table {
 
 # ------------------------------------------------------------- the waiting
 
-# The engine follows the board's own stream of events, from a cursor: the
-# id of the last event it was handed, kept in local/cursor-<port> (n3 #812). Each
-# wait reads on from just after it, so nothing is seen twice and nothing
-# needs skipping. A request, a follow-up or an answer is the engine's.
+# The engine follows the board's own stream from a cursor, the id of the last
+# event it was handed, kept in local/cursor-<port> (n3 #812). Each wait reads
+# on from just after it, so nothing is seen twice.
 def next-event [s: record]: nothing -> record {
   let file = $s.local | path join $"cursor-($s.port)"
   let sock = $s.store | path join sock
-  # no cursor yet: start from the newest event, so only what comes next counts
+  # With no cursor yet, start from the newest event, so only what comes next
+  # counts.
   let cursor = if ($file | path exists) { open --raw $file | str trim } else {
     ^curl -s --max-time 5 --unix-socket $sock "http://localhost/?last=1" | from json | get id
   }
   let ev = ^python3 -I -c '
 import json, subprocess, sys, time
 sock, cursor = sys.argv[1], sys.argv[2]
-# the stream ends when the board restarts (engine reload): follow it again
+# The stream ends when the board restarts (engine reload), so follow it again.
 while True:
     p = subprocess.Popen(["curl", "-sN", "--unix-socket", sock, f"http://localhost/?follow=true&after={cursor}"], stdout=subprocess.PIPE)
     for line in p.stdout:
@@ -211,9 +200,6 @@ while True:
   $ev
 }
 
-# Wait for the board: the next request, follow-up or answer after the
-# cursor, as one JSON line, then its thread and the reminder. Run it in the
-# background, and start it again after each.
 export def wait [] {
   let s = settings
   let ev = next-event $s
@@ -246,9 +232,7 @@ say plainly what was done and what is only a possibility; answer what
 they last asked, near the top.
 ----------------------------------------------------------------------"
 
-# Search the board, as Find stack does (GET /search, search.nu's find):
-# the threads and documents with every word, best first, each with its
-# best passage. Every one, cleared and stashed too, unless --filter names a
+# Every thread and document, cleared and stashed too, unless --filter names a
 # filter as the board's address writes it (-cleared,-stashed for the usual).
 export def search [
   ...words: string
@@ -259,8 +243,6 @@ export def search [
   http get --insecure $"($s.url)/search?q=($words | str join ' ' | url encode)($f)" | each {|h| {thread: $h.target title: $h.title passage: $h.snippet} }
 }
 
-# A card's thread, then the reminder: the request and every card after it,
-# oldest first, each in full. A fork (from) names the card or clip it came from.
 export def thread [
   task: int
 ] {
@@ -301,7 +283,6 @@ def plain []: string -> string {
   str replace --all --regex '\[([^\]]*)\]\([^)]*\)' '$1' | str replace --all --regex '[*_`]' ''
 }
 
-# A bare thread, clip, ticket or PR number in prose, not a link.
 def bare-codes []: string -> list<record<n: int, code: string>> {
   card-lines
   | where {|l| not $l.fenced and not ($l.text | str starts-with '# ') }
@@ -352,8 +333,8 @@ def phrase-cells []: string -> list<record<n: int, cell: string>> {
 }
 
 # A card is made of boundary objects (n3 #1272): its prose, its tables, its
-# diagrams. Each kind may have a lint, and the card check runs it on every
-# object of that kind in the card; a break names the line it is on.
+# diagrams. The card check runs each kind's lint on every object of that kind,
+# and a break names the line it is on.
 def card-breaks []: string -> list<string> {
   let text = $in
   if ($text | str trim | is-empty) { return ["empty: a card needs text"] }
@@ -385,9 +366,9 @@ def lint-tables []: string -> list<string> {
   phrase-cells | each {|c| $"table-prose: line ($c.n): \"($c.cell)\" is a phrase; a table is for tabular data, every cell a value, so say it in sentences" }
 }
 
-# a pull request's status, <p data-pr data-state> (n3 #1266): its one badge
-# is its state's, the first state in this list that holds, the one thing
-# between it and merged; /design's pr card page draws the list
+# A pull request's status clip, <p data-pr data-state> (n3 #1266), has one
+# badge: its state's, the first state in this list that holds, which is the
+# one thing between it and merged. /design's pr card page draws the list.
 const PR_STATES = [
   [state class text say];
   [merged st-info '^merged$' 'merged']
@@ -417,7 +398,6 @@ def lint-pr []: string -> list<string> {
   } | flatten
 }
 
-# a card's mermaid diagrams, each with the line its fence opens on
 def diagrams []: string -> list<record<n: int, src: string>> {
   let lines = $in | card-lines
   mut rows = []
@@ -458,10 +438,8 @@ export def check [...cards: path] {
   if $found > 0 { error make --unspanned {msg: "the card check found breaks"} }
 }
 
-# Post a card that isn't in-flight: a done card, an ask (--choices), a
-# snooze (--snooze), or a settled card (--settled), which closes a thread by
-# saying where each of its tangents went. It runs the card check first and posts nothing while
-# the check names a break. n3 itself checks nothing, so this is the check.
+# n3 itself checks nothing, so the card check here is the only check: nothing
+# is posted while it names a break.
 export def answer [
   task: string
   file: path
@@ -478,12 +456,10 @@ export def answer [
   http post --insecure --content-type application/json $"($s.url)/respond/($task)" $body
 }
 
-# Post a clip as answer posts a card: the card check first, and nothing is
-# posted while it names a break. A new clip goes in --stack, made from the
-# thread --source; with --id it rewrites that clip instead, quietly, as the
-# engine's own edits are, so the rewrite files no task in the clip's stacks.
-# A rewrite that is upkeep (a count, a progress line) passes --still, and its
-# documents keep their place among the most recent (n3 #4081).
+# A rewrite (--id) is quiet, as the engine's own edits are, so it files no
+# task in the clip's stacks. A rewrite that is upkeep, such as a count or a
+# progress line, passes --still, and its documents keep their place among the
+# most recent (n3 #4081).
 export def clip [
   file: path
   --stack: int    # the document a new clip goes in
@@ -505,10 +481,10 @@ export def clip [
   }
 }
 
-# The contract (contract.json): tests/contract.py checks each promise in
-# WebKit on a throwaway n3 with a fresh store (port 3098), and the last on a
-# copy of the real store (3099), then stops both. Its stores and logs are
-# in local/contract, a short path, as a store's socket needs one.
+# tests/contract.py checks each promise in WebKit on a throwaway n3 with a
+# fresh store (port 3098), and the last on a copy of the real store (3099),
+# then stops both. Its stores and logs are in local/contract, as a store's
+# socket needs a short path.
 export def contract [] {
   let s = settings
   let venv = $nu.home-dir | path join .local share webkit-test bin python
@@ -518,12 +494,10 @@ export def contract [] {
   ^$py -I ($s.here | path join tests contract.py) $s.here $work
 }
 
-# Land a change, this host's own or the others' (n3 #917, #1190). Every
-# host commits and pushes to the same main on GitHub; nothing reaches the
-# running board half done. This host's commits, and a branch's when given
-# (one made in a worktree off main), are rebased onto GitHub's main on the
-# branch reconcile, in a worktree (local/reconcile), and the contract runs
-# there against a copy of the live store. Only when every promise passes
+# Lands a change, this host's own or the others' (n3 #917, #1190). This host's
+# commits, and a branch's when given, are rebased onto GitHub's main on the
+# branch reconcile, in a worktree of its own (local/reconcile). The contract
+# runs there against a copy of the live store. Only when every promise passes
 # does main move to it, get pushed, and the board reload. A conflict or a
 # failed promise leaves main and the board as they were.
 export def update [
@@ -557,14 +531,16 @@ export def update [
   let check = do { cd $wt; with-env {N3_REAL_STORE: $s.store} { ^nu -c "use engine.nu; engine contract" } } | complete
   if $check.exit_code != 0 {
     ^git worktree remove --force $wt
-    # the failures go in the error itself: a print before an error can be lost
+    # The failures go in the error itself, as a print before an error can be
+    # lost.
     let failed = $check.stdout | lines | where {|l| $l | str starts-with "FAIL" } | str join "\n"
-    # a contract that stopped before its checks prints no FAIL line, only its error
+    # A contract that stopped before its checks prints no FAIL line, only its
+    # error.
     let failed = if ($failed | is-empty) { $check.stderr | lines | last 1 | str join "" } else { $failed }
     error make {msg: $"a promise failed on the reconciled code, so nothing changed here:\n($failed)"}
   }
-  # main takes the verified branch: this host's commits, now on top of
-  # GitHub's (main was checked clean above, so --keep loses nothing)
+  # main takes the verified branch. main was checked clean above, so --keep
+  # loses nothing.
   ^git reset -q --keep reconcile
   ^git worktree remove --force $wt
   ^git push -q origin HEAD:main

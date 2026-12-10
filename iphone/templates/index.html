@@ -6,7 +6,6 @@
 <title>n3</title>
 <link rel="manifest" href="/static/manifest.webmanifest">
 <script>
-  // Light or dark, as the phone is set, following it live.
   (() => {
     const mq = matchMedia('(prefers-color-scheme: dark)');
     const apply = () => document.documentElement.classList.toggle('dark', mq.matches);
@@ -21,17 +20,15 @@
 <script type="module" src="{{ datastar }}"></script>
 <script type="module" src="/static/media-chrome.js"></script>
 <style>
-  /* Layout only: the page is the thread, edge to edge, clear of the
-     phone's notch and home bar. */
+  /* Layout only. The page runs edge to edge, clear of the phone's notch and
+     home bar. */
   body { margin: 0; padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); background: var(--neutral-2); }
-  /* The header stays at the top of every page, with the way home and the
-     connection's status (n3 #4064, #4065). It reaches up behind the clock,
-     so where the page runs under it (pai-sho's full screen) its content
-     still sits below. */
+  /* The header reaches up behind the clock, so where the page runs under it
+     (pai-sho's full screen) its content still sits below (n3 #4064, #4065). */
   .phone-head > .phone-new { margin-inline-start: auto; }
   .phone-head { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: var(--size-0); padding: calc(env(safe-area-inset-top) + var(--size--1)) var(--size-0) var(--size--1); border-bottom: var(--border-width-1) solid var(--neutral-4); background: var(--neutral-2); }
   #live > :is(.lone-thread, .phone-home) { padding: var(--size-0); margin: 0; }
-  /* a thread's cards run edge to edge, upright (ios.css, n3 #4072) */
+  /* A thread's cards run edge to edge, upright (ios.css, n3 #4072). */
   @container (max-width: 40rem) { #live > .lone-thread { padding-inline: 0; } #live > .lone-thread > :not(.card) { padding-inline: var(--size-0); } }
 </style>
 </head>
@@ -45,26 +42,22 @@
 <script src="/static/cards.js?v={{ rev }}"></script>
 <script>
   (() => {
-    // A button names the box or sheet it opens (data-opens): New request in
-    // the header, a thread's Actions, and Follow up in its sheet, which
-    // gives way to the box it opens (n3 #4078, #4167). A box opens ready
-    // for words.
+    // A button names the box or sheet it opens (data-opens) (n3 #4078,
+    // #4167). Follow up in a sheet gives way to the box it opens, and a box
+    // opens ready for words.
     document.addEventListener('click', (e) => {
       const b = e.target.closest('[data-opens]'); if (!b) return;
       const d = document.getElementById(b.dataset.opens); if (!d) return;
       b.closest('dialog')?.close(); d.showModal(); d.querySelector('textarea')?.focus();
     });
-    // Close, Cancel, and a tap on the page dimmed above a sheet close it.
     document.addEventListener('click', (e) => {
       const d = e.target.closest('dialog'); if (!d) return;
       if (e.target.closest('[data-close]') || (e.target === d && d.matches('.phone-sheet'))) d.close();
     });
-    // A follow-up's box closes as it sends: the follow-up lands on the
-    // thread as its newest card.
     document.addEventListener('submit', (e) => { e.target.closest('dialog[data-sent-closes]')?.close(); });
     // An action in a sheet posts its address, with sleep's time worked out
-    // here; Sleep and Clear then go home (data-home), and the rest close
-    // the sheet on the thread, which redraws.
+    // here. Sleep and Clear then go home (data-home), and the rest close the
+    // sheet on the thread, which redraws.
     document.addEventListener('click', (e) => {
       const b = e.target.closest('[data-post]'); if (!b) return;
       b.disabled = true;
@@ -74,40 +67,35 @@
     });
   })();
   (() => {
-    // a request in the home's list opens its thread from anywhere on it, as
-    // its name does; a link, a button or a player on its card does its own
-    // thing (n3 #3886)
+    // A request in the home's list opens its thread from anywhere on it, but
+    // a link, a button or a player on its card does its own thing (n3 #3886).
     document.addEventListener('click', (e) => {
       const t = e.target.closest('#home-list .transclusion');
       if (!t || e.target.closest('a[href], button, summary, input, video, audio, media-controller') || getSelection().toString()) return;
       location.href = t.querySelector('.transclusion-head').href;
     });
-    // An old link to a thread (/requests/#t-N) opens that thread here, at
-    // its path (n3 #3191); the server never sees what follows #.
+    // An old link to a thread (/requests/#t-N) opens that thread here, at its
+    // path (n3 #3191), as the server never sees what follows #.
     document.addEventListener('click', (e) => {
       const a = e.target.closest('a[href]'); if (!a || a.origin !== location.origin) return;
       const t = a.pathname === '/requests/' && a.hash.match(/^#t-(\d+)$/);
       if (t) { e.preventDefault(); location.href = `/${t[1]}`; }
     });
-    // copy on a card: its raw text to the clipboard; the button says
-    // "copied" for a moment, or "copy failed" if the clipboard refuses.
     document.addEventListener('click', (e) => {
       const b = e.target.closest('.copy-act'); if (!b) return;
       const done = (word) => { b.textContent = word; setTimeout(() => { b.textContent = 'copy'; }, 1200); };
       navigator.clipboard?.writeText(b.dataset.raw).then(() => done('copied'), () => done('copy failed')) ?? done('copy failed');
     });
-    // How long ago, in minutes, hours or days, kept current each minute
-    // and on each redraw.
     const ago = (ms) => {
       const s = Math.max(0, Math.floor((Date.now() - ms) / 1000)), m = Math.floor(s / 60), h = Math.floor(m / 60), d = Math.floor(h / 24);
       return s < 60 ? 'just now' : m < 60 ? `${m}m ago` : h < 24 ? `${h}h ago` : `${d}d ago`;
     };
     const tick = () => document.querySelectorAll('time[data-ms]').forEach((t) => { const v = ago(Number(t.dataset.ms)); if (t.textContent !== v) t.textContent = v; });
     tick(); setInterval(tick, 30000);
-    // an address that names a card or a clip (/N/M) opens at it, under the
-    // header; any other thread at its newest card, at the bottom; a
-    // document and the home at their top (n3 #4162); again once the
-    // pictures above have loaded and moved it
+    // An address that names a card or a clip (/N/M) opens at it, under the
+    // header. Any other thread opens at its newest card, at the bottom, and a
+    // document and the home at their top (n3 #4162). It is put there again
+    // once the pictures above have loaded and moved it.
     const at = document.getElementById(`c-${location.pathname.split('/')[2]}`);
     const go = () => {
       if (at) scrollTo(0, scrollY + at.getBoundingClientRect().top - document.querySelector('.phone-head').getBoundingClientRect().bottom);

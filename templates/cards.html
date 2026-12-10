@@ -1,6 +1,4 @@
-{#- The pieces every page draws cards with (the requests page, a card's own
-    page, the design page's stories): a card, its steps, its ask, its
-    uploads, and a task's summary. Imported, never rendered whole.
+{#- The macros every page draws cards with. Imported, never rendered whole.
     A card is a row from serve.nu's rows: {id, kind, text, at, status,
     steps, steps_done, choices, answer}, and edit {url, sig} on a card that
     can be edited and sent back as a follow-up. A card a document draws
@@ -10,8 +8,7 @@
       an ask     choices: buttons and a reply box until the first answer,
                  then read-only with that answer marked
       final      everything else -#}
-{#- A mission, after Appleton's: a segment per step (done dark, the current
-    one outlined, the rest light), "N of M", and the steps themselves. -#}
+{#- Steps drawn as a mission, after Appleton's. -#}
 {%- macro steps(c) %}
 {%- if c.steps %}
 <div class="mission-line"><span class="status-word">{{ "Working" if c.status == "in-flight" else "Done" }}</span><span class="count">{{ c.steps_done }} of {{ c.steps | length }}</span></div>
@@ -23,20 +20,16 @@
 </ol>
 {%- endif %}
 {%- endmacro %}
-{#- An ask is open until its first answer, then closed: read-only, the
-    question and every choice still shown, your answer marked (or quoted, if
-    you typed it), and no buttons or reply box. To change your mind, send a
-    new request. -#}
+{#- An ask is open until its first answer, then read-only, with your
+    answer marked. To change your mind, send a new request. -#}
 {%- macro ask(c) %}
 {%- if not c.answer %}
-{#- Instant intent: a click sets pick<id> (that choice shows as picked) and
-    ans<id>_busy, which greys and pulses the card and disables every input
-    on it, until /sse brings the answered ask, which resets them. -#}
-{#- An ask on a local page (c.sig, c.answer_url) is not in the store: a
-    choice fills its box's signal and sends it as a request. -#}
+{#- Instant intent: a click sets pick<id> and ans<id>_busy, which greys
+    the card and disables its inputs until /sse brings the answered ask. -#}
+{#- An ask on a local page (c.sig, c.answer_url) is not in the store, so
+    a choice fills its box's signal and sends it as a request. -#}
 {%- set sig = c.sig or ("ans" ~ c.id) %}
-{#- The box comes first: a note typed there goes with the choice tapped
-    (n2 #5987). -#}
+{#- A note typed in the box goes with the choice tapped (n2 #5987). -#}
 {{ c.reply_box | safe }}
 <div class="choice-hint" data-show="${{ sig }}.trim() !== ''" style="display: none">Tap a choice to send it with this note.</div>
 <div class="choices" role="group" aria-label="choices" data-signals:pick{{ c.id }}__ifmissing="-1">
@@ -46,8 +39,7 @@
 </div>
 {%- endif %}
 {%- endmacro %}
-{#- Your answer to an ask, a card of its own after it (n3 #1482): the
-    choices with yours checked, and what you typed. -#}
+{#- Your answer to an ask, a card of its own after it (n3 #1482). -#}
 {%- macro answered(a) %}
 {%- if a.picked in a.choices %}
 <ol class="choices closed" aria-label="your answer">
@@ -58,15 +50,11 @@
 {%- if a.note %}<div class="typed">{{ a.note }}</div>{% endif %}
 {%- else %}<div class="typed">{{ a.answer }}</div>{% endif %}
 {%- endmacro %}
-{#- What came with a card (pasted or dropped into its box): pictures as a
-    row of thumbnails, each opening the full image; any other file as a name
-    plate (its name and size) that downloads it. -#}
 {%- macro uploads(us) %}<div class="card-images">{% for u in us %}{% if u.kind == "image" %}<a href="{{ u.url }}" target="_blank" rel="noopener"><img src="{{ u.url }}" alt="an image you sent" loading="lazy"></a>{% elif u.kind == "video" %}<figure class="video"><media-controller data-ignore-morph><video slot="media" src="{{ u.url }}#t=0.1" playsinline preload="metadata" title="{{ u.name }}"></video><media-control-bar><media-play-button></media-play-button><media-time-range></media-time-range><media-time-display showduration></media-time-display><media-fullscreen-button></media-fullscreen-button></media-control-bar></media-controller><figcaption><a href="{{ u.url }}" download="{{ u.name }}">download</a></figcaption></figure>{% else %}<a class="file-plate" href="{{ u.url }}" download="{{ u.name }}" title="download {{ u.name }}"><span class="file-name">{{ u.name }}</span><span class="file-size">{{ u.size }}</span><span class="file-act">download</span></a>{% endif %}{% endfor %}</div>{%- endmacro %}
 {%- macro card(c) %}
 {%- set flight = c.status == "in-flight" %}
 <div id="c-{{ c.id }}" class="card {{ c.kind }}{% if flight %} in-flight{% endif %}{% if c.status == "settled" %} settled{% endif %}{% if c.choices %} ask{% if c.answer %} answered{% endif %}{% endif %}{% if c.answer_of %} answer{% endif %}{% if c.kind == "request" and c.re %} followup{% endif %}"{% if c.area %} {{ c.area | safe }}{% endif %}>
-{#- The same header on every card: what it is on the left, how long ago on
-    the right. The time counts up in the browser (index.html's script). -#}
+{#- The time counts up in the browser (n3-ago, base.html). -#}
 <div class="card-head">
 <span class="who">{{ c.noun or ("share" if c.share else ("ask" if c.choices else c.kind)) }} <a href="{{ c.href or ("/cards/" ~ c.id ~ "/") }}" title="{{ "where this card lives" if c.href else "this card's own page" }}">{{ c.label or ("#" ~ c.id) }}</a>
 {%- if c.ver %} <span class="ver" data-ver-url="{{ c.ver.url }}" data-ver-of="{{ c.ver.of }}" data-ver-n="{{ c.ver.of }}"><button type="button" class="act ver-step" data-d="-1" title="the version before ([)" aria-label="the version before">&lsaquo;</button><span class="ver-label">version <b>{{ c.ver.of }}</b> of {{ c.ver.of }}</span><button type="button" class="act ver-step" data-d="1" title="the version after (])" aria-label="the version after">&rsaquo;</button></span>{% endif %}
@@ -79,7 +67,7 @@
 {%- if c.back_html %}<div class="text md back" hidden><p class="back-label">The back: the engine's note on this card</p>{{ c.back_html | safe }}</div>{% endif %}
 {%- if c.answer_of %}{% elif c.html %}<div class="text md">{{ c.html | safe }}</div>{% elif c.text_html %}<div class="text">{{ c.text_html | safe }}</div>{% elif c.text %}<div class="text">{{ c.text }}</div>{% endif %}
 {#- Where the card's editor opens (n2 #1569): empty and hidden until "edit"
-    or Cmd+Enter fills it (base.html); a live update leaves it as it is. -#}
+    or Cmd+Enter fills it (base.html), and a live update leaves it as it is. -#}
 {%- if c.edit %}<form hidden data-ignore-morph aria-label="edit card {{ c.label or ("#" ~ c.id) }} as a follow-up"></form>{% endif %}
 {%- if c.uploads and not c.choices %}{{ uploads(c.uploads) }}{% endif %}
 {%- if c.steps %}{{ steps(c) }}{% endif %}

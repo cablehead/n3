@@ -1,13 +1,10 @@
-# What n2's columns templates need, built from the folded board: the same
-# fields n2's server gives them (serve.nu: threads, base, send-box, act),
-# so templates/ is n2's, unchanged.
+# What the board's templates need, built from the folded board.
 use http-nu/html [ICONIFY SCRIPT-ICONIFY]
 use fold.nu
 const HERE = path self .
 
 export def esc-html []: string -> string { str replace -a '&' '&amp;' | str replace -a '<' '&lt;' | str replace -a '>' '&gt;' | str replace -a '"' '&quot;' }
 
-# --area: the words in a textarea, lines and all (the iPhone's new request, n3 #4078)
 export def send-box [sig: string, url: string, placeholder: string, --token, --label: string = "Send", --area]: nothing -> string {
   let busy = $"($sig)_busy"
   let post = "@post('" + $url + "')"
@@ -38,12 +35,9 @@ export def ago-text [ms: int]: nothing -> string {
   if $s < 60 { $"($s)s ago" } else if $s < 3600 { $"($s // 60)m ago" } else if $s < 86400 { $"($s // 3600)h ago" } else { $"($s // 86400)d (($s // 3600) mod 24)h ago" }
 }
 
-# A card's Markdown as n2 draws it: a ```mermaid fence becomes an SVG, or
-# a treemap's HTML, drawn on the server by n3-mermaid (tools/n3-mermaid, built to bin/), or
-# the program N3_MERMAID names.
-# A ```diff fence, drawn: each line marked as added, removed, a hunk's
-# head or a file's, and the lines added and removed counted above it
-# (n3 #340).
+# A ```mermaid fence in a card's Markdown becomes an SVG, or a treemap's HTML,
+# drawn on the server by tools/n3-mermaid (built to bin/) or the program
+# N3_MERMAID names.
 def diff-html [d: string]: nothing -> string {
   let lines = $d | lines
   let kind = {|l|
@@ -54,26 +48,24 @@ def diff-html [d: string]: nothing -> string {
   $"<figure class=\"diff\"><figcaption><span class=\"added\">+($ks | where $it == added | length)</span> <span class=\"removed\">&minus;($ks | where $it == removed | length)</span></figcaption><pre><code>($body)</code></pre></figure>"
 }
 
-# A card's or clip's Markdown, drawn. A clip's may hold HTML of its own
-# (--trusted): only the person and the engine write clips (n3 #340).
+# A clip may hold HTML of its own (--trusted), since only the person and the
+# engine write clips (n3 #340).
 def md-html [--trusted]: string -> string {
   let src = $in
-  # a fence opens and closes at a line's start: inside, every line of a
-  # diff starts with its mark, so a fence in the text it shows can't end it
+  # A fence opens and closes at a line's start. Inside, every line of a diff
+  # starts with its mark, so a fence in the text it shows can't end it.
   let diffs = $src | parse --regex '(?ms)^```diff\n(?<d>.*?)\n```$' | get d
   let src = $diffs | enumerate | reduce --fold $src {|d, acc| $acc | str replace $"```diff\n($d.item)\n```" $"N3DIFF($d.index)" }
   let html = $src | md-mermaid $trusted
   let html = $diffs | enumerate | reduce --fold $html {|d, acc| $acc | str replace $"<p>N3DIFF($d.index)</p>" (diff-html $d.item) }
-  # a picture whose file is a video plays where it sits, with a link to
-  # download it (n3 #1133): ![what it shows](/uploads/<id>/clip.mp4)
+  # A picture whose file is a video plays where it sits, with a link to
+  # download it (n3 #1133).
   $html | str replace -a -r '(?:<p>)?<img src="([^"]+\.(?:mp4|webm|mov))"[^>]*>(?:</p>)?' (video-html '$1')
 }
 
-# A video, as a card or clip shows one: the Mux player (Media Chrome, n3
-# #1777) with play, the scrubber, the time and full screen, and a link to
-# download it. templates/cards.html draws the same player for a video sent
-# with a request. A redraw leaves the player alone (data-ignore-morph), as
-# its state is the player's own (n3 #1875).
+# A redraw leaves the player alone (data-ignore-morph), as its state is the
+# player's own (n3 #1875). templates/cards.html draws the same player for a
+# video sent with a request.
 export def video-html [url: string]: nothing -> string {
   $"<figure class=\"video\"><media-controller data-ignore-morph><video slot=\"media\" src=\"($url)#t=0.1\" playsinline preload=\"metadata\"></video><media-control-bar><media-play-button></media-play-button><media-time-range></media-time-range><media-time-display showduration></media-time-display><media-fullscreen-button></media-fullscreen-button></media-control-bar></media-controller><figcaption><a href=\"($url)\" download>download</a></figcaption></figure>"
 }
@@ -86,20 +78,19 @@ def md-mermaid [trusted: bool]: string -> string {
   let mermaid = $env.N3_MERMAID? | default ($HERE | path join bin n3-mermaid)
   let drawn = if $trusted { {__html: $md} | .md } else { $md | .md }
   $diagrams | enumerate | reduce --fold ($drawn | get __html) {|d, html|
-    # no drawer installed: the diagram shows as its source
+    # With no drawer installed, the diagram shows as its source.
     let run = if ($mermaid | path exists) { do { $d.item | ^$mermaid $"d-($d.item | hash md5 | str substring 0..<10)" } | complete } else { {exit_code: 1 stdout: ""} }
-    # Mermaid draws at width 100% with its own width as a max-width; the
-    # diagram takes that width as its own, so it can sit beside another
-    # (n3 #2761), and common.css shrinks it to fit a narrower card.
+    # Mermaid draws at width 100% with its own width as a max-width. The
+    # diagram takes that width as its own, so it can sit beside another (n3
+    # #2761), and common.css shrinks it to fit a narrower card.
     let svg = $run.stdout | str replace -r '^<svg([^>]*?) width="100%"([^>]*?) style="max-width: ([\d.]+)px;"' '<svg$1 width="$3"$2'
     let out = if $run.exit_code == 0 and ($svg | str starts-with "<") { $"<figure class=\"diagram\">($svg)</figure>" } else { $"<pre>($d.item | esc-html)</pre>" }
     $html | str replace $"<p>N3DIAGRAM($d.index)</p>" $out
   }
 }
 
-# Where a request was sent from, as the badge says it: the column and
-# card picked then (?column=<task or s<stack>>#c-<card>), linked to that
-# column; nothing for a request sent with none picked.
+# An old request's page: the column and card picked then, as ?column=<task or
+# s<stack>>#c-<card>.
 def sent-from [page: string]: nothing -> record {
   let col = $page | parse -r '[?&]column=(?<c>s?\d+)' | get 0?.c
   let card = $page | parse -r '#c-(?<n>\d+)$' | get 0?.n
@@ -115,25 +106,21 @@ def sent-from [page: string]: nothing -> record {
   }
 }
 
-# Where a request was sent from, as its focus path (n3 #1392), linked to
-# that place (n3 #3191): the path without a clip's @version. An older one
-# put a thread's document first, /<document>/<thread>/<card>.
+# An older focus path put a thread's document first:
+# /<document>/<thread>/<card> (n3 #1392).
 def focus-from [c: record]: nothing -> record {
   {page: $c.focus page_label: $c.focus page_href: ($c.focus | str replace -r '@\d+$' '' | str replace -r '^/\d+(/\d+/\d+)$' '$1')}
 }
 
-# The stacks a task is in, as "s<id>": the one it was sent from (its page),
-# the ones it was joined to or made, and, for a fork, those of the thread it
-# was forked from.
 export def stacks-of [b: record, q: record, --depth: int = 0]: nothing -> list {
-  # an old request's page: its document counts only when it was sent from
-  # that document's own column; from a thread's column it was N, which joins
-  # no document (n3 #1404)
+  # An old request's page counts its document only when it was sent from that
+  # document's own column. From a thread's column it was N, which joins no
+  # document (n3 #1404).
   let col = $q.page? | default "" | parse -r '[?&]column=(?<c>s?\d+)' | get 0?.c
   let sn = $q.page? | default "" | parse -r '^/stacks/(?<n>\d+)/' | get 0?.n
   let page = if $sn != null and ($col == null or $col == $"s($sn)") { $sn } else { null }
-  # a new thread joins the document it was forked from (Fork); one
-  # started with N only notes what had focus (n3 #1392)
+  # A new thread joins the document it was forked from. One started with N
+  # only notes what had focus (n3 #1392).
   let about = if ($q.about? | default false) and $q.focus_doc? != null { [$q.focus_doc] } else { [] }
   let own = [$page] | compact | append $about | append ($q.stacks? | default [])
   let src = if $depth > 3 or $q.from? == null { null } else { $b.cards | get -o ($q.from | into string) }
@@ -143,10 +130,8 @@ export def stacks-of [b: record, q: record, --depth: int = 0]: nothing -> list {
   $own | append $inherited | uniq | where $it not-in $out | each {|s| $"s($s)" }
 }
 
-# A card as cards.html draws it.
 def card-view [c: record, edit?: record]: nothing -> record {
   let ms = ms-of $c.at
-  # a clip's edit carries what changed, drawn under its line (n3 #255)
   let body = if $c.kind == response { {html: ($c.text | md-html)} } else if ($c.diff? | default "") != "" { {html: $"<p>($c.text | esc-html)</p>(diff-html $c.diff)"} } else { {text_html: ($c.text | esc-html)} }
   $c | merge $body | merge {
     ms: $ms ago: (ago-text $ms) steps_done: ($c.steps | where done | length)
@@ -154,18 +139,13 @@ def card-view [c: record, edit?: record]: nothing -> record {
     raw: ($c.text | esc-html | str replace -a "\n" "&#10;")
     picked: ($c.answer | split row "\n" | first) note: ($c.answer | split row "\n" | skip 1 | str join "\n" | str trim)
   }
-  # n2's "sent from <page>" badge says what you had picked when you sent
-  # it: the column, and the card or clip in it (n3 #122)
   | merge (if ($c.focus? | default "") != "" { focus-from $c } else { sent-from $c.page })
-  # an ask waiting on you carries its box; an answered one resets its signals
   | if ($c.choices | is-not-empty) and $c.answer == "" { merge {area: (busy-area $"ans($c.id)") reply_box: (send-box $"ans($c.id)" $"/answer/($c.id)" "Add a note, or say something else")} } else if ($c.choices | is-not-empty) { merge {area: (reset-signals {$"ans($c.id)": "" $"ans($c.id)_images": "" $"ans($c.id)_busy": false $"pick($c.id)": -1})} } else { $in }
-  # a fork's first card holds no words: named a fork, with nothing to annotate
   | if $c.text == "" and $c.from? != null { insert noun fork } else if $edit != null { insert edit $edit } else { $in }
 }
 
-# Your answer to an ask, as a card of its own right after it (n3 #1482): the
-# choices with yours checked, and what you typed. It is drawn from the ask,
-# so it takes no id of its own.
+# Your answer to an ask is a card of its own right after it (n3 #1482). It is
+# drawn from the ask, so it takes no id of its own.
 def answer-view [c: record]: nothing -> record {
   let at = $c.answered_at? | default $c.at
   let ms = ms-of $at
@@ -179,10 +159,9 @@ def answer-view [c: record]: nothing -> record {
   }
 }
 
-# A fork's context (n3 #3222), as it is now: the stack it was forked from,
-# up to the card or clip it was forked from (a thread up to the card, or a
-# document up to the clip), after that stack's own context when it is a
-# fork too; and where it forked, linked to that place.
+# A fork's context (n3 #3222): the stack it was forked from, up to the card or
+# clip it was forked from, after that stack's own context when it is a fork
+# too.
 export def forked [b: record, q: record, --depth: int = 0]: nothing -> record {
   let from = $q.from? | default "" | into string
   let doc = if ($b.clips | get -o $from) == null { null } else { $b.stacks | get -o ($q.focus_doc? | default "" | into string) }
@@ -197,7 +176,6 @@ export def forked [b: record, q: record, --depth: int = 0]: nothing -> record {
   {before: ((forked $b $root --depth ($depth + 1)).before | append $cs) from_href: $"/($root.id)/($from)" from_label: $"#($root.id), card #($from)"}
 }
 
-# The open tasks as n2's threads gives them to the columns page.
 export def threads [--all, --only: list<string>]: record -> list {
   let b = $in
   $b | fold tasks | where {|t| $all or not $t.request.cleared } | where {|t| $only == null or ($t.request.id | into string) in $only } | each {|t|
@@ -205,13 +183,13 @@ export def threads [--all, --only: list<string>]: record -> list {
     let fork = forked $b $t.request
     let finished = $t.lane in [finished snoozed] and not ($t.asleep and $t.ask_lane == needs)
     let asking = $t.ask_lane == needs
-    # a follow-up can be sent while a card is in flight, queued for the
-    # engine (n3 #1404)
+    # A follow-up can be sent while a card is in flight, and waits for the
+    # engine (n3 #1404).
     let moving = $t.lane == "moving"
     let edit = if $finished or $asking { {url: $"/followup/($id)" sig: $"fu($id)"} } else { null }
     let latest = $t.responses | last | default $t.request
-    # an answer is the thread's newest moment too, so the column comes to the
-    # front when you answer, as with a follow-up (n3 #1482)
+    # An answer is the thread's newest moment too, so the column comes to the
+    # front when you answer, as with a follow-up (n3 #1482).
     let answered = $t.responses | where {|c| ($c.choices | is-not-empty) and $c.answer != "" } | get -o answered_at | compact | each {|a| ms-of $a }
     let ms = [(ms-of $latest.at)] | append $answered | math max
     let at = {|k, label| act $label --show $"$sleep($id)_open && !$sleep($id)_busy" --on $"$sleep($id)_busy = true; @post\('/tag?target=($id)&tag=stashed&' + window.n3Sleep.query\('($k)'\)\)" --prevent }
@@ -225,7 +203,8 @@ export def threads [--all, --only: list<string>]: record -> list {
       followup_box: (if $finished or $moving { send-box $"fu($id)" $"/followup/($id)" "Follow up on this" } else { "" })
       acts: (if $finished or $asking { {
         foot_follow: (if $finished { act "follow up" } else { "" })
-        # it names its action; the page's one list of actions runs it (n3 #1167)
+        # It names its action, and the page's one list of actions runs it (n3
+        # #1167).
         foot_clear: "<button type=\"button\" class=\"act\" data-action=\"clear\">clear</button>"
         foot_sleep: (if $t.asleep { act "wake" --show $"!$wake($id)_busy" --on $"$wake($id)_busy = true; @post\('/tag?target=($id)&tag=stashed&on=false'\)" --prevent } else { [(act "sleep" --on $"$sleep($id)_open = !$sleep($id)_open" --prevent) (do $at morning "until morning") (do $at monday "until Monday") (do $at hours "for 2 hours")] | str join "" })
       } } else if $moving { {foot_follow: (act "follow up")} } else { {} })
@@ -233,27 +212,23 @@ export def threads [--all, --only: list<string>]: record -> list {
   }
 }
 
-# A clip as n2 draws one in a stack (serve.nu: doc-card-html): a card
-# labelled with its number, its text read from the store, edited in place.
 def clip-card [c: record]: nothing -> record {
-  # a made-up clip (/design) carries its text; a stored one is read from the store
+  # A made-up clip on /design carries its text; a stored one is read from the
+  # store.
   let text = if $c.text? != null { $c.text } else { .cas $c.hash | default "" | into string }
   {
     id: ($c.id | into string) kind: response noun: clip status: done at: "" label: $"#($c.id)" href: $"#c-($c.id)"
-    # its versions, when it has more than one: [ and ] step through them (n3 #1108)
     ver: ($c.versions? | default [] | length | if $in > 1 { {of: $in url: $"/clips/($c.id)/versions/"} } else { null })
     edit: {url: $"/clips/($c.id)" sig: clip_text mode: save}
-    # where it came from, kept with it, not in its text
     page: (if $c.source? == null { "" } else { $"/($c.source)" })
     page_href: (if $c.source? == null { "" } else { $"/($c.source)" })
     page_label: (if $c.source? == null { "" } else { $"#($c.source)" })
-    # only a clip made as html (a PR's status) draws its HTML; any other
-    # shows it as text, as examples in a clip must (n3 #15110)
+    # Only a clip made as html, such as a PR's status, draws its HTML. Any
+    # other shows HTML as text, as examples in a clip must (n3 #15110).
     html: ($text | clip-html ($c.type? | default '')) raw: ($text | esc-html | str replace -a "\n" "&#10;")
   }
 }
 
-# The stacks as n2's niri-stacks gives them: each with its clips drawn.
 export def stacks [doc_card: closure, --only: list<string>]: record -> list {
   let b = $in
   $b.stacks | values | where {|s| $only == null or ($s.id | into string) in $only } | each {|s|
@@ -262,10 +237,9 @@ export def stacks [doc_card: closure, --only: list<string>]: record -> list {
   }
 }
 
-# One version of a clip (n: 1 is the first), drawn as GET
-# /clips/<id>/versions/ answers each: its text, then what changed from the
-# version before, and the thread that made it. A version carries its text
-# (/design) or its hash in the store.
+# One version of a clip, n counting from 1: its text, what changed from the
+# version before, and the thread that made it. A version on /design carries
+# its text; a stored one carries its hash.
 export def clip-version [n: int]: record -> record {
   let c = $in
   let vs = $c.versions? | default []
@@ -283,13 +257,11 @@ export def clip-version [n: int]: record -> record {
   let when = try { $v.at | into datetime | format date "%b %-d, %H:%M" } catch { "" }
   let made = if $by == "" and $when == "" { "" } else { $", made($by)(if $when == '' { '' } else { $' on ($when)' })" }
   let note = $"<p class=\"ver-note\">Version ($n) of ($vs | length)($made)</p>"
-  # what changed sits under the text, folded when it is long
   let many = $d | lines | where {|l| $l =~ '^[+-]' } | length
   let changes = if $d == "" { "" } else { $"<details class=\"ver-changes\"(if $many <= 8 { ' open' } else { '' })><summary>What changed from version ($n - 1)</summary>(diff-html $d)</details>" }
   {n: $n of: ($vs | length) html: ($now | clip-html ($c.type? | default '')) changes: $changes note: $note}
 }
 
-# A clip's text, drawn, as POST /clips/<id> answers it.
 export def clip-html [type: string = '']: string -> string { if $type == 'html' { md-html --trusted } else { md-html } }
 
 export def counts [ts: list]: nothing -> record {
@@ -310,10 +282,8 @@ export def icons []: nothing -> record {
   }
 }
 
-# Settings (n3 #1799): one card per section, each setting named on the left
-# with its control on the right; the cards wrap two to a row when there's
-# room. sections: [{name, rows: [{name, html}]}], each row's html its
-# control, drawn as given.
+# Settings (n3 #1799). sections: [{name, rows: [{name, html}]}], each row's
+# html its control, drawn as given.
 export def settings [sections: list]: nothing -> string {
   let cards = $sections | each {|s|
     let rows = $s.rows | each {|r| $'<dt>($r.name | esc-html)</dt><dd>($r.html)</dd>' } | str join
@@ -322,10 +292,10 @@ export def settings [sections: list]: nothing -> string {
   $'<div class="settings">($cards)</div>'
 }
 
-# A stream's bursts, each a list of events, as one stream of events, each
-# burst followed 50 ms later by a comment the page ignores. WebKit leaves the
-# end of a burst unread until more comes down the stream, so the last
-# columns of a slide waited for the next heartbeat, up to 3 s (n3 #4017).
+# Each burst of a stream is followed 50 ms later by a comment the page
+# ignores. WebKit leaves the end of a burst unread until more comes down the
+# stream, so the last columns of a slide waited for the next heartbeat, up to
+# 3 s (n3 #4017).
 export def settled []: any -> any {
   each {|burst| if ($burst | is-empty) { [] } else { $burst | append {settle: true} } }
   | flatten

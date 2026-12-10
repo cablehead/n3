@@ -1,105 +1,85 @@
 {% extends "base.html" %}
-{#- /prototypes/niri/ (n2 #11081): the requests as columns, niri style.
-    Where your attention is stays put: the column you are in keeps its
-    place on screen, and when you send in it, it becomes the newest and
-    moves to the left, and the view moves with it. -#}
+{#- The board: threads and documents as columns (n2 #11081). The column
+    you are in keeps its place on screen, and when you send in it, it
+    becomes the newest and the view moves with it. -#}
 {% block head %}
 <style>
-  /* layout only: the columns side by side, each scrolling on its own */
-  /* no sidebar (the contents are in the top row's fold: data-fold), and the
-     page is the window: the top row, then the columns taking the rest, so
-     nothing scrolls but the columns (n2 #11830, #11847) */
+  /* The page is the window: the top row, then the columns taking the rest, so
+     nothing scrolls but the columns (n2 #11830, #11847). */
   body { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); height: 100dvh; padding: 0; box-sizing: border-box; }
   body > nav { display: none; }
-  /* Every part here runs edge to edge, so the body has no margin and each
-     part pads itself by the gutter: the top row needs no pulling out
-     (n2 #12162), and its line, marking where a page scrolls under it, has
-     nothing to mark (n2 #11919). */
+  /* Every part runs edge to edge, so the body has no margin and each part
+     pads itself by the gutter (n2 #12162, #11919). */
   html.fold .sf-row { margin: 0; border-bottom: 0; background: var(--neutral-3); }
-  /* (a trial, n2 #12390: the top row raised like the footer, the columns
-     framed between the two bars, as in Stacks2) */
+  /* As in Stacks2, the columns are framed between the top row and the footer
+     (n2 #12390). */
   #content { height: 100%; min-height: 0; display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); }
   #niri { height: 100%; min-height: 0; }
-  /* New: the box is off the page until N, or New task in the menu, opens it
-     over the middle of the window (n3 #774); it stays while it has focus or
-     holds unsent text. */
   html.fold .sf-row .request-area:not(:focus-within):not(.sf-open):not(.new-open) { display: none; }
-  /* a picture pasted into the Cmd+U menu waits in the New box's place (a
-     document's request goes through it), but the box stays out of sight
-     while the menu is open (n3 #983) */
+  /* A picture pasted into the Cmd+U menu waits in the New box's place, as a
+     document's request goes through it, but the box stays out of sight while
+     the menu is open (n3 #983). */
   html.fold body:has(#niri-menu:not([hidden])) .sf-row .request-area:not(:focus-within):not(.new-open) { display: none; }
   html.fold .sf-row .request-area:is(:focus-within, .sf-open, .new-open) { position: fixed; inset: auto; top: 30dvh; left: 50%; transform: translateX(-50%); width: min(100ch, calc(100vw - 2 * var(--gutter))); margin: 0; z-index: 10; }
-  /* the footer (a trial, n2 #12020): where you are, what the picked task
-     offers, and the keys; quiet, and the floor the columns stop on */
-  /* all to the right: the bottom-left corner is where the browser shows a
-     link's address (grammar, Layers; n2 #12355) */
+  /* All to the right: the bottom-left corner is where the browser shows a
+     link's address (n2 #12355). */
   #niri-foot { display: flex; justify-content: flex-end; align-items: center; gap: var(--size-1); padding: var(--size--2) var(--size-1); font-size: var(--font-size--1); color: var(--neutral-1-dim); background: var(--neutral-3); }
   #niri-foot { position: relative; }
-  /* Actions and your place sit centred under the picked column and follow
-     it as the row moves; the menu rises over that column, as wide as it
-     (n2 #12586, #12591) */
-  /* as tall as the top bar, so the two bars match (n2 #12653) */
+  /* As tall as the top bar, so the two bars match (n2 #12653). */
   #niri-foot { min-height: 46px; }
-  /* a thin line where the footer starts (n2 #12663), but not under the
-     picked column, which stays joined to the bar (n2 #12672) */
+  /* A thin line where the footer starts (n2 #12663), but not under the picked
+     column, which stays joined to the bar (n2 #12672). */
   #niri-foot { box-shadow: inset 0 1px 0 var(--neutral-4); }
   #niri-foot::before { content: ''; position: fixed; position-anchor: --here; top: anchor(--foot top); left: anchor(left); width: anchor-size(width); height: 1px; background: var(--neutral-3); }
-  /* as Stacks2's footer: the label plain, centred on its key caps, a thin
-     line between the items (n2 #12638) */
+  /* As Stacks2's footer: the label plain, centred on its key caps, with a
+     thin line between the items (n2 #12638). */
   #niri-foot .nf-menu { display: inline-flex; align-items: center; gap: 4px; text-decoration: none; color: var(--neutral-1-on); padding: 0; }
-  /* the keys overlay (n2 #12995): over the middle of the window, as New's
-     box opens there; one row per key */
+  /* The keys overlay sits over the middle of the window, where New's box
+     opens (n2 #12995). */
   #niri-keys { position: fixed; z-index: 50; left: 50%; top: 20dvh; transform: translateX(-50%); width: min(44rem, calc(100vw - 32px)); max-height: 75dvh; overflow-y: auto; padding: var(--size-0) var(--size-1); border-radius: 8px; background: var(--neutral-2); box-shadow: var(--shadow-3); }
   #niri-keys[hidden] { display: none; }
   #niri-keys p { margin: 0 0 var(--size--1); color: var(--neutral-1-dim); font-size: var(--font-size--1); }
-  /* two columns, filled down the first and then the second; one on a narrow window */
   #niri-keys table { display: grid; grid-auto-flow: column; grid-template-rows: repeat(var(--rows), auto); grid-template-columns: 1fr 1fr; column-gap: var(--size-2); width: 100%; margin: 0; border: 0; }
   #niri-keys tr { display: flex; justify-content: space-between; gap: var(--size-0); }
   #niri-keys td { padding: 4px 0; border: 0; }
   @media (max-width: 40rem) { #niri-keys table { grid-auto-flow: row; grid-template-rows: none; grid-template-columns: 1fr; } }
-  /* a key on the lit row keeps its cap: the row's fill is the keys' own */
+  /* A key on the lit row keeps its cap: the row's fill is the keys' own. */
   #niri-menu .choice.picked kbd { background: var(--neutral-5); }
   #niri-foot .nf-menu kbd { display: inline-grid; place-items: center; min-width: 1.6em; height: 1.6em; line-height: 1; }
   #niri-foot .nf-place { padding-left: var(--size-1); border-left: 1px solid var(--neutral-4); }
   #niri-foot .nf-here { position: fixed; position-anchor: --here; top: anchor(--foot center); left: anchor(center); transform: translate(-50%, -50%); display: flex; align-items: center; gap: var(--size-1); white-space: nowrap; }
-  /* the menu (n2 #11996, a trial): rises out of the footer's right end as
-     the picked column rises out of it, the request box's .choices inside */
   #niri-menu { position: fixed; z-index: 2; position-anchor: --here; left: anchor(center); translate: -50% 0; bottom: anchor(--foot top); width: min(28rem, anchor-size(width), calc(100vw - 2 * var(--size-1))); max-height: 70dvh; overflow-y: auto; padding: var(--size--1); border-radius: 8px 8px 0 0; background: var(--neutral-3); box-shadow: var(--shadow-3); clip-path: inset(-2rem -2rem 0 -2rem); color: var(--neutral-1-on); font-size: var(--font-size-0); }
-  /* a phone has no keyboard: Actions alone */
-  /* No counts here: A goes to the nearest column that could use you
-     instead (n2 #14845). */
+  /* No counts here: A goes to the nearest column that could use you instead
+     (n2 #14845). */
   #sv-glance { display: none; }
-  /* the top bar's sides line up with the columns' (n3 #104) */
+  /* The top bar's sides line up with the columns' (n3 #104). */
   html.fold .sf-row { padding-inline: var(--size-1); }
-  /* the name at the left, its status and buttons at the right (n3 #143) */
   html.fold .sf-row > #nav-top { flex: 1; display: flex; justify-content: space-between; align-items: center; }
-  /* Narrow, the row keeps what you glance at: the board's name, the
-     connection's dot (its round trip on hover) and the menu;
-     the disk, the pulse and record go into the menu (data-fold-knobs,
-     n2 #12905), so it fits one line at a laptop's narrow window. */
+  /* Narrow, the row keeps what you glance at, and the rest goes into the menu
+     (data-fold-knobs, n2 #12905), so it fits one line at a laptop's narrow
+     window. */
   @media (max-width: 63.99rem) {
     html.fold .sf-row .conn .ms { display: none; }
     html.fold .sf-row > #settings { margin-left: auto; }
   }
-  /* With a mouse or trackpad (so most likely a keyboard), Actions shows its
-     keys at any width; on a touch screen it is a button, New's look in the
-     top row (n2 #12841). */
+  /* With a mouse or trackpad, and so most likely a keyboard, Actions shows
+     its keys at any width. On a touch screen it is a button (n2 #12841). */
   @media (pointer: coarse) {
     #niri-foot .nf-menu { height: 2.2rem; padding: 0 var(--size-0); border-radius: 6px; background: var(--neutral-8); color: var(--neutral-1); font-size: var(--font-size-0); }
     #niri-foot .nf-menu kbd { display: none; }
   }
-  /* as the Stacks menu: the box is the top line, no frame of its own, one
-     thin line under it, the rows close to the edges (n2 #12516) */
-  /* one left edge for the picture, the typing line and the rows' words;
-     room above a picture for its x (n2 #12646) */
+  /* As the Stacks menu: the box is the top line, with no frame of its own and
+     one thin line under it (n2 #12516). */
+  /* One left edge for the picture, the typing line and the rows' words, and
+     room above a picture for its x (n2 #12646). */
   #niri-menu { padding: 0; --mi: 12px; }
   /* The picked column is the anchor its footer, the footer's Actions and the
-     menu line up under (n3 #550): CSS places them, no script measures. The
-     filter chip is the menu's anchor when it opens the menu (n3 #631), and
-     the menu drops from it. Fixed, so the viewport is what they're placed
-     in: an anchor must sit inside the placed element's containing block.
-     The column is each one's default anchor (position-anchor), the only
-     kind whose scrolling the browser follows as the row slides. */
+     menu line up under, so CSS places them and no script measures (n3 #550).
+     The filter chip is the menu's anchor when it opens the menu (n3 #631).
+     They are fixed, so the viewport is what they're placed in, as an anchor
+     must sit inside the placed element's containing block. The column is each
+     one's default anchor, the only kind whose scrolling the browser follows
+     as the row slides. */
   .niri-col.here { anchor-name: --here; }
   #niri-foot { anchor-name: --foot; }
   #filter-add { anchor-name: --chip; }
@@ -109,69 +89,58 @@
   #niri-menu .send-box input { border: 0; border-radius: 0; background: none; box-shadow: none; outline: none; padding: var(--size--1) var(--mi); }
   #niri-menu .choices { flex-direction: column; margin: 0; padding: 4px 0; border-top: 1px solid var(--neutral-4); }
   #niri-menu .choice { padding: 4px var(--mi); }
-  /* one row lit at a time, the whole line, as in Stacks2: the pointer moves
-     it as the keys do (n2 #12477) */
+  /* One row lit at a time, the whole line, as in Stacks2: the pointer moves
+     it as the keys do (n2 #12477). */
   #niri-menu .choice { width: 100%; border-radius: 0; }
   #niri-menu .choice:hover { background: none; }
   #niri-menu .choice.picked { background: var(--neutral-4); }
   #niri-menu > p { margin: 0; padding: 4px var(--mi) 0; border-top: 1px solid var(--neutral-4); font-size: var(--font-size--1); color: var(--neutral-1-dim); }
-  /* the column you're in sits in the middle of the window, its neighbours
-     showing on both sides (n2 #11684, #12599); the row has room at each end,
+  /* The column you're in sits in the middle of the window, its neighbours
+     showing on both sides (n2 #11684, #12599). The row has room at each end,
      so a column that comes or goes off to the side moves nothing you're
-     reading (n3 #3640), but H and L stop the first and the last column at
-     the window's edge (settle, below; n3 #3690) */
-  /* no scroll bar: the footer's "4 of 12" says where you are (n2 #12270) */
+     reading (n3 #3640), but H and L stop the first and the last column at the
+     window's edge (n3 #3690). */
+  /* No scroll bar: the footer's "4 of 12" says where you are (n2 #12270). */
   #niri-cols { scrollbar-width: none; position: relative; --col: min(36rem, 92vw); display: grid; grid-auto-flow: column; grid-auto-columns: var(--col); gap: var(--size-1); overflow-x: auto; scroll-padding-inline: var(--size-1); height: 100%; padding: 0 max(var(--size-1), calc((100% - var(--col)) / 2)); }
 </style>
 {% endblock %}
-{#- the open stacks as tabs across the top bar (n3 #426), drawn by the script #}
 {% block brand_tail %}{{ filter_html | safe }}{{ tabs_html | safe }}{% endblock %}
 {% block body_attrs %} data-fold data-fold-knobs="rec-btn"{% endblock %}
 {% block main %}
-{#- The stream sends no signals (n3 #2696): it reads only the filter in its
-    address, and the page's signals, one set per column's boxes, made the
-    address of an ask after the first too long for HTTP/2's headers (431),
-    so the board refused the stream after a restart. -#}
+{#- The stream sends no signals (n3 #2696). The page's signals, one set
+    per column's boxes, made the stream's address too long for HTTP/2's
+    headers (431), so the board refused the stream after a restart. -#}
 <div id="niri" data-view="{{ view }}" data-around="{{ around }}" data-init="@get('{{ sse }}', {openWhenHidden: true, filterSignals: {include: /^$/}})">{{ live | safe }}</div>
 <div id="niri-keys" hidden role="dialog" aria-label="keyboard shortcuts"></div>
 <footer id="niri-foot"><div id="niri-menu" hidden><form class="send-box" onsubmit="return false"><div class="send-chips"></div><input type="hidden"><input placeholder="Type a follow-up, a note, or search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="the menu: a note, or a search"></form><p hidden></p><div class="choices" role="listbox"></div></div><span class="nf-here"><button type="button" class="act nf-menu">Actions <kbd>⌘</kbd><kbd>U</kbd></button><span class="nf-place"></span></span></footer>
 {% endblock %}
 {% block scripts %}
 <script>
-  // Where your attention is: one thread, kept by its number, not by its
-  // place, so a redraw that moves it moves the view with it.
+  // The column you are in is kept by its thread's number, not its place, so a
+  // redraw that moves it moves the view with it.
   (() => {
     const box = document.getElementById('niri');
     let here = sessionStorage.getItem('niri-here') || '';
-    // a column's stack: itself if it is one, else the stack it was started from
     const colOf = (id) => id && box.querySelector(`.niri-col[data-thread="${id}"]:not(.gone)`);
-    // the stacks a column is in: a stack is its own; a thread can be in
-    // several (n3 #235), space apart in data-stack
     const stackOf = (c) => !c ? [] : c.dataset.lane === 'stack' ? [c.dataset.thread] : (c.dataset.stack || '').split(' ').filter(Boolean);
-    // the row's own order, the focus where it falls among its neighbours
     const cols = () => [...box.querySelectorAll('.niri-col:not(.gone)')];
     const seen = {};
     let place = -1;
-    // Where each column sits on screen, kept as the row scrolls: after a
-    // redraw, a column that moved glides from where you saw it to where it
-    // is now, so a task you send in visibly travels to the front, and one
-    // that stayed put doesn't move (n2 #12024).
+    // After a redraw, a column that moved glides from where you saw it to
+    // where it is now, so a thread you send in visibly travels to the front,
+    // and one that stayed put doesn't move (n2 #12024).
     let seenAt = {};
-    // a column's place in the layout, on screen, leaving out any glide still
-    // running on it (offsetLeft ignores transforms; the row is its offsetParent)
+    // offsetLeft leaves out any glide still running on the column, as it
+    // ignores transforms. The row is the column's offsetParent.
     const at = (c) => { const row = c.parentElement; return row.getBoundingClientRect().left + row.clientLeft + c.offsetLeft - row.scrollLeft; };
-    // a column's cards, and the one whose top is at the column's top edge, or
-    // the first below it (n2 #13723)
-    // the box that scrolls in a column: a document's clips, or the column (n3 #778)
-    // settle: the row slides a column to the middle of the window, but no
-    // further than puts the first or the last column at the window's edge.
-    // The room at each end of the row is there so a column keeps its place
-    // when another comes or goes beside it, and never shows empty after H or
-    // L (n3 #3690).
-    // A slide past more columns than the stream fills on either side of
-    // where it stops (Shift H, Shift L) jumps to that many short of it and
-    // slides the rest: the columns it would pass are empty, and those it
-    // slides over are the ones the stream fills (n3 #4017).
+    // settle slides a column to the middle of the window, but no further than
+    // puts the first or the last column at the window's edge (n3 #3690). The
+    // room at each end of the row is there so a column keeps its place when
+    // another comes or goes beside it. A slide past more columns than the
+    // stream fills around where it stops (Shift H, Shift L) jumps to that
+    // many short of it and slides the rest: the columns it would pass are
+    // empty, and those it slides over are the ones the stream fills (n3
+    // #4017).
     const settle = (c, smooth) => {
       const row = c.parentElement, all = cols(), gap = parseFloat(getComputedStyle(row).columnGap) || 0;
       const lo = all[0].offsetLeft - gap, hi = all.at(-1).offsetLeft + all.at(-1).offsetWidth + gap - row.clientWidth;
@@ -184,23 +153,21 @@
       row.scrollTo({left, behavior: smooth ? 'smooth' : 'auto'});
     };
     const scroller = (c) => c.querySelector(':scope > :is(.stack-clips, .thread-cards)') || c;
-    // a card brought into view in its own column, up or down only, leaving
-    // its scroll-margin. scrollIntoView would scroll the row too, and undo
-    // the slide that puts a column you went to in the middle (n3 #4338). A
-    // card above the view, or taller than it, shows from its top; one below
-    // it, at the view's foot.
+    // scrollIntoView would scroll the row too, and undo the slide that puts a
+    // column you went to in the middle (n3 #4338), so a card is brought into
+    // view by scrolling its own column only.
     const reveal = (k, behavior) => {
       const s = scroller(k.closest('.niri-col')), r = k.getBoundingClientRect(), v = s.getBoundingClientRect(), m = getComputedStyle(k);
       const top = r.top - parseFloat(m.scrollMarginTop) - v.top, foot = r.bottom + parseFloat(m.scrollMarginBottom) - v.bottom;
       const dy = top < 0 || foot - top > v.height ? top : Math.max(foot, 0);
       if (dy) s.scrollBy({top: dy, behavior});
     };
-    // a column's cards, in order; a stack's head comes first: picked, a
-    // request is about the whole stack rather than one clip (n2 #13971)
-    // a projected document's clips each sit in their comparison (n3 #2669)
+    // A document's head comes first: picked, a request is about the whole
+    // document rather than one clip (n2 #13971). A projected document's clips
+    // each sit in their comparison (n3 #2669).
     const cardsOf = (c) => [...c.querySelectorAll(':scope > .stack-head, :scope > .thread-cards > .card, :scope > .stack-clips > .doc-card > .card, :scope > .stack-clips > .clip-diff > .doc-card > .card')];
-    // the picked card: the column's last, newest card until a click, J or K
-    // picks another; scrolling doesn't (n2 #13893, #13929, #14033)
+    // Scrolling never picks a card: only a click, J or K does (n2 #13893,
+    // #13929, #14033).
     let cardPick = '';
     const pickedCard = () => {
       const c = colOf(here); if (!c) return null;
@@ -208,22 +175,22 @@
       const cards = cardsOf(c), last = cards[cards.length - 1] || null;
       cardPick = last?.id || ''; return last;
     };
-    // where you are is kept in the address as you move, so a refresh comes
-    // back to it (n3 #1457); before, only following a link wrote it
-    // It waits for your first key or click, so the address the page was
-    // opened with is read before anything is written over it.
+    // The address follows you as you move, so a reload comes back to where
+    // you were (n3 #1457). It waits for your first key or click, so the
+    // address the page opened with is read before anything is written over
+    // it.
     let moved = false;
     addEventListener('keydown', () => { moved = true; }, true); addEventListener('pointerdown', () => { moved = true; }, true);
     const keepSpot = () => { if (!moved || !here) return; const a = addr(spotPath()); if (a !== location.pathname + location.search + location.hash) history.replaceState(history.state, '', a); };
-    // Board window (n3 #3831): the page tells its stream which column is in
-    // the middle of the screen, and which are double width, and the stream
-    // fills in the columns near it; as you move, and as the row scrolls
-    // under a trackpad, at most one report each 40 ms, and again when the
-    // stream opens. A slide (H, L, Shift H, Shift L) reports where it will
-    // stop as it starts, and nothing while it runs, so the columns it passes
-    // aren't filled for nothing, and no fill lands mid-slide (n3 #3927)
+    // The page tells its stream which column is in the middle of the screen,
+    // and which are double width, and the stream fills in the columns near it
+    // (n3 #3831). It reports at most once each 40 ms as you move or the row
+    // scrolls, and again when the stream opens. A slide (H, L, Shift H, Shift
+    // L) reports where it will stop as it starts, and nothing while it runs,
+    // so the columns it passes aren't filled for nothing and no fill lands
+    // mid-slide (n3 #3927).
     let told = '', toldAt = 0, tellT = 0, seq = 0, slideTo = null, slideT = 0;
-    // the filter, as the address has it: null for the usual one
+    // null is the usual filter.
     const filterNow = () => new URLSearchParams(location.search).get('f');
     const middle = () => {
       const all = cols(), row = all[0]?.parentElement; if (!row) return here;
@@ -238,24 +205,23 @@
       const wait = toldAt + 40 - performance.now();
       clearTimeout(tellT); if (wait > 0) { tellT = setTimeout(tell, wait); return; }
       told = msg; toldAt = performance.now();
-      // numbered, so a report that overtakes an older one on the way wins
+      // Each report is numbered, so a newer one wins even when an older one
+      // arrives after it.
       fetch(`/view/${view}`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({...JSON.parse(msg), seq: ++seq})}).catch(() => { told = ''; });
     };
-    // A stream that opens again (the server restarted) draws the filter in
-    // its address, the one the page loaded with, until the page's report
-    // brings it back to this one: till then the column you're on stays
-    // yours, though that filter may not show it.
+    // A stream that opens again after a restart draws the filter the page
+    // loaded with, until the page's report brings it back to the current one.
+    // Till then the column you're on stays yours, though that filter may not
+    // show it.
     const loadedF = filterNow();
     let holdHere = 0;
     const opened = window.n3OnOpen; window.n3OnOpen = () => { opened?.(); if (filterNow() !== loadedF) holdHere = performance.now() + 3000; told = ''; tell(); };
-    // a slide is over when the row ends its scroll, or has been still a while
     const slid = () => { clearTimeout(slideT); if (slideTo === null) return; slideTo = null; tell(); };
     const sliding = (left) => { slideTo = left; clearTimeout(slideT); slideT = setTimeout(slid, 150); };
     box.addEventListener('scroll', (e) => { if (e.target.id !== 'niri-cols') return; if (slideTo !== null) sliding(slideTo); tell(); }, true);
     box.addEventListener('scrollend', (e) => { if (e.target.id === 'niri-cols') slid(); }, true);
     const markCard = () => { const k = pickedCard(); for (const x of box.querySelectorAll(':is(.card, .stack-head).picked')) if (x !== k) x.classList.remove('picked'); k?.classList.add('picked'); keepSpot(); };
     const remember = () => { seenAt = {}; for (const c of cols()) seenAt[c.dataset.thread] = at(c); markCard(); };
-    // the footer's Actions and place, and the menu, follow the picked column
     const still = window.matchMedia('(prefers-reduced-motion: reduce)');
     const glide = () => {
       if (still.matches) return;
@@ -267,16 +233,17 @@
     };
     // A column that's gone (cleared, slept) stays where you saw it for the
     // glide, under the columns sliding into its place, and fades (n2 #12117).
-    // A column that moved (the server sends a move as a remove, then an
-    // insert in its new place) is still on the board: no ghost for it. A
-    // ghost drops its ids, so no update can land on it (n3 #933).
+    // The server sends a move as a remove and then an insert, so a column
+    // that moved gets no ghost. A ghost drops its ids, so no update can land
+    // on it (n3 #933).
     const under = (records) => {
       const row = box.querySelector('#niri-cols');
       if (still.matches || !row) return;
       for (const r of records) for (const c of r.removedNodes) {
         const was = c.classList?.contains('niri-col') && !c.isConnected && seenAt[c.dataset.thread];
         if (was === undefined || was === false) continue;
-        // its insert can come a moment after its remove: decide next frame
+        // A moved column's insert can come a moment after its remove, so this
+        // waits a frame to decide.
         requestAnimationFrame(() => {
           if (box.querySelector(`.niri-col[data-thread="${c.dataset.thread}"]:not(.gone)`)) return;
           c.removeAttribute('id'); for (const x of c.querySelectorAll('[id]')) x.removeAttribute('id');
@@ -288,23 +255,17 @@
       }
     };
     box.addEventListener('scroll', remember, true);
-    // a resize moves the columns without a scroll (n2 #12096); a picked
-    // column the narrower window cuts off goes back to its middle (n2 #12737)
+    // A resize moves the columns without a scroll event (n2 #12096). A picked
+    // column the narrower window cuts off goes back to the middle (n2
+    // #12737).
     addEventListener('resize', () => {
       const c = box.querySelector('.niri-col.here'), row = c?.parentElement.getBoundingClientRect(), r = c?.getBoundingClientRect();
       if (c && (r.left < row.left || r.right > row.right)) settle(c, false);
       remember();
     });
-    // slide: when you move (a click, a key) the row slides to your column; a
-    // redraw that moves it (a new task to the left of it) puts it straight
-    // back, before the page is drawn, so it never seems to move (n2 #11785)
-    // The open stacks as tabs across the top bar (n3 #426, #428): in the
-    // order their columns sit, each with how many tasks it holds. The stack
-    // of the picked column is lit, the picked task's too, and a click slides
-    // to it; they scroll sideways when they don't fit. A PR stack's tab says
-    // just "xs #215".
-    // The tabs come drawn from the server with the columns (n3 #635): the
-    // page marks the one you're in, keeps it in view, and a click goes there.
+    // The tabs across the top bar come drawn from the server with the columns
+    // (n3 #426, #635). The page marks the one you're in, keeps it in view,
+    // and a click goes there.
     const tabsEl = () => document.getElementById('stack-tabs');
     const drawTabs = () => {
       const el = tabsEl(); if (!el) return;
@@ -313,15 +274,14 @@
       for (const b of el.querySelectorAll('.stack-tab')) b.toggleAttribute('aria-current', lit.includes(b.dataset.id));
       const on = el.querySelector('[aria-current]');
       if (on && (on.offsetLeft < el.scrollLeft || on.offsetLeft + on.offsetWidth > el.scrollLeft + el.clientWidth)) el.scrollLeft = on.offsetLeft - (el.clientWidth - on.offsetWidth) / 2;
-      // the lit tab is bold, so wider, and moves those after it: their places
-      // are kept again, unless a redraw's glide is waiting on the old ones
+      // The lit tab is bold, so wider, and moves the tabs after it. Their
+      // places are kept again, unless a redraw's glide is waiting on the old
+      // ones.
       if (!tabsQueued) tabsKeep();
     };
-    // The tabs glide as the columns do (n3 #4340). When a redraw changes them
-    // (a focus, a document opening or closing), each tab that stays slides
-    // from where it was to its new place, a new one slides in as it fades in,
-    // and one that went fades out where it was, a copy of it standing in.
-    // Places are kept from offsetLeft, which leaves out a glide still running.
+    // The tabs glide as the columns do (n3 #4340). Places are kept from
+    // offsetLeft, which leaves out a glide still running. A tab that went
+    // fades out where it was, as a copy standing in for it.
     let tabsSeen = new Map(), tabsGone = 0;
     const tabsAt = (el) => { const r = el.getBoundingClientRect(); return (b) => ({x: r.left + el.clientLeft + b.offsetLeft - el.scrollLeft, y: r.top + el.clientTop + b.offsetTop}); };
     const tabsKeep = () => { const el = tabsEl(); if (!el) return; const at = tabsAt(el); tabsSeen = new Map([...el.querySelectorAll('.stack-tab[data-id]')].map((b) => [b.dataset.id, {...at(b), html: b.outerHTML}])); };
@@ -338,17 +298,18 @@
       for (const [id, w] of was) {
         if (el.querySelector(`.stack-tab[data-id="${CSS.escape(id)}"]`)) continue;
         const t = document.createElement('template'); t.innerHTML = w.html;
-        // an id of its own: the stream's morph pairs an old element with a new
-        // one of the same tag when the old has no id, so a redraw during the
-        // fade would make this copy a real tab, and its remove() below would
-        // then take that tab away (n3 #4268)
+        // The copy has an id of its own. The stream's morph reuses an old
+        // element for a new one of the same tag when the old one has no id,
+        // so a redraw during the fade would make the copy a real tab, and its
+        // remove() below would then take that tab away (n3 #4268).
         const g = t.content.firstElementChild; g.removeAttribute('data-id'); g.removeAttribute('aria-current'); g.classList.add('gone'); g.inert = true; g.id = `stack-tab-gone-${++tabsGone}`;
         g.style.left = `${w.x - r.left - el.clientLeft + el.scrollLeft}px`; g.style.top = `${w.y - r.top - el.clientTop}px`;
         el.prepend(g); // first, so a tab gliding over it is drawn on top
         g.animate([{opacity: 1}, {opacity: 0}], {duration: 320, easing: 'ease-in'}).finished.then(() => g.remove());
       }
     };
-    // after the redraw and the page's own changes to it, before it is drawn
+    // The glide runs after the redraw and the page's own changes to it,
+    // before the frame is drawn.
     let tabsQueued = false;
     new MutationObserver((rs) => {
       const mine = rs.some((x) => (x.type !== 'attributes' || x.attributeName === 'data-id') && ((x.target.nodeType === 1 ? x.target : x.target.parentElement)?.closest('#stack-tabs') || [...x.addedNodes].some((n) => n.id === 'stack-tabs')) && !(x.type === 'childList' && [...x.addedNodes, ...x.removedNodes].every((n) => n.classList?.contains('gone'))));
@@ -359,8 +320,9 @@
     addEventListener('resize', tabsKeep);
     document.fonts?.ready.then(tabsKeep);
     tabsKeep();
-    // Shift-click on a document's tab focuses it, or leaves its focus (n3 #2677).
-    // Each click in the tab bar goes in the page's diagnostics (n3 #2731).
+    // Shift-click on a document's tab focuses it, or leaves its focus (n3
+    // #2677). Each click in the tab bar goes in the page's diagnostics (n3
+    // #2731).
     document.addEventListener('click', (e) => {
       const b = e.target.closest?.('#stack-tabs .stack-tab');
       if (e.target.closest?.('#stack-tabs')) window.n3Note?.(`click in the tabs on ${b ? b.dataset.id : e.target.nodeName}${e.shiftKey ? ', with Shift' : ''}`);
@@ -368,10 +330,10 @@
     });
     const mark = (scroll, slide, near) => {
       const all = cols();
-      // the column you were in has gone (cleared): the one now in its place
-      // takes over, so you stay where you were (n2 #11782)
+      // The column you were in has gone (cleared), so the one now in its
+      // place takes over and you stay where you were (n2 #11782).
       if (!all.some((c) => c.dataset.thread === here) && performance.now() > holdHere) { here = (landOn && all.some((c) => c.dataset.thread === landOn) ? landOn : all[Math.min(Math.max(place, 0), all.length - 1)]?.dataset.thread) || ''; landOn = ''; sessionStorage.setItem('niri-here', here); place = -1; }
-      // each step is timed, for the heartbeat's telemetry (n3 #1780)
+      // Each step is timed for the heartbeat's telemetry (n3 #1780).
       const t0 = performance.now();
       all.forEach((c) => c.classList.toggle('here', c.dataset.thread === here));
       const t1 = performance.now();
@@ -379,17 +341,16 @@
       const t2 = performance.now();
       keepSpot();
       const t3 = performance.now();
-      // a column opens at its newest card, and follows new ones
+      // A column opens at its newest card, and follows new ones.
       all.forEach((c) => { if (c.classList.contains('far')) { delete seen[c.dataset.thread]; return; } const n = +c.dataset.n, list = scroller(c); if (seen[c.dataset.thread] !== n) { seen[c.dataset.thread] = n; list.scrollTop = list.scrollHeight; } });
       const t4 = performance.now(); let t5 = t4, t6 = t4;
-      // the view follows the thread only when it changed place, so a
-      // redraw never pulls you away from a column you are reading
+      // The view follows the thread only when it changed place, so a redraw
+      // never pulls you away from a column you are reading.
       const i = all.findIndex((c) => c.dataset.thread === here);
-      // a click on a column (near) scrolls only to bring it fully into view,
-      // and not at all when it is (n2 #12454); a redraw that moves it (a
-      // thread comes to the front, or one is cleared) keeps it where you
-      // saw it, in the room at the row's ends (n3 #3640); keys, and the
-      // page opening, settle it (n2 #12599, n3 #3690)
+      // A click on a column scrolls only to bring it fully into view, and not
+      // at all when it is (n2 #12454). A redraw that moves it keeps it where
+      // you saw it, in the room at the row's ends (n3 #3640). Keys, and the
+      // page opening, settle it in the middle (n2 #12599, n3 #3690).
       if (scroll && i >= 0 && i !== place) {
         const r = all[i].getBoundingClientRect(), row = all[i].parentElement.getBoundingClientRect();
         t5 = performance.now();
@@ -398,57 +359,53 @@
         else settle(all[i], slide);
         t6 = performance.now();
       }
-      // after the slide starts, so the report names where it stops
+      // Told after the slide starts, so the report names where it stops.
       tell();
       const ms = (a, b) => Math.round((b - a) * 10) / 10;
       window.n3LastMark = {mark: ms(t0, t1), tabs: ms(t1, t2), spot: ms(t2, t3), count: ms(t3, t4), layout: ms(t4, t5), slide: ms(t5, t6)};
-      // The picked column glided though it kept its place: it shouldn't, so
-      // tell the board's jump log, with what changed (n2 #12096).
+      // The picked column glided though it kept its place. It shouldn't, so
+      // this tells the board's jump log what changed (n2 #12096).
       const off = i >= 0 && i === place && seenAt[here] !== undefined ? seenAt[here] - at(all[i]) : 0;
       if (!slide && Math.abs(off) > 40) fetch('/diag', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({page: location.pathname, at: new Date().toISOString(), card: all[i].id, moved: Math.round(off), cause: 'the picked column glided in place', scroll_left: Math.round(all[i].parentElement.scrollLeft), viewport: [innerWidth, innerHeight], ua: navigator.userAgent})}).catch(() => {});
-      // a redraw: each column glides from where it was seen
       if (!slide) glide();
       place = i;
       remember();
       foot(all, i);
       markCard();
     };
-    // The footer: the picked column's place in the row; the picked task's
-    // actions are in the menu.
+    // The footer: the picked column's place in the row.
     const footEl = document.getElementById('niri-foot');
     const foot = (all, i) => {
       if (!footEl) return;
       const c = all[i];
       const placeEl = footEl.querySelector('.nf-place'); placeEl.replaceChildren();
-      // with its status, in the counts' words: a snoozed column looks like
-      // any other otherwise (n2 #12250)
+      // The place says the column's status, as a snoozed column looks like
+      // any other otherwise (n2 #12250).
       const said = {needs: 'needs you', finished: 'finished', moving: 'moving', snoozed: 'snoozed'};
       if (c) { const a = document.createElement('a'); a.href = pathOf(c.dataset.thread); a.textContent = `#${c.dataset.thread}`; placeEl.append(`${i + 1} of ${all.length} `, a, said[c.dataset.lane] ? `, ${said[c.dataset.lane]}` : ''); }
     };
     // The menu (Cmd+U, or Actions in the footer; n2 #11996). Everything in it
-    // works a control the page already has, so there is one of each: the
-    // picked task's ask (its note box and choices, on its card), its own
-    // follow up, sleep and clear, and New. What you type is a note: alone,
-    // the first row sends it; on a choice, it goes with the choice. With no
-    // ask, it searches the rows.
+    // works a control the page already has, so there is one of each. What you
+    // type is a note: alone, the first row sends it; on a choice, it goes
+    // with the choice. With no ask, it searches the rows.
     const menuEl = document.getElementById('niri-menu');
     const mIn = menuEl.querySelector('input:not([type=hidden])'), mList = menuEl.querySelector('.choices');
-    // Pictures pasted or dropped on the menu's box go with what you send
-    // (n2 #12613): its hidden input takes the signal of the box it sends
-    // through (the ask's, or the follow-up's), so the page's paste handling
-    // holds them for that box and shows them here.
+    // Pictures pasted or dropped on the menu's box go with what you send (n2
+    // #12613). Its hidden input takes the signal of the box it sends through,
+    // the ask's or the follow-up's, so the page's paste handling holds them
+    // for that box and shows them here.
     const mHid = menuEl.querySelector('input[type=hidden]');
     const link = (form) => {
       const sig = form?.querySelector('input[type=hidden]')?.getAttributeNames().find((n) => n.startsWith('data-bind:'));
       for (const n of mHid.getAttributeNames()) if (n.startsWith('data-bind:') && n !== sig) mHid.removeAttribute(n);
       if (sig && !mHid.hasAttribute(sig)) mHid.setAttribute(sig, '');
-      // its chips are that box's: none carried over from another (n2 #12848)
+      // Its chips are that box's, none carried over from another (n2 #12848).
       window.n3ChipsDraw?.(menuEl.querySelector('form'));
     };
     let rows = [], sel = 0, sleeping = false, finding = false, tagging = false, filtering = false, adding = false, moving = false, renaming = false, known = [], docs = [];
-    // Proofread (n3 #1414): what you typed goes to the proofread action, and
-    // its edit streams into the menu as Haiku writes it; Enter puts the edit
-    // in the box in place of yours, and Keep mine leaves yours
+    // Proofread (n3 #1414): your words go to the proofread action, and its
+    // edit streams into the menu. Enter puts the edit in the box in place of
+    // yours, and Keep mine leaves yours.
     let proof = null;
     const proofread = async (t) => {
       const me = proof = {t, edit: '', done: false}; build();
@@ -481,10 +438,9 @@
       const form = c ? [...c.querySelectorAll('.card > form.send-box')].pop() : null;
       const card = form?.closest('.card'), box = form?.querySelector('input:not([type=hidden])');
       rows = [];
-      // What you type: rows it names come first (a choice, an action), then
-      // the rows that send your words (n2 #12562)
+      // What you type puts the rows it names first (a choice, an action),
+      // then the rows that send your words (n2 #12562).
       const hit = (label) => t && label.toLowerCase().includes(t.toLowerCase());
-      // a note on a choice's row is shown as typed, cut short when long (n2 #12700)
       const cut = (x) => (x.length > 40 ? x.slice(0, 39).trimEnd() + '\u2026' : x);
       const named = [];
       if (card && box) {
@@ -493,32 +449,30 @@
         if (t) rows.push({label: `Send \u201c${cut(t)}\u201d`, run: () => { put(box, t); form.requestSubmit(); }});
         for (const ch of chs) rows.push({label: ch.dataset.v + (t ? ` + \u201c${cut(t)}\u201d` : ''), run: () => { put(box, t); ch.click(); }});
       }
-      // the task's own controls, hidden on the column (n2 #12494): its
-      // follow-up box takes what you type; each sleep time is a row, and
-      // clear or wake
+      // The thread's own controls are hidden on the column (n2 #12494), and
+      // the menu works them.
       const acts0 = c?.querySelector('.sv-thread-acts');
       const fu = acts0?.querySelector('.followup-box form.send-box'), fuIn = fu?.querySelector('input:not([type=hidden])');
-      // a document has no follow-up box: Follow up there starts a new thread
-      // in the document, its place the picked clip, so pictures pasted here go
-      // with the request box, which holds them for it
+      // A document has no follow-up box: Follow up there starts a new thread
+      // in the document, its place the picked clip, so pictures pasted here
+      // go with the request box, which holds them for it.
       const doc = c?.dataset.lane === 'stack' && !(card && box);
       link(card && box ? form : fu || (doc ? document.querySelector('.request-area form.send-box') : null));
       if (!(card && box) && fu && t) rows.push({label: `Follow up \u201c${cut(t)}\u201d`, run: () => { put(fuIn, t); fu.requestSubmit(); }});
       if (doc && t) rows.push({label: `Follow up \u201c${cut(t)}\u201d`, run: () => askNew(t)});
       const btns = acts0 ? [...acts0.querySelectorAll('button.act')].filter((b) => !/_open = !/.test(b.getAttribute('data-on:click__prevent') || '')) : [];
       const times = btns.filter((b) => /_open/.test(b.getAttribute('data-show') || '')).map((b) => ({label: 'Sleep ' + b.textContent.trim(), run: () => b.click()}));
-      // Sleep… opens its times as a menu of their own (n2 #12530); Esc goes back
       // Sleep is a stash with an end (n3 #531): a time, or another thread
-      // still moving finishing; that thread's finished card ends it
+      // finishing. Sleep… opens its times as a menu of their own, and Esc
+      // goes back (n2 #12530).
       const after = (x) => ({label: `Until #${x.dataset.thread} finishes: ${cut(x.dataset.name || x.querySelector('.card .text')?.textContent.trim() || '')}`, run: () => fetch('/tag', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({target: c.dataset.thread, tag: 'stashed', on: true, after: x.dataset.thread, note: `until #${x.dataset.thread} finishes`})})});
       if (sleeping) { rows = [...times, ...cols().filter((x) => x !== c && x.dataset.lane !== 'stack' && ['moving', 'needs'].includes(x.dataset.lane)).map(after)]; sel = 0; const head = menuEl.querySelector(':scope > p'); head.hidden = false; head.textContent = `Sleep #${c.dataset.thread}`; draw(); return; }
-      // Tag… lists the tags in use, and what you type as a new one; the
-      // column's own tags come first, to take off (n3 #541)
-      // Add to… lists the documents the picked clip, or else the thread or
-      // the document picked whole, isn't in, narrowed by what you type; it
-      // joins the one picked (n3 #149), and stays where it was. A clip added
-      // is in both documents, one clip (n3 #2772); a document added puts its
-      // clips at the end of the other's (n3 #2949).
+      // Tag… lists the tags in use, and what you type as a new one, with the
+      // column's own first, to take off (n3 #541). Add to… lists the
+      // documents the picked clip, thread or document isn't in, and joins the
+      // one picked (n3 #149). A clip added is in both documents, one clip (n3
+      // #2772). A document added puts its clips at the end of the other's (n3
+      // #2949).
       if (adding && c) {
         const k = clipOf(c), id = k ? +k.id.slice(2) : null, post = (url, body) => fetch(url, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(body)});
         const doc = !k && kindOf(c) === 'document', own = doc ? c.dataset.thread.slice(1) : null;
@@ -529,17 +483,17 @@
         sel = 0; const head = menuEl.querySelector(':scope > p'); head.hidden = false; head.textContent = k ? `Add clip #${id} to a document` : doc ? `Add ${name} to a document` : `Add thread #${c.dataset.thread} to a document`; draw(); return;
       }
       // Move to… sends what's picked to the end of another stack, out of its
-      // own (n3 #2921): a thread's card, or the whole thread with its head or
-      // first card picked, to another thread, where the cards stand in the
-      // order they were sent; a clip, or a document picked whole, to another
-      // document, and a document a move leaves empty is cleared
+      // own (n3 #2921): a card or a thread to another thread, a clip or a
+      // document to another document. A document a move leaves empty is
+      // cleared.
       if (moving && c) {
         const post = (url, body) => fetch(url, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(body)});
         const whole = !!c.querySelector(':scope > .stack-head.picked'), name = (x) => x.dataset.name || x.querySelector(':scope > .stack-head b')?.textContent.trim() || '';
         let head;
         if (kindOf(c) === 'thread') {
-          // a forked thread shows the cards it came from above its own first card: those aren't its to move;
-          // the Shared stack draws no first card, so any card picked in it is its own (n3 #3307)
+          // A forked thread shows the cards it came from above its own first
+          // card, and those aren't its to move. The Shared stack draws no
+          // first card, so any card picked in it is its own (n3 #3307).
           const first = c.querySelector(`#c-${c.dataset.thread}`), k = whole ? null : pickedCard();
           const own = k && (!first || k === first || first.compareDocumentPosition(k) & Node.DOCUMENT_POSITION_FOLLOWING);
           const id = own ? k.id.slice(2) : c.dataset.thread, all = id === c.dataset.thread;
@@ -557,8 +511,7 @@
         }
         sel = 0; const h = menuEl.querySelector(':scope > p'); h.hidden = false; h.textContent = head; draw(); return;
       }
-      // Rename… on a document (n3 #3783): the box holds its name to edit,
-      // and Enter saves the edit
+      // Rename… on a document (n3 #3783).
       if (renaming && c) {
         const was = c.querySelector('.stack-head b')?.textContent.trim() || '';
         rows = t && t !== was ? [{label: `Rename to \u201c${cut(t)}\u201d`, run: () => fetch(`/stacks/${c.dataset.thread.slice(1)}`, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({name: t})})}] : [];
@@ -570,10 +523,9 @@
         rows = [...fresh, ...own.filter((g) => !t || hit(g)).map((g) => ({label: `Remove ${g}`, run: () => untag(c, g)})), ...known.filter((g) => !own.includes(g) && (!t || hit(g))).map((g) => ({label: `Tag ${g}`, run: () => tag(c, g, true)}))];
         sel = 0; const head = menuEl.querySelector(':scope > p'); head.hidden = false; head.textContent = `Tag ${c.dataset.lane === 'stack' ? 'document' : 'thread #' + c.dataset.thread}`; draw(); return;
       }
-      // Filter… changes the board's filter; the address carries it, so Back
-      // undoes a change (n3 #541). What's applied comes first, each to take
-      // off, then the way back to the usual board, then tags to add (n3 #631).
-      // A tag picked on the usual board shows its stashed threads too (n3 #2673).
+      // Filter… changes the board's filter. The address carries it, so Back
+      // undoes a change (n3 #541). A tag picked on the usual board shows its
+      // stashed threads too (n3 #2673).
       if (filtering) {
         const chip = document.getElementById('filter-chips'), now = (chip?.dataset.f || '').split(',').filter(Boolean);
         const say = (x) => { const g = x.replace(/^-/, ''), d = /^s?\d+$/.test(g) ? colOf(g)?.dataset.name || colOf(g)?.querySelector('.stack-head b')?.textContent || (g.startsWith('s') ? `document ${g.slice(1)}` : `thread #${g}`) : g; return x.startsWith('-') ? `not ${d}` : d; };
@@ -585,21 +537,17 @@
         ];
         sel = 0; const head = menuEl.querySelector(':scope > p'); head.hidden = false; head.textContent = `Filter: ${chip?.textContent.replace(/\u25be/, '').trim() || 'Open'}`; draw(); return;
       }
-      // Find stack… lists the open columns as they sit; what you type ranks
-      // them by how many of its words each holds anywhere in its cards, so a
-      // question finds the thread that talked about it; Enter slides there
-      // (n3 #197). A long word matches by its start: "zooming" finds "zoom".
+      // Find stack… (n3 #197, #518): with nothing typed, the columns as they
+      // sit; typed, the search over every thread and document the filter
+      // shows, ranked, each with the passage that matched (n3 #822).
       if (finding) {
-        // Find stack: with nothing typed, the columns as they sit; typed,
-        // the full-text search over every card and clip the filter shows,
-        // ranked, each with the passage that matched (n3 #518, #822)
         const words = t.match(/[\p{L}\p{N}]{2,}/gu) || [];
         const name = (x) => x.dataset.lane === 'stack' ? `Document ${x.dataset.name || x.querySelector('.stack-head b')?.textContent || ''}` : `#${x.dataset.thread} ${cut(x.dataset.name || x.querySelector('.card .text')?.textContent.trim() || '')}`;
         rows = words.length ? [] : cols().map((x) => ({label: name(x), run: () => go(x.dataset.thread)}));
         sel = 0; const head = menuEl.querySelector(':scope > p'); head.hidden = false; head.textContent = 'Find stack'; draw();
         if (words.length) {
           const asked = t;
-          // only what the board's filter shows (n3 #4188)
+          // Only what the board's filter shows (n3 #4188).
           const f = document.getElementById('filter-chips')?.dataset.f;
           fetch(`/search?q=${encodeURIComponent(t)}${f === undefined ? '' : `&f=${encodeURIComponent(f)}`}`).then((r) => r.json()).then((hits) => {
             if (!finding || mIn.value.trim() !== asked) return;
@@ -611,33 +559,29 @@
       }
       let acts = btns.filter((b) => !b.dataset.action && !/_open/.test(b.getAttribute('data-show') || '')).map((b) => ({label: b.textContent.trim().replace(/^./, (x) => x.toUpperCase()), run: () => b.click()}));
       if (times.length) acts.unshift({label: 'Sleep\u2026', keep: true, run: () => { sleeping = true; mIn.value = ''; build(); }});
-      // A PR's stack, once all its checks have passed, offers its squash
-      // merge first, from any of its clips: sent to the engine as a task of
-      // the stack, the same as Fork (n3 #343). Its status clip says
-      // which PR, and where it stands, in data-pr, data-state, data-checks.
-      // While its checks are still running it offers the same, done once they
-      // pass (n3 #405); with a check failed, neither.
+      // A PR's document offers its squash merge first, from any of its clips,
+      // sent to the engine as a thread in the document, as Fork is (n3 #343).
+      // Its status clip says which PR and where it stands, in data-pr, data-
+      // state and data-checks. While its checks run it offers the merge for
+      // when they pass (n3 #405); with a check failed, neither.
       const pr = c?.dataset.lane === 'stack' ? c.querySelector('[data-pr][data-state=open]:not([data-scheduled]):is([data-checks=green], [data-checks=running])') : null;
-      // What you type goes with it, as a note on a choice does: typed, the row
-      // comes first, ahead of Fork (n3 #411).
+      // What you type goes with it, as a note on a choice does, and puts the
+      // row ahead of Fork (n3 #411).
       if (pr) { const m = pr.dataset.checks === 'green' ? `Squash merge ${pr.dataset.pr}` : `Squash merge ${pr.dataset.pr} when its checks pass`; if (t) rows.unshift({label: `${m} + \u201c${cut(t)}\u201d`, run: () => askNew(`${m}, ${t}`)}); else acts.unshift({label: m, run: () => askNew(m)}); }
-      // every action from the one list that applies to this column (n3 #1167)
       for (const x of ACTIONS) {
         if (x.menu === false || (x.applies && !x.applies(c))) continue;
         if (x.rows) { acts.push(...x.rows(c)); continue; }
         acts.push({label: labelOf(x, c), key: x.key, rest: typeof x.rest === 'function' ? x.rest(c) : !!x.rest, keep: x.keep, found: x.found, run: () => x.run(c)});
       }
-      // a thread's own buttons (Wake) take their key from the list too
       for (const r of acts) r.key ||= ACTIONS.find((x) => x.key && labelOf(x, c) === r.label)?.key;
-      // a search reaches the sleep times too; what it names goes first
+      // A search reaches the sleep times too, and what it names goes first.
       if (t) { named.push(...[...acts, ...times].filter((r) => (!r.keep || r.found) && hit(r.label))); rows = [...named, ...rows]; }
       else {
         // Grouped, nearest first (n3 #478, #487): the picked clip or card,
-        // then its stack or task, each headed by its name; then, under a
-        // plain line, the rows that act on no one thing. Typing searches
-        // them all, ungrouped.
-        // The ask's choices come first, under its question and with no
-        // header: they answer what you'd type in the box (n3 #500).
+        // then its document or thread, each headed by its name, then the rows
+        // that act on no one thing. Typing searches them all, ungrouped. The
+        // ask's choices come first, under its question, as they answer what
+        // you'd type in the box (n3 #500).
         const k = pickedCard(), grouped = [...rows];
         if (k?.classList.contains('card')) {
           const ed = k.querySelector('[data-edit-url]'), cp = k.querySelector('.copy-act'), fk = k.querySelector('.fork-act');
@@ -656,10 +600,11 @@
       draw();
     };
     let lastXY = '';
-    // a search hit, wherever it is: on the page, slid to; a stashed document,
-    // unstashed; a cleared thread, brought back, then slid to (n3 #518)
-    // a hit on words since removed (n3 #1173): the clip at the version that
-    // had them; a dropped clip is put back, at the end of its document (n3 #1326)
+    // A search hit goes where it is (n3 #518): on the page, slid to; in a
+    // stashed document, unstashed; a cleared thread, brought back. A hit on
+    // words since removed opens the clip at the version that had them (n3
+    // #1173), and a dropped clip is put back at the end of its document (n3
+    // #1326).
     const land = (h) => {
       if (h.clip == null) return;
       const c = document.getElementById(`nc-${h.target}`); if (!c) return;
@@ -677,41 +622,34 @@
       drawn(h.target, () => go(h.target));
       fetch(`/clear/${h.target}?undo=1`, {method: 'POST'});
     };
-    // the picked row stays in view as Ctrl+N and Ctrl+P move it (n3 #1370)
+    // The picked row stays in view as Ctrl+N and Ctrl+P move it (n3 #1370).
     const draw = () => { mList.replaceChildren(...rows.map((r, n) => {
       if (r.head) { const h = document.createElement('p'); h.className = 'menu-head'; h.textContent = r.head; return h; }
       if (r.line) return document.createElement('hr');
       const b = document.createElement('button'); b.type = 'button'; b.className = n === sel ? 'choice picked' : 'choice'; b.setAttribute('role', 'option');
-      // a row's key shows at its right, as Figma's menu does: the key to
-      // use with the menu closed (n2 #12875); the picked row adds Enter
+      // A row's key shows at its right, as Figma's menu does: the key to use
+      // with the menu closed (n2 #12875).
       if (r.note) { const l = document.createElement('span'); l.className = 'lbl'; const nt = document.createElement('small'); nt.textContent = r.note; l.append(r.label, nt); b.append(l); }
       else b.append(r.label);
       const ks = [r.key, n === sel ? '\u21b5' : null].filter(Boolean);
       if (ks.length) { const k = document.createElement('span'); for (const x of ks) { const kb = document.createElement('kbd'); kb.textContent = x; k.append(kb); } b.append(k); }
-      // the pointer picks a row only when it moves: a redraw under a still
-      // pointer would otherwise take the pick back from the keys (n2 #12800)
+      // The pointer picks a row only when it moves, as a redraw under a still
+      // pointer would otherwise take the pick back from the keys (n2 #12800).
       b.addEventListener('click', () => run(n)); b.addEventListener('mousemove', (e) => { const xy = `${e.screenX},${e.screenY}`; if (xy === lastXY) return; lastXY = xy; if (sel !== n) { sel = n; draw(); } }); return b;
     })); mList.querySelector('.picked')?.scrollIntoView({block: 'nearest'}); };
     const close = () => { menuEl.hidden = true; menuEl.classList.remove('from-chip'); };
-    // what you typed stays in the box when the menu closes (a click on the
-    // page, the record button), and goes once a row has used it (n2 #12800)
+    // What you typed stays in the box when the menu closes, and goes once a
+    // row has used it (n2 #12800).
     const run = (n) => { const r = rows[n]; if (!r?.run) return; if (!r.keep) close(); r?.run(); if (!r?.keep) mIn.value = ''; };
     const open = (mode) => { menuEl.hidden = false; sleeping = mode === 'sleep'; finding = mode === 'find'; tagging = adding = moving = renaming = false; filtering = mode === 'filter'; build(); mIn.focus({preventScroll: true}); fetch('/tags.json').then((r) => r.json()).then((g) => { known = g; if (tagging || filtering) build(); }).catch(() => {}); };
     document.addEventListener('click', (e) => { if (e.target.closest?.('#filter-add')) { open('filter'); menuEl.classList.add('from-chip'); } });
-    // Close stack takes the stack and its tasks off the page, and the column
-    // next to it is picked; Open stack brings it back, picked, once the page
-    // has drawn it (n2 #14296)
-    // a tag on or off a column: its thread's id, or s<id> for a document;
+    // A tag's target: a thread's id, or s<id> for a document.
     const target = (c) => c.dataset.thread;
     const tag = (c, g, on) => fetch('/tag', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({target: target(c), tag: g.trim().toLowerCase(), on})});
-    // Clear, on any column, whatever its state (n3 #974): a thread with its
-    // own clear button goes as that button sends it; any other thread, or a
-    // document, is cleared straight away
-    // clearing the column you're on, in a document, lands you on the
-    // document, rather than on the column that slides into its place (n3 #1167)
     // Clear (n3 #974, #1167): a document is tagged cleared; a thread is
     // cleared on the server. Clearing the column you're on, in a document,
-    // lands you on the document, rather than the column sliding into its place.
+    // lands you on the document rather than the column sliding into its
+    // place.
     let landOn = '';
     const clear = (c) => {
       landOn = c.dataset.thread === here ? (c.dataset.stack || '').split(' ')[0] : '';
@@ -723,31 +661,32 @@
       if (g === 'cleared' && c.dataset.lane !== 'stack') { fetch(`/clear/${c.dataset.thread}?undo=1`, {method: 'POST'}); }
       return tag(c, g, false);
     };
-    // a document off the page: unstashed, then gone to once it's drawn (n3 #808)
+    // A document off the page is unstashed, then gone to once it's drawn (n3
+    // #808).
     const openStack = (id, then) => {
       drawn(`s${id}`, () => { go(`s${id}`); then?.(); });
       fetch('/tag', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({target: `s${id}`, tag: 'stashed', on: false})});
     };
     window.n3Actions = () => (menuEl.hidden ? open() : close());
-    // the unsent-text pencil's way in (base.html): to a column, with text in the menu
+    // base.html's unsent-text pencil opens a column with its text in the
+    // menu.
     window.n3MenuWith = (id, t) => { go(id); open(); put(mIn, t); };
     footEl.querySelector('.nf-menu').addEventListener('click', () => window.n3Actions());
-    // a press anywhere in the menu but its box (a row, a picture's x) keeps
-    // the cursor in the box, so the menu stays open (n2 #12631)
+    // A press anywhere in the menu but its box keeps the cursor in the box,
+    // so the menu stays open (n2 #12631).
     menuEl.addEventListener('mousedown', (e) => { if (e.target !== mIn) e.preventDefault(); });
     mIn.addEventListener('input', build);
     mIn.addEventListener('keydown', (e) => {
-      // down and up: the arrows, or Ctrl+N and Ctrl+P, macOS's own keys for
-      // the next and previous line in a text box (n2 #12477)
+      // Ctrl+N and Ctrl+P are macOS's own keys for the next and previous line
+      // in a text box (n2 #12477).
       const down = e.key === 'ArrowDown' || (e.ctrlKey && e.key === 'n'), up = e.key === 'ArrowUp' || (e.ctrlKey && e.key === 'p');
-      // headers and the line between groups are passed over
       if (down || up) { e.preventDefault(); if (!rows.some((r) => r.run)) return; do { sel = (sel + (down ? 1 : -1) + rows.length) % rows.length; } while (!rows[sel].run); draw(); }
       else if (e.key === 'Enter') { e.preventDefault(); run(sel); }
       else if (e.key === 'Escape') { e.preventDefault(); if (sleeping || finding || tagging || adding || filtering || renaming) { sleeping = finding = tagging = adding = filtering = renaming = false; mIn.value = ''; build(); } else close(); }
     });
     mIn.addEventListener('blur', () => setTimeout(() => { if (!menuEl.contains(document.activeElement)) close(); }));
-    // then, once column id is drawn: a column asked for arrives from the
-    // stream, maybe before the answer that asked for it
+    // A column asked for can arrive from the stream before the answer that
+    // asked for it, so this waits until it is drawn.
     const drawn = (id, then) => {
       const has = () => cols().some((c) => c.dataset.thread === id);
       if (has()) { then(); return; }
@@ -755,49 +694,45 @@
       o.observe(box, {childList: true, subtree: true});
     };
     const go = (id, near) => { here = id; cardPick = ''; sessionStorage.setItem('niri-here', id); place = -1; mark(true, true, near); };
-    // a click in a column picks it, and brings it into place, once the click
-    // is done: picked on the press, the row slid away under the pointer and
-    // the click (on follow up, say) landed somewhere else (n2 #11818). Focus
-    // from the keyboard picks it too; focus from a press waits for the click.
+    // A click in a column picks it once the click is done. Picked on the
+    // press, the row slid away under the pointer and the click landed
+    // somewhere else (n2 #11818). Focus from the keyboard picks it too; focus
+    // from a press waits for the click.
     const pick = (e) => { const c = e.target.closest('.niri-col'); if (c && c.dataset.thread !== here) go(c.dataset.thread, true); };
     let pressing = false;
     box.addEventListener('pointerdown', () => { pressing = true; });
     box.addEventListener('click', (e) => {
       pressing = false; pick(e);
-      // a click on a card picks it, unless it works a control or ends a selection
+      // A click on a card picks it, unless it works a control or ends a
+      // selection.
       const k = e.target.closest('.card, .stack-head');
       if (k && colOf(here)?.contains(k) && !e.target.closest('a, button, input, textarea, select, [contenteditable]') && !getSelection().toString()) { cardPick = k.id; markCard(); }
     });
     box.addEventListener('focusin', (e) => { if (!pressing) pick(e); });
-    // Plain keys, as Linear and Figma use them, whenever you aren't typing
-    // in a box (n2 #12875): H and L the column before and after, J and K the
-    // next card and the one before in it, with Shift the first or last; N a new task,
-    // C clear, S sleep, W wake; ? the list of them all. The menu's box takes
-    // the letters, so the menu moves only between its rows (n2 #13533).
-    // a step through the columns, or with Infinity to the first or last
+    // Plain keys, as Linear and Figma use them, whenever you aren't typing in
+    // a box (n2 #12875). ? lists them all. The menu's box takes the letters,
+    // so the menu moves only between its rows (n2 #13533).
     const col = (d) => { const all = cols(), i = all.findIndex((c) => c.dataset.thread === here); return all[Math.max(0, Math.min(all.length - 1, i + d))]; };
     const step = (d) => {
       const c = colOf(here); if (!c) return;
       const cards = cardsOf(c), from = pickedCard();
       let to = cards[Math.max(0, Math.min(cards.length - 1, cards.indexOf(from) + d))];
-      // Shift+K picks the column itself, its head, at once (n3 #2925)
+      // Shift+K picks the column itself, its head, at once (n3 #2925).
       if (!to) return;
       cardPick = to.id; markCard();
-      // the picked card comes fully into view, as far as it fits, even when
-      // the pick didn't change (J at the last card): the browser scrolls as
-      // little as it needs to, leaving the card's scroll-margin (n3 #945).
-      // A stack's head sits above its clips: picking it goes to their top.
+      // The picked card comes fully into view, as far as it fits, even when
+      // the pick didn't change, as with J at the last card (n3 #945). A
+      // document's head sits above its clips, so picking it goes to their
+      // top.
       if (to.classList.contains('stack-head')) scroller(c).scrollTo({top: 0, behavior: 'smooth'});
       else to.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'smooth'});
     };
-    // New with a stack picked (n2 #13155): the request's page is the stack's,
-    // /stacks/<id>/, so the task belongs to it; with a task picked, this page
     // Focus is the filter with a document's id in it (n3 #633): the document
     // and its threads, as the filter already narrows them. F adds the picked
     // column's document; Esc, or focusing again, takes it off.
     const terms = () => (document.getElementById('filter-chips')?.dataset.f || '').split(',').filter(Boolean);
-    // a document's id, or a thread's (n3 #2677): F on a thread in no document,
-    // or Shift-click on its tab, focuses the thread alone
+    // F on a thread in no document, or Shift-click on its tab, focuses the
+    // thread alone (n3 #2677).
     const focused = () => terms().find((x) => /^s?\d+$/.test(x)) || '';
     const focusOn = (id, self = false) => {
       const s = !id ? '' : self ? id : stackOf(colOf(id))[0] || id, rest = terms().filter((x) => !/^s?\d+$/.test(x));
@@ -805,29 +740,29 @@
       filterTo(s && s !== focused() ? [...rest, s] : rest);
     };
     // A new filter is a step in this page, at the same place (n3 #3191,
-    // #4243): the address takes it, so Back undoes it, and the page's report
+    // #4243). The address takes it, so Back undoes it, and the page's report
     // tells its stream, which redraws the board for it around the column
-    // you're on. null is the usual filter.
+    // you're on.
     const filterTo = (ts) => {
       const q = ts == null ? '' : '?f=' + encodeURIComponent(ts.join(',')).replace(/%2C/g, ',');
       history.replaceState(history.state, '', addr(spotPath())); history.pushState(null, '', spotPath() + q); tell();
     };
-    // what has focus, as a new thread's place (n3 #1392, #3191):
-    // /<stack>/<clip>, with @<version> for a document's clip
+    // What has focus, as a new thread's place (n3 #1392, #3191):
+    // /<stack>/<clip>, with @<version> for a document's clip.
     const placeOf = () => {
       const c = colOf(here), k = pickedCard(), card = k?.classList.contains('card') ? k.id.slice(2) : '';
       const v = k?.querySelector(':scope > .card-head .ver')?.dataset.verN || '1';
       return !c ? '' : pathOf(here, card) + (card && c.dataset.lane === 'stack' ? `@${v}` : '');
     };
-    // N: the request box, the new thread joining no document
+    // N opens the request box, for a thread in no document.
     const newTask = () => {
       const f = document.querySelector('.request-area form.send-box'), a = f?.getAttribute('data-on:submit');
       if (a) f.setAttribute('data-on:submit', a.replace(/\/request\?(?:page|focus)=[^']*/, `/request?focus=${encodeURIComponent(placeOf())}`));
       window.n3New?.();
     };
-    // Follow up in a document, and a PR document's Squash merge: your words
-    // posted at once as a new thread in the document, its place what has
-    // focus, with any pictures the request box holds for the menu
+    // Follow up in a document, and a PR document's Squash merge, post your
+    // words at once as a new thread in the document, its place what has
+    // focus.
     const askNew = (x) => {
       const held = document.querySelector('.request-area form.send-box input[type=hidden]'), images = held?.value || '';
       fetch(`/request?focus=${encodeURIComponent(placeOf())}&about=1`, {method: 'POST', headers: {'Content-Type': 'application/json', 'datastar-request': 'true'}, body: JSON.stringify({input: x, input_images: images})});
@@ -836,7 +771,7 @@
     const act = (word) => [...(cols().find((x) => x.dataset.thread === here)?.querySelectorAll('.sv-thread-acts button.act') || [])].find((b) => b.textContent.trim().toLowerCase() === word);
     // D doubles the width of the column you're on, and D again puts it back
     // (n3 #1063). The wide columns are a style of their own, by id, so a
-    // redrawn column stays wide; this browser remembers them.
+    // redrawn column stays wide, and this browser remembers them.
     const wideEl = document.head.appendChild(document.createElement('style'));
     let wide = [];
     try { wide = JSON.parse(localStorage.getItem('n3-wide') || '[]'); } catch {}
@@ -850,12 +785,11 @@
       tell();
       colOf(here)?.scrollIntoView({block: 'nearest', inline: 'nearest'});
     };
-    // Every action the board offers, in one list (n3 #1167): its label, its
-    // key, the columns it applies to, and what it does to one. The menu lists
-    // those that apply to the picked column; a key runs its action on it; a
-    // column's button runs the action it names (data-action). So an action
-    // does the same thing however it is triggered. rest: acts on no one
-    // column; menu: false keeps a movement key out of the menu.
+    // Every action the board offers is in one list (n3 #1167): its label, its
+    // key, the columns it applies to, and what it does to one. The menu, the
+    // keys and a column's buttons (data-action) all run from it, so an action
+    // does the same however it is triggered. rest acts on no one column;
+    // menu: false keeps a movement key out of the menu.
     const kindOf = (c) => c?.dataset.lane === 'stack' ? 'document' : 'thread';
     const tagsOf = (c) => (c?.dataset.tags || '').split(' ').filter(Boolean);
     const clipOf = (c) => { const k = c?.dataset.lane === 'stack' ? pickedCard() : null; return k?.closest('.stack-clips > .doc-card') ? k : null; };
@@ -865,46 +799,48 @@
       {label: 'Column after', key: 'L', menu: false, run: () => { const n = col(1); if (n) go(n.dataset.thread); }},
       {label: 'Next card', key: 'J', menu: false, run: () => step(1)},
       {label: 'Card before', key: 'K', menu: false, run: () => step(-1)},
-      // A: the nearest column that could use you (an ask waiting on you, or
-      // a finished task), to the left first, where you worked last; then to
-      // the right, older threads (n2 #14845)
+      // A goes to the nearest column that could use you (an ask waiting on
+      // you, or a finished thread): to the left first, where you worked last,
+      // then to the right (n2 #14845).
       {label: 'Could use you', key: 'A', menu: false, run: () => {
         const all = cols(), i = all.findIndex((c) => c.dataset.thread === here), want = (c) => ['needs', 'finished'].includes(c.dataset.lane);
         const n = all.slice(0, Math.max(i, 0)).reverse().find(want) || all.slice(i + 1).find(want);
         if (n) go(n.dataset.thread);
       }},
-      // with Shift, to the end: the first or last column, card (n2 #14197)
+      // With Shift, the first or last column or card (n2 #14197).
       {label: 'First column', key: '\u21e7H', menu: false, run: () => { const n = col(-Infinity); if (n) go(n.dataset.thread); }},
       {label: 'Last column', key: '\u21e7L', menu: false, run: () => { const n = col(Infinity); if (n) go(n.dataset.thread); }},
       {label: 'Last card', key: '\u21e7J', menu: false, run: () => step(Infinity)},
       {label: 'The whole document or thread', key: '\u21e7K', menu: false, run: () => step(-Infinity)},
-      // Stash and clear, for a thread or a document, are tags (n3 #541):
-      // stash for what you'll come back to, clear for what's done; each
-      // undoes itself when the column already has it
+      // Stash and clear are tags (n3 #541): stash for what you'll come back
+      // to, clear for what's done. Each undoes itself when the column already
+      // has it.
       {label: (c) => `Stash ${kindOf(c)}`, applies: (c) => c && !tagsOf(c).includes('stashed'), run: (c) => tag(c, 'stashed', true)},
       {label: (c) => `Unstash ${kindOf(c)}`, applies: (c) => tagsOf(c).includes('stashed'), run: (c) => untag(c, 'stashed')},
-      // Fork (n3 #3222): a new thread holding the card's or clip's stack up
-      // to it, gone to as a link is, once it's drawn; you write in it next
+      // Fork (n3 #3222) makes a new thread holding the card's or clip's stack
+      // up to it, and goes there once it's drawn.
       {name: 'fork', menu: false, run: (c, k) => fetch(`/fork/${k.id.slice(2)}?in=${c.dataset.thread.replace(/^s/, '')}`, {method: 'POST'}).then((r) => r.json()).then(({id}) => drawn(`${id}`, () => follow(pathOf(`${id}`))))},
       {name: 'clear', say: 'Clear', key: 'C', label: (c) => `Clear ${kindOf(c)}`, applies: (c) => c && !tagsOf(c).includes('cleared'), run: (c) => clear(c)},
       {label: (c) => `Bring the ${kindOf(c)} back`, applies: (c) => tagsOf(c).includes('cleared'), run: (c) => untag(c, 'cleared')},
-      // a follow-up asking the engine to check the thread: settled, it posts
-      // the settled card and clears it; not, it asks about what is still open
+      // Clear if settled sends the engine a follow-up. If the thread is
+      // settled, the engine posts the settled card and clears it; if not, it
+      // asks about what is still open.
       {label: 'Clear if settled', applies: (c) => c && kindOf(c) === 'thread' && !tagsOf(c).includes('cleared'), run: (c) => fetch(`/followup/${c.dataset.thread}`, {method: 'POST', headers: {'Content-Type': 'application/json', 'datastar-request': 'true'}, body: JSON.stringify({[`fu${c.dataset.thread}`]: 'Clear if settled.'})})},
       {label: 'Tag\u2026', keep: true, found: true, applies: (c) => !!c, run: () => { tagging = true; mIn.value = ''; build(); }},
       {label: 'Rename\u2026', keep: true, found: true, applies: (c) => c?.dataset.lane === 'stack', run: (c) => { renaming = true; mIn.value = c.querySelector('.stack-head b')?.textContent.trim() || ''; build(); mIn.select(); }},
       {label: 'Add to\u2026', keep: true, found: true, applies: (c) => !!c && !c.querySelector(':scope > .stack-clips.stack-diff'), run: () => { adding = true; mIn.value = ''; build(); fetch('/stacks.json').then((r) => r.json()).then((d) => { docs = d; if (adding) build(); }).catch(() => {}); }},
       {label: 'Move to\u2026', keep: true, found: true, applies: (c) => !!c && !c.querySelector(':scope > .stack-clips.stack-diff'), run: () => { moving = true; mIn.value = ''; build(); fetch('/stacks.json').then((r) => r.json()).then((d) => { docs = d; if (moving) build(); }).catch(() => {}); }},
-      // the picked clip, out of its document: kept in the store, and Find
-      // stack's hit on its words puts it back (n3 #1151, #1326)
-      // the picked clip to the top of the Bookmarks document, the leftmost
-      // column, the same clip in both (n3 #4134)
+      // Bookmark puts the picked clip at the top of the Bookmarks document,
+      // the leftmost column, the same clip in both (n3 #4134).
       {label: 'Bookmark', applies: (c) => !!clipOf(c), run: (c) => fetch(`/bookmark/${clipOf(c).id.slice(2)}`, {method: 'POST'})},
+      // Drop clip keeps the clip in the store, and Find stack's hit on its
+      // words puts it back (n3 #1151, #1326).
       {label: 'Drop clip', applies: (c) => !!clipOf(c), run: (c) => {
         fetch(`/stacks/${c.dataset.thread.slice(1)}`, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({drop: +clipOf(c).id.slice(2)})});
       }},
-      // a task's stacks, each a row that goes to it (n3 #389), and one that
-      // takes it out, even of the one it was sent from (n3 #843)
+      // A thread's documents, each a row that goes to it (n3 #389), and one
+      // that takes the thread out of it, even the one it was sent from (n3
+      // #843).
       {rows: (c) => [...(c?.querySelectorAll(':scope > .stack-head .badge.fork a') || [])].flatMap((l) => {
         const s = l.pathname.match(/\d+/)[0];
         return [{label: `Go to document ${l.textContent}`, run: () => go(`s${s}`)},
@@ -918,21 +854,20 @@
       {label: 'The clip\u2019s version after', key: ']', menu: false, run: () => window.n3StepVersion?.(pickedCard(), 1)},
       {label: 'Focus on this column', key: 'F', menu: false, run: () => focusOn(here)},
       {label: 'Leave the focus', key: 'Esc', menu: false, run: () => focusOn('')},
-      // New thread belongs with a stack (it makes a task in it); for a task
-      // it is one of the rows that act on no one thing (rest)
+      // New thread is a document's own row, as it makes a thread in it. For a
+      // thread it acts on no one thing (rest).
       {label: 'New thread', key: 'N', rest: (c) => c?.dataset.lane !== 'stack', run: () => newTask()},
       {label: 'Filter\u2026', rest: true, keep: true, found: true, run: () => { filtering = true; mIn.value = ''; build(); }},
       {label: 'Find stack\u2026', key: '/', rest: true, keep: true, found: true, run: () => open('find')},
       {label: 'Keyboard shortcuts', key: '?', rest: true, run: () => keysShow()},
       {label: 'Actions', key: '\u2318U', menu: false, run: () => open()},
     ];
-    // a column's button that names its action runs it, as the menu and keys do
     document.addEventListener('click', (e) => {
       const b = e.target.closest?.('[data-action]'), x = b && ACTIONS.find((a) => a.name === b.dataset.action), c = b?.closest('.niri-col');
       if (x && (!x.applies || x.applies(c))) { e.preventDefault(); x.run(c, b.closest('.card')); }
     });
-    // ? shows them in an overlay of their own, apart from the menu (n2 #12995):
-    // a table of each key and what it does; Esc, ? or a click outside closes it
+    // ? shows the keys in an overlay of their own, apart from the menu (n2
+    // #12995). Esc, ? or a click outside closes it.
     const keysEl = document.getElementById('niri-keys');
     const keysShow = () => {
       const tb = document.createElement('table');
@@ -951,31 +886,31 @@
       const r = ACTIONS.find((x) => x.key === k), c = colOf(here); if (!r || (r.applies && !r.applies(c))) return;
       e.preventDefault(); r.run(c);
     });
-    // Where you are, kept in the address's path (n3 #1457, #3191): /<stack>
+    // Where you are is kept in the address's path (n3 #1457, #3191): /<stack>
     // for a column, /<stack>/<clip> for a card or clip in it. A document's
-    // column is s<id> on the page, plain <id> in the path. The server
-    // receives the path, so a reload or a bookmark opens there.
+    // column is s<id> on the page, plain <id> in the path. The server reads
+    // the path, so a reload or a bookmark opens there.
     const pathOf = (id, k) => `/${id.replace(/^s/, '')}` + (k ? `/${k}` : '');
     const spotPath = () => { const k = pickedCard(); return pathOf(here, k?.classList.contains('card') ? k.id.slice(2) : ''); };
     const addr = (p) => p + location.search;
-    // following a link is a step: where you are now stays in this entry,
-    // and the link's place is a new one, so Back returns here (n3 #451)
+    // Following a link is a step: where you are now stays in this history
+    // entry, and the link's place is a new one, so Back returns here (n3
+    // #451).
     const follow = (p) => { history.replaceState(history.state, '', addr(spotPath())); history.pushState(null, '', addr(p)); toSpot(p); };
-    // a path's place: its card, slid to, or its column
     const toSpot = (p, jump) => {
       const m = p.match(/^\/(\d+)(?:\/(\d+))?$/); if (!m) return;
       const col = cols().find((x) => x.dataset.thread === m[1] || x.dataset.thread === `s${m[1]}`);
       const card = m[2] && (col?.querySelector(`#c-${m[2]}`) || document.querySelector(`.niri-col #c-${m[2]}`));
       if (!card) { if (col) go(col.dataset.thread); return; }
-      // into another column, the card is jumped to, not slid to: the row's
-      // own slide to that column cancelled a slide inside it in WebKit, so a
-      // page opened at a card (a notification's link) stayed at the column's
+      // A card in another column is jumped to, not slid to. In WebKit the
+      // row's own slide to that column cancelled a slide inside it, so a page
+      // opened at a card (a notification's link) stayed at the column's
       // newest (n3 #661). A page just loaded jumps too.
       const id = card.closest('.niri-col').dataset.thread, moved = id !== here; go(id);
       cardPick = card.id; markCard(); reveal(card, jump || moved ? 'auto' : 'smooth');
     };
-    // a card by its number alone, as an old link names one (#N can be any
-    // card, n3 #243): in its own column first, else wherever it is
+    // A card by its number alone, as an old link names one (#N can be any
+    // card, n3 #243): in its own column first, else wherever it is.
     const cardPath = (n) => { const k = [...document.querySelectorAll(`.niri-col #c-${n}`)].find((k) => k.closest('.niri-col').dataset.thread === n) || document.querySelector(`.niri-col #c-${n}`); return k ? pathOf(k.closest('.niri-col').dataset.thread, n) : `/${n}`; };
     // An old address's place after #: #k-N or #t-N a card, #col-X a column,
     // #c-M a clip in the document a /stacks/N/ link was sent on to. The page
@@ -984,12 +919,12 @@
       const m = h.match(/^#(k|t|col|c)-(s?\d+)$/); if (!m) return '';
       return m[1] === 'col' ? pathOf(m[2]) : m[1] === 'c' && /^\/\d+$/.test(location.pathname) ? `${location.pathname}/${m[2]}` : cardPath(m[2]);
     };
-    // a link to a place (/N or /N/M, a card on this page as #c-M, or an old
-    // /requests/#t-N, /stacks/N/ or /stacks/N/#c-M) goes there on this page,
-    // rather than leaving it (n2 #12485, #14813, n3 #2615); a closed document
-    // opens, and a thread kept off the page, cleared or in stashed documents
-    // only, comes back, its documents unstashed (n3 #531). Each is a step
-    // Back undoes (n3 #451).
+    // A link to a place goes there on this page rather than leaving it (n2
+    // #12485, #14813, n3 #2615): /N or /N/M, a card on this page as #c-M, or
+    // an old /requests/#t-N, /stacks/N/ or /stacks/N/#c-M. A closed document
+    // opens, and a thread kept off the page, cleared or only in stashed
+    // documents, comes back with its documents unstashed (n3 #531). Each is a
+    // step Back undoes (n3 #451).
     const linkPath = (a) => {
       const s = a.pathname.match(/^\/stacks\/(\d+)\/$/), c = a.hash.match(/^#c-(\d+)$/);
       if (s) return `/${s[1]}` + (c ? `/${c[1]}` : '');
@@ -998,11 +933,11 @@
     };
     document.addEventListener('click', (e) => {
       const a = e.target.closest?.('a[href]'); if (!a || a.origin !== location.origin || e.metaKey || e.ctrlKey || e.shiftKey) return;
-      // a link to a filter (a tag's badge) changes this page's
+      // A link to a filter, as a tag's badge is, changes this page's filter.
       const lf = a.pathname === '/' && !a.hash ? new URLSearchParams(a.search).get('f') : null;
       if (lf != null) { e.preventDefault(); e.stopPropagation(); filterTo(lf.split(',')); return; }
       const p = linkPath(a); if (!p) return;
-      // a link in a diagram opened to fill the window closes it (n3 #2650)
+      // A link in a diagram opened to fill the window closes it (n3 #2650).
       e.preventDefault(); e.stopPropagation(); document.querySelectorAll('.zoom').forEach((l) => l.remove());
       const [, n, k] = p.match(/^\/(\d+)(?:\/(\d+))?$/);
       if (cols().some((c) => c.dataset.thread === n || c.dataset.thread === `s${n}`)) { follow(p); return; }
@@ -1016,11 +951,11 @@
       });
     }, true);
     addEventListener('popstate', () => { tell(); toSpot(location.pathname); });
-    // each redraw from the stream: keep the view on the thread you are in
-    // The columns in order, newest first, by data-ms: a column the server
-    // morphed in place with a new time moves to its place here (n3 #933).
-    // Moving a node keeps it on the page, so it leaves no ghost. The browser
-    // scrolls a moved node back to its top, so its scroll is put back (n3 #3252).
+    // The columns go in order, newest first, by data-ms, so a column the
+    // server morphed in place with a new time moves to its place here (n3
+    // #933). Moving a node keeps it on the page, so it leaves no ghost. The
+    // browser scrolls a moved node back to its top, so its scroll is put back
+    // (n3 #3252).
     const order = () => {
       const row = box.querySelector('#niri-cols'); if (!row) return;
       const cs = [...row.children].filter((c) => c.matches('.niri-col:not(.gone)'));
@@ -1028,11 +963,11 @@
       if (want.every((c, i) => c === cs[i])) return;
       want.forEach((c, i) => { if (row.children[i] !== c) { const s = scroller(c), y = s.scrollTop; row.insertBefore(c, row.children[i]); s.scrollTop = y; } });
     };
-    // A redraw that changes only classes (the stream's first patch, morphing
-    // in the columns the page already drew) takes off the column's here and
-    // the card's picked: put them back (n3 #2698).
+    // A redraw that changes only classes, as the stream's first patch does
+    // when it morphs in the columns the page already drew, takes off the
+    // column's here and the card's picked, so they are put back (n3 #2698).
     new MutationObserver((records) => {
-      // a time label's own text, rewritten each second, changes no column
+      // A time label's own text, rewritten each second, changes no column.
       records = records.filter((r) => r.target.nodeName !== 'N3-AGO'); if (!records.length) return;
       if (records.every((r) => r.attributeName === 'class')) { const c = colOf(here), k = pickedCard(); if ((c && !c.classList.contains('here')) || (k && !k.classList.contains('picked'))) mark(); return; }
       order(); under(records); mark(true);

@@ -1,19 +1,15 @@
 {% extends "base.html" %}
 {#- /design (n3 #635): every component of the board, each drawn from a
-    made-up board by the board's own code (design.nu). The catalog on the
-    left, the picked component's stories on the right; Ctrl-N and Ctrl-P
-    step through the catalog. Its own CSS is layout only. -#}
+    made-up board by the board's own code (design.nu). Its own CSS is
+    layout only. -#}
 {% block body_attrs %}{% if bare %} class="bare"{% endif %}{% endblock %}
 {% block head %}
-{#- the phone's stories need the phone's look too -#}
 <link rel="stylesheet" href="/static/ios.css?v={{ rev }}">
 <style>
-  /* no sidebar: the page is one column, as the board's is */
   body { grid-template-columns: minmax(0, 1fr); }
   body > nav { display: none; }
-  /* a phone's story at a phone's width */
   .phone-frame { max-inline-size: 24rem; }
-  /* the phone's full-screen box, held to the frame (n3 #4078) */
+  /* The phone's full-screen box, held to the frame (n3 #4078). */
   .phone-frame:has(> .phone-compose, .phone-sheet[open]) { position: relative; block-size: 36rem; }
   .phone-frame :is(.phone-compose, .phone-sheet)[open] { position: absolute; }
   .design-main { display: grid; grid-template-columns: minmax(12rem, 18rem) minmax(0, 1fr); gap: var(--size-2); align-items: start; padding: var(--size-1); }
@@ -25,15 +21,13 @@
   .design-preview > h1 { margin: 0; font-size: var(--font-size-2); }
   .design-preview > h1 + p { margin: 0; color: var(--neutral-1-dim); }
   .story > .label { margin: 0 0 var(--size--2); font-size: var(--font-size--1); color: var(--neutral-1-dim); }
-  /* a column as wide as the board draws one */
   .story #niri-cols { --col: min(36rem, 100%); display: grid; grid-auto-flow: column; grid-auto-columns: var(--col); gap: var(--size-1); }
   .story .niri-col { overflow: visible; }
-  /* a story with controls above its columns: narrower columns, side by side */
   .clear-demo { gap: var(--size-1); margin-bottom: var(--size--1); flex-wrap: wrap; }
   .clear-demo > * { white-space: nowrap; }
   .clear-demo ~ #niri-cols { --col: 26rem; overflow-x: auto; }
   .story .bar { display: flex; align-items: center; min-height: 46px; padding-inline: var(--size-1); background: var(--neutral-3); border-radius: 8px; }
-  /* ?bare: only the stories, for a clip's frame */
+  /* ?bare shows only the stories, for a clip's frame. */
   body.bare :is(#sf-row, .design-nav, .design-preview > h1, .design-preview > h1 + p) { display: none; }
   body.bare .design-main { grid-template-columns: minmax(0, 1fr); padding: 0; }
   @media (max-width: 48rem) { .design-main { grid-template-columns: minmax(0, 1fr); } .design-nav { position: static; } }

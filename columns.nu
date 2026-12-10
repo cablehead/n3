@@ -1,43 +1,38 @@
-# The board's columns as rows (n3 #791): one per thread and per document,
-# each its HTML and what a page needs to filter, order and count it. The
+# The board's columns as rows (n3 #791), one per thread and per document. The
 # columns actor (actors/columns.nu) keeps them in SQLite, in n3_cols, and
-# redraws only those an event changed; /design draws its made-up boards
-# with the same rows.
+# redraws only those an event changed. /design draws its made-up boards with
+# the same rows.
 use fold.nu
 use view.nu
 use diff.nu
 
-# Tags (n3 #541): a thread's or document's own, plus cleared for a cleared
-# thread, which was there before tags
+# A cleared thread also carries the tag cleared, as clearing came before tags
+# (n3 #541).
 export def own-tags [b: record, k: string]: nothing -> list {
   let own = $b.tags? | default {} | get -o $k | default []
   let was = if ($b.cards | get -o $k | get -o cleared | default false) { ["cleared"] } else { [] }
   $own | append $was | uniq
 }
 
-# Whether a filter (as serve.nu's filter-of reads it) shows a column with
-# these tags. The column needs every tag the filter names, and none of the
-# tags it names with a minus.
 export def fits [tags: list, f: list]: nothing -> bool { $f | all {|x| ($x.tag in $tags) != $x.not } }
 
-# what ends a stash that has a condition, in words (n3 #531)
 export def hold-note [b: record, k: string]: nothing -> string {
   let h = $b.holds? | default {} | get -o $k
   if $h == null { return "" }
   $h.note
 }
 
-# a thread also carries its documents' tags: any document's, but stashed and
-# cleared only once every document it's in has them
+# A thread carries its documents' tags too, but stashed and cleared only once
+# every document it is in has them.
 export def thread-tags [b: record, t: record]: nothing -> list {
   let own = own-tags $b ($t.request.id | into string)
   let docs = $t.stacks | each {|s| own-tags $b $s }
   let any = $docs | flatten | where $it not-in [stashed cleared]
   let every = if ($docs | is-empty) { [] } else { [stashed cleared] | where {|x| $docs | all {|d| $x in $d } } }
-  # and the documents themselves: a document's id is a tag its threads
-  # hold, so focus is the filter with that id in it (n3 #633); and the
-  # thread's own id, so focus on a thread alone is the same (n3 #2677); a
-  # fork of a card holds its thread's id too, so that focus shows its forks
+  # A document's id is a tag its threads hold, so focus is a filter with that
+  # id in it (n3 #633). The thread's own id is one too, so focus on a thread
+  # alone works the same way (n3 #2677). A fork of a card holds its thread's
+  # id, so that focus shows its forks.
   let src = $b.cards | get -o ($t.request.from? | default "" | into string)
   let from = if $src == null { [] } else if $src.re == "" { [($src.id | into string)] } else { [$src.re] }
   $own | append $any | append $every | append $t.stacks | append ($t.request.id | into string) | append $from | uniq
@@ -57,7 +52,8 @@ export def rows [b: record, col_tpl: any, doc_tpl: any, --only: list<string>]: n
   let tonly = if $only == null { null } else { $only | where not ($it | str starts-with "s") }
   let doc = {|c| {c: $c} | .mj render $doc_tpl }
   let ss = if $sonly == null { $b | view stacks $doc } else if ($sonly | is-empty) { [] } else { $b | view stacks --only $sonly $doc }
-  # a projected document draws the two it compares in place of clips of its own (n3 #2669)
+  # A projected document draws the two it compares in place of clips of its
+  # own (n3 #2669).
   let ss = $ss | each {|s|
     let of = $b.stacks | get $s.id | get -o of.diff
     if $of == null { $s } else {
@@ -71,16 +67,16 @@ export def rows [b: record, col_tpl: any, doc_tpl: any, --only: list<string>]: n
   let stacks = $ss | each {|s|
     let k = $"s($s.id)"
     let s = $s | insert tags (own-tags $b $k) | insert hold (hold-note $b $k)
-    # the Bookmarks document is always the leftmost column (n3 #4134): its
-    # time, which puts the columns in order, is the latest a page can hold
+    # The Bookmarks document is always the leftmost column (n3 #4134): its
+    # time, which orders the columns, is the latest a page can hold.
     let ms = if ($s.name | str downcase) == "bookmarks" { 8640000000000000 } else { $s.ms }
     {id: $k kind: stack ms: $ms tags: ($s.tags | append $k) html: ({col: {kind: stack ms: $ms s: $s}} | .mj render $col_tpl)
      meta: {name: $s.name short: ($s.name | parse -r '^(?<p>\S+ #\d+)\s' | get 0?.p | default $s.name)}}
   }
   let threads = $ts | each {|t|
     let k = $t.request.id | into string
-    # a fork's first card holds no words: its first follow-up's name it,
-    # and until then where it forked
+    # A fork's first card holds no words, so its first follow-up names it, and
+    # until then where it forked.
     let ask = first-line ([$t.request] | append $t.responses | where {|c| $c.kind == request and $c.text != "" } | get 0?.text | default $"Fork of ($t.request.from_label? | default '')")
     let t = $t | insert tags (own-tags $b $k) | insert reach (thread-tags $b $t) | insert hold (hold-note $b $k) | insert title ($b.titles? | default {} | get -o $k | default $ask)
     {id: $k kind: task ms: $t.since_ms tags: $t.reach html: ({col: {kind: task ms: $t.since_ms t: $t}} | .mj render $col_tpl)
@@ -89,18 +85,15 @@ export def rows [b: record, col_tpl: any, doc_tpl: any, --only: list<string>]: n
   $stacks | append $threads
 }
 
-# A request's first line, cut short: a thread's tab until it is named
 export def first-line [text: string]: nothing -> string {
   let first = $text | lines | where {|l| $l | str trim | is-not-empty } | first | default "" | str trim
   if ($first | str length) > 40 { $"($first | str substring 0..<39)..." } else { $first }
 }
 
-# The threads' names (n3 #1365) as a row of their own, as the brand is, so a
-# new name redraws the tabs; the thread's column redraws for its head
+# The threads' names (n3 #1365) are a row of their own, as the brand is, so a
+# new name redraws the tabs.
 export def titles-row [b: record]: nothing -> record { {id: titles kind: titles ms: 0 tags: [] html: "" meta: ($b.titles? | default {})} }
 
-# The thread a frame adds a settled card to (a request, a follow-up, an
-# answer, or a card that isn't in flight), or null
 export def settled [b: record, f: record]: nothing -> any {
   let m = $f.meta? | default {}
   match $f.topic {
@@ -111,12 +104,9 @@ export def settled [b: record, f: record]: nothing -> any {
   }
 }
 
-# What the namer is asked, for a thread in no document and not cleared, or
-# null: what's around it, its cards with the newest given in full, its name
-# so far, and how to write one
 export def title-ask [b: record, k: string]: nothing -> any {
   let q = $b.cards | get -o $k
-  # the Shared stack keeps its name
+  # The Shared stack keeps its name.
   if $q == null or $q.re != "" or $q.cleared or ($q.shared? | default false) or ((view stacks-of $b $q) | is-not-empty) { return null }
   let cs = $b.cards | values | where {|c| ($c.id | into string) == $k or $c.re == $k } | where status != "in-flight" | sort-by id
   let n = $cs | length
@@ -146,10 +136,9 @@ export def title-ask [b: record, k: string]: nothing -> any {
 "
 }
 
-# What the namer is asked for a new thread whose request starts with a word
-# and a colon, already its tag (fold.nu): which of the board's other tags
-# fit it, each shown with names of threads and documents that carry it
-# (n3 #3310). {ask, tags}, the tags it may pick from, or null
+# For a new thread whose request starts with a word and a colon, already its
+# tag (fold.nu), the namer is asked which of the board's other tags fit it too
+# (n3 #3310).
 export def tags-ask [b: record, k: string]: nothing -> any {
   let q = $b.cards | get -o $k
   if $q == null or $q.re != "" or (fold word $q.text) == null { return null }
@@ -170,13 +159,14 @@ export def tags-ask [b: record, k: string]: nothing -> any {
   {ask: $ask tags: $tags}
 }
 
-# Each column's fingerprint: a hash of everything its row is drawn from, so
+# Each column's fingerprint is a hash of everything its row is drawn from, so
 # the actor redraws a column only when its fingerprint changes.
 export def prints [b: record]: nothing -> record {
   let tasks = $b | fold tasks | each {|t|
     let k = $t.request.id | into string
     let st = view stacks-of $b $t.request
-    # a fork shows the stack it came from, up to where it forked
+    # A fork's column shows the stack it came from, up to where it forked, so
+    # it changes with that stack.
     let from = (view forked $b $t.request).before
     let names = $st | each {|s| $b.stacks | get -o ($s | str substring 1..) | get -o name }
     let src_of = {t: $t st: $st names: $names own: (own-tags $b $k) docs: ($st | each {|s| own-tags $b $s }) hold: (hold-note $b $k) from: $from title: ($b.titles? | default {} | get -o $k)}
@@ -184,7 +174,7 @@ export def prints [b: record]: nothing -> record {
   }
   let stacks = $b.stacks | values | each {|s|
     let k = $"s($s.id)"
-    # a projected document changes with the two it compares
+    # A projected document changes with the two it compares.
     let from = $s.of?.diff? | default [] | each {|d| $b.stacks | get -o ($d | into string) } | compact
     let src_of = {s: $s clips: ($s.clips | append ($from | each {|f| $f.clips } | flatten) | each {|i| $b.clips | get -o ($i | into string) }) from: $from own: (own-tags $b $k) hold: (hold-note $b $k)}
     [$k ($src_of | to json -r | hash md5)]
@@ -192,7 +182,6 @@ export def prints [b: record]: nothing -> record {
   $tasks | append $stacks | reduce --fold {} {|p, acc| $acc | insert $p.0 $p.1 }
 }
 
-# Which columns differ between two sets of fingerprints: changed, new, or gone.
 export def changed [was: record, now: record]: nothing -> list<string> {
   let gone = $was | columns | where $it not-in ($now | columns)
   let moved = $now | transpose k v | where {|r| ($was | get -o $r.k) != $r.v } | get k

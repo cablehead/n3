@@ -1,6 +1,4 @@
-{#- A thread in a line or two (n3 #3886), as the phone home lists pinned
-    threads and search results: its name and where it stands, then the
-    words that matched or its newest card's first line, and how long ago.
+{#- A thread in a line or two, as the phone home lists it (n3 #3886).
     A summary is {id, title, state, badge, lane, text, ms, ago}. -#}
 {%- macro summary(s) %}
 <a class="thread-summary" href="/{{ s.id }}" data-lane="{{ s.lane }}">

@@ -1,14 +1,13 @@
-# The namer actor (n3 #1365): names a thread in no document, for its tab,
-# and tags a new thread (n3 #3310). The columns actor asks with an
-# n3.title.want frame each time such a thread gets a settled card, and with
-# an n3.tags.want frame for a new thread its first word tagged: the content
-# is what to ask, the meta the thread and its name so far, or the tags it
-# may pick from. This actor hands the ask to this host's namer, a command
-# that reads it on stdin and prints its answer, and appends the name as an
-# n3.title frame when it changed, or each tag picked as an n3.tag frame.
-# serve.nu fills in NAMER: N3_NAMER, or local/bin/n3-namer; with neither,
-# threads keep the first line of their request, and only their first word
-# as a tag.
+# The namer actor (n3 #1365) names a thread in no document, for its tab, and
+# tags a new thread (n3 #3310). The columns actor asks with an n3.title.want
+# frame each time such a thread gets a settled card, and with an n3.tags.want
+# frame for a new thread its first word tagged. The frame's content is the
+# question, and its meta the thread and its name so far, or the tags it may
+# pick from. This actor hands the question to this host's namer, a command
+# that reads it on stdin and prints its answer. A changed name becomes an
+# n3.title frame, and each tag picked an n3.tag frame. serve.nu fills in
+# NAMER, from N3_NAMER or local/bin/n3-namer. With neither, threads keep their
+# request's first line, and only their first word as a tag.
 {
   start: "new"
   topics: ["n3.title.want" "n3.tags.want"]

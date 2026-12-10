@@ -1,9 +1,5 @@
-{#- The request box, at the top of every page (base.html): a send-box
-    component (serve.nu) in a busy area. On the requests page it is
-    cleared by the live stream, not by the POST: when a card
-    carrying this tab's token arrives (sent-tokens, in stacks_live.html), the
-    box empties and comes back. Elsewhere the POST's answer clears it.
-    The box stays open (sf-open) while it holds text or images (n2 #2504),
-    read from its signals, so a send that empties it folds it (n2 #3400). -#}
+{#- The request box, at the top of every page (base.html). It stays open
+    (sf-open) while it holds text or images (n2 #2504), read from its
+    signals, so a send that empties it folds it (n2 #3400). -#}
 <div class="request-area" {{ request_area | safe }} data-class:sf-open="$input.trim() !== '' || $input_images !== ''" data-signals:sent_tokens__ifmissing="''" data-effect="$input_token && $sent_tokens.includes(' ' + $input_token + ' ') && ($input = '', $input_images = '', $input_busy = false, $input_token = '')">
 {{ request_box | safe }}</div>

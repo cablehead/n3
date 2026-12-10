@@ -1,8 +1,7 @@
-{#- The page every n3 page extends: the board (niri.html) and /design
-    (design.html). It draws the top row (the brand, its status, the glance
-    and the New box) and holds the scripts every page shares. A page sets
-    title, description, rev (the static/ cache-buster) and own_stream, and
-    fills the blocks head, body_attrs, main and scripts. -#}
+{#- The page every n3 page extends, the board (niri.html) and /design
+    (design.html) among them. It draws the top row and holds the scripts
+    every page shares. A page sets title, description, rev and own_stream,
+    and fills the blocks head, body_attrs, main and scripts. -#}
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -16,11 +15,9 @@
 <meta name="description" content="{{ description }}">
 {%- endif %}
 <script>
-  // Light or dark: the system's mode, live, unless you toggled it (the
-  // sun/moon in the status row). A toggle is kept with the system mode it
-  // overrode, and holds until the system next switches, whether the page
-  // is open then or not; toggling back to the system's mode just follows
-  // the system again. Runs before anything paints.
+  // Light or dark follows the system unless you toggled it. A toggle holds
+  // until the system next switches, whether the page is open then or not.
+  // This runs before anything paints.
   (() => {
     const mq = matchMedia('(prefers-color-scheme: dark)');
     const KEY = 'n2-mode'; // stored in the browser under its old name, so the choice stays
@@ -38,8 +35,6 @@
     };
     apply();
     addEventListener('storage', (e) => { if (e.key === KEY) apply(); });
-    // A switch crossfades (a view transition, where the browser has them):
-    // the old look fades into the new one rather than snapping.
     const fade = (change) => {
       if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) { change(); return; }
       document.documentElement.classList.add('mode-fade');
@@ -59,22 +54,18 @@
 <script type="module" src="/static/media-chrome.js"></script>
 <link rel="stylesheet" href="/static/stellar.css?v={{ rev }}">
 <link rel="stylesheet" href="/static/notes.css?v={{ rev }}">
-{#- The brand (static/brand.js): the neutral family moved to another hue,
-    worked out the way stellar's own values are. Kept by the host, in its
-    store (serve.nu host-brand), so every browser gets it, in the page
-    itself: no flash of stellar's colours. Every page's stream sends it
-    again when it changes, so open tabs follow. -#}
+{#- The brand's colours come in the page itself, so stellar's own never
+    flash first. Every page's stream sends them again when they change, so
+    open tabs follow. -#}
 <style id="brand-css">{{ brand_css | safe }}</style>
 <link id="common-css" rel="stylesheet" href="/static/common.css?v={{ rev }}">
 <link id="web-css" rel="stylesheet" href="/static/web.css?v={{ rev }}">
 {% block head %}{% endblock %}
 </head>
 <body data-signals:beat__ifmissing="''"{% if not own_stream %} data-stream{% endif %}{% block body_attrs %}{% endblock %}>
-{#- The heartbeat's echo, back from the page's own stream (the connection
-    signal below times it). -#}
+{#- The heartbeat's echo from the page's stream, which the connection
+    signal times. -#}
 <span hidden data-effect="$beat && window.n3Beat && window.n3Beat($beat)"></span>
-{#- The top row: the brand and its status, the glance, and the request box,
-    which opens in the middle of the window with N or Cmd+U. -#}
 <div id="sf-row" class="sf-row">
 <p id="nav-top" class="nav-top">{% if brand_link %}{{ brand_link | safe }}{% else %}<a href="/" class="brand">{{ brand }}</a>{% endif %}<button type="button" id="brand" class="icon-btn" aria-expanded="false" aria-controls="brand-pop" aria-label="name and brand colour" title="name and brand colour"><span class="brand-swatch"></span></button>{% block brand_tail %}{% endblock %}<span id="nav-status" class="nav-status" data-no-anchor><span id="conn" class="conn" role="status" aria-live="polite" title="connection to the server: a ping every 3 seconds, timed"><span class="dot"></span><span class="word">connecting</span><span class="ms"></span></span>{% if disk %}{{ disk | safe }}{% endif %}<button type="button" id="drafts" class="icon-btn" hidden aria-label="go to unsent text">{{ icons.pencil | safe }}<span class="count"></span></button><button type="button" id="mode" class="icon-btn" aria-label="switch light or dark" title="switch light or dark">{{ icons.moon | safe }}{{ icons.sun | safe }}</button><button type="button" id="rec-btn" class="icon-btn" aria-pressed="false" aria-label="record the screen" title="record the whole screen, with every key and pointer move: press to start, press again to stop; the take goes into New, to send with a note">{{ icons.record | safe }}</button><button type="button" id="notify" class="icon-btn" data-state="off" aria-pressed="false" aria-label="notify me" title="notify me: off">{{ icons.bell_off | safe }}{{ icons.bell | safe }}</button><button type="button" id="notify-test" class="icon-btn" hidden aria-label="send a test notification" title="send a test notification in 3 seconds (switch away to see it as you would)">{{ icons.send | safe }}<span class="count"></span></button></span></p>
 {%- if glance %}{{ glance | safe }}{% endif %}
@@ -84,21 +75,12 @@
 <script src="/static/conn.js?v={{ rev }}"></script>
 <script src="/static/cards.js?v={{ rev }}"></script>
 <script>
-  // Narrow, the top row folds (html.fold): its settings go into a menu. A
-  // page whose body has data-fold keeps the narrow bar at any width.
   const wide = document.body.hasAttribute('data-fold') ? {matches: false, addEventListener() {}} : window.matchMedia('(min-width: 64rem)');
   const foldBar = () => document.documentElement.classList.toggle('fold', !wide.matches);
   foldBar(); wide.addEventListener('change', foldBar);
   // The status's buttons act on their own, never as a link or a fold.
   const status = document.getElementById('nav-status');
   status.addEventListener('click', (e) => { if (e.target.closest('button')) e.preventDefault(); });
-  // Notifications, on every page: the bell turns them on or off (asking the
-  // browser the first time) and the choice is kept in this browser. While
-  // on, the paper plane sends a test in 3 seconds, so you can switch away
-  // and see it arrive as a real one would. The requests page decides when
-  // to notify (window.n3Notify.send).
-  // The mode toggle: the moon switches to dark, the sun to light. Its title
-  // says whether the mode follows the system or you, and until when.
   (() => {
     const btn = document.getElementById('mode');
     const sync = () => {
@@ -111,21 +93,18 @@
     addEventListener('n3-mode', sync);
     sync();
   })();
-  // Key caps over a take (n3 #2867): a recording named screen.mp4 keeps its
-  // log of keys, events.jsonl, beside it (tools/n3-rec). As the video plays,
-  // each key pressed drops in as a cap at the moment it was pressed, in a row
-  // above the player's bar; pausing holds the caps, and a seek clears them.
+  // Key caps over a take (n3 #2867). A take's screen.mp4 has its key log,
+  // events.jsonl, beside it (tools/n3-rec).
   (() => {
     const NAMES = {51: '⌫', 36: '↩', 76: '↩', 48: '⇥', 53: 'esc', 123: '←', 124: '→', 125: '↓', 126: '↑', 117: '⌦'};
     const MODS = [['ctrl', '⌃'], ['alt', '⌥'], ['shift', '⇧'], ['meta', '⌘']];
-    // Space is a wide blank cap, and a capital letter says Shift itself
+    // Space is a blank cap. A capital letter already says Shift, so it gets no Shift sign.
     const label = (e) => {
       const base = NAMES[e.code] || e.key, mods = e.mods || [];
       if (e.code === 49 && !mods.length) return ' ';
       if (!mods.length || (mods.join() === 'shift' && base.length === 1)) return base;
       return MODS.filter(([m]) => mods.includes(m)).map(([, c]) => c).join('') + (base.length === 1 ? base.toUpperCase() : base);
     };
-    // the caps in the row glide to their new places as one comes or goes
     const flip = (row, change) => {
       const was = new Map([...row.children].map((k) => [k, k.getBoundingClientRect().left]));
       change();
@@ -162,10 +141,7 @@
     document.addEventListener('pause', (e) => on(e.target, (t) => t.row.classList.add('paused')), true);
     document.addEventListener('seeking', (e) => on(e.target, (t) => { t.last = null; t.row.replaceChildren(); }), true);
   })();
-  // Unsent text: the pencil in the status row shows while any send box holds
-  // text (or images) you haven't sent, with how many when more than one.
-  // Each click goes to the next one: opens its fold if it's in one, scrolls
-  // to it, focuses it and outlines it. A box that is sending doesn't count.
+  // Unsent text: the pencil in the status row.
   (() => {
     const btn = document.getElementById('drafts'); let next = 0;
     const unsent = () => [...document.querySelectorAll('.send-box')].filter((f) => {
@@ -184,11 +160,10 @@
     btn.addEventListener('click', () => {
       const list = unsent(); if (!list.length) return;
       const form = list[next++ % list.length];
-      // text left in the Cmd+U menu's box: the click opens the menu on it (n3 #349)
       if (form.closest('#niri-menu')) { if (form.closest('#niri-menu').hidden) window.n3Actions?.(); return; }
-      // a box the columns page keeps hidden (a task's follow-up, an ask's
-      // note): the click goes to its column and opens the menu with the
-      // text in it, where the menu's rows send it (n3 #353)
+      // The board keeps a thread's follow-up box and an ask's note box
+      // hidden, so the click goes to the box's column and opens the menu
+      // with its text, where the menu sends it (n3 #353).
       const inp = form.querySelector('input:not([type=hidden])'), col = form.closest('.niri-col');
       if (!inp.getClientRects().length && col && window.n3MenuWith) {
         const t = inp.value; inp.value = ''; inp.dispatchEvent(new Event('input', {bubbles: true}));
@@ -201,14 +176,12 @@
     });
     document.addEventListener('input', sync, true);
     // Datastar sets a box's value without an input event, after a signal
-    // patch it announces; a heartbeat's patch carries only the beat
-    // (n3 #3367). A redraw can add or take away a box.
+    // patch it announces. A heartbeat's patch carries only the beat, and is
+    // skipped (n3 #3367). A redraw can add or take away a box.
     document.addEventListener('datastar-signal-patch', (e) => { if (Object.keys(e.detail || {}).some((k) => k !== 'beat')) sync(); });
     new MutationObserver((rs) => { if (rs.some((r) => [...r.addedNodes, ...r.removedNodes].some((n) => n.nodeType === 1 && (n.matches('.send-box') || n.querySelector('.send-box'))))) sync(); }).observe(document.documentElement, {childList: true, subtree: true});
     sync();
   })();
-  // flip on a card (n2 #5893): show its back (the engine's note on it) in
-  // place of its text, and flip again to show the front.
   document.addEventListener('click', (e) => {
     const b = e.target.closest('.flip-act'); if (!b) return;
     const card = b.closest('.card'); const back = card?.querySelector(':scope > .text.back'); if (!back) return;
@@ -217,27 +190,16 @@
     back.hidden = !showBack; if (front) front.hidden = showBack;
     b.textContent = showBack ? 'front' : 'flip';
   });
-  // copy on a card: its raw text (data-raw) to the clipboard; the button
-  // says "copied" for a moment, or "copy failed" if the clipboard refuses.
   document.addEventListener('click', (e) => {
     const b = e.target.closest('.copy-act'); if (!b) return;
     const done = (word) => { b.textContent = word; setTimeout(() => { b.textContent = 'copy'; }, 1200); };
     navigator.clipboard?.writeText(b.dataset.raw).then(() => done('copied'), () => done('copy failed')) ?? done('copy failed');
   });
-  // Edit a clip, or annotate a card (n2 #1569, n3 #1390): "edit" or
-  // "annotate" in its header, or Cmd+Enter (Ctrl+Enter off a Mac) on the
-  // card you are on, puts its text, the Markdown as written, in an editor
-  // where it sat, the cursor at the end of the line you clicked (else at
-  // the end). There, Cmd+Enter saves a clip over; a card's marked-up copy
-  // goes back as the task's follow-up, naming the card (<sig>_from), and is
-  // kept as what changed, beside the card; Esc puts it back.
-  // Unchanged, nothing is sent. The editor sits in the card's own empty
-  // form (cards.html), which a live update leaves as it is.
+  // Edit a clip, or annotate a card (n2 #1569, n3 #1390). The editor sits
+  // in the card's own empty form (cards.html), which a live update leaves
+  // alone.
   (() => {
     const key = /Mac|iPhone|iPad/.test(navigator.platform) ? 'Cmd' : 'Ctrl';
-    // The card you are on: the one holding the focus, else the one under the
-    // pointer if it moved since the last key, else the page's pick (the
-    // requests page's, n3PickedCard).
     let pointer = null, pointerAt = 0, keyAt = 0;
     const track = (e) => { pointer = e.target.closest?.('.card') || null; pointerAt = performance.now(); };
     document.addEventListener('mouseover', track, {passive: true});
@@ -245,9 +207,9 @@
     document.documentElement.addEventListener('mouseleave', () => { pointer = null; });
     const editable = (c) => c?.isConnected && c.querySelector(':scope > form[data-ignore-morph]') ? c : null;
     const current = () => editable(document.activeElement?.closest?.('.card')) || (pointerAt > keyAt && editable(pointer)) || window.n3PickedCard?.() || null;
-    // Where the cursor goes: the end of the source line holding the words
-    // just before where you clicked in the card, found with the Markdown's
-    // marks and runs of space set aside.
+    // The cursor goes to the end of the source line holding the words just
+    // before the click. They are matched with the Markdown's marks and runs
+    // of space set aside.
     const caret = (card, raw) => {
       const s = getSelection(), text = card.querySelector(':scope > .text');
       if (!s?.rangeCount || !text?.contains(s.anchorNode)) return raw.length;
@@ -268,7 +230,6 @@
         const bit = before.slice(-n).trimStart(); if (bit.length < 8) continue;
         const k = plain.indexOf(bit, start); if (k >= 0) return lineEnd(at[k + bit.length - 1] + 1);
       }
-      // Clicked near the start of its block: the block's own start, found.
       if (head >= 0) return lineEnd(at[Math.min(at.length - 1, head + before.length)]);
       return raw.length;
     };
@@ -279,7 +240,6 @@
       const raw = card.querySelector('.copy-act')?.dataset.raw ?? '';
       const at = caret(card, raw);
       Object.assign(form.dataset, {url: b.dataset.editUrl, sig: b.dataset.editSig, mode: b.dataset.editMode ?? '', card: card.id.replace(/^c-/, ''), raw});
-      // A clip is saved over in place (n2 #9699); a card goes back as a follow-up.
       const save = form.dataset.mode === 'save';
       const ta = document.createElement('textarea');
       ta.value = raw; ta.rows = Math.min(30, raw.split('\n').length + 2);
@@ -290,10 +250,8 @@
       form.replaceChildren(ta, p, document.createElement('output'));
       form.onsubmit = (e) => { e.preventDefault(); send(form); };
       form.hidden = false;
-      // Tall enough for its text, wrapped lines too, up to 30 rows.
       while (ta.scrollHeight > ta.clientHeight && ta.rows < 30) ta.rows += 1;
       ta.focus({preventScroll: true}); ta.setSelectionRange(at, at);
-      // The line you clicked, in view.
       const line = raw.slice(0, at).split('\n').length;
       ta.scrollTop = Math.max(0, (line - 3) * ta.scrollHeight / Math.max(1, raw.split('\n').length));
       form.scrollIntoView({block: 'nearest'});
@@ -309,26 +267,20 @@
       out.removeAttribute('data-error');
       if (ta.value.trim() === form.dataset.raw.trim()) { out.textContent = form.dataset.mode === 'save' ? 'Nothing changed yet.' : 'Nothing changed yet: mark it up, then send.'; return; }
       out.textContent = '';
-      // Instant intent: the editor greys and pulses until the server has it.
       form.classList.add('busy'); ta.readOnly = true;
       const sig = form.dataset.sig;
       fetch(form.dataset.url, {method: 'POST', headers: {'Content-Type': 'application/json', 'Datastar-Request': 'true'}, body: JSON.stringify({[sig]: ta.value, [sig + '_from']: form.dataset.card})})
         .then(async (r) => {
           if (!r.ok) throw new Error((await r.text()) || String(r.status));
-          // A saved clip: its new text drawn in place, and what copy copies.
           if (form.dataset.mode === 'save') { const card = form.closest('.card'); card.querySelector(':scope > .text').innerHTML = await r.text(); const c = card.querySelector('.copy-act'); if (c) c.dataset.raw = ta.value; }
           close(form);
         })
         .catch((err) => { form.classList.remove('busy'); ta.readOnly = false; out.dataset.error = ''; out.textContent = 'Not sent: ' + err.message; });
     };
     document.addEventListener('click', (e) => { const b = e.target.closest('[data-edit-url]'); if (b) { e.preventDefault(); open(b.closest('.card')); } });
-    // A clip's versions (n3 #1108): its header's arrows, or [ and ] on the
-    // picked card, step back and forward. An older version shows what
-    // changed from the one before it, and the thread that made it; the
-    // newest is the clip as the server drew it.
-    // Which version each clip shows is kept here, by the clip's card id,
-    // as the board redraws a column whenever it changes; after a redraw the
-    // older version is put back.
+    // A clip's versions (n3 #1108). Which version each clip shows is kept
+    // here by its card's id, because the board redraws a column whenever it
+    // changes. After a redraw, the older version is put back.
     const verAt = new Map(), verGet = new Map(), verAll = new Map();
     const verLabel = (card, n) => { const v = card.querySelector(':scope > .card-head .ver'); if (v && v.dataset.verN !== String(n)) { v.dataset.verN = String(n); v.querySelector('b').textContent = n; } };
     const verShow = (card) => {
@@ -342,7 +294,6 @@
       const v = card?.querySelector(':scope > .card-head .ver'); if (!v) return;
       const of = +v.dataset.verOf, was = verAt.get(card.id) ?? of, n = Math.min(of, Math.max(1, was + d));
       if (n === was) return;
-      // one request brings every version; the steps taken while it runs wait on it
       if (!verGet.has(card.id)) verGet.set(card.id, fetch(v.dataset.verUrl).then((x) => x.json()).then((all) => { verAll.set(card.id, all); return all; }).catch(() => { verGet.delete(card.id); return null; }));
       if (n === of) {
         verAt.delete(card.id); card.classList.remove('old-version'); verLabel(card, of);
@@ -354,11 +305,11 @@
       await verGet.get(card.id);
       verShow(document.getElementById(card.id));
     };
-    // straight to one version, as a search hit for words since removed opens it
+    // A search hit for words since removed opens the version that had them.
     window.n3ShowVersion = (card, n) => { const v = card?.querySelector(':scope > .card-head .ver'); if (v) window.n3StepVersion(card, n - (verAt.get(card.id) ?? +v.dataset.verOf)); };
     new MutationObserver(() => { for (const id of verAt.keys()) { const c = document.getElementById(id); if (c && c.querySelector(':scope > .card-head .ver')?.dataset.verN !== String(verAt.get(id))) verShow(c); } }).observe(document.body, {subtree: true, childList: true, attributes: true, attributeFilter: ['data-ver-n']});
     document.addEventListener('click', (e) => { const b = e.target.closest('.ver-step'); if (b) { e.preventDefault(); window.n3StepVersion(b.closest('.card'), +b.dataset.d); } });
-    // Capture: before the page's own keys (Ctrl+Enter goes into a task).
+    // In the capture phase, before the page's own keys send Ctrl+Enter to a thread.
     document.addEventListener('keydown', (e) => {
       const go = e.key === 'Enter' && (e.metaKey || e.ctrlKey);
       if (!go && !['Meta', 'Control', 'Shift', 'Alt'].includes(e.key)) keyAt = performance.now();
@@ -387,9 +338,9 @@
       btn.title = !supported ? 'notifications: not in this browser' : blocked ? 'notifications: blocked for this site in your browser settings' : state === 'on' ? 'notify me: on (click to turn off)' : 'notify me: off (click to turn on)';
       test.hidden = state !== 'on';
     };
-    // The title starts with the board's own name, as the page shows it now
-    // (a rename shows at once), so notifications from several copies tell
-    // themselves apart (n2 #5137).
+    // A notification's title starts with the board's name as the page
+    // shows it now, so notifications from several boards tell themselves
+    // apart (n2 #5137).
     const send = (what, body, href, tag) => {
       if (!on()) return null;
       const name = document.getElementById('brand-name')?.textContent.trim() || 'n3';
@@ -397,8 +348,6 @@
       n.onclick = () => { window.focus(); if (href) location.href = href; n.close(); };
       return n;
     };
-    // A click the browser won't act on says why, beside the bell, instead
-    // of doing nothing (n3 #483); the next click anywhere puts it away.
     const note = (text) => {
       let pop = document.getElementById('notify-pop');
       if (!pop) { pop = document.createElement('div'); pop.id = 'notify-pop'; pop.setAttribute('role', 'status'); document.body.append(pop); }
@@ -434,8 +383,6 @@
 {% block main %}{% endblock %}
 </main>
 <script>
-  // The top row (drawn above main): narrow, its settings go into a menu at
-  // its end, and come back when wide.
   (() => {
     const row = document.getElementById('sf-row');
     const area = row.querySelector('.request-area');
@@ -444,8 +391,6 @@
       const settings = document.createElement('details'); settings.id = 'settings';
       settings.innerHTML = '<summary aria-label="settings" title="settings">&#8943;</summary><menu></menu>';
       const menu = settings.querySelector('menu');
-      // a page can send more of the row into the menu when narrow, by id
-      // (data-fold-knobs on its body)
       const extra = (document.body.dataset.foldKnobs || '').split(' ').filter(Boolean).map((id) => document.getElementById(id)).filter(Boolean);
       const knobs = ['brand', 'mode', 'notify', 'notify-test'].map((id) => document.getElementById(id)).filter(Boolean).concat(extra);
       const roomy = window.matchMedia('(min-width: 64rem)');
@@ -459,48 +404,40 @@
         }
       };
       bar(); roomy.addEventListener('change', bar);
-      // A tap outside the open menu closes it.
       document.addEventListener('click', (e) => { if (settings.open && !settings.contains(e.target)) settings.open = false; });
     }
-    // Opening a task's follow up puts the cursor in its box, brought into
-    // view smoothly, on any page that shows one (n2 #11928).
     document.addEventListener('toggle', (e) => {
       if (!e.target.matches?.('.followup-box') || !e.target.open) return;
       const box = e.target.querySelector('input:not([type=hidden])');
       if (box) { box.focus({preventScroll: true}); box.scrollIntoView({block: 'nearest', behavior: 'smooth'}); }
     }, true);
     const input = () => area?.querySelector('.send-box input:not([type=hidden])');
-    // The New box opens in the middle of the window, with N or Cmd+U
-    // (Ctrl+K off a Mac; on a Mac, Ctrl+K in a text box deletes to the end
-    // of the line), and folds away once it holds nothing and loses focus.
     const mod = /Mac|iPhone|iPad/.test(navigator.platform) ? '\u2318' : 'Ctrl';
     window.n3New = () => { area?.classList.add('new-open'); input()?.focus(); };
     document.addEventListener('keydown', (e) => { if ((mod === 'Ctrl' ? e.ctrlKey : e.metaKey) && e.key.toLowerCase() === 'u') { e.preventDefault(); (window.n3Actions || window.n3New)(); } });
     area?.addEventListener('focusout', () => setTimeout(() => { if (!area.matches(':focus-within')) area.classList.remove('new-open'); }));
     area?.addEventListener('keydown', (e) => { if (e.key === 'Escape') { input()?.blur(); document.getElementById('content')?.focus?.(); } });
-    // Pressing Send must not take the focus out of the box: in Safari a
-    // button takes no focus, so the box would lose it on mousedown, fold up,
-    // hide Send, and the click would land on nothing (n2 #2478).
+    // In Safari a button takes no focus, so pressing Send took the focus out
+    // of the box on mousedown. The box folded, hid Send, and the click
+    // landed on nothing (n2 #2478).
     area?.addEventListener('mousedown', (e) => { if (e.target.closest('.send-box button')) e.preventDefault(); });
-    // A send folds the box. Its input is disabled while the send is out, and
-    // a disabled input loses focus, so the box folded only when the server
-    // answered after that (n3 #2679). Letting go of the focus at once folds it
-    // every time, once the answer empties it.
+    // The box's input is disabled while a send is out, and a disabled input
+    // loses focus, so the box folded only when the server answered after
+    // that (n3 #2679). Letting go of the focus at once folds it every time,
+    // once the answer empties it.
     area?.addEventListener('submit', () => { if (document.documentElement.classList.contains('fold')) setTimeout(() => input()?.blur()); });
-    // The box stays open while it holds anything unsent: data-class:sf-open
-    // on the area, from its signals (request_area.html).
+    // sf-open comes from the area's signals while the box holds anything
+    // unsent (request_area.html).
     const word = () => { const i = input(); if (i) i.placeholder = (area.matches(':focus-within') || area.classList.contains('sf-open')) ? 'New request' : 'New'; };
     area?.addEventListener('focusin', word); area?.addEventListener('focusout', () => setTimeout(word)); area?.addEventListener('input', word); word();
   })();
 </script>
 <script>
-  // <n3-ago data-ms>: how long ago a card was sent, kept current by one
-  // timer for the page, as GitHub's relative-time-element keeps its own: it
-  // waits one unit of the youngest label, a second while that label is under
-  // a minute old, a minute under an hour, an hour after, then redraws every
-  // label, so a label can be up to that unit late. A new label that needs a
-  // sooner wake pulls the timer in (n3 #3367). The moment, in the reader's
-  // own time zone, is its title on hover.
+  // <n3-ago data-ms> shows how long ago a card was sent. One timer serves
+  // the page, as GitHub's relative-time-element does. It waits one unit of
+  // the youngest label, then redraws them all, so a label can be up to that
+  // unit late. A new label that needs a sooner wake pulls the timer in
+  // (n3 #3367).
   (() => {
     const text = (s) => s < 60 ? `${s}s ago` : s < 3600 ? `${Math.floor(s / 60)}m ago` : s < 86400 ? `${Math.floor(s / 3600)}h ago` : `${Math.floor(s / 86400)}d ${Math.floor(s / 3600) % 24}h ago`;
     const when = new Intl.DateTimeFormat(undefined, {day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short'});
@@ -522,8 +459,6 @@
       draw(now) { const v = text(Math.max(0, Math.floor((now - Number(this.dataset.ms)) / 1000))); if (this.textContent !== v) this.textContent = v; }
     }
     customElements.define('n3-ago', Ago);
-    // A tile's "follow up" link: open that thread's follow-up box and put the
-    // cursor in it.
     document.addEventListener('click', (e) => {
       const a = e.target.closest('a[href^="#fu-"]');
       if (!a) return;
@@ -533,30 +468,23 @@
       setTimeout(() => box.querySelector('input')?.focus(), 0);
     });
   })();
-  // Keep your place when a live update changes things above you: what is at
-  // the top of your window stays there. Browsers with scroll anchoring try
-  // this themselves, but Safari's did not hold on a document whose diff view
-  // the engine answered in (n2 #2738), so n2 checks after every change, in
-  // every browser: note the element at the top of the window and where it
-  // sits on screen; after the page changes, if it moved, scroll it back.
-  // Where the browser held it, nothing moved and the page does nothing. Not at
-  // the very top of the page, where new content should just show, and not
-  // for a change you made yourself (a fold, a box you opened): your place is
-  // then where it now is. window.n3KeepPlace.on can switch it off (the
-  // scroll test page does).
+  // Keep your place when a live update changes what is above you. Safari's
+  // own scroll anchoring didn't hold on a document whose diff view the
+  // engine answered in (n2 #2738), so after every change, in every browser,
+  // the element at the top of the window is put back where it was. It
+  // isn't at the very top of the page, where new content should show, nor
+  // after a change you made yourself, such as a fold or a box you opened.
+  // The scroll test page switches it off with window.n3KeepPlace.on.
   (() => {
     window.n3KeepPlace = {native: CSS.supports('overflow-anchor', 'auto'), on: true};
     const main = document.getElementById('content');
     let saved = null, pending = 0, queued = false, lastInput = -1e9;
-    // An element in a block that scrolls on its own (a long file's lines)
-    // stands for that block, so scrolling inside it never counts as the
-    // page moving.
+    // An element in a block that scrolls on its own, such as a long file's
+    // lines, stands for that block, so scrolling inside it never counts as
+    // the page moving.
     const own = (el) => { let at = el; for (let a = el.parentElement; a && a !== main; a = a.parentElement) if (a.scrollHeight > a.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(a).overflowY)) at = a; return at; };
-    // What is at the top of the window: the element under a point near the
-    // top of the page's column, going down past what is not the page's (the
-    // nav) or is a whole section rather than a line of it; else the first
-    // element with an id on screen. Hidden elements (a finished thread, a
-    // folded file) are never the anchor.
+    // A hidden element, such as a finished thread or a folded file, is never
+    // the anchor.
     const pick = () => {
       if (scrollY <= 0) return null;
       const r = main.getBoundingClientRect(), x = r.left + Math.min(r.width / 3, 240);
@@ -574,21 +502,21 @@
       }
       return null;
     };
-    // Changes that can't move anything: the times ticking ("5m ago").
-    // Shared (window.n3OnlyTimes): every observer that redraws on a change
-    // skips these, or the clock would redraw the page every second (n2 #2974).
+    // A change that only ticks the times ("5m ago") can't move anything.
+    // Every observer that redraws on a change skips these through
+    // window.n3OnlyTimes, or the clock would redraw the page every second
+    // (n2 #2974).
     const onlyTimes = (ms) => ms.every((m) => {
       const t = m.target.nodeType === 3 ? m.target.parentElement : m.target;
       return t && t.closest && t.closest('n3-ago');
     });
     window.n3OnlyTimes = onlyTimes;
     const save = () => { saved = pick(); };
-    // What it holds now, for a test to read.
+    // For a test to read.
     window.n3KeepPlace.anchor = () => saved && {el: saved.el, top: saved.top};
     const soon = () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; if (!pending) save(); }); };
-    // Your own scrolling moves your place; so does what you do (after it
-    // has drawn). A scroll while a change is being checked is the browser's
-    // own anchoring, which the check covers.
+    // A scroll while a change is being checked is the browser's own
+    // anchoring, which the check covers.
     addEventListener('scroll', () => { if (!pending) soon(); }, {passive: true});
     addEventListener('resize', soon);
     for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => { lastInput = performance.now(); }, {passive: true, capture: true});
@@ -601,9 +529,9 @@
       const moved = b.top - saved.top;
       if (Math.abs(moved) >= 1) { scrollBy({top: moved, behavior: 'instant'}); }
     };
-    // Checked at once, and again over the next two frames, in case the
-    // browser's own anchoring moves it after: each check puts the same
-    // element back at the same place, so they never add up.
+    // Checked at once and over the next two frames, in case the browser's
+    // own anchoring moves it after. Each check puts the same element back at
+    // the same place, so they never add up.
     new MutationObserver((ms) => {
       if (onlyTimes(ms)) return;
       if (performance.now() - lastInput < 600) { requestAnimationFrame(soon); return; }
@@ -613,14 +541,8 @@
   })();
 </script>
 <script>
-  // Show the engine your screen (n2 #12623): the record button asks the
-  // browser to share a screen, window or tab, and records it; pressing it
-  // again, or the browser's own stop, ends it. The recording goes into the
-  // request box as a file, to send with a note on what to look at.
-  // The record button records the whole screen, with every key and pointer
-  // move, through the board's own recorder (tools/n3-rec, n3 #1480). The
-  // server holds whether a take runs; stopping puts the take's video and
-  // events into New, to send with a note.
+  // The record button records through the board's own recorder
+  // (tools/n3-rec, n3 #1480). The server holds whether a take is running.
   (() => {
     const btn = document.getElementById('rec-btn'); if (!btn) return;
     const show = (on) => btn.setAttribute('aria-pressed', on ? 'true' : 'false');
@@ -635,10 +557,10 @@
       } catch (err) { alert(`The recorder didn't answer: ${err}`); } finally { btn.disabled = false; }
     });
   })();
-  // A live update that moves a thread drops the focus from a box you are
-  // typing in, in Safari (it has no moveBefore), with no blur: what you
-  // typed stays, the cursor doesn't. Put the cursor back where it was. A
-  // blur you make yourself clears this (n2 #12181).
+  // In Safari, which has no moveBefore, a live update that moves a thread
+  // drops the focus from the box you are typing in, with no blur. What you
+  // typed stays and the cursor doesn't, so it is put back. A blur you make
+  // yourself clears this (n2 #12181).
   (() => {
     let kept = null, at = [0, 0];
     const note = () => { if (kept && document.activeElement === kept) at = [kept.selectionStart, kept.selectionEnd]; };
@@ -651,8 +573,7 @@
       kept.focus({preventScroll: true}); kept.setSelectionRange?.(...at);
     }).observe(document.body, {childList: true, subtree: true});
   })();
-  // Slide up: whatever gets the leaving class fades and lifts while its
-  // height, margins and padding close, in 140ms, so what is below glides up
+  // An element given the leaving class closes up, so what is below glides
   // into its place. It stays closed until the live update removes it.
   (() => {
     const MS = 140;
@@ -662,8 +583,8 @@
       el.dataset.leaving = '1';
       const cs = getComputedStyle(el);
       const ms = reduced ? 0 : MS;
-      // The gap closes on a smooth standard curve; the fade and lift ease out
-      // and finish in the first 60%, so the card is gone before the gap is.
+      // The fade and lift finish in the first 60%, so the card is gone
+      // before its gap closes.
       el.animate([
         {height: el.offsetHeight + 'px', marginTop: cs.marginTop, marginBottom: cs.marginBottom, paddingTop: cs.paddingTop, paddingBottom: cs.paddingBottom},
         {height: '0px', marginTop: '0px', marginBottom: '0px', paddingTop: '0px', paddingBottom: '0px'},
@@ -671,7 +592,7 @@
       el.animate([{opacity: 1, transform: 'none'}, {opacity: 0, transform: 'translateY(-0.5rem)'}],
         {duration: ms * 0.6, easing: 'cubic-bezier(0, 0, 0.2, 1)', fill: 'forwards'});
     };
-    // The whole body, so what the nav shows slides with the page.
+    // The whole body is watched, so what the nav shows slides too.
     new MutationObserver((ms) => ms.forEach((m) => {
       if (m.type === 'attributes' && m.target.classList.contains('leaving')) slideUp(m.target);
     })).observe(document.body, {attributes: true, attributeFilter: ['class'], subtree: true});
@@ -689,8 +610,6 @@
   import { css, neutral, BASE } from '/static/brand.js?v={{ rev }}';
   const $ = (id) => document.getElementById(id);
   const pop = $('brand-pop'), btn = $('brand'), hue = $('brand-hue'), chroma = $('brand-chroma');
-  // this installation's name, kept on the stream (n3 #1285): saved on Enter
-  // or on leaving the field, and shown at once in the top bar and the tab
   const nameIn = $('brand-name-input'), saveName = () => {
     const v = nameIn.value.trim(), a = $('brand-name');
     if (!v || v === a?.textContent) return;
@@ -698,15 +617,13 @@
   };
   nameIn?.addEventListener('change', saveName);
   nameIn?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); saveName(); } });
-  // The host's brand, as the page came with it; then as last saved here.
   let host = {{ brand_pick | safe }};
   const saved = () => host;
-  // A brand this browser kept from before the host kept it: given to the
-  // host if it has none, then dropped here (after save is defined, below).
+  // A brand this browser kept from before the host kept one goes to the
+  // host if it has none, and is then dropped here.
   let kept = null;
   try { kept = JSON.parse(localStorage.getItem('brand') || 'null'); localStorage.removeItem('brand'); localStorage.removeItem('brand-css'); } catch {}
   const note = (t) => { $('brand-saved').textContent = t; };
-  // Saved to the host on letting go of a slider, or on "stellar's own".
   const save = async (b) => {
     note('saving');
     try {
@@ -741,12 +658,9 @@
 </script>
 {% block scripts %}{% endblock %}
 <script>
-  // Copy buttons on every code block, as in the todomvc notes pages: each
-  // <pre> sits in a <figure> with a copy <button> top right (styled by
-  // notes.css). Copies the code, shows a check for a moment; if the
-  // clipboard is refused, selects the code so it can be copied by hand.
-  // Done here rather than per page, and kept up to date for code blocks a
-  // page adds later (the time page's evidence panel).
+  // Copy buttons on every code block, added here rather than per page and
+  // kept up to date for code blocks a page adds later. When the clipboard
+  // is refused, the code is selected so it can be copied by hand.
   (() => {
     const copyIcon = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
     const check = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>';
@@ -777,13 +691,8 @@
   })();
 </script>
 <script>
-  // Sortable tables (n3 #2013, from n2 #7358): a click on a table's header
-  // sorts its rows by that column, and a second click reverses them. The
-  // sort happens here in the page, for this viewer only, and lasts until
-  // the column holding the table is next drawn. A column whose cells start
-  // with a number, a price ($159, CA$159, US$309.99) or a date sorts by
-  // value, a range by its largest; any other by its text. A cell with no
-  // value ("not found", empty) goes last.
+  // Sortable tables (n3 #2013, from n2 #7358). The sort is this viewer's
+  // only, and lasts until the column holding the table is next drawn.
   (() => {
     const blank = (t) => !t || /^(not found|not stated|not checked|n\/a|-|unknown)$/i.test(t);
     const value = (t) => {
@@ -811,7 +720,6 @@
     });
   })();
 </script>
-{#- a page's own module, after the rest (n3's push.js) #}
 {%- if page_script %}<script type="module" src="{{ page_script }}"></script>{% endif %}
 </body>
 </html>

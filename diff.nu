@@ -1,13 +1,10 @@
-# Two documents compared (n3 #2716): their clips paired, by heading and
-# then by order, and in each changed pair the words taken out and put in,
-# marked where they stand. A clip in only one of the two shows whole,
-# marked taken out or put in. git diff finds every difference: between
-# the clips, the blocks of a pair, and the words of a pair of blocks.
+# Two documents compared (n3 #2716). Their clips are paired by heading and
+# then by order, and git diff finds every difference: between the clips,
+# between the blocks of a pair, and between the words of a pair of blocks.
 use view.nu [clip-html esc-html]
 
-# How b differs from a, an item at a time: {op: same|del|ins, a?, b?},
-# with each item's index on its side. An item is a line to git diff, so
-# a newline in one is kept apart as \u{1}.
+# An item is a line to git diff, so a newline inside one is kept apart as
+# \u{1}.
 def seq-diff [a: list<string>, b: list<string>]: nothing -> list<record> {
   let fa = mktemp -t n3diff.XXXXXX
   let fb = mktemp -t n3diff.XXXXXX
@@ -26,8 +23,6 @@ def seq-diff [a: list<string>, b: list<string>]: nothing -> list<record> {
   } | get ops
 }
 
-# The ops as pairs: {a, b, same} for an item on both sides, the items of a
-# changed run paired in order, and {a} or {b} for one left over.
 def pairs [ops: list]: nothing -> list<record> {
   let flush = {|s|
     let n = [($s.dels | length) ($s.inss | length)] | math min
@@ -44,9 +39,8 @@ def pairs [ops: list]: nothing -> list<record> {
   do $flush $s
 }
 
-# A clip's Markdown as blocks: {kind, prefix, text, raw}. A fence or a
-# table is one block, kept whole; a heading, a list item, a quote and a
-# paragraph have their words compared.
+# A fence or a table is one block, kept whole. A heading, a list item, a quote
+# and a paragraph have their words compared.
 def blocks []: string -> list<record> {
   let push = {|s| if $s.cur == null { $s.out } else { $s.out | append $s.cur } }
   let s = $in | lines | reduce --fold {out: [] cur: null fence: false} {|l, s|
@@ -83,14 +77,13 @@ def blocks []: string -> list<record> {
   }
 }
 
-# Marks, kept as characters Markdown leaves alone, then made tags once
-# the Markdown is drawn: a run taken out, and a run put in.
+# The marks are characters Markdown leaves alone, made tags once the Markdown
+# is drawn.
 const DEL = ["\u{E000}" "\u{E001}"]
 const INS = ["\u{E002}" "\u{E003}"]
 
 def words []: string -> list<string> { parse -r '(?<t>\[[^\]]*\]\([^)]*\)|`[^`]*`|\S+)' | get t }
 
-# Two blocks' words, as one text with the runs taken out and put in marked.
 def word-diff [a: string, b: string]: nothing -> string {
   let wa = $a | words
   let wb = $b | words
@@ -101,9 +94,7 @@ def word-diff [a: string, b: string]: nothing -> string {
   } | str join " "
 }
 
-# A clip's text, its words marked against the clip it's paired with, as
-# Markdown with the marks, and the blocks kept whole that it puts in place
-# of N3DIFFBLOCK<n>.
+# Blocks kept whole are drawn separately and put in place of N3DIFFBLOCK<n>.
 def clip-diff [a: string, b: string]: nothing -> record {
   let ba = $a | blocks
   let bb = $b | blocks
@@ -131,7 +122,6 @@ def clip-diff [a: string, b: string]: nothing -> record {
   {md: $md kept: $kept}
 }
 
-# The marks made tags, and each block kept whole drawn in its place.
 def marked-html [d: record]: nothing -> string {
   let html = $d.md | clip-html | str replace -a $DEL.0 "<del>" | str replace -a $DEL.1 "</del>" | str replace -a $INS.0 "<ins>" | str replace -a $INS.1 "</ins>"
   $d.kept | enumerate | reduce --fold $html {|e, h|
@@ -139,12 +129,9 @@ def marked-html [d: record]: nothing -> string {
   }
 }
 
-# Each clip of the two documents, paired: {change: same|changed|added|removed,
-# a?, b? (the clips' ids), text (the newer clip's), html}. A clip's key for pairing is its first line,
-# its heading where it has one.
 # Two clips paired by order alone count as one changed clip only when they
-# share at least half the words of the longer; otherwise one was taken out
-# and another put in.
+# share at least half the words of the longer. Otherwise one was taken out and
+# another put in.
 export def stack-diff [a: list<record>, b: list<record>]: nothing -> list<record> {
   let key = {|c| $c.text | str trim | lines | get 0? | default "" }
   let alike = {|x, y|
@@ -169,8 +156,7 @@ export def stack-diff [a: list<record>, b: list<record>]: nothing -> list<record
   }
 }
 
-# A document as a comparison reads it, {id, name, clips: [{id, text}]};
-# null when there is none. A made-up clip (/design) carries its text.
+# A made-up clip on /design carries its text.
 export def side [b: record, i: any]: nothing -> any {
   let st = $b.stacks | get -o ($i | into string)
   if $st == null { return null }
@@ -178,10 +164,7 @@ export def side [b: record, i: any]: nothing -> any {
   {id: $st.id name: $st.name clips: ($clips | each {|c| {id: $c.id text: (if $c.text? != null { $c.text } else { .cas $c.hash | default "" | into string })} })}
 }
 
-# Two documents compared (n3 #2716), as clip cards each drawn by doc: each
-# pair of clips with the words taken out struck through and the words put
-# in marked, and a clip in only one of them whole, said to be taken out or
-# put in. A made-up clip (/design) has an id past any real one.
+# A made-up clip on /design has an id past any real one.
 export def cards [a: record, b: record, doc: closure]: nothing -> list<string> {
   let word = {changed: "changed clip" same: "clip" added: "clip put in" removed: "clip taken out"}
   stack-diff $a.clips $b.clips | each {|p|

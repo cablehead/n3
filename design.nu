@@ -1,20 +1,17 @@
-# /design: every component of the board, each drawn from a made-up board
-# with no real data, to get a feel for it (as http-nu's 2048 example keeps
-# one). A story is a list of frames, folded by fold.nu's own step into a
-# board that serve.nu draws with the same code as the live page, so a
-# story can't drift from the board. Everything on the board is composed
-# of components shown here; a new one is added here first (n3 #635).
-#
-# Adding a component: a catalog entry, and its stories in `stories`.
+# /design: every component of the board, each drawn from a made-up board (n3
+# #635). A story is a list of frames, folded by fold.nu's own step into a
+# board that serve.nu draws with the same code as the live page, so a story
+# can't drift from the board. A new component is added here first, as a
+# catalog entry and its stories.
 
 use fold.nu
 use view.nu
 
 const HERE = path self .
 
-# A boundary object's lint, as the card check runs it (engine.nu, n3 #1294):
-# its comment and its def, read from the file, so /design shows the code
-# that runs today.
+# /design shows each lint the card check runs (engine.nu, n3 #1294) as its
+# comment and its def, read from the file, so it shows the code that runs
+# today.
 def lint-code [kind: string]: nothing -> string {
   let src = open --raw ($HERE | path join engine.nu)
   let at = $src | str index-of $"\ndef lint-($kind) "
@@ -25,9 +22,6 @@ def lint-code [kind: string]: nothing -> string {
   $"<figure class=\"lint\"><figcaption>its lint, run by the card check</figcaption><pre><code>($code | view esc-html)</code></pre></figure>"
 }
 
-# The controls on the clear story: a stand-in connection badge, Clear on
-# the middle column (the page's own leaving class, as on the board), and
-# whether the server's update arrives to remove it.
 const CLEAR_CONTROLS = '<div class="clear-demo bar"><span class="conn" id="demo-conn" data-state="live"><span class="dot"></span><span class="word">live</span></span><button type="button" class="act" id="demo-clear">clear the middle column</button><label><input type="checkbox" id="demo-down"> live stream down</label><button type="button" class="act" id="demo-reset">reset</button></div><script>(() => {
   const cols = () => [...document.querySelectorAll(".clear-demo ~ #niri-cols > .niri-col")];
   const conn = document.getElementById("demo-conn"), down = document.getElementById("demo-down");
@@ -40,7 +34,6 @@ const CLEAR_CONTROLS = '<div class="clear-demo bar"><span class="conn" id="demo-
   document.getElementById("demo-reset").addEventListener("click", () => location.reload());
 })();</script>'
 
-# A card's text using every construct a card renders.
 const MD_SAMPLE = "## A heading
 
 **A card leads with what changes for you, in bold.** Then sentences, with *emphasis*, [a link](https://github.com/cablehead/n3), and inline `code` for a flag or a file.
@@ -105,7 +98,6 @@ export const CATALOG = [
   {slug: "settings" title: "settings" desc: "settings: one card per section, each setting named on the left with its control on the right, two cards to a row when there's room."}
 ]
 
-# Times a story's cards were sent: minutes before now.
 def ago [min: int]: nothing -> string { (date now) - ($min * 1min) | date to-timezone UTC | format date "%Y-%m-%dT%H:%M:%S%.3fZ" }
 
 def req [text: string, min: int, --re: int, --from: int, --page: string = "", --diff: string = "", --images: list = []]: nothing -> record {
@@ -116,8 +108,8 @@ def resp [task: int, text: string, min: int, --status: string = "done", --steps:
 }
 def step-list [labels: list, done: int]: nothing -> list { $labels | enumerate | each {|e| {label: $e.item done: ($e.index < $done)} } }
 
-# A story's frames, given the id its board starts from (b): ids in a story
-# are b + 1, b + 2, ... in the order its frames make cards, clips and stacks.
+# Ids in a story are b + 1, b + 2, ... in the order its frames make cards,
+# clips and stacks.
 export def stories [slug: string]: nothing -> list {
   match $slug {
     "moving" => [
@@ -191,8 +183,6 @@ export def stories [slug: string]: nothing -> list {
         (req "How are the two documents laid out?" 9)
         (resp ($b + 1) "Each document is a column of its clips:\n\n```mermaid\nflowchart TB\n  A[\"Routes\"] --> B[\"Brand\"] --> C[\"Links\"]\n```\n\n```mermaid\nflowchart TB\n  D[\"How a thread gets into a stack\"] --> E[\"Link types\"]\n```\n\nThe change's new lines, by file:\n\n```mermaid\ntreemap-beta\n\"Daemon\"\n  \"peer.rs\": 222\n  \"accept.rs\": 76\n\"Tests\"\n  \"live.rs\": 179\n```" 7)
       ] }}
-      # each boundary object a card is made of, with the lint the card check
-      # runs on it before a card is posted (n3 #1272, #1294)
       {label: "prose: whole sentences that say the thing" html: (lint-code prose)}
       {label: "a table: every cell a value" html: (lint-code tables)}
       {label: "a table: a click on a header sorts by that column, and a second click reverses it" frames: {|b| [
@@ -200,8 +190,6 @@ export def stories [slug: string]: nothing -> list {
         (resp ($b + 1) "| tablet | price | weight |\n|---|---|---|\n| Manta | US$459 | 375 g |\n| Nomad | US$329 | 266 g |\n| Kindle Scribe | about US$500 | 400 g |\n| Paper Pro Move | not found | 230 g |" 6)
       ] }}
       {label: "a diagram: one the board can draw" html: (lint-code diagram)}
-      # a treemap: a diagram of what a total is made of, each part a box
-      # sized by its share, nested by group (n3 #2579)
       {label: "a treemap: what a total is made of, a box for each part, sized by its share" frames: {|b| [
         (req "Where do this change's 1,200 new lines come from?" 8)
         (resp ($b + 1) "**Half of the new lines are tests: the server's new module comes with its own.**\n\n```mermaid\ntreemap-beta\n\"Server\"\n    \"sync.rs\": 310\n    \"store.rs\": 140\n    \"protocol.rs\": 60\n\"Tests\"\n    \"sync_tests.rs\": 420\n    \"store_tests.rs\": 180\n\"App\"\n    \"SyncView.swift\": 70\n\"Docs\"\n    \"README.md\": 20\n```" 6)
@@ -232,8 +220,6 @@ export def stories [slug: string]: nothing -> list {
         {topic: "n3.stack" meta: {name: "Keys, rewritten" clips: [($b + 4) ($b + 5)] at: (ago 20)}}
         {topic: "n3.stack" meta: {name: "Keys, rewritten against Keys" clips: [] of: {diff: [($b + 3) ($b + 6)]} at: (ago 10)}}
       ] }}
-      # a pull request's document as clips, one for each file's diff: its
-      # treemap's boxes link to them (n3 #2650)
       {label: "a pull request's document: a box in its treemap links to that file's diff, a clip of its own" frames: {|b| [
         {topic: "n3.clip" meta: {type: "Markdown" text: $"## New lines by file\n\n```mermaid\ntreemap-beta\n\"Server\"\n    \"[sync.rs]\(/($b + 4)/($b + 2)\)\": 310\n\"Tests\"\n    \"[sync_tests.rs]\(/($b + 4)/($b + 3)\)\": 420\n```" at: (ago 30)}}
         {topic: "n3.clip" meta: {type: "Markdown" text: "```diff\ndiff --git a/src/sync.rs b/src/sync.rs\n--- a/src/sync.rs\n+++ b/src/sync.rs\n@@ -1,3 +1,4 @@\n use crate::store;\n+use crate::protocol;\n```" at: (ago 30)}}
@@ -250,7 +236,6 @@ export def stories [slug: string]: nothing -> list {
         {topic: "n3.clip" meta: {type: "html" text: "**[xs PR #214](https://github.com/cablehead/xs/pull/214): docs: the page's contents on the right of a wide window**\n\nTry it: on a preview of its branch, in a window over 1300 px wide.\n\n<p data-pr=\"xs #214\" data-state=\"open\" data-checks=\"running\"><span class=\"badge st-info\">open</span> <span class=\"added\">+48</span> <span class=\"removed\">&minus;3</span></p>\n\n- Checks: <span class=\"badge st-ok\">5 passed</span> <span class=\"badge st-info\">2 running</span>\n- Branch: `docs-toc`, into `main`" at: (ago 10)}}
         {topic: "n3.stack" meta: {name: "xs #214 docs: the page's contents on the right" clips: [($b + 1)] at: (ago 10)}}
       ] }}
-      # a timeline, as a day report draws one (n3 #2885)
       {label: "a timeline in a clip: a row for each thread, a dot for each thing sent to it, a tangent indented under the thread it came from, a rule between chains" frames: {|b| [
         {topic: "n3.clip" meta: {type: "html" text: r#'<h2>A morning on the board</h2>
 <div class="timeline">
@@ -266,7 +251,6 @@ export def stories [slug: string]: nothing -> list {
         {topic: "n3.stack" meta: {name: "Day reports" clips: [($b + 1)] at: (ago 10)}}
       ] }}
     ]
-    # the PR states clip, moved here from the pr card document (n3 #1331)
     "pr-card" => [
       {label: "a pull request's document: its status clip, a treemap of its new lines by file, then a clip for each file's diff, which its box links to" frames: {|b| [
         {topic: "n3.clip" meta: {type: "html" text: "**[yoke PR #6](https://github.com/cablehead/yoke/pull/6): deps: bump the lockfile**\n\n<p data-pr=\"yoke #6\" data-state=\"ready\"><span class=\"badge st-ok\">ready to merge</span> <span class=\"added\">+20</span> <span class=\"removed\">&minus;18</span></p>\n\n- Branch: `deps-work`, into `main`" at: (ago 10)}}
@@ -282,7 +266,6 @@ export def stories [slug: string]: nothing -> list {
         {topic: "n3.clip" meta: {type: "html" text: "**[xs PR #221](https://github.com/cablehead/xs/pull/221): docs: link previews carry a hash**\n\n<p data-pr=\"xs #221\" data-state=\"merged\"><span class=\"badge st-info\">merged</span> <span class=\"added\">+5</span> <span class=\"removed\">&minus;4</span></p>\n\n- Branch: `docs-work`, into `main`" at: (ago 10)}}
         {topic: "n3.stack" meta: {name: "xs pull requests" clips: [($b + 1) ($b + 2) ($b + 3) ($b + 4)] at: (ago 10)}}
       ] }}
-      # the lint the card check runs on a status clip (engine.nu, n3 #1266)
       {label: "a status clip's lint: its one badge is its state's" html: (lint-code pr)}
       {label: "a PR's states, each with its badge" frames: {|b| [
         {topic: "n3.clip" meta: {type: "html" text: r#'<h2>PR states</h2>
@@ -306,8 +289,8 @@ export def stories [slug: string]: nothing -> list {
         {topic: "n3.stack" meta: {name: "the pr card" clips: [($b + 1)] at: (ago 10)}}
       ] }}
     ]
-    # Clear's two outcomes (n3 #1498): the page's own leaving style, then the
-    # server's removal; the controls stand in for the stream and the server
+    # Clear's two outcomes (n3 #1498). The controls stand in for the stream
+    # and the server.
     "far" => [
       {label: "eight threads, the screen on the oldest: the two newest, more than 5 columns away, are empty" around: {|b| $"($b + 1)"} frames: {|b| [
         (req "Which browsers support anchor positioning?" 80)
@@ -419,12 +402,10 @@ export def stories [slug: string]: nothing -> list {
         (req "The tabs jump when I press l; watch the strip at the top." 5 --images ["/static/design-take/screen.mp4"])
       ] }}
     ]
-    # the box itself, drawn by view.nu's send-box, posting nowhere
     "send-box" => [
       {label: "a new request: what New (N) opens" html: $'<div class="request-area" (view busy-area designnew)>(view send-box designnew "/followup/900000" "New request")</div>'}
       {label: "a follow-up, under a finished thread" html: (view send-box designfu "/followup/900000" "Follow up on this")}
     ]
-    # the component itself, drawn by view.nu's settings, with Stacks2's settings in it
     "settings" => [
       {label: "a panel's settings: a slider, toggles, and a list with its actions" html: (view settings [
         {name: "Panel" rows: [{name: "opacity" html: '<input type="range" min="50" max="100" value="98"> 98%'}]}
@@ -472,7 +453,6 @@ export def stories [slug: string]: nothing -> list {
   }
 }
 
-# The filter stories: each the address's filter, as serve.nu reads it.
 export const FILTERS = [
   {label: "the usual board: not cleared, not stashed" q: "-cleared,-stashed"}
   {label: "a tag picked: n3's threads and documents, stashed ones too" q: "n3,-cleared"}
@@ -481,12 +461,10 @@ export const FILTERS = [
   {label: "no filter: every thread and document" q: ""}
 ]
 
-# A board from a story's frames, its ids starting after b. A clip carries
-# its text, as no store holds it.
+# A clip carries its text, as no store holds it.
 export def board [b: int, frames: list]: nothing -> record {
   $frames | reduce --fold (fold empty | update n $b) {|f, acc|
     let next = $acc | fold step ($f | insert hash null)
-    # a clip's versions carry their text too, the newest last
     let k = if $f.topic == "n3.clip" { $next.n | into string } else if $f.topic == "n3.clip.update" { $f.meta.id | into string } else { null }
     if $k == null { $next } else { $next | update clips { update $k { let c = $in; let vs = $c.versions? | default [{}]; $c | upsert text $f.meta.text | upsert versions ($vs | update (($vs | length) - 1) { upsert text $f.meta.text }) } } }
   }

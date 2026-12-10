@@ -1,10 +1,7 @@
-{#- One column of the board: a thread (its cards, oldest first, its actions
-    under the newest) or a document (its title over its clips). Rendered
-    with col, it draws that one column, as the columns actor stores it;
-    serve.nu joins the rows into the board. -#}
+{#- One column of the board, a thread or a document, as the columns actor
+    stores it. serve.nu joins the rows into the board. -#}
 {%- from "cards.html" import card %}
-{#- a finished or waiting thread's follow up, sleep and clear, under its last card;
-    a moving one's follow up, queued for the engine -#}
+{#- A moving thread's follow up is queued for the engine. -#}
 {%- macro thread_acts(t) %}
 {%- if t.lane in ["finished", "snoozed"] and not t.asleep_ask %}
 <div class="sv-thread-acts" id="sv-acts-{{ t.request.id }}" data-thread="{{ t.request.id }}" {{ t.area | safe }}>
@@ -30,20 +27,21 @@
 {%- endmacro %}
 {%- macro column(col) %}
 {%- if col.kind == "stack" %}{% set s = col.s %}
-{#- a stack (n2 #13155): its clips in order, a document; each clip edits in
-    place (Cmd+Enter), saved over it -#}
+{#- A document (n2 #13155): each clip edits in place (Cmd+Enter), saved
+    over it. -#}
 <section class="niri-col stack-col" id="nc-s{{ s.id }}" data-thread="s{{ s.id }}" data-ms="{{ col.ms }}" data-lane="stack" data-n="{{ s.n }}" data-tags="{{ s.tags | join(' ') }}">
 <p class="stack-head" id="sh-{{ s.id }}"><b>{{ s.name }}</b> <span>document #s{{ s.id }}, {{ s.n }} clip{{ "" if s.n == 1 else "s" }}{% if s.of %}, <a href="/{{ s.of.ids[1] }}">{{ s.of.b }}</a> against <a href="/{{ s.of.ids[0] }}">{{ s.of.a }}</a>{% endif %}</span>{% for g in s.tags %} <a class="badge tag" href="/?f={{ g }}{% if g != "cleared" %},-cleared{% endif %}" title="the threads and documents tagged {{ g }}, stashed ones too">{{ g }}</a>{% endfor %}{% if s.hold %} <span class="badge">{{ s.hold }}</span>{% endif %}</p>
 <div class="stack-clips{% if s.of %} stack-diff{% endif %}">{%- for h in s.clips %}{{ h | safe }}{% endfor %}</div>
 </section>
 {%- else %}{% set t = col.t %}
 <section class="thread niri-col" id="nc-{{ t.request.id }}" data-thread="{{ t.request.id }}" data-ms="{{ col.ms }}" data-lane="{{ t.lane }}" data-n="{{ t.responses | length }}"{% if t.stack %} data-stack="{{ t.stack }}"{% endif %} data-tags="{{ t.tags | join(' ') }}">
-{#- its head, as a document's: its name, then the documents it is in (n3 #389) and its tags;
-    K from the first card picks it, and with it the whole thread (n3 #2865) #}
+{#- A thread's head, as a document's: its name, the documents it is in
+    (n3 #389) and its tags. K from the first card picks it, and with it the
+    whole thread (n3 #2865). #}
 <p class="stack-head" id="sh-{{ t.request.id }}"><b>{{ t.title }}</b> <span>{% if t.request.shared %}{{ t.responses | length }} share{{ "" if (t.responses | length) == 1 else "s" }}{% else %}thread #{{ t.request.id }}, {{ (t.responses | length) + 1 }} card{{ "" if not t.responses else "s" }}{% endif %}</span> {% for k in t.stack_links %}<span class="badge fork">in document <a href="/{{ k.id }}">{{ k.name }}</a></span> {% endfor %}{% for g in t.tags %}<a class="badge tag" href="/?f={{ g }}{% if g != "cleared" %},-cleared{% endif %}" title="the threads and documents tagged {{ g }}, stashed ones too">{{ g }}</a> {% endfor %}{% if t.hold %}<span class="badge">{{ t.hold }}</span>{% endif %}</p>
 <div class="thread-cards">
-{#- the Shared stack shows its shares alone: its first card only names it,
-    and nobody writes in it (n3 #3307) #}
+{#- The Shared stack shows its shares alone: its first card only names
+    it, and nobody writes in it (n3 #3307). #}
 {%- for c in (t.before or []) + ([] if t.request.shared else [t.request]) + t.responses %}{{ card(c) }}{% endfor %}
 {%- if not t.request.shared %}{{ thread_acts(t) }}{% endif %}</div></section>
 {%- endif %}

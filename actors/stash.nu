@@ -1,14 +1,10 @@
-# The stash actor (n3 #531): a stash with a condition ends when the
-# condition is met, as a frame: "stashed off" for it, with why. The board
-# only reacts to that frame, as to any other.
-#
-#   until  a time, in ms: checked on each pulse
-#   after  a task: ends when that task next gets its finished card
-#   and a new card in the stashed thread ends its stash too
-#
-# It reads the store from the start to learn the stashes. What ended while
-# it replayed is only marked, and written once it is live (xs.threshold),
-# so a stash that ended while n3 was down still comes off.
+# The stash actor (n3 #531) ends a stash with a condition when the condition
+# is met, with a "stashed off" frame that says why. until is a time in ms,
+# checked on each pulse. after is a thread, and the stash ends when that
+# thread next gets its finished card. A new card in the stashed thread ends
+# its stash too. The actor reads the store from the start to learn the
+# stashes. What ended while it replayed is written once it is live
+# (xs.threshold), so a stash that ended while n3 was down still comes off.
 {
   start: "first"
   pulse: 60000
@@ -17,7 +13,6 @@
     let s = $state | default {live: false holds: {}}
     let m = $frame.meta? | default {}
     let now = date now | into int | $in // 1_000_000
-    # mark a stash ended; once live, write it and forget it
     let end = {|s, k, why|
       if $s.live { .append n3.tag --meta {target: $k tag: stashed on: false why: $why} | ignore; $s | update holds { reject -o $k } } else { $s | update holds { update $k { insert ended $why } } }
     }
@@ -30,7 +25,6 @@
       "n3.sleep" => { do $stash $s ($m.task | into string) true ($m.until? | default "" | into string) "" }
       "n3.wake" => { $s | update holds { reject -o ($m.task | into string) } }
       "n3.request" => {
-        # a follow-up: its task is moving again, and a stash on it ends
         let k = $m.re? | default "" | into string
         if $k != "" and $k in $s.holds { do $end $s $k "a new card" } else { $s }
       }
@@ -42,7 +36,6 @@
       }
       _ => { $s }
     }
-    # live: write what ended while replaying, and any stash whose time has come
     let s = if not $s.live { $s } else {
       $s.holds | transpose k h | reduce --fold $s {|r, acc|
         let due = if $r.h.until == "" { false } else { ($r.h.until | into int) <= $now }

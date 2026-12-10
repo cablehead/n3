@@ -1,15 +1,16 @@
-// The brand: the neutral family (the page background and every grey) moved
-// to a new hue and strength, worked out the way stellar.css's own values
-// are. Measured from stellar.css: its 12 steps are a fixed lightness ramp,
-// and each step's -on and -dim text colours sit at a fixed APCA contrast on
-// that step (-dim at about Lc 65, the body-text line, -on near the most the
-// step allows). Dark mode is the same 12 colours in reverse. So a new brand
+// The brand moves the neutral family (the page background and every grey) to
+// a new hue and strength, worked out the way stellar.css's own values are.
+// Measured from stellar.css, its 12 steps are a fixed lightness ramp, and
+// each step's -on and -dim text colours sit at a fixed APCA contrast on that
+// step: -dim at about Lc 65, the body-text line, and -on near the most the
+// step allows. Dark mode is the same 12 colours in reverse. So a new brand
 // keeps the ramp, moves hue and chroma, and solves each text colour for
 // stellar's contrast at its step.
 
-// Stellar's neutral family, light mode, from stellar.css: L, C, H of each
-// step, of its -on and of its -dim, and the APCA Lc stellar's -on and -dim
-// reach on it (sign: + dark text on a light step, - light text on a dark one).
+// Stellar's neutral family in light mode, from stellar.css: the L, C and H of
+// each step, of its -on and of its -dim, and the APCA Lc stellar's -on and
+// -dim reach on it. A + is dark text on a light step, and a - light text on a
+// dark one.
 export const STELLAR = [
   {bg: [0.95637, 0.0107, 189.821], on: [0.30783, 0.0136, 196.466], dim: [0.54098, 0.0109, 196.835], lc_on: 91.1, lc_dim: 66.3},
   {bg: [0.94359, 0.0118, 190.437], on: [0.27926, 0.014, 188.906], dim: [0.52277, 0.0122, 196.785], lc_on: 90.5, lc_dim: 66.1},
@@ -24,10 +25,9 @@ export const STELLAR = [
   {bg: [0.19129, 0.0133, 196.093], lc_on: -93.5, lc_dim: -65.0},
   {bg: [0.17653, 0.015, 188.035], lc_on: -93.9, lc_dim: -65.4},
 ];
-// Stellar's own neutral: what the sliders start from.
 export const BASE = {hue: 192, chroma: 0.0121};
 
-// OKLCH to sRGB (0..1 each, clipped to the gamut by lowering chroma).
+// Out of gamut, chroma is lowered until the colour fits.
 const toLinear = ([L, C, H]) => {
   const h = (H * Math.PI) / 180, a = C * Math.cos(h), b = C * Math.sin(h);
   const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
@@ -43,7 +43,7 @@ export const srgb = ([L, C, H]) => {
 };
 export const hex = (lch) => '#' + srgb(lch).map((x) => Math.round(x * 255).toString(16).padStart(2, '0')).join('');
 
-// APCA 0.0.98G: the Lc of text on a background, both sRGB 0..1.
+// APCA 0.0.98G.
 const ys = ([r, g, b]) => { const y = 0.2126729 * r ** 2.4 + 0.7151522 * g ** 2.4 + 0.072175 * b ** 2.4; return y > 0.022 ? y : y + (0.022 - y) ** 1.414; };
 export const apca = (text, bg) => {
   const yt = ys(text), yb = ys(bg);
@@ -51,8 +51,6 @@ export const apca = (text, bg) => {
   const s = (yb ** 0.65 - yt ** 0.62) * 1.14; return s > -0.1 ? 0 : (s + 0.027) * 100;
 };
 
-// The text colour, at hue h and chroma c, that reaches Lc on bg: a search
-// over its lightness, dark text for a positive Lc, light for a negative.
 const solve = (bg, lc, c, h) => {
   const b = srgb(bg);
   let lo = lc > 0 ? 0 : bg[0], hi = lc > 0 ? bg[0] : 1;
@@ -63,9 +61,8 @@ const solve = (bg, lc, c, h) => {
   return lc > 0 ? [lo, c, h] : [hi, c, h];
 };
 
-// Every neutral token for a hue and chroma: {light: {...}, dark: {...}},
-// names without the leading --. Each step keeps stellar's lightness and its
-// small hue and chroma differences, moved by the same amount.
+// Each step keeps stellar's lightness and its small hue and chroma
+// differences, moved by the same amount.
 export const neutral = ({hue, chroma}) => {
   const dh = hue - BASE.hue, k = chroma / BASE.chroma;
   const steps = STELLAR.map((s) => {
@@ -82,8 +79,7 @@ export const neutral = ({hue, chroma}) => {
   return {light, dark};
 };
 
-// The CSS that applies it, after stellar.css with stellar's own selectors
-// (:root, and :root.dark for the neutrals), so the later rule wins.
+// After stellar.css, with stellar's own selectors, so the later rule wins.
 export const css = (brand) => {
   const {light, dark} = neutral(brand);
   const decl = (t) => Object.entries(t).map(([k, v]) => `--${k}: ${v};`).join(' ');

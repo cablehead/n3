@@ -1,32 +1,29 @@
-# The columns actor (n3 #791): keeps every column of the board drawn, in
-# the in-memory SQLite table n3_cols (columns.nu says what a row holds),
-# so a page never folds the store or draws the whole board itself. It also
-# keeps search's index current, redoing each column it redraws (search.nu).
-#
-# It reads the store from the start, folding each frame as /sse used to.
-# Once live (xs.threshold), it draws every column, then after each event
-# redraws only the columns whose fingerprint changed, and announces them
-# with an ephemeral n3.cols frame, {ids} or {all: true}, which /sse follows
-# to send each open page just those columns. serve.nu fills in N3_DIR.
+# The columns actor (n3 #791) keeps every column of the board drawn, in the
+# in-memory SQLite table n3_cols, so a page never folds the store or draws the
+# whole board itself. It keeps search's index current too, redoing each column
+# it redraws (search.nu). Once live (xs.threshold), it draws every column,
+# then after each event redraws only the columns whose fingerprint changed,
+# and announces them with an ephemeral n3.cols frame, {ids} or {all: true}.
+# /sse follows that frame to send each open page just those columns. serve.nu
+# fills in N3_DIR.
 use N3_DIR/fold.nu
 use N3_DIR/view.nu
 use N3_DIR/columns.nu
 use N3_DIR/search.nu
-# Its fold, kept (n3 #2824): in n3_board for the server's routes, as of the
-# frame it last folded, at; and, once it has read the store, in a file named
-# for the store's first frame, so the next start begins from it and reads
-# only the frames after at. A file from another fold.nu, or whose frame isn't
-# in this store (a copy made before it), is not used.
+# Its fold is kept (n3 #2824) in n3_board for the server's routes, as of the
+# frame it last folded. Once it has read the store, the fold is also kept in a
+# file named for the store's first frame, so the next start reads only the
+# frames after it. A file from another fold.nu, or whose frame isn't in this
+# store, is not used.
 let kept = try { "N3_DIR/local/fold" | path join $"(.cat --limit 1 | get 0.id).json" } catch { null }
 let version = open --raw N3_DIR/fold.nu | hash md5
 let saved = try { let k = open $kept; if $k.fold != $version { null } else { .get $k.at | ignore; $k } } catch { null }
 {
   start: ($saved.at? | default "first")
-  # the closure sees none of the lets above, so what it needs is in its state
+  # The closure sees none of the lets above, so what it needs is in its state.
   initial: {b: ($saved.b? | default (fold empty)) live: false prints: {} at: $saved.at? kept: $kept version: $version}
   run: {|frame, s|
     let tpl = {|| {col: (.mj compile "N3_DIR/templates/column.html") doc: (.mj compile "N3_DIR/templates/doc_card.html")} }
-    # write rows: each replaces the row with its id; the brand is a row too
     let put = {|b, ids|
       let t = do $tpl
       let rows = if $ids == null { columns rows $b $t.col $t.doc } else { columns rows $b $t.col $t.doc --only ($ids | where $it not-in [brand titles]) }
@@ -48,7 +45,6 @@ let saved = try { let k = open $kept; if $k.fold != $version { null } else { .ge
         stor insert --table-name n3_board --data-record {at: $s.at b: ($s.b | to json -r)} | ignore
         if $s.kept != null { try { mkdir ($s.kept | path dirname); {fold: $s.version at: $s.at b: $s.b} | to json -r | save -f $s.kept } catch { null } }
       }
-      # and each thread in no document that has no name yet is named
       for q in ($s.b.cards | values | where re == "" | where {|q| ($s.b.titles? | default {} | get -o ($q.id | into string)) == null }) {
         let k = $q.id | into string
         let ask = try { columns title-ask $s.b $k } catch { null }
@@ -68,14 +64,13 @@ let saved = try { let k = open $kept; if $k.fold != $version { null } else { .ge
       search index $b $ids
       .append n3.cols --ttl ephemeral --meta {ids: $ids} | ignore
     }
-    # a thread in no document that got a settled card is named again, by
-    # the namer actor (n3 #1365)
-    # naming never stops the columns: an ask that fails is skipped
+    # A thread in no document that gets a settled card is named again (n3
+    # #1365). Naming never stops the columns: an ask that fails is skipped.
     let k = try { columns settled $b $frame } catch { null }
     let ask = if $k == null { null } else { try { columns title-ask $b $k } catch { null } }
     if $ask != null { $ask | .append n3.title.want --ttl ephemeral --meta {task: $k old: ($b.titles? | default {} | get -o $k | default "")} | ignore }
-    # and a new thread tagged by its first word is offered the board's
-    # other tags (n3 #3310)
+    # A new thread tagged by its first word is offered the board's other tags
+    # (n3 #3310).
     let t = if $frame.topic == "n3.request" and $frame.meta.re? == null { try { columns tags-ask $b $k } catch { null } } else { null }
     if $t != null { $t.ask | .append n3.tags.want --ttl ephemeral --meta {task: $k tags: $t.tags} | ignore }
     {next: ($s | merge {b: $b prints: $prints at: $frame.id})}

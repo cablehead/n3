@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{ title }}</title>
-{#- light or dark as the board shows it: your toggle, else the system's -#}
+{#- Light or dark as the board shows it: your toggle, else the system's. -#}
 <script>(() => { let o = null; try { o = JSON.parse(localStorage.getItem('n2-mode')); } catch {} const sys = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; document.documentElement.classList.toggle('dark', (o && o.system === sys ? o.mode : sys) === 'dark'); })();</script>
 <link rel="stylesheet" href="/static/stellar.css?v={{ rev }}">
 <link rel="stylesheet" href="/static/notes.css?v={{ rev }}">

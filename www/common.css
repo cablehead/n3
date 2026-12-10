@@ -1,19 +1,15 @@
-/* common.css: the look of what the board and the iPhone both draw (n3
-   #3886): cards and threads, a card's Markdown beyond notes.css (charts,
-   pictures, video, code, diffs), badges, the send box, busy, and the
-   connection's status. What only the board draws is in web.css, what
-   only the iPhone draws in ios.css; the Penstar's look is its own page's
-   (penstar/templates/index.html). A page's own CSS is layout only. */
+/* What the board and the iPhone both draw (n3 #3886). What only the board
+   draws is in web.css, and what only the iPhone draws is in ios.css. The
+   Penstar's look is in its own page, penstar/templates/index.html. A page's
+   own CSS is layout only. */
 
-/* A sketch (```sketch in a card): its HTML drawn in a sandboxed frame,
-   full width, a fixed height you can drag taller. */
+/* A ```sketch block in a card, drawn in a sandboxed frame. */
 iframe.sketch { display: block; width: 100%; height: 22rem; resize: vertical; border: var(--border-width-1, 1px) solid var(--neutral-4); border-radius: var(--radius-2, 6px); background: #fff; margin: .6rem 0; }
-/* The five state colours, and nothing else: grey for rest (neutral, from
-   Stellar), blue processing (info), amber warning (warn), red error (from
-   Stellar), green ok. Each has a background step (2), a header-row step
-   (3), a mark (7, with its text colour 7-on) and a text colour (8), light
-   and dark. Buttons, links and selection are grey: there is no accent
-   beside the five. The design page's colour story shows them. */
+/* Five state colours and nothing else: grey for rest, blue for processing,
+   amber for warning, red for error and green for ok. Each has a background
+   (step 2), a header row (3), a mark (7, with 7-on for its text) and a text
+   colour (8), light and dark. Buttons, links and selection are grey, as there
+   is no accent beside the five. The design page's colour story shows them. */
 :root {
   --info-2: oklch(95% 0.03 250); --info-3: oklch(91% 0.05 250); --info-7: oklch(52% 0.15 255); --info-7-on: #ffffff; --info-8: oklch(45% 0.14 255);
   --warn-1: oklch(98% 0.02 80); --warn-2: oklch(96% 0.04 80); --warn-3: oklch(92% 0.07 80); --warn-7: oklch(62% 0.14 70); --warn-7-on: #1d1d1d; --warn-8: oklch(50% 0.12 65);
@@ -24,29 +20,21 @@ html.dark {
   --warn-1: oklch(21% 0.025 70); --warn-2: oklch(25% 0.04 70); --warn-3: oklch(32% 0.06 70); --warn-7: oklch(75% 0.14 75); --warn-7-on: #0b1513; --warn-8: oklch(84% 0.13 80);
   --ok-2: oklch(24% 0.04 150); --ok-3: oklch(30% 0.06 150); --ok-7: oklch(70% 0.14 150); --ok-7-on: #0b1513; --ok-8: oklch(80% 0.15 150);
 }
-/* No accent: links are the text colour, underlined. */
 main a { color: var(--neutral-1-on); }
 main a:hover { color: var(--neutral-12, var(--neutral-1-on)); text-decoration-thickness: 2px; }
-/* n2's measure: only running text is held to 99ch. The main column,
-   and so tables, code blocks and diagrams, takes the full width of its
-   container (n2 #2095). Here rather than in notes.css, which stays
-   identical to the todomvc copy. */
+/* Only running text is held to a measure. The main column, with its tables,
+   code blocks and diagrams, takes its container's full width (n2 #2095). This
+   is here, not in notes.css, so notes.css stays the same as the todomvc copy. */
 main { max-width: none; }
-/* Tables in cards and documents stay inside their container (n2 #2711):
-   notes.css lets a table scroll sideways, its cells on one line; here
-   cells wrap instead, words to the left. They wrap between words only:
-   breaking anywhere let a narrow column (a task summary) squeeze every
-   cell to a letter per line (n2 #2949). A table whose words cannot fit
-   scrolls sideways instead. */
+/* Tables in cards and documents stay inside their container (n2 #2711). Their
+   cells wrap, between words only: breaking anywhere let a narrow column
+   squeeze every cell to a letter per line (n2 #2949). A table whose words
+   can't fit scrolls sideways. */
 :is(.md, .text) table { display: block; width: fit-content; max-width: 100%; table-layout: auto; overflow-x: auto; }
 :is(.md, .text) :is(th, td) { white-space: normal; overflow-wrap: normal; text-align: left; line-height: var(--font-line-height-1); }
 main :is(p, li, dd, dt, blockquote, h1, h2, h3, h4) { max-width: 99ch; }
 
-/* The send-box component (serve.nu): a text input and Send, the same on
-   every page. */
 .send-box { display: flex; flex-wrap: wrap; gap: 6px; white-space: normal; }
-/* Images in a send box: chips above the input, pulsing while they upload
-   (instant intent), red if the upload failed. */
 .send-chips { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 6px; }
 .send-chips:empty { display: none; }
 .send-chips .chip { position: relative; display: block; }
@@ -57,23 +45,18 @@ main :is(p, li, dd, dt, blockquote, h1, h2, h3, h4) { max-width: 99ch; }
 .send-chips .chip.uploading .plate { animation: busy-pulse 1.1s ease-in-out infinite; }
 .send-chips .chip.failed .plate { border: 2px solid var(--error-7); opacity: 0.5; }
 .send-box .send-chips .chip button { position: absolute; top: -6px; right: -6px; width: 18px; height: 18px; padding: 0; border-radius: 50%; font-size: 12px; line-height: 18px; background: var(--neutral-8); color: var(--neutral-1); }
-/* A box the unsent-text button just took you to, outlined for a moment. */
 .send-box.found { outline: 2px solid var(--neutral-8); outline-offset: 3px; border-radius: 6px; transition: outline-color 1.2s; }
 .send-box.dragging { outline: 2px dashed var(--neutral-6); outline-offset: 3px; border-radius: 6px; }
 .send-box input { flex: 1; min-width: 0; font: inherit; font-size: var(--font-size--1); padding: 6px 10px; border: var(--border-width-1) solid var(--neutral-5); border-radius: 6px; background: var(--neutral-1); color: var(--neutral-1-on); }
 .send-box button { font: inherit; font-size: var(--font-size--1); padding: 6px 12px; border: 0; border-radius: 6px; background: var(--neutral-8); color: var(--neutral-1); cursor: pointer; }
 .send-box input:disabled { opacity: 0.6; }
-/* iOS zooms the page in on any focused field under 16px, and leaves it
-   zoomed: the ask's box and its choices ran off the screen (n2 #7301).
-   On a touch screen the box takes the request box's size. */
+/* iOS zooms the page in on a focused field under 16px and leaves it zoomed,
+   so the ask's box and its choices ran off the screen (n2 #7301). */
 @media (pointer: coarse) { .send-box input { font-size: var(--font-size-0); } }
 .send-box :disabled { cursor: default; }
 
-/* The busy style, the one instant intent look on every page (busy-area in
-   serve.nu): while a send it belongs to is in flight, an area greys and
-   pulses and nothing in it can be clicked. A grey halo reaches past its
-   edge, so nothing shifts. */
-/* Sending: processing, blue, until the answer arrives. */
+/* The one look for a send in flight, on every page. Its halo reaches past the
+   area's edge, so nothing shifts. */
 .busy { background: var(--info-2); box-shadow: 0 0 0 4px var(--info-2); border-radius: 6px; }
 .busy .card, .busy.card { background: var(--info-2); }
 .busy a, .busy button { pointer-events: none; }
@@ -83,23 +66,17 @@ main :is(p, li, dd, dt, blockquote, h1, h2, h3, h4) { max-width: 99ch; }
 }
 @media (prefers-reduced-motion: reduce) { .busy { opacity: 0.7; } }
 
-/* The leaving style (a cleared column, from the page's Clear): clicked away, an area
-   slides up and closes (the script below), and stays gone until the live
-   update removes it. It wins over busy. */
+/* A cleared area closes up and stays closed until the live update removes it.
+   It wins over busy. */
 .leaving, .busy.leaving { pointer-events: none; overflow: hidden; animation: none; }
-/* act (serve.nu): every small text action, follow up, clear, bring back,
-   link or button, looks and hovers the same. */
 .act { font: inherit; font-size: var(--font-size--2); background: none; border: 0; padding: 0; color: var(--neutral-1-dim); text-decoration: underline; text-decoration-thickness: from-font; cursor: pointer; }
 .act:hover, .act:focus-visible { color: var(--neutral-1-on); }
 
-/* badge (design: badges): a small word in a state's colour. */
 .badge { display: inline-block; white-space: nowrap; font-size: var(--font-size--2); font-weight: 600; padding: 0 6px; border-radius: 10px; margin-right: 6px; vertical-align: 1px; }
 .badge.ts-in-flight { background: var(--info-3); color: var(--neutral-1-on); }
 .badge.ts-finished { background: var(--ok-3); color: var(--neutral-1-on); }
 .badge.ts-failed { background: var(--error-3); color: var(--neutral-1-on); }
 
-/* engine now (design: engine now, n2 #5907): the engine's tool calls in a
-   panel over the page, as the brand popover is drawn. */
 #engine-now { position: fixed; top: 64px; right: 16px; z-index: 50; width: min(34rem, calc(100vw - 32px)); max-height: calc(100vh - 64px); overflow-y: auto; padding: 10px 12px; border-radius: 8px; background: var(--neutral-2); color: var(--neutral-2-on); box-shadow: 0 4px 18px rgb(0 0 0 / 0.18); border: var(--border-width-1) solid var(--neutral-4); font-size: var(--font-size--1); }
 #engine-now[hidden] { display: none; }
 .eo-head { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
@@ -114,23 +91,15 @@ main :is(p, li, dd, dt, blockquote, h1, h2, h3, h4) { max-width: 99ch; }
 .eo-time { text-align: right; font-variant-numeric: tabular-nums; }
 .eo-foot { margin: 6px 0 0; color: var(--neutral-2-dim); }
 
-/* Cards, threads and task summaries: the requests page, a card's own page,
-   and the design page's stories, which render the same macros. */
 .thread { margin-bottom: var(--size-2); }
 /* A card has no border or indent of its own: the place it sits gives it its
-   frame (a thread on a card's own page, the requests page's columns). */
+   frame. */
 .card { padding: var(--size--1) var(--size-1); background: var(--neutral-2); }
 /* Only the text keeps its line breaks; the template's own are layout. */
 .card .text { white-space: pre-wrap; }
 /* What a card is shows in its background, never in a coloured edge, and only
-   in the palette's colours (the design page's colour story): your request
-   neutral-2, a response neutral-1, a response still working info (blue:
-   processing), an ask waiting on you warn (amber: it needs you). */
+   in the palette's colours. */
 .card.response { background: var(--neutral-1); }
-/* A document diff (n3 #2716): a clip in only one of the two documents is
-   one put in (ok) or taken out (error); in a changed clip, the words taken
-   out are struck through and the words put in marked, and a fence or table
-   changed whole sits in a block of the same colour. */
 .clip-diff[data-change="added"] .card.response { background: var(--ok-2); }
 .clip-diff[data-change="removed"] .card.response { background: var(--error-2); }
 :is(.stack-diff, .diff-key) del { background: var(--error-3); color: inherit; }
@@ -138,40 +107,33 @@ main :is(p, li, dd, dt, blockquote, h1, h2, h3, h4) { max-width: 99ch; }
 .stack-diff .diff-block { padding: 0 var(--size--1); border-radius: var(--radius-1, 4px); }
 .stack-diff .diff-block[data-change="del"] { background: var(--error-2); text-decoration: line-through; }
 .stack-diff .diff-block[data-change="ins"] { background: var(--ok-2); }
-/* Card header: kind, id and state on the left, how long ago on the right. */
-/* The header is the card's status row: a band across the top, edge to edge
-   inside the card's border, with how long ago at its right. */
 .card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: var(--font-size--1); color: var(--neutral-1-dim);
   margin: calc(-1 * var(--size--1)) calc(-1 * var(--size-1)) var(--size--1); padding: 4px var(--size-1); background: var(--neutral-3); }
-/* In a thread (the requests page, a card's own page): each card framed, and
-   the responses and follow-ups set in under their request. */
 .thread .card { border: var(--border-width-1) solid var(--neutral-4); border-radius: 6px; }
 .thread .card-head { border-bottom: var(--border-width-1) solid var(--neutral-4); border-radius: 5px 5px 0 0; }
-/* A card that is only its head, as a fork nobody has written in: the band
-   is the whole card. */
+/* A card that is only its head, such as a fork nobody has written in. */
 .thread .card-head:only-child { margin-bottom: calc(-1 * var(--size--1)); border-bottom: 0; border-radius: 5px; }
 .thread .card.response, .thread .card.request.followup { margin: 6px 0 0 var(--size-3); }
-/* A card in a document (```card): one answer on its own, framed as in a
-   thread but not set in, since no request sits above it. */
+/* A ```card block in a document is framed as in a thread, but not set in,
+   since no request sits above it. */
 .thread.doc-card { margin: var(--size-1) 0 var(--size-2); }
-.thread.doc-card .card.response { margin: 0; }/* A stack of clips (```stack): the clips down the left, one line each, no
-   boxes; the picked one marked, and open beside them. */
+.thread.doc-card .card.response { margin: 0; }
 .doc .stack { display: grid; grid-template-columns: minmax(10rem, 16rem) minmax(0, 1fr); gap: var(--size-1); align-items: start; margin-block: var(--size-1); outline: none; }
 .doc .stack > ol { list-style: none; margin: 0; padding: 0; }
 .doc .stack > ol > li { padding: 4px 8px; border-radius: 4px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--neutral-1-dim); }
 .doc .stack > ol > li.picked { background: var(--neutral-3); color: var(--neutral-1-on); }
 .doc .stack > div > .clip > .thread.doc-card { margin: 0; }
 .doc .stack > div > .clip { opacity: 0.6; border-radius: var(--size--1); cursor: pointer; }
-/* a clip not picked takes a click as a pick, and nothing inside it does: no hover, no links (n2 #9760) */
+/* A clip that isn't picked takes a click as a pick, so nothing inside it
+   takes one (n2 #9760). */
 .doc .stack > div > .clip:not(.picked) > * { pointer-events: none; }
 .doc .stack > div > .clip.picked { opacity: 1; box-shadow: var(--shadow-2); cursor: auto; }
 @media (max-width: 40rem) { .doc .stack { grid-template-columns: minmax(0, 1fr); } }
 .card-head a { color: inherit; }
 .card-head .who { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 6px; }
 .card-head .badge { margin-right: 0; }
-/* A card's actions and how long ago take the room they need, at any width
-   (a narrow column too, n2 #12760); what the card is wraps beside them.
-   Narrow, the header itself wraps, the actions going under what it is. */
+/* A card's actions and its time take the room they need, even in a narrow
+   column (n2 #12760). What the card is wraps beside them. */
 .card-head .head-right { flex: none; overflow-wrap: normal; }
 @media (max-width: 63.99rem) {
   .card-head { flex-wrap: wrap; }
@@ -180,8 +142,8 @@ main :is(p, li, dd, dt, blockquote, h1, h2, h3, h4) { max-width: 99ch; }
 .waiting, .empty { color: var(--neutral-1-dim); font-size: var(--font-size--1); margin: 6px 0 0 var(--size-3); }
 .empty { margin-left: 0; }
 
-/* After Appleton's agent workspace: greyscale, with red the only accent,
-   kept for "waiting on you". */
+/* After Appleton's agent workspace: greyscale, with red the only accent, kept
+   for "waiting on you". */
 .badge.flight { background: var(--neutral-1); color: var(--neutral-1-on); }
 .badge.needs { background: var(--warn-7); color: var(--warn-7-on); }
 @media (prefers-reduced-motion: no-preference) {
@@ -189,11 +151,8 @@ main :is(p, li, dd, dt, blockquote, h1, h2, h3, h4) { max-width: 99ch; }
   @keyframes pulse { 50% { opacity: 0.25; } }
 }
 
-/* In flight: a mission. Status word and "N of M", a segment per step, then
-   the steps: done struck through, the current one in bold. */
 .card.in-flight { background: var(--info-2); }
 .card.in-flight .card-head { background: var(--info-3); }
-/* settled (n3 #1434): the thread closed, each tangent accounted for */
 .card.settled { background: var(--ok-2); }
 .card.settled .card-head { background: var(--ok-3); }
 .badge.settled { background: var(--ok-7); color: var(--ok-7-on); }
@@ -208,11 +167,8 @@ main :is(p, li, dd, dt, blockquote, h1, h2, h3, h4) { max-width: 99ch; }
 .steps li.done { color: var(--neutral-1-dim); text-decoration: line-through; }
 .steps li.current { font-weight: 600; }
 
-/* An ask: choices as buttons, and always a reply box for anything else.
-   Red edge until answered. */
 .card.ask:not(.answered) { background: var(--warn-2); }
 .card.ask:not(.answered) .card-head { background: var(--warn-3); }
-/* Closed: the same choices as a read-only list, your answer marked. */
 .choices.closed { list-style: none; padding: 0; margin: var(--size--1) 0 0; }
 .choices.closed li, .typed { font-size: var(--font-size--1); padding: 6px 10px; border-radius: 6px; border: var(--border-width-1) solid var(--neutral-4); }
 .choices.closed li.other { color: var(--neutral-1-dim); }
@@ -223,10 +179,9 @@ main :is(p, li, dd, dt, blockquote, h1, h2, h3, h4) { max-width: 99ch; }
 .card .send-box { margin-top: 6px; }
 
 
-/* A follow-up sits in its thread like a reply, marked as yours. */
 .badge.followup { background: var(--neutral-1); color: var(--neutral-1-on); }
-/* a clip's versions in its header (n3 #1108): the arrows step, the label
-   says which one shows; an older one is tinted, so it isn't taken for now */
+/* An older version of a clip is tinted, so it isn't taken for the current one
+   (n3 #1108). */
 .card-head .ver { display: inline-flex; align-items: center; gap: var(--size--2); margin-left: var(--size--1); }
 .card-head .ver .ver-step { padding: 0 var(--size--2); }
 .card-head .ver .ver-label { white-space: nowrap; }
@@ -235,41 +190,33 @@ main :is(p, li, dd, dt, blockquote, h1, h2, h3, h4) { max-width: 99ch; }
 .card.old-version > .text .ver-changes { margin-top: var(--size-0); }
 .card.old-version > .text .ver-changes summary { cursor: pointer; color: var(--neutral-1-dim); font-size: var(--font-size--1); }
 .followup-box { margin: 6px 0 0 var(--size-3); font-size: var(--font-size--1); }
-/* An ask's row of actions (sleep, clear): placed as a finished task's
-   follow-up row is, so both rows sit alike under a task (n2 #7755). */
+/* An ask's row of actions sits as a finished thread's follow-up row does, so
+   both rows sit alike (n2 #7755). */
 .sv-thread-acts > .foot-acts { margin: 6px 0 0; }
-/* Below a finished thread: follow up and clear side by side. */
 .followup-box summary { cursor: pointer; color: var(--neutral-1-dim); width: fit-content; }
-/* Acts side by side under a task (follow up, clear, sleep and its times,
-   wake), in its summary or in a line of their own. */
 .followup-box summary .act + .act, .sv-thread-acts > p > .act + .act { margin-left: var(--size-0); }
 .followup-box .send-box { margin-top: 6px; }
 
-/* clear and bring back: plain links that post. */
 .head-right { display: inline-flex; gap: 10px; align-items: baseline; }
 .thread { scroll-margin-top: var(--size-2); }
 .thread:target > .thread-cards > .card.request { outline: 2px solid var(--neutral-8); }
 .card:target { outline: 2px solid var(--neutral-8); }
 
-/* A response's text is Markdown (serve.nu, response-html): its own
-   paragraphs and lists, so no pre-wrap, and no margin above the first or
-   below the last. */
+/* A response's text is Markdown with its own paragraphs and lists, so it
+   needs no pre-wrap. */
 .card .text.md { white-space: normal; }
 .card .text.md > :first-child { margin-top: 0; }
 .card .text.md > :last-child { margin-bottom: 0; }
 .card .text.md p, .card .text.md ul, .card .text.md ol { margin: 0 0 0.6em; }
-.card .text.back .back-label { color: var(--neutral-1-dim); font-size: var(--font-size--1); }/* A diagram, drawn on the server (serve.nu, svg-diagrams): as wide as its
-   container allows, scrolled sideways rather than squeezed; inverted for
-   dark (hue turned back, so any colour keeps its hue). One that could not
-   be drawn says why, in its own place. The corner button fills the browser
-   window with it, scaled to fit; it or Escape puts it back. */
+.card .text.back .back-label { color: var(--neutral-1-dim); font-size: var(--font-size--1); }/* A diagram drawn on the server scrolls sideways rather than being squeezed.
+   In dark mode it is inverted with its hue turned back, so any colour keeps
+   its hue. */
 figure.diagram { position: relative; margin: var(--size-0, 0.6em) 0; overflow-x: auto; }
 figure.diagram svg { max-width: 100%; height: auto; }
 html.dark figure.diagram svg { filter: invert(0.88) hue-rotate(180deg); }
-/* A pie chart's colours are Stellar's: slice and legend k take
-   --chart-qualitative-k (light and dark sets of their own), so a pie is
-   left out of the dark-mode invert, and its text takes the page's.
-   n3-mermaid leaves a pie's colours to these rules (n3 #780). */
+/* A pie's slices take Stellar's chart colours, which have light and dark sets
+   of their own, so a pie is left out of the dark-mode invert. n3-mermaid
+   leaves a pie's colours to these rules (n3 #780). */
 html.dark figure.diagram svg:has(.pieCircle) { filter: none; }
 figure.diagram .pieTitleText, figure.diagram .legend text { fill: var(--neutral-1-on); }
 figure.diagram .pieOuterCircle { stroke: var(--neutral-1-on); }
@@ -286,10 +233,9 @@ figure.diagram .pieCircle:nth-of-type(9), figure.diagram .legend:nth-child(9 of 
 figure.diagram .pieCircle:nth-of-type(10), figure.diagram .legend:nth-child(10 of .legend) rect { fill: var(--chart-qualitative-10); stroke: var(--chart-qualitative-10); }
 figure.diagram .pieCircle:nth-of-type(11), figure.diagram .legend:nth-child(11 of .legend) rect { fill: var(--chart-qualitative-11); stroke: var(--chart-qualitative-11); }
 figure.diagram .pieCircle:nth-of-type(12), figure.diagram .legend:nth-child(12 of .legend) rect { fill: var(--chart-qualitative-12); stroke: var(--chart-qualitative-12); }
-/* A bar chart (Mermaid's xychart-beta) takes the same palette: its series
-   k (bar-plot-<k-1>, counted with any line series) is --chart-qualitative-k,
-   on no background of its own, its title, axes and labels in the page's
-   text colour. So it too is left out of the dark-mode invert. */
+/* A bar chart (xychart-beta) takes the same palette, so it is left out of the
+   dark-mode invert too. Series k is bar-plot-<k-1>, counted with any line
+   series. */
 html.dark figure.diagram svg[aria-roledescription="xychart"] { filter: none; }
 figure.diagram svg[aria-roledescription="xychart"] .background { fill: none; }
 figure.diagram svg[aria-roledescription="xychart"] :is(.chart-title, .left-axis, .bottom-axis, .top-axis) text { fill: var(--neutral-1-on); }
@@ -308,16 +254,11 @@ figure.diagram :is(.bar-plot-8, .line-plot-8) { --xy: var(--chart-qualitative-9)
 figure.diagram :is(.bar-plot-9, .line-plot-9) { --xy: var(--chart-qualitative-10); }
 figure.diagram :is(.bar-plot-10, .line-plot-10) { --xy: var(--chart-qualitative-11); }
 figure.diagram :is(.bar-plot-11, .line-plot-11) { --xy: var(--chart-qualitative-12); }
-/* A treemap (Mermaid's treemap-beta, n3 #2579) is HTML, not a picture
-   (n3 #2640): the drawer (tools/n3-mermaid) places a div for each section
-   and each box in percent of the whole (--x, --y, --w, --h), so its words
-   are the card's own text at the card's own size in any column. A section
-   is a frame in the card head's shade, named in its text colour; each box
-   in section k (.k1 to .k12) is --chart-qualitative-k, parted from the
-   next by the card's colour, its words in -k-on. A box too small for its
-   words drops them, its value first, and its title still names it; a
-   container query can't read a token, so those sizes are in em. A box
-   named as a link (n3 #2650) is that link, its words underlined. */
+/* A treemap (n3 #2579) is HTML, not a picture, so its words are the card's
+   own text at the card's own size in any column (n3 #2640). tools/n3-mermaid
+   places each section and box in percent of the whole (--x, --y, --w, --h). A
+   box too small for its words drops them, and its title still names it. A
+   container query can't read a token, so those sizes are in em. */
 .treemap { position: relative; width: 100%; aspect-ratio: var(--tm-aspect); min-height: calc(var(--size-12) * 1.5); font-size: var(--font-size--1); }
 .treemap > :is(div, a) { position: absolute; left: calc(var(--x) * 1%); top: calc(var(--y) * 1%); width: calc(var(--w) * 1%); height: calc(var(--h) * 1%); box-sizing: border-box; overflow: hidden; container-type: size; }
 .treemap > .tm-section { display: flex; justify-content: space-between; gap: var(--size--2); padding: 0 var(--size--2); background: var(--neutral-3); color: var(--neutral-1-on); font-size: var(--font-size--2); font-weight: bold; }
@@ -337,13 +278,11 @@ figure.diagram :is(.bar-plot-11, .line-plot-11) { --xy: var(--chart-qualitative-
 .treemap > .k10 { --tm: var(--chart-qualitative-10); --tm-on: var(--chart-qualitative-10-on); }
 .treemap > .k11 { --tm: var(--chart-qualitative-11); --tm-on: var(--chart-qualitative-11-on); }
 .treemap > .k12 { --tm: var(--chart-qualitative-12); --tm-on: var(--chart-qualitative-12-on); }
-/* A timeline (n3 #2885): a row for each thing that happened over a span
-   of time, with a dot at each moment it moved, as a day report draws a
-   thread for each row and a dot for each thing sent to it. A clip writes
-   it as HTML: a row is a div of a name, a track and a note; a dot is an i
-   in the track, at --t percent of the span, and a time in the first row's
-   track marks an hour. A name's --d indents it a step for each level it
-   sits below its group's first row; an hr parts one group from the next. */
+/* A timeline (n3 #2885). A clip writes it as HTML: a row is a div of a name,
+   a track and a note, and a dot is an i in the track at --t percent of the
+   span. A time in the first row's track marks an hour. A name's --d indents
+   it a step for each level below its group's first row, and an hr parts one
+   group from the next. */
 .timeline { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 4fr) auto; gap: var(--size--2) var(--size--1); align-items: center; font-size: var(--font-size--1); }
 .timeline > div { display: contents; }
 .timeline > div > :first-child { padding-inline-start: calc(var(--d, 0) * var(--size--1)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -355,30 +294,22 @@ figure.diagram :is(.bar-plot-11, .line-plot-11) { --xy: var(--chart-qualitative-
 .timeline .tl-track > :is(i, time) { position: absolute; left: calc(var(--t) * 1%); top: 50%; translate: -50% -50%; }
 .timeline .tl-track > i { inline-size: var(--size--2); block-size: var(--size--2); border-radius: 50%; background: var(--secondary-9); }
 .timeline .tl-track > time { color: var(--neutral-1-dim); white-space: nowrap; }
-/* Images sent with a card: thumbnails in a row, each opening the image. */
 .card-images { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .card-images img { display: block; height: 72px; width: auto; max-width: 160px; object-fit: cover; border-radius: 4px; border: var(--border-width-1) solid var(--neutral-4); background: var(--neutral-2); }
-/* a video plays where it sits, the card's full width, with a link to
-   download it under it (n3 #1113, #1133): one sent with a request, or one
-   a card or clip shows */
 .card-images figure.video { width: 100%; }
 figure.video { margin: var(--size--1) 0; }
-/* the Mux player (Media Chrome, n3 #1777): the video with a bar of play,
-   the scrubber, the time and full screen, in the board's colours */
 figure.video media-controller { display: block; width: 100%; border-radius: 4px; overflow: hidden; border: var(--border-width-1) solid var(--neutral-4); background: var(--neutral-2);
   --media-primary-color: var(--neutral-1-on); --media-secondary-color: transparent; --media-control-background: var(--neutral-3); --media-control-hover-background: var(--neutral-4);
   --media-range-bar-color: var(--primary-8); --media-range-track-background: var(--neutral-5); --media-font-family: var(--font-sans); }
 figure.video video { display: block; width: 100%; max-height: 480px; }
-/* full screen, the video fills the screen at its own shape: the cap above
-   is for a card, not the screen */
+/* Full screen, the video fills the screen at its own shape: the height cap
+   above is for a card. */
 figure.video media-controller:fullscreen video { max-height: none; height: 100%; }
 figure.video media-control-bar { width: 100%; }
 figure.video media-time-range { flex: 1; }
-/* key caps over a take as it plays (n3 #2867, base.html): each key drops
-   in, strikes as a typewriter key does, and fades, in a row centred above
-   the bar. A cap is sized to the video, so it reads the same in a card and
-   full screen. Caps are dark in either theme, as a video's light or dark
-   screen sits under them. */
+/* Key caps over a take (n3 #2867, base.html). A cap is sized to the video, so
+   it reads the same in a card and full screen. Caps are dark in either theme,
+   as the video's own screen, light or dark, sits under them. */
 figure.video media-controller { container-type: inline-size; }
 .keycaps { --cap: clamp(var(--size-2), 4.8cqi, var(--size-6)); --cap-lit: var(--neutral-8); --cap-face: var(--neutral-9); --cap-side: var(--neutral-12); --cap-ink: var(--neutral-12-on); align-self: stretch; display: flex; justify-content: center; align-items: end; gap: var(--size--1); padding-block: var(--size-0); pointer-events: none; }
 .keycap { box-sizing: border-box; display: grid; place-items: center; min-inline-size: var(--cap); block-size: var(--cap); padding-inline: calc(var(--cap) / 4); border-radius: calc(var(--cap) / 6); background: linear-gradient(var(--cap-lit) 55%, var(--cap-face) 55%); color: var(--cap-ink); font: calc(var(--cap) / 2) / 1 var(--font-slab-serif); box-shadow: 0 calc(var(--cap) / 10) 0 var(--cap-side), var(--shadow-3); animation: keycap 0.75s linear both; }
@@ -393,19 +324,12 @@ html.dark .keycaps { --cap-lit: var(--neutral-5); --cap-face: var(--neutral-4); 
 }
 figure.video figcaption { margin-top: var(--size--2); font-size: var(--font-size--1); text-align: right; }
 .card a > img, .md a > img { cursor: zoom-in; }
-/* a diagram or a picture, zoomed (n3 #311): one container for both */
 :is(.card, .md) :is(figure.diagram, figure.diff, img) { cursor: zoom-in; }
 .zoom { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 56px 24px 24px; background: color-mix(in oklab, var(--neutral-1) 72%, transparent); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); cursor: zoom-out; }
 .zoom > figure { margin: 0; overflow: hidden; width: min(100%, calc((100dvh - 80px) * var(--ar, 1))); aspect-ratio: var(--ar, 1); max-height: 100%; background: var(--neutral-1); border: var(--border-width-1) solid var(--neutral-4); border-radius: 6px; box-shadow: 0 8px 32px color-mix(in oklab, var(--neutral-12) 25%, transparent); }
 .zoom > figure > :is(img, svg, .treemap) { display: block; width: 100%; height: 100%; max-width: none; object-fit: contain; }
 .zoom-close { position: absolute; top: 12px; right: 16px; padding: 6px 14px; border: var(--border-width-1) solid var(--neutral-4); border-radius: 6px; background: var(--neutral-2); color: var(--neutral-12); font: inherit; cursor: pointer; }
-/* A picture in a card's text, a screenshot say, fits the card and stays
-   short enough to read the card around it. */
-.doc img, .doc video { max-width: 100%; height: auto; }/* Narrow, a document's code blocks, tables and pictures (a chart is an
-   image on its own line) run to both edges of the screen, as notes.css
-   runs blocks directly in <main>: pulled out by the body's gutter,
-   square, a table's outer cells keeping the text's edge. A picture that
-   links to itself opens alone, for the browser to zoom. */
+.doc img, .doc video { max-width: 100%; height: auto; }
 @media (max-width: 47.99rem) {
   main > .doc > :is(figure, pre, table), main > .doc > details > figure { margin-inline: calc(-1 * var(--gutter)); max-width: calc(100% + 2 * var(--gutter)); }
   main > .doc > p > img:only-child, main > .doc > p > a:only-child > img { display: block; margin-inline: calc(-1 * var(--gutter)); max-width: calc(100% + 2 * var(--gutter)); border-inline: 0; border-radius: 0; }
@@ -414,54 +338,39 @@ figure.video figcaption { margin-top: var(--size--2); font-size: var(--font-size
   main > .doc > table :is(th, td):last-child { padding-right: var(--gutter); }
 }
 .text.md img { vertical-align: bottom; max-width: 100%; max-height: 480px; width: auto; height: auto; object-fit: contain; border-radius: 4px; border: var(--border-width-1) solid var(--neutral-4); }
-/* Pictures next to each other share a row, as many as fit: the ones in
-   one paragraph, and paragraphs that hold only pictures, one after another. */
-/* Pictures and diagrams flow in a row (n3 #2761): each sits beside the one
-   before when both fit, and wraps under it when not. A treemap has no width
-   of its own, so it fills the line. */
+/* Pictures and diagrams flow in a row (n3 #2761). A treemap has no width of
+   its own, so it fills the line. */
 .text.md :is(p:has(> img), figure.diagram:not(:has(> .treemap))) { display: inline-flex; flex-wrap: wrap; gap: var(--size--1); align-items: flex-start; vertical-align: top; max-width: 100%; margin: 0 var(--size--1) var(--size--1) 0; }
 .card-images .file-plate { align-self: flex-start; display: inline-flex; align-items: baseline; gap: 8px; max-width: 100%; padding: 6px 10px; border-radius: 4px; border: var(--border-width-1) solid var(--neutral-4); background: var(--neutral-2); color: var(--neutral-12); text-decoration: none; }
 .card-images .file-plate .file-name { font-family: var(--font-mono); overflow-wrap: anywhere; }
 .card-images .file-plate .file-size { color: var(--neutral-10); white-space: nowrap; }
 .card-images .file-plate .file-act { color: var(--primary-9); text-decoration: underline; white-space: nowrap; }
 
-/* A badge that links to another place: forked from, sent from, in a
-   document. */
 .badge.fork { background: var(--neutral-1); color: var(--neutral-1-dim); font-weight: 400; }
 .badge.fork a { color: inherit; }
 
 
-/* A card being edited (n2 #1569): its text gives way to its Markdown, in an
-   editor where the text sat, with what the keys do under it. */
 .card:has(> form[data-ignore-morph]:not([hidden])) > .text { display: none; }
 .card > form[data-ignore-morph]:not([hidden]) { display: flex; flex-direction: column; gap: var(--size--1); white-space: normal; padding: var(--size-1); border-radius: var(--size--1); background: var(--neutral-2); box-shadow: var(--shadow-2); }
-/* Like Stacks2's in-place edit: no box of its own, the card's own text size,
-   room between the lines. The raised card around it says it is open. */
+/* As in Stacks2's in-place edit, the editor has no box of its own: the raised
+   card around it says it is open. */
 .card > form[data-ignore-morph] > textarea { box-sizing: border-box; width: 100%; min-height: 12lh; field-sizing: content; resize: vertical; font-family: var(--font-mono); font-size: var(--font-size-0); line-height: var(--font-line-height-3); padding: 0; border: 0; outline: none; background: transparent; color: var(--neutral-1-on); }
 .card > form[data-ignore-morph] > p { margin: 0; font-size: var(--font-size--2); color: var(--neutral-1-dim); }
 .card > form[data-ignore-morph] > p > button { margin-left: var(--size--1); }
-/* What happened to a send that went nowhere: nothing changed (rest), or
-   the server refused it (error). */
 .card > form[data-ignore-morph] > output { font-size: var(--font-size--1); color: var(--neutral-1-on); }
 .card > form[data-ignore-morph] > output:empty { display: none; }
 .card > form[data-ignore-morph] > output[data-error] { color: var(--error-9); }
 
-/* Tiles (design: kind title): neutral tiles in a grid, each title in its
-   kind's brand colour. The brand colours: one per kind, deep on a light
-   page, light on a dark one (n2 #9932). */
+/* One brand colour per kind, deep on a light page and light on a dark one (n2
+   #9932). */
 :root { --brand-blue: #2f5fd0; --brand-amber: #a86a00; --brand-violet: #6d3fd0; --brand-green: #1f7a4a; --brand-red: #c03a3a; --brand-teal: #0f7a8a; }
 :root.dark { --brand-blue: #8fb0f5; --brand-amber: #e9b35f; --brand-violet: #b49af0; --brand-green: #7fcf9f; --brand-red: #ef8a8a; --brand-teal: #7cc8d8; }
 
-/* A diff, drawn (n3 #340): each line added or removed in its colour, the
-   count of each above it. And a PR's status in a clip: its state and its
-   checks as badges in the state colours, blue in flight, green done, red
-   failed. */
 figure.diff { margin: var(--size-0, 0.6em) 0; }
 figure.diff figcaption { font: var(--font-size--1)/1.4 var(--font-mono, ui-monospace, monospace); margin-bottom: 4px; }
 .added { color: var(--ok-8); } .removed { color: var(--error-8); }
-/* Code blocks: http-nu's Markdown marks each token with its kind (keyword,
-   string, comment, ...), and these give the kinds the board's colours, which
-   follow light and dark; names of functions take the brand's. */
+/* http-nu's Markdown marks each token in a code block with its kind. These
+   give the kinds the board's colours, which follow light and dark. */
 pre code :is([class~=keyword], [class~=storage]):not([class~=operator]) { color: var(--info-8); }
 pre code [class~=string] { color: var(--ok-8); }
 pre code [class~=constant] { color: var(--warn-8); }
@@ -484,11 +393,8 @@ figure.diff pre code > span.file { color: var(--neutral-1-dim); font-weight: 600
 .zoom > figure.diff { aspect-ratio: auto; width: auto; max-width: 100%; max-height: 100%; overflow: auto; padding: var(--size--1, 6px) var(--size-0, 12px); }
 .zoom > figure.diff pre { margin: 0; }
 
-/* The connection's status, on the board's top row and the iPhone's header
-   (n3 #4065). */
-/* Connection: a dot, a word, and the round trip. Grey while connecting,
-   green while live (Stellar has no green: darker on light, lighter on
-   dark), the page's red when not connected. */
+/* Stellar has no green, so live's green is set here: darker on light, lighter
+   on dark. */
 .conn { display: inline-flex; align-items: center; gap: 5px; font-size: var(--font-size--2); font-variant-numeric: tabular-nums; padding: 1px 8px 1px 7px; border-radius: 10px; background: var(--neutral-3); color: var(--neutral-1-dim); white-space: nowrap; }
 .conn .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--neutral-6); flex: none; }
 .conn .ms { min-width: 3.2ch; text-align: right; }

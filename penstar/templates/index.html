@@ -6,8 +6,8 @@
 <link rel="manifest" href="/static/manifest.webmanifest">
 <title>{% if read %}{{ read.name }}{% else %}n3{% endif %}</title>
 <style>
-  /* Black on white, no colour and nothing that moves: the Penstar's e-ink
-     screen redraws each change, so the page changes as little as it can. */
+  /* Black on white, with no colour and nothing that moves: the e-ink screen
+     redraws each change, so the page changes as little as it can. */
   body { margin: 0; background: #fff; color: #000; font: 20px/1.5 system-ui, sans-serif; }
   header { display: flex; align-items: center; gap: 16px; padding: 12px 16px; border-bottom: 1px solid #000; background: #fff; }
   header .name { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -15,14 +15,10 @@
   header button, header .button { font: inherit; font-size: 18px; color: #000; background: #fff; border: 2px solid #000; border-radius: 6px; padding: 6px 16px; text-decoration: none; }
   header button:disabled { border-style: dashed; color: #666; }
   a { color: #000; }
-  /* The connection: a dot and a word. The dot is filled while the page's
-     stream is open, hollow otherwise; the word is bold when down. */
   .conn { display: inline-flex; align-items: center; gap: 6px; font-size: 16px; }
   .conn .dot { width: 10px; height: 10px; border-radius: 50%; border: 2px solid #000; box-sizing: border-box; }
   .conn[data-state="live"] .dot { background: #000; }
   .conn[data-state="down"] { font-weight: 700; }
-  /* The threads, then the stacks, the one changed last first, each a large
-     tap target, in columns a page wide like a document's. */
   #flow { height: 100%; column-width: var(--w); column-gap: 0; column-fill: auto; }
   #flow li { break-inside: avoid; }
   #flow > h2 { break-after: avoid; }
@@ -30,8 +26,9 @@
   .stacks { list-style: none; margin: 0; padding: 0; }
   .stacks a { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 16px; border-bottom: 1px solid #000; text-decoration: none; font-size: 24px; }
   .stacks small { font-size: 16px; white-space: nowrap; }
-  /* The screen below the header is one page; the list, or the text of a
-     stack or a thread, flows into page-wide columns, and a turn shows the next. */
+  /* The screen below the header is one page. The list, or the text of a
+     document or a thread, flows into page-wide columns, and a turn shows the
+     next. */
   body { height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
   #pages { flex: 1; position: relative; overflow: hidden; }
   #pages { touch-action: none; }
@@ -41,13 +38,13 @@
   #doc .clip + .clip { border-top: 1px solid #000; margin-top: 24px; padding-top: 8px; }
   #doc h1, #doc h2, #doc h3 { font-family: system-ui, sans-serif; line-height: 1.25; break-after: avoid; }
   #doc img, #doc svg, #doc video { max-width: 100%; max-height: calc(var(--h) - 64px); height: auto; }
-  /* a picture sent with a card, a third of the page tall, so it stays on
-     the page with its card (n3 #3325) */
+  /* A picture sent with a card is a third of the page tall, so it stays on
+     the page with its card (n3 #3325). */
   #doc img.sent { max-height: calc(var(--h) / 3); }
   #doc figure { margin: 16px 0; break-inside: avoid; }
   #doc pre { white-space: pre-wrap; font-size: 16px; }
-  /* a table has no lines and a grey stripe on every other row, in a
-     narrower font, so more of each cell fits on a line (n3 #3080) */
+  /* A table has no lines and a grey stripe on every other row, in a narrower
+     font, so more of each cell fits on a line (n3 #3080). */
   #doc table { border-collapse: collapse; font: 16px/1.3 system-ui, sans-serif; }
   #doc th, #doc td { padding: 2px 5px; text-align: left; vertical-align: top; }
   #doc tbody tr:nth-child(odd) { background: #e4e4e4; }
@@ -67,22 +64,19 @@
   <span id="conn" class="conn" role="status" aria-live="polite"><span class="dot"></span><span class="word">connecting</span></span>
 </header>
 <script>
-  // The page's stream (at the end) sends "changed" when the board changes
-  // something the page shows, and the page is drawn again, a thread on its
-  // last page, where the new card is (n3 #3345). A page with ink not yet
-  // sent waits (below).
+  // The page's stream sends "changed" when the board changes something the
+  // page shows, and the page is drawn again, a thread on its last page, where
+  // the new card is (n3 #3345). A page with ink not yet sent waits (below).
   let stale = () => location.replace(location.pathname + (document.getElementById('pages').dataset.kind === 'thread' ? '?p=Infinity' : location.search));
-  // Pages (n3 #2996): what flow holds, laid out by the CSS in columns a page
-  // wide, shown a page at a time. A finger's swipe turns the page, to the
-  // left or up for the next and to the right or down for the one before; so
-  // do the Penstar's page keys, its quick buttons set to Next Pg or Right,
-  // Prev Pg or Left. The header says which page of how many. The address
-  // keeps the page (?p=3), so a reload opens on it again (n3 #3105).
+  // Pages (n3 #2996): the flow, laid out by the CSS in columns a page wide,
+  // shown a page at a time. A swipe or the Penstar's page keys turn the page.
+  // The address keeps the page (?p=3), so a reload opens on it again (n3
+  // #3105).
   function pager(box, flow) {
     const at = document.getElementById('at');
     const p = {page: 0, count: 1, W: 0, H: 0, note: '', sized: () => {}, shown: () => {}};
-    // the page the address asks for, until the first turn: a layout before
-    // the fonts load counts fewer pages, and mustn't lose it
+    // The page the address asks for holds until the first turn, as a layout
+    // before the fonts load counts fewer pages and mustn't lose it.
     let want = Math.max(0, +(new URLSearchParams(location.search).get('p') || 1) - 1);
     p.show = () => {
       flow.style.transform = `translateX(${-p.page * p.W}px)`;
@@ -99,21 +93,20 @@
       p.W = box.clientWidth; p.H = box.clientHeight;
       flow.style.setProperty('--w', `${p.W}px`); flow.style.setProperty('--h', `${p.H}px`);
       p.sized();
-      // the marker after the last card, a child of the flow: a card's own
-      // .end, as a code block's highlighted closing quote, isn't it (n3 #3975)
+      // The marker after the last card, a child of the flow. A card's own
+      // .end, as a code block's highlighted closing quote, isn't it (n3
+      // #3975).
       const end = flow.querySelector(':scope > .end').getBoundingClientRect().left - flow.getBoundingClientRect().left;
       p.count = Math.max(1, Math.floor(end / p.W) + 1);
       p.page = Math.min(want ?? p.page, p.count - 1); p.show();
     };
-    // A swipe from (x0, y0) to (x1, y1) turns the page when it goes far
-    // enough, mostly across or mostly down; true when it turned.
     p.swipe = (x0, y0, x1, y1) => {
       const dx = x1 - x0, dy = y1 - y0;
       if (Math.max(Math.abs(dx), Math.abs(dy)) < 60) return false;
       p.go(p.page + (Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 1 : -1) : (dy < 0 ? 1 : -1)));
       return true;
     };
-    // a finger's swipe on the page; one that starts on a link opens nothing
+    // A swipe that starts on a link opens nothing.
     let start = null, swiped = false;
     box.addEventListener('pointerdown', e => { start = e.isPrimary ? {x: e.clientX, y: e.clientY} : null; swiped = false; });
     box.addEventListener('pointerup', e => { if (start && e.isPrimary) swiped = p.swipe(start.x, start.y, e.clientX, e.clientY); start = null; });
@@ -133,20 +126,18 @@
   <article id="doc">{% for c in sections %}<section class="clip" id="c-{{ c.id }}">{% if c.label %}<p class="who">{{ c.label }}</p>{% endif %}{{ c.html | safe }}</section>{% endfor %}<span class="end"></span></article>
 </main>
 <script>
-  // Reading and marking up a stack or a thread (n3 #2979, #2996, #2999), a
-  // page at a time (pager, above), or writing on the blank page New opens
-  // (n3 #3325). The pen writes through Pai Sho's Fast ink (n3 #2949, #3843),
-  // where Pai Sho offers it (0.20 and up, on the Penstar): Fast ink turns its
-  // pen service on, which draws straight to the e-ink screen everywhere but
-  // the header, and while it's on, Send and Cancel stand in its place, each
-  // turning it off. Send takes the strokes Pai Sho kept, draws the page
-  // shown, text and ink, into a PNG, uploads it, and files it: on a thread as
-  // a follow-up, on a stack as a request sent from it, so its thread joins
-  // it, and from New as a request sent from no stack. Cancel drops them. Ink
-  // Send couldn't deliver is kept, and Send tries again. Pai Sho's
-  // notification can turn Fast ink off too, so its state is read again
-  // whenever the page shows. A press Pai Sho refuses says why in the header:
-  // its page view shows no alerts.
+  // Reading and marking up a document or a thread a page at a time (n3 #2979,
+  // #2996, #2999), or writing on the blank page New opens (n3 #3325). The pen
+  // writes through Pai Sho's Fast ink (n3 #2949, #3843), where Pai Sho offers
+  // it (0.20 and up, on the Penstar). Fast ink draws straight to the e-ink
+  // screen everywhere but the header, and while it's on, Send and Cancel
+  // stand in its place, each turning it off. Send draws the page shown, text
+  // and ink, into a PNG, uploads it, and files it: on a thread as a follow-
+  // up, on a document as a request sent from it, and from New as a request
+  // sent from no document. Ink Send couldn't deliver is kept, and Send tries
+  // again. Pai Sho's notification can turn Fast ink off too, so its state is
+  // read again whenever the page shows. A press Pai Sho refuses says why in
+  // the header, as its page view shows no alerts.
   (() => {
     const pages = document.getElementById('pages'), doc = document.getElementById('doc');
     const at = document.getElementById('at'), fast = document.getElementById('fastink'), why = document.getElementById('fastink-why');
@@ -154,15 +145,15 @@
     const dpr = window.devicePixelRatio || 1;
     const pg = pager(pages, doc);
     const paisho = window.paisho?.ink && window.paisho.strokes ? window.paisho : null;
-    // on: Fast ink is on; kept: the ink taken from Pai Sho and not yet sent
+    // on: Fast ink is on. kept: the ink taken from Pai Sho and not yet sent.
     let on = false, kept = null;
     const show = now => { on = now; fast.hidden = !paisho || on || !!kept; send.hidden = cancel.hidden = !(on || kept); };
     const read = () => paisho ? paisho.ink().then(show, () => {}) : show(false);
     read();
     document.addEventListener('visibilitychange', () => { if (!document.hidden) read(); });
-    // a change on the board under ink waits: the header reads "a new card
-    // arrived" or "changed on the board", and the page is drawn again once
-    // the ink is sent or cancelled; the page doesn't turn under it either
+    // A change on the board under ink waits: the header says so, and the page
+    // is drawn again once the ink is sent or cancelled. The page doesn't turn
+    // under it either.
     const redraw = stale; let held = false;
     const inked = () => on || !!kept;
     stale = () => {
@@ -203,11 +194,9 @@
       c.stroke();
     };
 
-    // A page as a picture: the document, moved to that page, drawn into an
-    // SVG image as the browser lays it out, then its pictures, then its
-    // strokes on top. An SVG drawn as an image loads nothing from outside
-    // itself, so each picture's place in the copy is an empty box its size,
-    // and the picture is drawn from the page's own (n3 #3325).
+    // An SVG drawn as an image loads nothing from outside itself, so each
+    // picture's place in the copy is an empty box its size, and the picture
+    // is drawn from the page's own (n3 #3325).
     const picture = async (k, lines) => {
       const W = pg.W, H = pg.H;
       const box = document.createElement('div');
@@ -257,18 +246,16 @@
   </div>
 </main>
 <script>
-  // The list, a page at a time (pager, above). A tap opens what it lands on;
-  // a swipe that starts on a link turns the page instead.
+  // The list, a page at a time. A swipe that starts on a link turns the page
+  // instead of opening it.
   pager(document.getElementById('pages'), document.getElementById('flow')).layout();
 </script>
 {% endif %}
 <script>
-  // The page's stream (penstar.nu, live): it says when the board changes
-  // what the page shows, and stale(), above, draws it again (n3 #3345). It is
-  // also the connection signal: "live" while it is open and beating, "not
-  // connected" when it drops, or goes quiet for two beats (15s each), until
-  // it opens again on its own. It redraws only when the state changes, so the
-  // e-ink screen isn't refreshed for nothing.
+  // The page's stream (penstar.nu, live) is also the connection signal: live
+  // while it is open and beating, not connected when it drops, or goes quiet
+  // for two beats of 15 s, until it opens again on its own. It redraws only
+  // when the state changes, so the e-ink screen isn't refreshed for nothing.
   (() => {
     const el = document.getElementById('conn'), word = el.querySelector('.word');
     const show = (state, text) => {
