@@ -83,6 +83,10 @@
   .niri-col.here { anchor-name: --here; }
   #niri-foot { anchor-name: --foot; }
   #filter-add { anchor-name: --chip; }
+  /* The open menu takes the bottom of the column you're on, rather than
+     covering its last cards: the column's cards end where the menu starts
+     (n3 #4546). --menu-room is how far the menu reaches into the column. */
+  .niri-col.here > :is(.stack-clips, .thread-cards) { margin-bottom: var(--menu-room, 0px); }
   #niri-menu.from-chip { position: fixed; position-anchor: --chip; top: anchor(bottom); bottom: auto; left: anchor(left); translate: none; width: min(28rem, calc(100vw - 2 * var(--size-1))); border-radius: 0 0 8px 8px; }
   #niri-menu .send-chips:not(:empty) { padding: 12px var(--mi) 0; }
   #niri-menu .send-box { margin: 0; }
@@ -406,6 +410,24 @@
     // type is a note: alone, the first row sends it; on a choice, it goes
     // with the choice. With no ask, it searches the rows.
     const menuEl = document.getElementById('niri-menu');
+    // The menu's room in the column you're on (n3 #4546). As the menu opens,
+    // grows, shrinks or closes, the column's cards end where it starts, and
+    // move up or down by as much, so what sat at the column's foot stays just
+    // above the menu. CSS can't size one box by another it doesn't hold, so
+    // this follows the menu's height.
+    let room = 0;
+    new ResizeObserver(() => {
+      const c = box.querySelector('.niri-col.here'), s = c && scroller(c);
+      const open = !menuEl.hidden && !menuEl.classList.contains('from-chip') && s && s !== c;
+      const need = open ? Math.max(0, Math.round(s.getBoundingClientRect().bottom + room - menuEl.getBoundingClientRect().top)) : 0;
+      if (need === room) return;
+      // Read before the room changes: a column that grows clamps its scroll
+      // first, and would move twice.
+      const top = s && s !== c ? s.scrollTop : 0;
+      document.documentElement.style.setProperty('--menu-room', `${need}px`);
+      if (s && s !== c) s.scrollTop = top + need - room;
+      room = need;
+    }).observe(menuEl);
     const mIn = menuEl.querySelector('input:not([type=hidden])'), mList = menuEl.querySelector('.choices');
     // Pictures pasted or dropped on the menu's box go with what you send (n2
     // #12613). Its hidden input takes the signal of the box it sends through,
