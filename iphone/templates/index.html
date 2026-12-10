@@ -23,16 +23,45 @@
 <style>
   /* Layout only: the page is the thread, edge to edge, clear of the
      phone's notch and home bar. */
-  body { margin: 0; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); background: var(--neutral-2); }
-  .phone-head { position: sticky; top: 0; z-index: 2; padding: var(--size--1) var(--size-0); border-bottom: var(--border-width-1) solid var(--neutral-4); background: var(--neutral-2); }
+  body { margin: 0; padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); background: var(--neutral-2); }
+  /* The header stays at the top of every page, with the way home and the
+     connection's status (n3 #4064, #4065). It reaches up behind the clock,
+     so where the page runs under it (pai-sho's full screen) its content
+     still sits below. */
+  .phone-head { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: var(--size-0); padding: calc(env(safe-area-inset-top) + var(--size--1)) var(--size-0) var(--size--1); border-bottom: var(--border-width-1) solid var(--neutral-4); background: var(--neutral-2); }
   #live > :is(.lone-thread, .phone-home) { padding: var(--size-0); margin: 0; }
 </style>
 </head>
-<body>
-<header class="phone-head"><a href="/" class="brand">n3</a></header>
+<body data-signals:beat__ifmissing="''">
+<span hidden data-effect="$beat && window.n3Beat && window.n3Beat($beat)"></span>
+<header class="phone-head"><a href="/" class="brand">n3</a><span id="conn" class="conn" role="status" aria-live="polite" title="connection to the server: a beat every 3 seconds, timed through the page's stream"><span class="dot"></span><span class="word">connecting</span><span class="ms"></span></span></header>
 <div id="live" data-init="@get('{{ sse }}', {retry: 'always', openWhenHidden: true})">{{ thread | safe }}</div>
 <script src="/static/send-files.js?v={{ rev }}"></script>
 <script>
+  // The connection's status and its round trip, as on the board (n3 #4065):
+  // a beat posted every 3 seconds comes back out on the page's stream.
+  // Over 600 ms it's slow; no echo for 9 seconds, the stream is stuck; two
+  // beats that fail, or the stream failing, not connected.
+  (() => {
+    const el = document.getElementById('conn'), word = el.querySelector('.word'), ms = el.querySelector('.ms');
+    const beats = new Map(); let misses = 0, lastEcho = performance.now(), last = null;
+    const show = (state, text, t) => { el.dataset.state = state; word.textContent = text; ms.textContent = t == null ? '' : `${t}ms`; };
+    window.n3Beat = (n) => {
+      const now = performance.now();
+      if (String(n).startsWith('open:')) { lastEcho = now; misses = 0; show(last > 600 ? 'slow' : 'live', last > 600 ? 'slow' : 'live', last); return; }
+      const t0 = beats.get(n); if (t0 == null) return; beats.delete(n);
+      last = Math.round(now - t0); lastEcho = now; misses = 0;
+      show(last > 600 ? 'slow' : 'live', last > 600 ? 'slow' : 'live', last);
+    };
+    const beat = () => {
+      const n = Math.random().toString(36).slice(2, 10); beats.set(n, performance.now()); if (beats.size > 20) beats.delete(beats.keys().next().value);
+      fetch('/heartbeat', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({n})})
+        .then((r) => { if (!r.ok) throw new Error(r.status); }).catch(() => { misses += 1; if (misses >= 2) show('down', 'not connected'); });
+      if (misses < 2 && performance.now() - lastEcho > 9000) show('slow', 'stream stuck');
+    };
+    document.addEventListener('datastar-fetch', (e) => { if (['error', 'retrying', 'retries-failed'].includes(e.detail?.type)) { misses = 2; show('down', 'not connected'); } });
+    beat(); setInterval(beat, 3000);
+  })();
   (() => {
     // a request in the home's list opens its thread from anywhere on it, as
     // its name does; a link, a button or a player on its card does its own

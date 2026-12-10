@@ -404,6 +404,12 @@ def iphone_page(b, port):
     # a card added to the thread reaches the page on its stream (n3 #3886)
     respond(port, t, {"text": "**A second answer, sent while the page is open.**", "status": "done"})
     until(lambda: "A second answer, sent while the page is open" in (pg.evaluate("document.getElementById('thread')?.textContent") or ""), "a new card didn't reach the iPhone page without a reload")
+    # a header at the top of every page, scrolled or not, with the way home
+    # and the connection's status and round trip (n3 #4064, #4065)
+    until(lambda: re.search(r"live\s*\d+ms", pg.evaluate("document.getElementById('conn')?.textContent") or ""), "the iPhone header's status never showed live with its round trip")
+    pg.evaluate("scrollTo(0, 0)"); pg.wait_for_timeout(200); pg.evaluate("window.scrollBy(0, 400)"); pg.wait_for_timeout(300)
+    head = pg.evaluate("(() => { const h = document.querySelector('.phone-head'), r = h.getBoundingClientRect(); return {top: Math.round(r.top), home: h.querySelector('a[href=\"/\"]') !== null, ms: document.getElementById('conn').textContent}; })()")
+    assert head["top"] == 0 and head["home"] and re.search(r"live\s*\d+ms", head["ms"]), f"the iPhone header isn't at the top with the way home and the round trip: {head}"
     # a picture pasted into the box to follow up goes with the words (n3 #3886)
     pg.evaluate("""() => { const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='), c => c.charCodeAt(0)); const dt = new DataTransfer(); dt.items.add(new File([png], 'image.png', {type: 'image/png'})); document.querySelector('#thread .lone-follow input:not([type=hidden])').dispatchEvent(new ClipboardEvent('paste', {clipboardData: dt, bubbles: true, cancelable: true})); }""")
     until(lambda: pg.query_selector("#thread .lone-follow .send-chips .chip img") is not None, "a picture pasted on the iPhone showed no chip")

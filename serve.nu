@@ -548,7 +548,7 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
     # what it shows (penstar.nu, live)
     ["GET" "/penstar/sse"] => { access $req; penstar live ($req.query | get -o at | default "/") ($req.query | get -o after | default "") }
     # an iPhone's page holds its thread, or its home's list, open (iphone.nu, live)
-    ["GET" "/iphone/sse"] => { access $req; iphone live ($req.query | get -o at | default "") }
+    ["GET" "/iphone/sse"] => { access $req; iphone live ($req.query | get -o at | default "") $BOOT }
     # the iPhone home's search (iphone.nu, found)
     ["GET" "/iphone/search"] => { access $req; iphone found $req {|q| search (board) $q } }
     # the Penstar's stream test, a count once a second (penstar.nu, /count)

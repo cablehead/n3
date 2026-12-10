@@ -468,3 +468,22 @@ figure.diff pre code > span.file { color: var(--neutral-1-dim); font-weight: 600
 .thread-summary .ago { grid-column: 1 / -1; font-size: var(--font-size--1); color: var(--neutral-1-dim); }
 .transclusion { margin-block-end: var(--size-0); border: var(--border-width-1) solid var(--neutral-4); border-radius: 8px; overflow: hidden; }
 .transclusion-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--size--1); padding: var(--size--2) var(--size-0); background: var(--neutral-3); color: inherit; text-decoration: none; }
+
+/* The connection's status, on the board's top row and the iPhone's header
+   (n3 #4065). */
+/* Connection: a dot, a word, and the round trip. Grey while connecting,
+   green while live (Stellar has no green: darker on light, lighter on
+   dark), the page's red when not connected. */
+.conn { display: inline-flex; align-items: center; gap: 5px; font-size: var(--font-size--2); font-variant-numeric: tabular-nums; padding: 1px 8px 1px 7px; border-radius: 10px; background: var(--neutral-3); color: var(--neutral-1-dim); white-space: nowrap; }
+.conn .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--neutral-6); flex: none; }
+.conn .ms { min-width: 3.2ch; text-align: right; }
+.conn:not([data-state]) .dot { background: var(--info-7); }
+.conn[data-state="live"] .dot { background: var(--ok-7); }
+.conn[data-state="live"] .word { color: var(--ok-8); font-weight: 600; }
+.conn[data-state="slow"] .dot { background: var(--warn-7); }
+.conn[data-state="slow"] .word { color: var(--warn-8); font-weight: 600; }
+.conn[data-state="down"] { background: var(--error-7); color: var(--error-7-on); font-weight: 600; }
+.conn[data-state="down"] .dot { background: currentColor; }
+/* The disk's free space (#disk) wears the same pill: a green dot while
+   there is room, the word staying quiet; amber and red as above. */
+.conn[data-state="ok"] .dot { background: var(--ok-7); }

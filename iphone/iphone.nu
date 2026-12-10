@@ -115,17 +115,21 @@ export def route [req: record, rows: closure, rev: string, search: closure]: not
 # event stream served as HTML never starts (n3 #3886).
 
 # The thread, then again each time the columns actor redraws it; with no
-# thread, the home's threads, each time the board changes.
-export def live [at: string]: nothing -> any {
-  if $at == "" {
-    .cat --follow --new | where topic == "n3.cols" | each { [(list (fold board) | to datastar-patch-elements)] } | view settled | to sse
-  } else {
-    .cat --follow --new | where topic == "n3.cols" | where {|f| ($f.meta.all? | default false) or ($at in ($f.meta.ids? | default [])) }
-    | each { [(draw (fold board) $at | to datastar-patch-elements)] }
-    | prepend [[(draw (fold board) $at | to datastar-patch-elements)]]
-    | view settled
-    | to sse
-  }
+# thread, the home's threads, each time the board changes; and each
+# heartbeat's echo, which the header's status times (n3 #4065).
+export def live [at: string, boot: string]: nothing -> any {
+  null | interleave {
+    if $at == "" {
+      .cat --follow --new | where topic == "n3.cols" | each { [(list (fold board) | to datastar-patch-elements)] } | view settled
+    } else {
+      .cat --follow --new | where topic == "n3.cols" | where {|f| ($f.meta.all? | default false) or ($at in ($f.meta.ids? | default [])) }
+      | each { [(draw (fold board) $at | to datastar-patch-elements)] }
+      | prepend [[(draw (fold board) $at | to datastar-patch-elements)]]
+      | view settled
+    }
+  } { .bus sub "n3.beat" | each {|e| {beat: ($e.value.n? | default "")} | to datastar-patch-signals } }
+  | prepend ({beat: $"open:($boot)"} | to datastar-patch-signals)
+  | to sse
 }
 
 # The home's search: the threads with every word typed, as summaries.
