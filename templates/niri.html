@@ -46,8 +46,10 @@
   /* A key on the lit row keeps its cap: the row's fill is the keys' own. */
   #niri-menu .choice.picked kbd { background: var(--neutral-5); }
   #niri-foot .nf-menu kbd { display: inline-grid; place-items: center; min-width: 1.6em; height: 1.6em; line-height: 1; }
-  #niri-foot .nf-place { padding-left: var(--size-1); border-left: 1px solid var(--neutral-4); }
-  #niri-foot .nf-here { position: fixed; position-anchor: --here; top: anchor(--foot center); left: anchor(center); transform: translate(-50%, -50%); display: flex; align-items: center; gap: var(--size-1); white-space: nowrap; }
+  #niri-foot :is(.nf-place, .foot-note) { padding-left: var(--size-1); border-left: 1px solid var(--neutral-4); }
+  /* Centred under the picked column, but kept inside the window when that
+     column runs off its edge (n3 #2873). */
+  #niri-foot .nf-here { position: fixed; position-anchor: --here; top: anchor(--foot center); left: var(--size-1); right: var(--size-1); justify-self: anchor-center; transform: translateY(-50%); display: flex; align-items: center; gap: var(--size-1); white-space: nowrap; }
   #niri-menu { overflow-y: auto; border-radius: 8px 8px 0 0; background: var(--neutral-3); box-shadow: var(--shadow-3); color: var(--neutral-1-on); font-size: var(--font-size-0); }
   /* The menu opens in the column you're on, as the last of its rows, so flex
      sets it out: the column's cards end where it starts, and it is as wide
@@ -134,7 +136,7 @@
     headers (431), so the board refused the stream after a restart. -#}
 <div id="niri" data-view="{{ view }}" data-around="{{ around }}" data-init="@get('{{ sse }}', {openWhenHidden: true, filterSignals: {include: /^$/}})">{{ live | safe }}</div>
 <div id="niri-keys" hidden role="dialog" aria-label="keyboard shortcuts"></div>
-<footer id="niri-foot"><div id="niri-menu" hidden><form class="send-box" onsubmit="return false"><div class="send-chips"></div><input type="hidden"><input placeholder="Type a follow-up, a note, or search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="the menu: a note, or a search"></form><p hidden></p><div class="choices" role="listbox"></div></div><span class="nf-here"><button type="button" class="act nf-menu">Actions <kbd>⌘</kbd><kbd>U</kbd></button><span class="nf-place"></span></span></footer>
+<footer id="niri-foot"><div id="niri-menu" hidden><form class="send-box" onsubmit="return false"><div class="send-chips"></div><input type="hidden"><input placeholder="Type a follow-up, a note, or search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="the menu: a note, or a search"></form><p hidden></p><div class="choices" role="listbox"></div></div><span class="nf-here"><button type="button" class="act nf-menu">Actions <kbd>⌘</kbd><kbd>U</kbd></button><span class="nf-place"></span><span class="foot-note" hidden></span></span></footer>
 {% endblock %}
 {% block scripts %}
 <script>
@@ -783,9 +785,23 @@
     let landOn = '';
     const clear = (c) => {
       landOn = c.dataset.thread === here ? (c.dataset.stack || '').split(' ')[0] : '';
+      noteClear(c);
       if (c.dataset.lane === 'stack') return tag(c, 'cleared', true);
       c.classList.add('leaving');
       return fetch(`/clear/${c.dataset.thread}`, {method: 'POST'});
+    };
+    // After a Clear, the footer says what left the row, with Undo to bring
+    // it back, until the next Clear or for ten seconds (n3 #2873).
+    const noteEl = footEl?.querySelector('.foot-note');
+    let noteT = 0;
+    const noteClear = (c) => {
+      if (!noteEl) return;
+      const id = c.dataset.thread, a = document.createElement('a'), b = document.createElement('button');
+      a.href = pathOf(id); a.textContent = c.dataset.lane === 'stack' ? c.querySelector(':scope > .stack-head b')?.textContent.trim() || `document ${id.slice(1)}` : `#${id}`;
+      b.type = 'button'; b.className = 'act'; b.textContent = 'Undo';
+      b.addEventListener('click', () => { noteEl.hidden = true; c.classList.remove('leaving'); untag(c, 'cleared'); drawn(id, () => go(id)); });
+      noteEl.replaceChildren('Cleared ', a, '. ', b); noteEl.hidden = false;
+      clearTimeout(noteT); noteT = setTimeout(() => { noteEl.hidden = true; }, 10000);
     };
     const untag = (c, g) => {
       if (g === 'cleared' && c.dataset.lane !== 'stack') { fetch(`/clear/${c.dataset.thread}?undo=1`, {method: 'POST'}); }

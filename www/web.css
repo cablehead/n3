@@ -226,3 +226,7 @@ html.fold {
 
 /* The disk's free space wears the same pill. */
 .conn[data-state="ok"] .dot { background: var(--ok-7); }
+
+/* The footer's note on what was just done, with its Undo (n3 #2873). */
+.foot-note { font-size: var(--font-size--1); color: var(--neutral-1-on); }
+.foot-note .act { margin-left: var(--size--2); font-size: inherit; }
