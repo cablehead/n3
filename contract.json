@@ -78,6 +78,7 @@
     {"id": "clip.still", "says": "a rewrite of a clip marked still, as upkeep is, leaves its documents where they were among the most recent; any other rewrite moves them"},
     {"id": "clip.versions", "says": "an edited clip's header says which version shows, and [ and ] step back and forward through its versions"},
     {"id": "table.sort", "says": "a click on a table's header sorts its rows by that column, prices and numbers by value with an empty cell last, and a second click reverses them"},
+    {"id": "card.html", "says": "the engine can post a card as HTML, and the board draws its HTML as it draws an html clip's, while a Markdown card still shows HTML as text"},
     {"id": "table.typed", "says": "a table drawn from Nushell data says each column's type on its heading, and a click on a number column's heading sorts by each cell's value, signs included, with a cell that has none last"},
     {"id": "settings.wrap", "says": "settings draws a card per section, each setting named beside its control, and puts two cards in a row when the page is wide"},
     {"id": "proofread", "says": "Proofread in the Cmd+U menu sends what you typed to the proofread action; Haiku's edit streams into the menu as it is written, and Enter puts the edit in the box in place of yours"},

@@ -103,8 +103,8 @@ def ago [min: int]: nothing -> string { (date now) - ($min * 1min) | date to-tim
 def req [text: string, min: int, --re: int, --from: int, --page: string = "", --diff: string = "", --images: list = []]: nothing -> record {
   {topic: "n3.request" meta: ({text: $text page: $page images: $images at: (ago $min)} | if $re != null { insert re $re } else { $in } | if $from != null { insert from $from } else { $in } | if $diff != "" { insert diff $diff } else { $in })}
 }
-def resp [task: int, text: string, min: int, --status: string = "done", --steps: list = [], --choices: list = []]: nothing -> record {
-  {topic: "n3.respond" meta: {task: $task text: $text status: $status steps: $steps choices: $choices at: (ago $min)}}
+def resp [task: int, text: string, min: int, --status: string = "done", --steps: list = [], --choices: list = [], --type: string = ""]: nothing -> record {
+  {topic: "n3.respond" meta: {task: $task text: $text type: $type status: $status steps: $steps choices: $choices at: (ago $min)}}
 }
 def step-list [labels: list, done: int]: nothing -> list { $labels | enumerate | each {|e| {label: $e.item done: ($e.index < $done)} } }
 
@@ -192,6 +192,10 @@ export def stories [slug: string]: nothing -> list {
       {label: "a table drawn from Nushell data: each heading says its column's type, and a number column sorts by each cell's value, signs included" frames: {|b| [
         {topic: "n3.clip" meta: {type: "html" text: "<table><thead><tr><th data-type=\"string\">first</th><th data-type=\"string\">second</th><th data-type=\"float\">Elo</th></tr></thead><tbody>\n<tr><td>Maia 1400</td><td>Maia 1500</td><td data-value=\"-21.4\">-21</td></tr>\n<tr><td>Stockfish 1400</td><td>Rodent 1400</td><td data-value=\"142.2\">+142</td></tr>\n<tr><td>Maia 1100</td><td>Maia 1900</td><td data-value=\"-204.1\">-204</td></tr>\n<tr><td>Maia 1900</td><td>Rodent 1250</td><td data-value=\"7.3\">+7</td></tr>\n</tbody></table>" at: (ago 10)}}
         {topic: "n3.stack" meta: {name: "Matches" clips: [($b + 1)] at: (ago 10)}}
+      ] }}
+      {label: "an HTML card: the engine's answer built from these components, here the table drawn from Nushell data, instead of Markdown" frames: {|b| [
+        (req "Which pairings are furthest from even?" 8)
+        (resp ($b + 1) "<p><strong>Maia 1100 against Maia 1900 is furthest from even, at 204 points.</strong> Click Elo to sort by it.</p>\n<table><thead><tr><th data-type=\"string\">first</th><th data-type=\"string\">second</th><th data-type=\"float\">Elo</th></tr></thead><tbody>\n<tr><td>Maia 1400</td><td>Maia 1500</td><td data-value=\"-21.4\">-21</td></tr>\n<tr><td>Stockfish 1400</td><td>Rodent 1400</td><td data-value=\"142.2\">+142</td></tr>\n<tr><td>Maia 1100</td><td>Maia 1900</td><td data-value=\"-204.1\">-204</td></tr>\n</tbody></table>" 6 --type html)
       ] }}
       {label: "a diagram: one the board can draw" html: (lint-code diagram)}
       {label: "a treemap: what a total is made of, a box for each part, sized by its share" frames: {|b| [

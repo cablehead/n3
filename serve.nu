@@ -602,7 +602,7 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
     }
     ["POST" "/respond/:id"] => {
       let b = $raw | from json
-      let f = .append n3.respond --meta ($b | select -o text status steps choices | merge {task: ($id | into int) at: (now)})
+      let f = .append n3.respond --meta ($b | select -o text type status steps choices | merge {task: ($id | into int) at: (now)})
       {id: (made $f)} | to json
     }
     ["POST" "/tasks/:id"] => {

@@ -19,7 +19,7 @@
 #   n3.fork     {from, focus?, at}  a new thread from the card or clip from,
 #               its first card holding no words, only from; a clip's has
 #               focus, /<document>/<clip>, and joins that document
-#   n3.respond  {task, text, status?, steps?, choices?, at}
+#   n3.respond  {task, text, type?, status?, steps?, choices?, at}
 #   n3.card     {id, text?, status?, steps?}   the engine updates its card
 #   n3.answer   {card, answer}
 #   n3.clear    {task, undo?}
@@ -91,7 +91,7 @@ export def word [text: string]: nothing -> any {
 export def step [f: record]: record -> record {
   let b = $in
   let m = $f.meta? | default {}
-  let new = {|kind, re| {id: ($b.n + 1) frame: ($f.id? | default "") kind: $kind re: ($re | default "" | into string) text: ($m.text? | default "") at: ($m.at? | default "") status: ($m.status? | default "") steps: ($m.steps? | default []) choices: ($m.choices? | default []) answer: "" cleared: false page: ($m.page? | default "") images: ($m.images? | default []) from: ($m.from? | default null) diff: ($m.diff? | default "") focus: ($m.focus? | default "") about: ($m.about? | default false) focus_doc: (focus-doc $b ($m.focus? | default "")) ua: ($m.ua? | default "")} }
+  let new = {|kind, re| {id: ($b.n + 1) frame: ($f.id? | default "") kind: $kind re: ($re | default "" | into string) text: ($m.text? | default "") type: ($m.type? | default "") at: ($m.at? | default "") status: ($m.status? | default "") steps: ($m.steps? | default []) choices: ($m.choices? | default []) answer: "" cleared: false page: ($m.page? | default "") images: ($m.images? | default []) from: ($m.from? | default null) diff: ($m.diff? | default "") focus: ($m.focus? | default "") about: ($m.about? | default false) focus_doc: (focus-doc $b ($m.focus? | default "")) ua: ($m.ua? | default "")} }
   match $f.topic {
     # A follow-up to a thread that doesn't exist is ignored, as /design's
     # made-up cards send them (n3 #806). A follow-up or a response sent to a

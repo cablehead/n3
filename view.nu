@@ -132,7 +132,7 @@ export def stacks-of [b: record, q: record, --depth: int = 0]: nothing -> list {
 
 def card-view [c: record, edit?: record]: nothing -> record {
   let ms = ms-of $c.at
-  let body = if $c.kind == response { {html: ($c.text | md-html)} } else if ($c.diff? | default "") != "" { {html: $"<p>($c.text | esc-html)</p>(diff-html $c.diff)"} } else { {text_html: ($c.text | esc-html)} }
+  let body = if $c.kind == response { {html: ($c.text | clip-html ($c.type? | default ''))} } else if ($c.diff? | default "") != "" { {html: $"<p>($c.text | esc-html)</p>(diff-html $c.diff)"} } else { {text_html: ($c.text | esc-html)} }
   $c | merge $body | merge {
     ms: $ms ago: (ago-text $ms) steps_done: ($c.steps | where done | length)
     uploads: ($c.images? | default [] | append ($c.answer_images? | default []) | each {|u| let name = $u | path basename; {url: $u name: $name size: "" kind: (if ($name | str downcase) =~ '\.(png|jpe?g|gif|webp)$' { "image" } else if ($name | str downcase) =~ '\.(mp4|webm|mov)$' { "video" } else { "file" })} })

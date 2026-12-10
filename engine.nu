@@ -467,6 +467,7 @@ export def answer [
   --choices: list<string> = []   # an ask: these are its choices
   --snooze                       # a wait on something outside: the task goes to Snoozed
   --settled                      # the thread is closed: each tangent closed, or open in a linked thread
+  --html                         # the card is HTML built from /design's components, not Markdown
 ] {
   let s = settings
   let text = open --raw $file
@@ -474,7 +475,7 @@ export def answer [
   $breaks | each {|b| print $"($file) ($b)" }
   if ($breaks | is-not-empty) { error make {msg: "the card check found breaks; nothing was posted"} }
   let body = if ($choices | is-not-empty) { {text: $text, status: "", choices: $choices} } else if $snooze { {text: $text, status: snoozed} } else if $settled { {text: $text, status: settled} } else { {text: $text, status: done} }
-  http post --insecure --content-type application/json $"($s.url)/respond/($task)" $body
+  http post --insecure --content-type application/json $"($s.url)/respond/($task)" (if $html { $body | insert type html } else { $body })
 }
 
 # A rewrite (--id) is quiet, as the engine's own edits are, so it files no
