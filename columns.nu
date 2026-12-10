@@ -66,7 +66,10 @@ export def rows [b: record, col_tpl: any, doc_tpl: any, --only: list<string>]: n
   let stacks = $ss | each {|s|
     let k = $"s($s.id)"
     let s = $s | insert tags (own-tags $b $k) | insert hold (hold-note $b $k)
-    {id: $k kind: stack ms: $s.ms tags: ($s.tags | append $k) html: ({col: {kind: stack ms: $s.ms s: $s}} | .mj render $col_tpl)
+    # the Bookmarks document is always the leftmost column (n3 #4134): its
+    # time, which puts the columns in order, is the latest a page can hold
+    let ms = if ($s.name | str downcase) == "bookmarks" { 8640000000000000 } else { $s.ms }
+    {id: $k kind: stack ms: $ms tags: ($s.tags | append $k) html: ({col: {kind: stack ms: $ms s: $s}} | .mj render $col_tpl)
      meta: {name: $s.name short: ($s.name | parse -r '^(?<p>\S+ #\d+)\s' | get 0?.p | default $s.name)}}
   }
   let threads = $ts | each {|t|

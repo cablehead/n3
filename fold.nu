@@ -257,6 +257,15 @@ export def step [f: record]: record -> record {
       if $k not-in $clips { return $b }
       $b | put-stack ($s | update clips ($clips | where $it != $k) | upsert dropped ($s.dropped? | default [] | append $k | uniq) | update at ($m.at? | default $s.at))
     }
+    # Bookmark (n3 #4134): the clip to the top of the Bookmarks document,
+    # made the first time; one clip, in both documents
+    "n3.bookmark" => {
+      let k = $m.clip? | default 0 | into int
+      if ($b.clips | get -o ($k | into string)) == null { return $b }
+      let s = $b | named Bookmarks
+      if $s == null { return ($b | step {topic: "n3.stack" meta: {name: Bookmarks clips: [$k] at: $m.at?}}) }
+      $b | step {topic: "n3.stack.update" meta: {id: $s.id clips: ([$k] | append ($s.clips | each { into int } | where $it != $k)) at: $m.at?}}
+    }
     _ => $b
   }
 }

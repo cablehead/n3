@@ -725,6 +725,12 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
       }
       {id: $id} | to json
     }
+    # Bookmark (n3 #4134): the clip to the top of the Bookmarks document
+    ["POST" "/bookmark/:id"] => {
+      if ((board).clips | get -o $id) == null { return ("No such clip" | metadata set { merge {'http.response': {status: 404}} }) }
+      .append n3.bookmark --meta {clip: ($id | into int) at: (now)} | ignore
+      ok
+    }
     # the brand control's save (n2's POST /brand): kept as a frame
     ["POST" "/brand"] => {
       let b = try { $raw | from json } catch { null }

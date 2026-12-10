@@ -827,6 +827,9 @@
       {label: 'Move to\u2026', keep: true, found: true, applies: (c) => !!c && !c.querySelector(':scope > .stack-clips.stack-diff'), run: () => { moving = true; mIn.value = ''; build(); fetch('/stacks.json').then((r) => r.json()).then((d) => { docs = d; if (moving) build(); }).catch(() => {}); }},
       // the picked clip, out of its document: kept in the store, and Find
       // stack's hit on its words puts it back (n3 #1151, #1326)
+      // the picked clip to the top of the Bookmarks document, the leftmost
+      // column, the same clip in both (n3 #4134)
+      {label: 'Bookmark', applies: (c) => !!clipOf(c), run: (c) => fetch(`/bookmark/${clipOf(c).id.slice(2)}`, {method: 'POST'})},
       {label: 'Drop clip', applies: (c) => !!clipOf(c), run: (c) => {
         fetch(`/stacks/${c.dataset.thread.slice(1)}`, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({drop: +clipOf(c).id.slice(2)})});
       }},

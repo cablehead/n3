@@ -51,6 +51,7 @@
     {"id": "thread.tab", "says": "A thread in no document has a tab of its own, named from all its cards by this host's namer, renamed as the thread moves on"},
     {"id": "rename.doc", "says": "Rename..., in the Actions menu on a document, puts the document's name in the menu's box, and Enter saves your edit as its new name"},
     {"id": "numbers.made", "says": "the engine's writes made at the same moment, cards and clips, are each answered with the number the board gave what they made, so the engine never writes to another's card or clip"},
+    {"id": "bookmark", "says": "Bookmark, in the Actions menu on a picked clip, puts that clip at the top of the Bookmarks document, made the first time; it is the same clip in both documents, bookmarking it again moves it back to the top, and the Bookmarks document is always the leftmost column"},
     {"id": "drop.clip", "says": "Drop clip, in the Actions menu on a picked clip, takes it out of its document; the store records only which clip it took out, so a clip that joined the document since stays"},
     {"id": "board.name", "says": "an installation can be renamed: the name is kept on its stream and shows in the top bar and the tab title, through changes of colour; the square that opens the name and colour sits right after the name"},
     {"id": "doc.title", "says": "a document's title stays in view while its clips scroll"},
