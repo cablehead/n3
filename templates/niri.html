@@ -62,10 +62,12 @@
   /* It slides by its height, not by moving its picture, so the column gives
      back or takes its room a frame at a time, and the cards ride with it
      (n3 #4774). WebKit can't animate to a natural height, so the slide runs
-     on the menu's cap. */
-  .menu-slot > #niri-menu { transition: max-height 0.18s ease-out, margin-bottom 0.18s ease-out, display 0.18s allow-discrete; }
-  .menu-slot > #niri-menu[hidden] { max-height: 0; margin-bottom: 0; }
-  @starting-style { .menu-slot > #niri-menu { max-height: 0; margin-bottom: 0; } }
+     on the menu's cap. It starts and ends as tall as the column's padding,
+     which its margin reaches over, so it covers the padding from the first
+     frame and takes no room from the cards until it rises past it. */
+  .menu-slot > #niri-menu { transition: max-height 0.18s ease-out, display 0.18s allow-discrete; }
+  .menu-slot > #niri-menu[hidden] { max-height: var(--size-2); }
+  @starting-style { .menu-slot > #niri-menu { max-height: var(--size-2); } }
   /* With no column to open in, it opens over the footer. */
   #niri-foot > #niri-menu { position: fixed; z-index: 2; left: var(--size-1); right: var(--size-1); bottom: anchor(--foot top); max-height: 40dvh; }
   /* No counts here: A goes to the nearest column that could use you instead
@@ -437,9 +439,8 @@
     // opens, grows, shrinks or closes under them, so what sat at the foot
     // stays just above the menu (n3 #4546). The distance is the one the
     // column's last scroll left, and each change in the menu's room scrolls
-    // the column back to it. The menu's margin slides with it, and can change
-    // while its height doesn't, so a slide is followed a frame at a time as
-    // well as on each resize (n3 #4774).
+    // the column back to it, on each resize and, as the menu slides, on
+    // each frame (n3 #4774).
     let fromFoot = 0, slides = 0;
     const footOf = () => { const c = menuEl.parentElement?.closest('.niri-col'), s = c && scroller(c); return s !== c ? s : null; };
     const footGap = (s) => s.scrollHeight - s.clientHeight - s.scrollTop;
@@ -451,8 +452,7 @@
     // rather than unrolling down from the cards (n3 #4774). Each frame
     // scrolls it so the row that sits on the column's foot when it is open,
     // or did as it began to close, stays there: its top edge is all that
-    // moves. Its foot slides too, with its margin, so the column's is the
-    // one that holds still.
+    // moves.
     let held = 0;
     const slotCol = () => menuEl.parentElement?.closest('.niri-col');
     const cap = (c) => { const s = getComputedStyle(c); return getComputedStyle(menuEl).getPropertyValue('--cap') * (c.clientHeight - parseFloat(s.paddingTop) - parseFloat(s.paddingBottom)); };
