@@ -19,14 +19,10 @@
 #   n3.fork     {from, focus?, at}  a new thread from the card or clip from,
 #               its first card holding no words, only from; a clip's has
 #               focus, /<document>/<clip>, and joins that document
-#   n3.respond  {task, text, status?, steps?, choices?, card?, at}  card:
-#               the id the response gets as a card, on frames from before
-#               the fold kept each card's frame (n3 #661, #1362)
+#   n3.respond  {task, text, status?, steps?, choices?, at}
 #   n3.card     {id, text?, status?, steps?}   the engine updates its card
 #   n3.answer   {card, answer}
 #   n3.clear    {task, undo?}
-#   n3.sleep    {task, until}  /  n3.wake {task}: read as stashing until
-#               a time, and unstashing (n3 #531)
 #   n3.task     {task, stack, out?}  joins a task to a stack, or takes it
 #                              out (out: true); a task can be in several
 #   n3.move     {card, to}  the card goes to the thread of card to; a
@@ -45,8 +41,9 @@
 #   n3.stack        {name, clips, task?, of?, at}  task: the thread that made it,
 #                                       which is in it; a stack named as one already is,
 #                                       that one (Stacks2: one name, one stack)
-#   n3.stack.update {id, name?, clips?, at}; closed?, from before tags, is
-#                   read as stashing the document (n3 #808)
+#   n3.stack.update {id, name?, clips?, at}  clips: the document's clips,
+#                   for an add, a move or a new order; a clip leaves only
+#                   by a drop
 #   n3.stack.drop   {id, clip, undo?, at}  Drop clip: that one clip out of
 #                                       the document, kept as dropped (n3 #3770);
 #                                       undo: true puts it back where it was
@@ -137,9 +134,6 @@ export def step [f: record]: record -> record {
     "n3.fork" => { $b | step {topic: "n3.request" id: ($f.id? | default "") meta: ($m | reject -o re text | insert about true)} }
     "n3.answer" => { let c = $b | card $m.card; if $c == null or $c.answer != "" { return $b }; $b | put ($c | update answer $m.answer | upsert answer_images ($m.images? | default []) | upsert answer_ua ($m.ua? | default "") | upsert answered_at ($m.at? | default $c.at)) }
     "n3.clear" => { let c = $b | card $m.task; if $c == null { return $b }; $b | put ($c | update cleared (not ($m.undo? | default false))) }
-    # An old frame: sleep was a stash with a time before n3 #531.
-    "n3.sleep" => { $b | step {topic: "n3.tag" meta: {target: ($m.task | into string) tag: stashed on: true until: $m.until}} }
-    "n3.wake" => { $b | step {topic: "n3.tag" meta: {target: ($m.task | into string) tag: stashed on: false}} }
     "n3.move" => {
       let c = $b | card $m.card
       let to = $b | card $m.to
@@ -234,15 +228,12 @@ export def step [f: record]: record -> record {
     "n3.stack.update" => {
       let s = $b.stacks | get -o ($m.id | into string)
       if $s == null { return $b }
-      let b = if $m.closed? == null { $b } else { $b | step {topic: "n3.tag" meta: {target: $"s($m.id)" tag: stashed on: $m.closed}} }
       let s = $s | merge ([name clips] | where {|k| ($m | get -o $k) != null } | reduce --fold {} {|k, acc| $acc | insert $k ($m | get $k) }) | update at ($m.at? | default $s.at)
       let names = $b.names | transpose k v | where v != $s.id | reduce --fold {} {|r, acc| $acc | insert $r.k $r.v }
-      # A clip taken out stays listed as dropped, so search can still find it
-      # and the document can put it back (n3 #1172).
+      # A dropped clip put back is no longer dropped (n3 #1326).
       let was = $b.stacks | get ($m.id | into string) | get clips | each { into int }
       let s = $s | update clips { each { into int } }
-      let dropped = $s.dropped? | default [] | append ($was | where $it not-in $s.clips) | uniq | where $it not-in $s.clips
-      $b | update names $names | put-stack ($s | upsert dropped $dropped) | join-sources ($s.id | into string) ($s.clips | where $it not-in $was)
+      $b | update names $names | put-stack ($s | upsert dropped ($s.dropped? | default [] | where $it not-in $s.clips)) | join-sources ($s.id | into string) ($s.clips | where $it not-in $was)
     }
     "n3.stack.drop" => {
       let s = $b.stacks | get -o ($m.id | into string)

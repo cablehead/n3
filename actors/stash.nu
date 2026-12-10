@@ -8,7 +8,7 @@
 {
   start: "first"
   pulse: 60000
-  topics: ["n3.tag" "n3.sleep" "n3.wake" "n3.request" "n3.respond"]
+  topics: ["n3.tag" "n3.request" "n3.respond"]
   run: {|frame, state|
     let s = $state | default {live: false holds: {}}
     let m = $frame.meta? | default {}
@@ -22,8 +22,6 @@
     let s = match $frame.topic {
       "xs.threshold" => { $s | update live true }
       "n3.tag" => { if ($m.tag? | default "") != "stashed" { $s } else { do $stash $s ($m.target | into string) ($m.on? | default true) ($m.until? | default "" | into string) ($m.after? | default "" | into string) } }
-      "n3.sleep" => { do $stash $s ($m.task | into string) true ($m.until? | default "" | into string) "" }
-      "n3.wake" => { $s | update holds { reject -o ($m.task | into string) } }
       "n3.request" => {
         let k = $m.re? | default "" | into string
         if $k != "" and $k in $s.holds { do $end $s $k "a new card" } else { $s }

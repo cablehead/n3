@@ -1532,7 +1532,7 @@ def find_gone(b, port):
     drop = json.loads(http(port, "/clips", {"text": "## Dropped\n\nThis clip says gnucontract."}))["id"]
     s = str(json.loads(http(port, "/stacks", {"name": "Search history document", "clips": [int(keep), int(drop)]}))["id"])
     http(port, f"/clips/{keep}", {"clip_text": "## Kept\n\nThis clip says something else now.", "quiet": True})
-    http(port, f"/stacks/{s}", {"clips": [int(keep)]})
+    http(port, f"/stacks/{s}", {"drop": int(drop)})
     hits = lambda q: json.loads(http(port, f"/search?q={q}"))
     # the index takes in the edit when the columns actor redraws the
     # document, a moment after it (n3 #4258), so wait for the old version

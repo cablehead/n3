@@ -521,7 +521,8 @@
           rows = docs.filter((d) => String(d.id) !== own && !d.of && (!t || hit(d.name))).map((d) => ({label: `Move to ${d.name}`, run: async () => {
             await post(`/stacks/${d.id}`, {clips: [...d.clips, ...these.filter((i) => !d.clips.includes(i))]});
             const left = ids.filter((i) => !these.includes(i));
-            await post(`/stacks/${own}`, {clips: left});
+            // Each moved clip is dropped from its own document (n3 #3770).
+            for (const i of these) await post(`/stacks/${own}`, {drop: i});
             if (!left.length) { await tag(c, 'cleared', true); go(`s${d.id}`); }
           }}));
           head = k ? `Move clip #${these[0]} to a document` : `Move ${name(c)} to a document`;
