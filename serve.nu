@@ -200,17 +200,27 @@ def search-index [b: record] {
   stor open | query db "INSERT INTO search_key VALUES (?)" -p [$key] | ignore
 }
 # a search: each word, at least two letters, matched as a word's start, all
-# of them needed; the best-ranked passage per thread or stack, best first
-def search [b: record, q: string]: nothing -> list {
+# of them needed; the best-ranked passage per thread or stack, best first.
+# Its rank is SQLite's (bm25) weighed by how recently the thread or document
+# last changed (n3 #4188): from 1.5 times for one changed now, through 1 at a
+# week old, to half for one long untouched. With a filter (f, as filter-of
+# reads it), only the threads and documents it shows.
+const RECENT = 7
+def search [b: record, q: string, --f: any]: nothing -> list {
   let words = $q | parse -r '(?<w>[\p{L}\p{N}]{2,})' | get w
   if ($words | is-empty) { return [] }
   search-index $b
   let fts = $words | each {|w| $'"($w)"*' } | str join " "
-  stor open | query db "SELECT target, snippet(search, 1, '', '', '...', 12) AS snip, bm25(search) AS rank FROM search WHERE search MATCH ? ORDER BY rank LIMIT 300" -p [$fts]
+  let rows = live-rows | reduce --fold {} {|r, acc| $acc | insert $r.id {ms: $r.ms tags: $r.tags} }
+  let now = (date now | into int) // 1_000_000
+  stor open | query db "SELECT target, snippet(search, 1, '', '', '...', 12) AS snip, bm25(search) AS rank FROM search WHERE search MATCH ? ORDER BY rank LIMIT 1000" -p [$fts]
   # a document's rows (n3 #1177): one for its text, as it stands when the
   # words are in it now, else at the newest older version that had them;
   # and one more when a clip it dropped matches, the best such clip
   | insert doc {|r| $r.target | parse -r '^(?<d>s\d+)[@!]' | get 0?.d | default $r.target }
+  | where {|r| $f == null or (($rows | get -o $r.doc) != null and (fits ($rows | get $r.doc).tags $f)) }
+  | update rank {|r| let ms = $rows | get -o $r.doc | get -o ms | default 0; $r.rank * (0.5 + 2 ** (-1 * ($now - $ms) / 86_400_000 / $RECENT)) }
+  | sort-by rank
   | insert kind {|r| if ($r.target | str contains "!") { "!" } else { "" } }
   | insert key {|r| $"($r.doc)($r.kind)" }
   | group-by --to-table key | first 20
@@ -790,7 +800,7 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
       ok
     }
     ["GET" "/tags.json"] => { let b = board; $b.tags? | default {} | values | flatten | append [stashed cleared] | uniq | sort | to json -r }
-    ["GET" "/search"] => { search (board) ($req.query.q? | default "") | to json -r | metadata set { merge {'http.response': {headers: {content-type: "application/json"}}} } }
+    ["GET" "/search"] => { search (board) ($req.query.q? | default "") --f (if ($req.query.f? == null) { null } else { filter-of $req.query.f }) | to json -r | metadata set { merge {'http.response': {headers: {content-type: "application/json"}}} } }
     ["GET" $d] if ($req.path =~ '^/diff/\d+/\d+/?$') => {
       let ids = $req.path | parse -r '^/diff/(?<a>\d+)/(?<b>\d+)' | first
       let html = diff-page (board) ($ids.a | into int) ($ids.b | into int)

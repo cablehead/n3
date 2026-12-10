@@ -527,16 +527,17 @@
       // (n3 #197). A long word matches by its start: "zooming" finds "zoom".
       if (finding) {
         // Find stack: with nothing typed, the columns as they sit; typed,
-        // the full-text search over every card and clip, cleared threads and
-        // stashed documents too, ranked, each with the passage that matched
-        // (n3 #518, #822)
+        // the full-text search over every card and clip the filter shows,
+        // ranked, each with the passage that matched (n3 #518, #822)
         const words = t.match(/[\p{L}\p{N}]{2,}/gu) || [];
         const name = (x) => x.dataset.lane === 'stack' ? `Document ${x.dataset.name || x.querySelector('.stack-head b')?.textContent || ''}` : `#${x.dataset.thread} ${cut(x.dataset.name || x.querySelector('.card .text')?.textContent.trim() || '')}`;
         rows = words.length ? [] : cols().map((x) => ({label: name(x), run: () => go(x.dataset.thread)}));
         sel = 0; const head = menuEl.querySelector(':scope > p'); head.hidden = false; head.textContent = 'Find stack'; draw();
         if (words.length) {
           const asked = t;
-          fetch(`/search?q=${encodeURIComponent(t)}`).then((r) => r.json()).then((hits) => {
+          // only what the board's filter shows (n3 #4188)
+          const f = document.getElementById('filter-chips')?.dataset.f;
+          fetch(`/search?q=${encodeURIComponent(t)}${f === undefined ? '' : `&f=${encodeURIComponent(f)}`}`).then((r) => r.json()).then((hits) => {
             if (!finding || mIn.value.trim() !== asked) return;
             rows = hits.map((h) => ({label: (h.gone ? (h.target.startsWith('s') ? 'stashed: ' : 'cleared: ') : '') + (h.dropped ? 'put back: ' : '') + h.title, note: h.snippet, run: () => reach(h)}));
             sel = 0; draw();
