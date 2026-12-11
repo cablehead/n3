@@ -495,7 +495,8 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
       if ($t | describe | str starts-with "record") and (($t.nav? | default [] | is-not-empty) or ($t.gap? | default 0) > 100 or $t.load? != null) { .append n3.telemetry --meta $t | ignore }
       let log = $m.log? | default []
       if ($log | is-not-empty) {
-        try { mkdir ($DIR | path join local); $log | each {|x| $"($x.t) ($m.page? | default '?') ($x.e)\n" } | str join | save --append ($DIR | path join local client.log) }
+        let local = $env.N3_LOCAL? | default ($DIR | path join local)
+        try { mkdir $local; $log | each {|x| $"($x.t) ($m.page? | default '?') ($x.e)\n" } | str join | save --append ($local | path join client.log) }
       }
       null | metadata set { merge {'http.response': {status: 204}} }
     }

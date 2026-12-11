@@ -22,6 +22,17 @@ from playwright.sync_api import sync_playwright
 N3, WORK = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2])
 HTTP_NU = os.environ.get("HTTP_NU") or shutil.which("http-nu") or os.path.expanduser("~/bin/http-nu")
 SHARDS = int(os.environ.get("N3_SHARDS") or 4)
+# the local folder every board the contract starts is told to keep its
+# snapshot and client log in, apart from the live board's (n3 #3776)
+LOCAL = os.path.join(WORK, "local")
+# the live store to copy: this folder's, or N3_REAL_STORE's when the
+# contract runs in a worktree, which has none (engine update); and the live
+# board's snapshots, in the local folder beside it, as each name and when it
+# was last written, once the store is copied
+LIVE = os.environ.get("N3_REAL_STORE") or os.path.join(N3, "store")
+LIVE_SNAP, SNAPS = os.path.join(os.path.dirname(LIVE), "local", "snapshot"), {}
+# each copy of a live snapshot in LOCAL, and when it was copied
+SEEDED = {}
 # each board's store, by its port, for the checks that read the store itself
 STORES = {}
 # what each check touches, for the inventory of the board (n3 #5208): each
@@ -46,7 +57,7 @@ def launch(store, log, port=None):
     if held: raise RuntimeError(f"port {port} is already held, by pid {', '.join(held)}: a copy an earlier run left?")
     p = subprocess.Popen([HTTP_NU, "--datastar", "--services", "--log-format", "jsonl", "--store", store, f"127.0.0.1:{port}", "serve.nu"],
                          cwd=N3, stdout=open(log, "w"), stderr=subprocess.STDOUT,
-                         env={**os.environ, "N3_NAMER": os.path.join(N3, "tests", "namer.sh"), "N3_REC": os.path.join(N3, "tests", "rec.sh"), "N3_HAIKU": os.path.join(N3, "tests", "haiku.sh"), **({"N3_MERMAID": mermaid_drawer()} if mermaid_drawer() else {})})
+                         env={**os.environ, "N3_LOCAL": LOCAL, "N3_NAMER": os.path.join(N3, "tests", "namer.sh"), "N3_REC": os.path.join(N3, "tests", "rec.sh"), "N3_HAIKU": os.path.join(N3, "tests", "haiku.sh"), **({"N3_MERMAID": mermaid_drawer()} if mermaid_drawer() else {})})
     p.port, p.log, STORES[port] = port, log, store
     LOGS[log] = (port, getattr(NOW, "check", None))
     return p
@@ -1090,7 +1101,7 @@ def start_kept(b, port):
         p.terminate(); p.wait()
         # the second start reads the whole store, and saves the snapshot once it has
         p = start(store, log, k)
-        snap = os.path.join(N3, "local", "snapshot", frames()[0]["id"] + ".db")
+        snap = os.path.join(LOCAL, "snapshot", frames()[0]["id"] + ".db")
         until(lambda: os.path.exists(snap), "the second start saved no snapshot")
         u = request(k, "a thread after the second start")
         p.terminate(); p.wait()
@@ -1229,7 +1240,7 @@ def stream_short(b, port):
 
 def stream_diag(b, port):
     request(port, "a thread on the board")
-    log = os.path.join(N3, "local", "client.log")
+    log = os.path.join(LOCAL, "client.log")
     pg = page(b, port)
     pg.evaluate("() => new Promise((ok) => { const t = setInterval(() => { const d = window.n3Diag || []; if (d.some((x) => x.e.startsWith('stream answered 200'))) { clearInterval(t); ok(true); } }, 200); })")
     def logged():
@@ -2659,6 +2670,39 @@ def real_store(b, port):
     until(lambda: on_board(port, t), "a new thread on the real store wasn't drawn: is the columns actor still running?")
 
 
+def db_at(f):
+    # the event a snapshot ends at, read without writing to it
+    try:
+        db = sqlite3.connect(f"file:{f}?mode=ro", uri=True)
+        try: return db.execute("SELECT at FROM n3_board").fetchone()[0]
+        finally: db.close()
+    except Exception:
+        return None
+
+
+def real_apart(b, port):
+    # A copy of the real store shares the live store's first event, which
+    # names its snapshot, and starts with the columns actor the live board
+    # registered. It keeps its snapshot in the folder it was told, the
+    # contract's, and no board here writes the live board's (n3 #3776).
+    sock = os.path.join(STORES[port], "sock")
+    first = json.loads(subprocess.run(["curl", "-s", "--unix-socket", sock, "http://l/?limit=1"], capture_output=True, text=True).stdout.splitlines()[0])["id"]
+    mine = os.path.join(LOCAL, "snapshot", first + ".db")
+    # the copy saves its snapshot once it has read the store, over the copy
+    # of the live one it started from, or new when there was none
+    until(lambda: os.path.exists(mine) and os.stat(mine).st_mtime_ns > SEEDED.get(mine, 0), "the copy of the real store saved no snapshot in the contract's folder", timeout=90)
+    now = {f: os.stat(os.path.join(LIVE_SNAP, f)).st_mtime_ns for f in (os.listdir(LIVE_SNAP) if os.path.isdir(LIVE_SNAP) else [])}
+    new = sorted(set(now) - set(SNAPS))
+    assert not new, f"a board the contract started saved a snapshot in the live board's folder, {LIVE_SNAP}: {new}"
+    for f in now:
+        if now[f] == SNAPS.get(f): continue
+        # Written since the store was copied. The live board's own save ends
+        # at an event that came after the copy; a copy's ends at one it has.
+        at = db_at(os.path.join(LIVE_SNAP, f))
+        held = at and subprocess.run(["curl", "-s", "-o", "/dev/null", "-w", "%{http_code}", "--unix-socket", sock, f"http://l/{at}"], capture_output=True, text=True).stdout == "200"
+        assert not held, f"a copy of the real store saved over the live board's snapshot {f}: it ends at {at}, an event of the copy"
+
+
 def board_quiet(b, port):
     # an idle page wakes for the heartbeat and the time labels only: the
     # frame loop that times the gaps between frames runs around activity, and the unsent-text
@@ -2700,7 +2744,7 @@ def pages_draw(b, port):
 CHECKS = {"board.draws": board_draws, "pages.draw": pages_draw, "share.target": share_target, "share.screenshots": share_screenshots, "paisho.ink": paisho_ink, "penstar.fastink": penstar_fastink, "penstar.page": penstar_page, "penstar.count": penstar_count, "penstar.read": penstar_read, "penstar.actions": penstar_actions, "penstar.tables": penstar_tables, "penstar.end": penstar_end, "penstar.new": penstar_new, "penstar.live": penstar_live, "iphone.page": iphone_page, "request.ua": request_ua, "iphone.search": iphone_search, "respond.inflight": respond_inflight, "card.shape": card_shape, 
           "followup.menu": followup_menu, "menu.room": menu_room, "menu.pick": menu_pick, "menu.ghost": menu_ghost, "menu.slide": menu_slide, "clear.note": clear_note, "clear.place": clear_place, "clear.fade": clear_fade, "stash.returns": stash_returns, "tag.filter": tag_filter, "tag.prefix": tag_prefix, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
           "board.idle": board_idle, "board.quiet": board_quiet, "focus.document": focus_document, "focus.inplace": focus_inplace, "stack.diff": stack_diff, "tab.focus": tab_focus, "tabs.glide": tabs_glide, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "add.menu": add_menu, "doc.card": doc_card, "paste.menu": paste_menu, "box.one": box_one, "keys.head": keys_head, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.filter": find_filter, "find.engine": find_engine, "drafts.column": drafts_column, "recent.undo": recent_undo, "engine.inflight": engine_inflight, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "bookmark": bookmark, "numbers.made": numbers_made, "rename.doc": rename_doc, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "clip.far": clip_far, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "thread.tab": thread_tab,
-          "doc.title": doc_title, "doc.projected": doc_projected, "live.column": live_column, "live.move": live_move, "row.still": row_still, "view.gap": view_gap, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "clip.still": clip_still, "clip.retype": clip_retype, "design.draws": design_draws, "chart.palette": chart_palette, "board.window": board_window, "board.slide": board_slide, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "treemap.zoom": treemap_zoom, "treemap.links": treemap_links, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "card.html": card_html, "table.typed": table_typed, "start.kept": start_kept, "start.stopped": start_stopped, "start.log": start_log, "real.store": real_store}
+          "doc.title": doc_title, "doc.projected": doc_projected, "live.column": live_column, "live.move": live_move, "row.still": row_still, "view.gap": view_gap, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "clip.still": clip_still, "clip.retype": clip_retype, "design.draws": design_draws, "chart.palette": chart_palette, "board.window": board_window, "board.slide": board_slide, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "treemap.zoom": treemap_zoom, "treemap.links": treemap_links, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "card.html": card_html, "table.typed": table_typed, "start.kept": start_kept, "start.stopped": start_stopped, "start.log": start_log, "real.store": real_store, "real.apart": real_apart}
 
 
 # What a check's pages do, said to the check as it happens: each key
@@ -2837,14 +2881,20 @@ def main():
     if os.environ.get("N3_ONLY"): promises = [p for p in promises if p["id"] in os.environ["N3_ONLY"].split(",")]
     os.makedirs(WORK, exist_ok=True)
     real = os.path.join(WORK, "real")
-    for d in [real, os.path.join(WORK, "draw")] + glob.glob(os.path.join(WORK, "fresh*")):
+    for d in [real, LOCAL, os.path.join(WORK, "draw")] + glob.glob(os.path.join(WORK, "fresh*")):
         if os.path.isdir(d): shutil.rmtree(d, ignore_errors=True)
         elif os.path.exists(d): os.remove(d)
-    # the live store to copy: this folder's, or N3_REAL_STORE's when the
-    # contract runs in a worktree, which has none (engine update). -c clones
-    # it, so the copy takes no time and no room until either side changes.
-    live = os.environ.get("N3_REAL_STORE") or os.path.join(N3, "store")
-    subprocess.run(["cp", "-cR", live, real], stderr=subprocess.DEVNULL)
+    # -c clones, so a copy takes no time and no room until either side
+    # changes. The live board's snapshots are copied first, into the
+    # contract's own folder, so each ends at an event the store's copy has,
+    # and the copy starts from its snapshot as the live board does.
+    os.makedirs(os.path.join(LOCAL, "snapshot"), exist_ok=True)
+    for f in glob.glob(os.path.join(LIVE_SNAP, "*.db")):
+        to = os.path.join(LOCAL, "snapshot", os.path.basename(f))
+        subprocess.run(["cp", "-c", f, to], stderr=subprocess.DEVNULL)
+        if os.path.exists(to): SEEDED[to] = os.stat(to).st_mtime_ns
+    subprocess.run(["cp", "-cR", LIVE, real], stderr=subprocess.DEVNULL)
+    SNAPS.update({f: os.stat(os.path.join(LIVE_SNAP, f)).st_mtime_ns for f in (os.listdir(LIVE_SNAP) if os.path.isdir(LIVE_SNAP) else [])})
     # a second copy for pages.draw, which reads a store no server holds
     if any(pr["id"] == "pages.draw" for pr in promises):
         subprocess.run(["cp", "-cR", real, os.path.join(WORK, "draw")], stderr=subprocess.DEVNULL)
@@ -2859,7 +2909,7 @@ def main():
     subprocess.run = spied(subprocess.run)
     servers, results, lock = [], {}, threading.Lock()
     try:
-        on_real = [pr for pr in promises if pr["id"] == "real.store"]
+        on_real = [pr for pr in promises if pr["id"] in ("real.store", "real.apart")]
         boards = [launch(os.path.join(WORK, f"fresh-{i}"), os.path.join(WORK, f"fresh-{i}.log")) for i in range(max(1, min(SHARDS, len(promises) - len(on_real))))]
         servers += boards
         if on_real: servers.append(launch(real, os.path.join(WORK, "real.log")))

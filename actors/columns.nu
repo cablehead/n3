@@ -18,7 +18,13 @@ use N3_DIR/search.nu
 # those frames changed. A snapshot from another fold.nu, or whose frame isn't
 # in this store, is not used. One from other drawing code keeps its fold, and
 # every column is drawn again.
-let snap = try { "N3_DIR/local/snapshot" | path join $"(.cat --limit 1 | get 0.id).db" } catch { null }
+# The snapshot folder is the one the board's starter names in N3_LOCAL
+# (engine start names this host's local folder), read from the server's own
+# environment as the actor starts, not filled in when it was registered. A
+# copy of a store shares its first frame, and starts with the actor its
+# original registered, so a folder filled in then would have the copy save
+# over its original's snapshot. A board started without N3_LOCAL keeps none.
+let snap = if ($env.N3_LOCAL? | is-empty) { null } else { try { $env.N3_LOCAL | path join snapshot $"(.cat --limit 1 | get 0.id).db" } catch { null } }
 let fold_v = open --raw N3_DIR/fold.nu | hash md5
 let draw_v = [fold.nu columns.nu view.nu diff.nu search.nu actors/columns.nu templates/column.html templates/doc_card.html templates/cards.html] | each {|f| open --raw ("N3_DIR" | path join $f) } | str join | hash md5
 let saved = try { let k = open $snap | query db "select at, fold, draw from n3_board" | get 0; if $k.fold != $fold_v { null } else { .get $k.at | ignore; $k } } catch { null }
