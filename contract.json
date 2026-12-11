@@ -1,5 +1,5 @@
 {
-  "about": "What n3's board promises the person. tests/contract.py checks each one in WebKit against a throwaway n3 on a fresh store, and the last against a copy of the real store. Run it with `engine contract` before each commit.",
+  "about": "What n3's board promises the person. tests/contract.py checks each one in WebKit against a throwaway n3 on a fresh store, and the last against a copy of the real store. Run it with `engine contract` before each commit. A promise's needs name what its check needs from the host, such as a gpu: a host without one skips the check, and a host with it keeps the promise.",
   "promises": [
     {"id": "board.draws", "says": "the board's page opens on a fresh store"},
     {"id": "respond.inflight", "says": "the engine's in-flight card shows in its thread with its steps"},
@@ -82,7 +82,7 @@
     {"id": "rec.take", "says": "the record button starts a take of the whole screen and flashes a striking blue while it runs, even after a reload; pressing it again puts the take's video and its log of keys and pointer moves into New, and the sent video plays on its card"},
     {"id": "telemetry.beat", "says": "each heartbeat carries the page's telemetry (its size, columns, elements, and how long each H or L took to reach the screen, and each step of it), and with the first beat, the page's load (its bytes over the wire, its HTML's, and the time to draw it); a beat with an H or L, a pause between frames over 100 ms, or the load is kept in the store as an n3.telemetry frame, and a beat with none of them isn't"},
     {"id": "media.vendored", "says": "the board serves Media Chrome itself, at /static/media-chrome.js, so a clip's video player needs no CDN"},
-    {"id": "video.inline", "says": "a video plays on its card in the Mux player (play, the scrubber, the time and full screen), in Safari too, with a link to download it: one sent with a request, or one a card's Markdown shows"},
+    {"id": "video.inline", "needs": ["gpu"], "says": "a video plays on its card in the Mux player (play, the scrubber, the time and full screen), in Safari too, with a link to download it: one sent with a request, or one a card's Markdown shows"},
     {"id": "video.keys", "says": "a take's recording, played on its card, shows each key pressed during the take as a key cap over the video at the moment it was pressed: the cap drops in, strikes as a typewriter key does, and fades; pausing holds the caps, and a seek clears them"},
     {"id": "clip.still", "says": "a rewrite of a clip marked still, as upkeep is, leaves its documents where they were among the most recent; any other rewrite moves them"},
     {"id": "clip.retype", "says": "a rewrite can turn a Markdown clip into an html one, and the board then draws its HTML"},

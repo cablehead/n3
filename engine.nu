@@ -524,20 +524,32 @@ export def clip [
 # short path.
 export def contract [] {
   let s = settings
-  let skips = $env.N3_SKIP? | default (skips $s)
   let venv = $nu.home-dir | path join .local share webkit-test bin python
   let py = $env.N3_PYTHON? | default (if ($venv | path exists) { $venv } else { "python3" })
   let work = $s.local | path join contract
   mkdir $work
-  with-env {N3_SKIP: $skips} { ^$py -I ($s.here | path join tests contract.py) $s.here $work }
+  rm -f ($work | path join skipped.json)
+  let passed = try { ^$py -I ($s.here | path join tests contract.py) $s.here $work; true } catch { false }
+  told $s $work
+  if not $passed { error make {msg: "a promise failed: see the FAIL lines above"} }
 }
 
-# The checks this host's browser can't run, from local/contract-skip: one id
-# a line, with anything after a # a note (n3 #5691).
-def skips [s: record]: nothing -> string {
-  let f = $s.local | path join contract-skip
-  if not ($f | path exists) { return "" }
-  open --raw $f | lines | each {|l| $l | str replace -r '#.*' '' | str trim } | where {|l| $l != "" } | str join ","
+# Tells this host's board, once, of each check the contract skips for a need
+# the host lacks, so its operator knows (n3 #5705). The checks told of are
+# kept in local/contract-skipped, or N3_SKIPPED's file when engine update runs
+# the contract in a worktree of its own.
+def told [s: record, work: string] {
+  let f = $work | path join skipped.json
+  if not ($f | path exists) { return }
+  let kept = $env.N3_SKIPPED? | default ($s.local | path join contract-skipped)
+  let old = if ($kept | path exists) { open --raw $kept | lines } else { [] }
+  for k in (open $f | where {|k| $k.id not-in $old }) {
+    let text = $"The contract skips ($k.id) on this host: it needs ($k.lacks | each {|n| {gpu: "a GPU"} | get -o $n | default $n } | str join ' and '), which this host lacks. A host with it still checks the promise."
+    try {
+      http post --insecure --content-type application/json $"($s.url)/request" {input: $text} | ignore
+      $"($k.id)\n" | save --append $kept
+    } catch { print $"couldn't tell the board that ($k.id) is skipped" }
+  }
 }
 
 # Lands a change, this host's own or the others' (n3 #917, #1190). This host's
@@ -574,7 +586,7 @@ export def update [
     error make {msg: $"($behind) commit\(s\) on GitHub conflict with this host's, in: ($files | str join ', '). Nothing changed here."}
   }
   print $"rebased ($mine) commit\(s\) of this host's onto ($behind) from GitHub; checking the contract"
-  let check = do { cd $wt; with-env {N3_REAL_STORE: $s.store, N3_SKIP: (skips $s)} { ^nu -c "use engine.nu; engine contract" } } | complete
+  let check = do { cd $wt; with-env {N3_REAL_STORE: $s.store, N3_SKIPPED: ($s.local | path join contract-skipped)} { ^nu -c "use engine.nu; engine contract" } } | complete
   if $check.exit_code != 0 {
     # The contract's logs are kept before its worktree goes, so the error's
     # "see <log>" still leads to the log (n3 #4268).

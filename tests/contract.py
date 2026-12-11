@@ -3295,12 +3295,18 @@ def main():
     every = len(promises)
     # N3_ONLY=a,b checks only those promises, while working on them
     if os.environ.get("N3_ONLY"): promises = [p for p in promises if p["id"] in os.environ["N3_ONLY"].split(",")]
-    # N3_SKIP=a,b leaves out the checks this host's browser can't run, which
-    # engine contract reads from the host's local/contract-skip; the hosts
-    # that can run them keep the promise (n3 #5691)
-    skipped = [p for p in promises if p["id"] in os.environ.get("N3_SKIP", "").split(",")]
-    promises = [p for p in promises if p not in skipped]
-    for p in skipped: print(f"skip {p['id']:<18} this host skips it (local/contract-skip)", flush=True)
+    # A check needs what its promise names (needs), and a host without it
+    # skips the check: video plays in WebKit only with a gpu, which a Mac
+    # always has and a Linux host has when /dev/dri gives it one. The skipped
+    # go to WORK/skipped.json, which engine contract tells the host's board
+    # of, once (n3 #5705).
+    has = {"gpu": sys.platform == "darwin" or bool(glob.glob("/dev/dri/renderD*"))}
+    skipped = [dict(p, lacks=[n for n in p.get("needs", []) if not has.get(n)]) for p in promises]
+    skipped = [p for p in skipped if p["lacks"]]
+    promises = [p for p in promises if p["id"] not in {s["id"] for s in skipped}]
+    os.makedirs(WORK, exist_ok=True)
+    json.dump([{"id": p["id"], "lacks": p["lacks"]} for p in skipped], open(os.path.join(WORK, "skipped.json"), "w"))
+    for p in skipped: print(f"skip {p['id']:<18} needs {', '.join(p['lacks'])}, which this host lacks", flush=True)
     os.makedirs(WORK, exist_ok=True)
     real = os.path.join(WORK, "real")
     for d in [real, LOCAL, os.path.join(WORK, "draw")] + glob.glob(os.path.join(WORK, "fresh*")):
