@@ -430,7 +430,11 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
       let first = board-rows (filter-of $fk)
       let at = $req.query | get -o at | default "" | into string
       let v = board-view $first --around {focus: $at wide: []}
-      let whole = {|v, rows, fk| [(css-link | to datastar-patch-elements) ($v.tabs | to datastar-patch-elements) ($v.cols | to datastar-patch-elements) (glance $v | to datastar-patch-elements) (brand-style $rows | to datastar-patch-elements) (chips (filter-of $fk) (names-of $rows) | to datastar-patch-elements)] }
+      # The chips go first: they hold the filter the page's keys read (F,
+      # Esc, Shift-click on a tab), so a key pressed as the columns change
+      # already reads the new filter. WebKit can hold the end of a burst for
+      # the settle 50 ms on, and chips sent last were read after the columns.
+      let whole = {|v, rows, fk| [(css-link | to datastar-patch-elements) (chips (filter-of $fk) (names-of $rows) | to datastar-patch-elements) ($v.tabs | to datastar-patch-elements) ($v.cols | to datastar-patch-elements) (glance $v | to datastar-patch-elements) (brand-style $rows | to datastar-patch-elements)] }
       # After the whole board, the stream sends only what changed. A move
       # of the page's focus (POST /view) sends the columns that came near in
       # full, and empties those that went far, from the columns the stream
