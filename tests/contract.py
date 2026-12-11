@@ -2534,6 +2534,9 @@ def bookmark(b, port):
     with pg.expect_request(lambda r: r.method == "POST" and "/bookmark/" in r.url) as sent:
         menu_click(pg, "Bookmark")
     assert sent.value.url.endswith(f"/bookmark/{a}"), f"Bookmark wrote {sent.value.url}, not the picked clip"
+    # the post is answered before the page closes, as a close while it was
+    # under way cancelled it on a slow host (n3 #5705)
+    sent.value.response()
     pg.close()
     m = until(lambda: marks(), "Bookmark didn't make the Bookmarks document")
     assert m["clips"] == [int(a)], f"the Bookmarks document holds {m['clips']}, not the clip"
@@ -3459,9 +3462,11 @@ def main():
     # N3_ONLY=a,b checks only those promises, while working on them
     if os.environ.get("N3_ONLY"): promises = [p for p in promises if p["id"] in os.environ["N3_ONLY"].split(",")]
     # A check needs what its promise names (needs), and a host without it
-    # skips the check: video plays in WebKit only with a gpu, which a Mac
-    # always has and a Linux host has when /dev/dri gives it one, and the
-    # drop-down terminal needs nu_plugin_ghostty (N3_GHOSTTY). The skipped
+    # skips the check: WebKit plays video only with a gpu, and draws a
+    # slide's frames on time beside the other boards only with one (menu.slide
+    # got two frames of its closing slide on dev-neutrino, n3 #5705). A Mac
+    # always has one, and a Linux host has one when /dev/dri gives it one.
+    # The drop-down terminal needs nu_plugin_ghostty (N3_GHOSTTY). The skipped
     # go to WORK/skipped.json, which engine contract tells the host's board
     # of, once (n3 #5705).
     has = {"gpu": sys.platform == "darwin" or bool(glob.glob("/dev/dri/renderD*")),
