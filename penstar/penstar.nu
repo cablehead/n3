@@ -51,6 +51,9 @@ def thread-cards [b: record, id: string]: nothing -> list {
   }
 }
 
+# A clip's text: its own on /design's made-up board, else from the store.
+def clip-text [c: record]: nothing -> string { if $c.text? != null { $c.text } else { .cas $c.hash | default "" | into string } }
+
 # tests/draw.nu draws each page with this (n3 #3064).
 export def shows [b: record, n: any]: nothing -> record {
   let stack = if $n == null { null } else { $b.stacks | get -o $n }
@@ -58,7 +61,7 @@ export def shows [b: record, n: any]: nothing -> record {
   let t = if $card == null { null } else if $card.re == "" { $n } else { $card.re }
   if $stack != null {
     let clips = $stack.clips | each {|i| $b.clips | get -o ($i | into string) } | compact | each {|c|
-      {id: $c.id label: "" html: (.cas $c.hash | default "" | into string | view clip-html ($c.type? | default ''))}
+      {id: $c.id label: "" html: (clip-text $c | view clip-html ($c.type? | default ''))}
     }
     {read: {kind: stack id: $stack.id name: $stack.name} sections: $clips}
   } else if $t != null {
@@ -66,9 +69,58 @@ export def shows [b: record, n: any]: nothing -> record {
     let name = $b.titles? | default {} | get -o $t | default ($first.text | lines | get 0? | default "" | str substring 0..<80)
     {read: {kind: thread id: $t name: $name} sections: (thread-cards $b $t)}
   } else {
-    let stacks = $b.stacks | values | where {|s| $s.clips | is-not-empty } | sort-by at --reverse | each {|s| {id: $s.id name: $s.name n: ($s.clips | length)} }
+    # A cleared or stashed document is left out, as a thread is (n3 #4662).
+    let tags = $b.tags? | default {}
+    let stacks = $b.stacks | values | where {|s| ($s.clips | is-not-empty) and ($tags | get -o $"s($s.id)" | default [] | where $it in [cleared stashed] | is-empty) } | sort-by at --reverse | each {|s| {id: $s.id name: $s.name n: ($s.clips | length)} }
     {threads: (threads $b) stacks: $stacks}
   }
+}
+
+# The Actions page (n3 #4662): what can be done to the thread or document
+# open, each a row as big as a row of the list, for the pen. A row posts what
+# the board's Actions menu posts, then goes to its then: the list after Clear
+# and Stash, which put the thread or document away, or back to the page it
+# came from (back). Bookmark is the board's, for a clip in a document: the
+# clip at the top of the page shown (c), as a thread's cards aren't clips.
+export def actions [b: record, n: string, c: any = null, p: any = null]: nothing -> any {
+  let stack = $b.stacks | get -o $n
+  let card = $b.cards | get -o $n
+  if $stack == null and $card == null { return null }
+  let back = $"/($n)(if $p == null { '' } else { $'?p=($p)' })"
+  let k = if $stack != null { $"s($stack.id)" } else if $card.re == "" { $n } else { $card.re }
+  let tags = $b.tags? | default {} | get -o $k | default []
+  let tag = {|g, on| {to: "/tag" body: {target: $k tag: $g on: $on}} }
+  if $stack != null {
+    let clip = if $c != null and ($c | into string) in ($stack.clips | each { into string }) { $b.clips | get -o ($c | into string) } else { null }
+    let head = if $clip == null { "" } else { clip-text $clip | lines | where {|l| $l | str trim | is-not-empty } | get 0? | default "" | str replace -r '^#+\s*' '' | str substring 0..<60 }
+    let acts = [
+      (if "cleared" in $tags { {label: "Bring the document back" note: "" posts: [(do $tag cleared false)] then: $back} } else { {label: "Clear document" note: "done with it: it leaves the list" posts: [(do $tag cleared true)] then: "/"} })
+      (if "stashed" in $tags { {label: "Unstash document" note: "" posts: [(do $tag stashed false)] then: $back} } else { {label: "Stash document" note: "to come back to: it leaves the list" posts: [(do $tag stashed true)] then: "/"} })
+      (if $clip != null { {label: "Bookmark clip" note: $head posts: [{to: $"/bookmark/($clip.id)" body: null}] then: $back} })
+    ] | compact
+    return {read: {kind: stack id: $stack.id name: $stack.name} acts: ($acts | each {|a| $a | update posts { to json -r } }) back: $back}
+  }
+  let first = $b.cards | get -o $k
+  let name = $b.titles? | default {} | get -o $k | default ($first.text | lines | get 0? | default "" | str substring 0..<80)
+  # A thread is cleared on the server, as the board clears one (C).
+  let acts = [
+    (if $first.cleared or "cleared" in $tags { {label: "Bring the thread back" note: "" posts: [{to: $"/clear/($k)?undo=1" body: null} (do $tag cleared false)] then: $back} } else { {label: "Clear thread" note: "done with it: it leaves the list" posts: [{to: $"/clear/($k)" body: null}] then: "/"} })
+    (if "stashed" in $tags { {label: "Unstash thread" note: "" posts: [(do $tag stashed false)] then: $back} } else { {label: "Stash thread" note: "to come back to: it leaves the list" posts: [(do $tag stashed true)] then: "/"} })
+  ]
+  {read: {kind: thread id: $k name: $name} acts: ($acts | each {|a| $a | update posts { to json -r } }) back: $back}
+}
+
+# A page as the Penstar draws it, at an address: a thread, a document, the
+# list, or a thread's or document's Actions (/<n>/actions?c=&p=). /design
+# draws its stories with it, still: with no stream.
+export def draw [b: record, at: string, --still]: nothing -> any {
+  let a = $at | parse -r '^/(?<n>\d+)/actions(?:\?(?<q>.*))?$' | get 0?
+  let shows = if $a != null {
+    let q = $a.q | default "" | split row "&" | parse "{k}={v}" | reduce --fold {} {|x, acc| $acc | upsert $x.k ($x.v | url decode) }
+    actions $b $a.n ($q.c? | default null) ($q.p? | default null)
+  } else { shows $b ($at | parse -r '^/(?<n>\d+)' | get 0?.n) }
+  if $shows == null { return null }
+  $shows | insert after "" | insert still $still | .mj ($TPL | path join index.html)
 }
 
 export def page [b: record, n: any]: nothing -> string {
@@ -77,9 +129,15 @@ export def page [b: record, n: any]: nothing -> string {
 
 export def route [req: record]: nothing -> any {
   let n = $req.path | parse -r '^/(?<n>\d+)(?:/\d+)?$' | get 0?.n
+  let a = $req.path | parse -r '^/(?<n>\d+)/actions$' | get 0?.n
   # The newest frame before the fold, which the page's stream reads after, so
   # it misses no change.
   let after = .last | get -o id | default ""
+  if $a != null and $req.method == "GET" {
+    let shows = actions (fold board) $a ($req.query.c? | default null) ($req.query.p? | default null)
+    if $shows == null { return null }
+    return ($shows | insert after $after | .mj ($TPL | path join index.html))
+  }
   let shows = match [$req.method (if $n == null { $req.path } else { "/" })] {
     ["GET" "/"] => { shows (fold board) $n }
     ["GET" "/new"] => { {read: {kind: new id: "" name: "New request"} sections: []} }

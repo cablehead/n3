@@ -102,6 +102,7 @@ export const CATALOG = [
   {slug: "phone-home" title: "phone home" desc: "what an iPhone opens to: a search over threads, the threads you pinned in a line or two each, and the newest requests, each its first card under its thread's name."}
   {slug: "phone-compose" title: "phone writing box" desc: "a box over the whole screen made for writing, on an iPhone: Close and Send on its top row, any pictures pasted under them, and the words filling the rest. New request, in the header of every page, opens one, which opens the thread it made once sent; Follow up, in a thread's Actions, opens one, which closes on the thread as it sends."}
   {slug: "phone-thread" title: "phone thread" desc: "one thread alone, as the iPhone page shows it: its name, its cards oldest first, and Actions kept at the bottom of the screen, which opens a sheet of what can be done to the thread; or one document alone, its clips drawn as cards, as a link to a clip in it opens it."}
+  {slug: "penstar-actions" title: "Penstar actions" desc: "Actions in the Penstar's top bar, on a thread or a document, opening a page of big rows for the pen: Clear and Stash, which put it away and go back to the list, and in a document, Bookmark for the clip at the top of the page shown."}
   {slug: "stack-diff" title: "document diff" desc: "two documents compared, clip by clip: in a changed clip, the words taken out struck through and the words put in marked; a clip in only one of them shown whole, put in or taken out."}
   {slug: "tabs" title: "tabs" desc: "one tab per document shown, with its open threads counted, then one per thread in no document, by its name; the tab of the column you're in is marked on the board."}
   {slug: "filter" title: "filter" desc: "the top bar's filter: the tags the board shows, and those it hides."}
@@ -368,6 +369,27 @@ export def stories [slug: string]: nothing -> list {
         {topic: "n3.clip" meta: {type: "Markdown" text: "## Keys\n\nH and L move between columns." at: (ago 60)}}
         {topic: "n3.stack" meta: {name: "Board window" clips: [($b + 1) ($b + 2) ($b + 3)] at: (ago 60)}}
         {topic: "n3.fork" meta: {from: ($b + 2) focus: $"/($b + 4)/($b + 2)" at: (ago 5)}}
+      ] }}
+    ]
+    "penstar-actions" => [
+      {label: "a thread on the Penstar: Actions in its top bar, beside Fast ink when Pai Sho offers it" penstar: {|b| $"/($b + 1)" } frames: {|b| [
+        (req "Which light bulbs fit the hall fixture?" 40)
+        (resp ($b + 1) "**The hall fixture takes an E12 bulb, up to 40 W.** A 4 W LED candle bulb gives the same light." 35)
+        {topic: "n3.title" meta: {task: ($b + 1) name: "Hall fixture bulbs"}}
+      ] }}
+      {label: "its Actions page: Clear and Stash, each a row for the pen, and Back to the page it came from" penstar: {|b| $"/($b + 1)/actions?p=1" } frames: {|b| [
+        (req "Which light bulbs fit the hall fixture?" 40)
+        (resp ($b + 1) "**The hall fixture takes an E12 bulb, up to 40 W.** A 4 W LED candle bulb gives the same light." 35)
+        {topic: "n3.title" meta: {task: ($b + 1) name: "Hall fixture bulbs"}}
+      ] }}
+      {label: "a document's Actions page: Clear, Stash, and Bookmark for the clip at the top of the page shown, named under it" penstar: {|b| $"/($b + 3)/actions?p=1&c=($b + 1)" } frames: {|b| [
+        {topic: "n3.clip" meta: {type: "Markdown" text: "## Bulbs\n\nThe hall fixture takes E12 bulbs, up to 40 W." at: (ago 20)}}
+        {topic: "n3.clip" meta: {type: "Markdown" text: "## Batteries\n\nThe smoke alarms take 9V." at: (ago 19)}}
+        {topic: "n3.stack" meta: {name: "House notes" clips: [($b + 1) ($b + 2)] at: (ago 19)}}
+      ] }}
+      {label: "a thread already stashed: its row brings it back instead" penstar: {|b| $"/($b + 1)/actions?p=1" } frames: {|b| [
+        (req "Which light bulbs fit the hall fixture?" 40)
+        {topic: "n3.tag" meta: {target: ($"($b + 1)") tag: stashed on: true}}
       ] }}
     ]
     "phone-compose" => [

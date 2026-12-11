@@ -9,6 +9,10 @@
   body { grid-template-columns: minmax(0, 1fr); }
   body > nav { display: none; }
   .phone-frame { max-inline-size: 24rem; }
+  /* The Penstar's page, drawn at its own 930 by 1240 and shown at half size
+     (n3 #4662). */
+  .penstar-frame { inline-size: 465px; block-size: 620px; overflow: hidden; outline: 1px solid var(--neutral-6); }
+  .penstar-frame > iframe { inline-size: 930px; block-size: 1240px; border: 0; transform: scale(0.5); transform-origin: 0 0; }
   /* The phone's full-screen box, held to the frame (n3 #4078). */
   .phone-frame:has(> .phone-compose, .phone-sheet[open]) { position: relative; block-size: 36rem; }
   .phone-frame :is(.phone-compose, .phone-sheet)[open] { position: absolute; }

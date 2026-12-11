@@ -288,6 +288,44 @@ def penstar_end(b, port):
     ctx.close()
 
 
+def penstar_actions(b, port):
+    # A thread or a document open on the Penstar has Actions in its top bar,
+    # opening a page of rows: Clear and Stash put it away and go back to the
+    # list, which leaves it out; Bookmark takes the clip at the top of the
+    # page shown and goes back to that page (n3 #4662).
+    t = request(port, "Penstar thread to clear")
+    respond(port, t, {"text": "An answer to clear.", "status": "done"})
+    ctx = b.new_context(user_agent=PENSTAR_UA, viewport={"width": 930, "height": 1240}); ctx.add_init_script(PAISHO)
+    pg = ctx.new_page(); home = f"http://127.0.0.1:{port}/"
+    rows = lambda: pg.eval_on_selector_all("#flow button > span", "els => els.map((e) => e.textContent)")
+    listed = lambda n: pg.query_selector(f'a[href="/{n}?p=Infinity"]') is not None
+    pg.goto(f"{home}{t}?p=Infinity"); pg.wait_for_selector("#doc")
+    assert pg.is_visible("#actions"), "a thread on the Penstar has no Actions in its top bar"
+    pg.click("#actions"); at(pg, f"/{t}/actions", "Actions didn't open the thread's Actions page")
+    assert rows() == ["Clear thread", "Stash thread"], f"the thread's actions: {rows()}"
+    pg.click("#back"); at(pg, f"/{t}", "Back didn't go back to the thread")
+    pg.click("#actions"); at(pg, f"/{t}/actions", "Actions didn't open again")
+    pg.click("text=Clear thread"); at(pg, "/", "Clear didn't go back to the list")
+    until(lambda: next((c for c in cards(port) if str(c["id"]) == t and c.get("cleared")), None), "Clear on the Penstar didn't clear the thread")
+    until(lambda: not (pg.reload(), listed(t))[1], "the list still shows the cleared thread")
+    s = document(port, "Penstar actions", clips=6)
+    pg.goto(f"{home}{s}"); pg.wait_for_selector("#doc")
+    pg.keyboard.press("ArrowRight")
+    top = pg.evaluate("""() => { const box = document.getElementById('pages').getBoundingClientRect();
+      return [...document.querySelectorAll('#doc > .clip')].find((c) => [...c.getClientRects()].some((r) => r.left >= box.left - 1 && r.left < box.right - 1)).id.slice(2); }""")
+    pg.click("#actions"); at(pg, f"/{s}/actions", "Actions didn't open the document's Actions page")
+    q = urllib.parse.parse_qs(urllib.parse.urlparse(pg.url).query)
+    assert q.get("c") == [top] and q.get("p") == ["2"], f"Actions didn't carry the page shown and the clip at its top ({top}): {pg.url}"
+    assert rows() == ["Clear document", "Stash document", "Bookmark clip"], f"the document's actions: {rows()}"
+    pg.click("text=Bookmark clip"); at(pg, f"/{s}", "Bookmark didn't go back to the document")
+    assert pg.url.endswith("?p=2"), f"Bookmark didn't go back to the page it came from: {pg.url}"
+    until(lambda: next((x for x in json.loads(http(port, "/stacks.json")) if x["name"] == "Bookmarks" and str(x["clips"][0]) == top), None), "Bookmark didn't put the clip at the top of Bookmarks")
+    pg.click("#actions"); at(pg, f"/{s}/actions", "Actions didn't open the document's Actions page again")
+    pg.click("text=Stash document"); at(pg, "/", "Stash didn't go back to the list")
+    until(lambda: not (pg.reload(), listed(s))[1], "the list still shows the stashed document")
+    ctx.close()
+
+
 def penstar_read(b, port):
     for i in range(16): document(port, f"Penstar list {i}")
     s = document(port, "Penstar read", clips=6)
@@ -2494,7 +2532,7 @@ def pages_draw(b, port):
     assert not fails, f"{len(fails)} pages failed to draw, the first: {fails[0]}"
 
 
-CHECKS = {"board.draws": board_draws, "pages.draw": pages_draw, "send.new": send_new, "share.target": share_target, "share.screenshots": share_screenshots, "paisho.ink": paisho_ink, "penstar.fastink": penstar_fastink, "penstar.page": penstar_page, "penstar.count": penstar_count, "penstar.read": penstar_read, "penstar.tables": penstar_tables, "penstar.end": penstar_end, "penstar.new": penstar_new, "penstar.live": penstar_live, "iphone.page": iphone_page, "request.ua": request_ua, "iphone.search": iphone_search, "respond.inflight": respond_inflight, "card.update": card_update, "card.shape": card_shape, "ask.pick": ask_pick,
+CHECKS = {"board.draws": board_draws, "pages.draw": pages_draw, "send.new": send_new, "share.target": share_target, "share.screenshots": share_screenshots, "paisho.ink": paisho_ink, "penstar.fastink": penstar_fastink, "penstar.page": penstar_page, "penstar.count": penstar_count, "penstar.read": penstar_read, "penstar.actions": penstar_actions, "penstar.tables": penstar_tables, "penstar.end": penstar_end, "penstar.new": penstar_new, "penstar.live": penstar_live, "iphone.page": iphone_page, "request.ua": request_ua, "iphone.search": iphone_search, "respond.inflight": respond_inflight, "card.update": card_update, "card.shape": card_shape, "ask.pick": ask_pick,
           "followup.menu": followup_menu, "menu.room": menu_room, "menu.pick": menu_pick, "menu.ghost": menu_ghost, "menu.slide": menu_slide, "clear.leaves": clear_leaves, "clear.note": clear_note, "clear.place": clear_place, "stash.returns": stash_returns, "tag.filter": tag_filter, "tag.prefix": tag_prefix, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
           "board.idle": board_idle, "board.quiet": board_quiet, "focus.document": focus_document, "focus.inplace": focus_inplace, "stack.diff": stack_diff, "tab.focus": tab_focus, "tabs.glide": tabs_glide, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "add.menu": add_menu, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.head": keys_head, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.filter": find_filter, "find.engine": find_engine, "drafts.column": drafts_column, "recent.undo": recent_undo, "engine.inflight": engine_inflight, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "bookmark": bookmark, "numbers.made": numbers_made, "rename.doc": rename_doc, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "clip.far": clip_far, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "thread.tab": thread_tab,
           "doc.title": doc_title, "doc.projected": doc_projected, "live.column": live_column, "live.move": live_move, "row.still": row_still, "view.gap": view_gap, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "clip.still": clip_still, "clip.retype": clip_retype, "design.draws": design_draws, "chart.palette": chart_palette, "board.window": board_window, "board.slide": board_slide, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "treemap.zoom": treemap_zoom, "treemap.links": treemap_links, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "card.html": card_html, "table.typed": table_typed, "start.kept": start_kept, "start.stopped": start_stopped, "start.log": start_log, "real.store": real_store}

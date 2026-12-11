@@ -24,7 +24,10 @@
   #flow > h2 { break-after: avoid; }
   #flow > h2 { margin: 0; padding: 24px 16px 8px; font-size: 18px; border-bottom: 1px solid #000; }
   .stacks { list-style: none; margin: 0; padding: 0; }
-  .stacks a { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 16px; border-bottom: 1px solid #000; text-decoration: none; font-size: 24px; }
+  .stacks :is(a, button) { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 16px; border-bottom: 1px solid #000; text-decoration: none; font-size: 24px; }
+  /* An action is a row of the list, a button (n3 #4662). */
+  .stacks button { box-sizing: border-box; width: 100%; margin: 0; border: 0; border-bottom: 1px solid #000; background: #fff; color: #000; font-family: inherit; line-height: inherit; text-align: left; }
+  .stacks button:disabled { color: #666; }
   .stacks small { font-size: 16px; white-space: nowrap; }
   /* The screen below the header is one page. The list, or the text of a
      document or a thread, flows into page-wide columns, and a turn shows the
@@ -60,8 +63,8 @@
   {% if read %}<a href="/">n3</a>{% endif %}
   <strong class="name">{% if read %}{{ read.name }}{% else %}n3{% endif %}</strong>
   <span class="at" id="at" role="status"></span>
-  {% if read %}<button id="fastink" hidden>Fast ink</button><button id="send" hidden>Send</button><button id="cancel" hidden>Cancel</button><span id="fastink-why" class="at" role="status"></span>{% else %}<a class="button" href="/new">New</a>{% endif %}
-  <span id="conn" class="conn" role="status" aria-live="polite"><span class="dot"></span><span class="word">connecting</span></span>
+  {% if acts %}<a class="button" id="back" href="{{ back }}">Back</a>{% elif read %}{% if read.kind != "new" %}<a class="button" id="actions" href="/{{ read.id }}/actions">Actions</a>{% endif %}<button id="fastink" hidden>Fast ink</button><button id="send" hidden>Send</button><button id="cancel" hidden>Cancel</button><span id="fastink-why" class="at" role="status"></span>{% else %}<a class="button" href="/new">New</a>{% endif %}
+  <span id="conn" class="conn" role="status" aria-live="polite"{% if still %} data-state="live"{% endif %}><span class="dot"></span><span class="word">{% if still %}live{% else %}connecting{% endif %}</span></span>
 </header>
 <script>
   // The page's stream sends "changed" when the board changes something the
@@ -121,7 +124,38 @@
     return p;
   }
 </script>
-{% if read %}
+{% if acts %}
+<main id="pages" class="list">
+  <div id="flow">
+    <h2>Actions</h2>
+    <ul class="stacks">{% for a in acts %}<li><button type="button" data-posts="{{ a.posts }}" data-then="{{ a.then }}"><span>{{ a.label }}</span>{% if a.note %}<small>{{ a.note }}</small>{% endif %}</button></li>{% endfor %}</ul>
+    <span class="end"></span>
+  </div>
+</main>
+<script>
+  // The Actions page (n3 #4662). A row posts what the board's Actions menu
+  // posts, in order, then goes on: to the list after Clear or Stash, or back
+  // to the page it came from. One that fails says so in the header.
+  (() => {
+    const pg = pager(document.getElementById('pages'), document.getElementById('flow'));
+    const rows = [...document.querySelectorAll('#flow button')];
+    rows.forEach(b => b.addEventListener('click', async () => {
+      rows.forEach(r => { r.disabled = true; });
+      try {
+        for (const {to, body} of JSON.parse(b.dataset.posts)) {
+          const r = await fetch(to, body == null ? {method: 'POST'} : {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(body)});
+          if (!r.ok) throw new Error(`${to.split('/')[1]} ${r.status}`);
+        }
+        location.replace(b.dataset.then);
+      } catch (e) {
+        pg.note = `not done: ${e.message}`; pg.show();
+        rows.forEach(r => { r.disabled = false; });
+      }
+    }));
+    pg.layout();
+  })();
+</script>
+{% elif read %}
 <main id="pages" data-kind="{{ read.kind }}" data-id="{{ read.id }}" data-name="{{ read.name }}">
   <article id="doc">{% for c in sections %}<section class="clip" id="c-{{ c.id }}">{% if c.label %}<p class="who">{{ c.label }}</p>{% endif %}{{ c.html | safe }}</section>{% endfor %}<span class="end"></span></article>
 </main>
@@ -147,7 +181,17 @@
     const paisho = window.paisho?.ink && window.paisho.strokes ? window.paisho : null;
     // on: Fast ink is on. kept: the ink taken from Pai Sho and not yet sent.
     let on = false, kept = null;
-    const show = now => { on = now; fast.hidden = !paisho || on || !!kept; send.hidden = cancel.hidden = !(on || kept); };
+    const acts = document.getElementById('actions');
+    const show = now => { on = now; fast.hidden = !paisho || on || !!kept; send.hidden = cancel.hidden = !(on || kept); if (acts) acts.hidden = on || !!kept; };
+    // Actions opens with the page shown, to come back to, and in a document
+    // with the clip at the top of it, for Bookmark (n3 #4662).
+    acts?.addEventListener('click', () => {
+      const box = pages.getBoundingClientRect();
+      const top = pages.dataset.kind === 'stack' && [...doc.querySelectorAll(':scope > .clip')].find(c => [...c.getClientRects()].some(r => r.left >= box.left - 1 && r.left < box.right - 1));
+      const q = new URLSearchParams({p: pg.page + 1});
+      if (top) q.set('c', top.id.slice(2));
+      acts.href = `/${pages.dataset.id}/actions?${q}`;
+    });
     const read = () => paisho ? paisho.ink().then(show, () => {}) : show(false);
     read();
     document.addEventListener('visibilitychange', () => { if (!document.hidden) read(); });
@@ -252,7 +296,7 @@
   pager(document.getElementById('pages'), document.getElementById('flow')).layout();
 </script>
 {% endif %}
-<script>
+{% if not still %}<script>
   // The page's stream (penstar.nu, live) is also the connection signal: live
   // while it is open and beating, not connected when it drops, or goes quiet
   // for two beats of 15 s, until it opens again on its own. It redraws only
@@ -272,6 +316,6 @@
     };
     es.onerror = () => show('down', 'not connected');
   })();
-</script>
+</script>{% endif %}
 </body>
 </html>
