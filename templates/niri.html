@@ -1112,7 +1112,8 @@
       {label: 'New thread', key: 'N', rest: (c) => c?.dataset.lane !== 'stack', run: () => newTask()},
       {label: 'Filter\u2026', rest: true, keep: true, found: true, run: () => { filtering = true; mIn.value = ''; build(); }},
       {label: 'Find stack\u2026', key: '/', rest: true, keep: true, found: true, run: () => open('find')},
-      {label: 'Recent\u2026', rest: true, keep: true, found: true, run: () => open('recent')},
+      // R opens Recent\u2026 straight from the board (n3 #5594).
+      {label: 'Recent\u2026', key: 'R', rest: true, keep: true, found: true, run: () => open('recent')},
       {label: 'Keyboard shortcuts', key: '?', rest: true, run: () => keysShow()},
       {label: 'Actions', key: '\u2318U', menu: false, run: () => open()},
     ];

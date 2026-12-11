@@ -2342,6 +2342,16 @@ def recent_undo(b, port):
     until(lambda: clips() == [str(x) for x in cs], f"undoing the drop left the clips as {clips()}")
     pg.keyboard.type(f"Cleared #{t}"); pg.wait_for_timeout(300); pg.keyboard.press("Enter")
     until(lambda: not cleared(), "undoing the clear didn't bring the thread back")
+    # Escape leaves Recent… for the menu, and again closes the menu
+    shut = lambda: [pg.keyboard.press("Escape") or pg.wait_for_timeout(300) for _ in range(3) if not pg.evaluate("document.getElementById('niri-menu').hidden")]
+    shut()
+    # R opens Recent… straight from the board (n3 #5594)
+    pg.keyboard.press("r")
+    until(lambda: pg.evaluate("() => { const m = document.getElementById('niri-menu'), p = m.querySelector(':scope > p'); return !m.hidden && !p.hidden && p.textContent.trim(); }") == "Recent: pick a change to undo it", "R didn't open Recent…")
+    shut()
+    pg.keyboard.press("?"); pg.wait_for_timeout(300)
+    said = pg.evaluate("[...document.querySelectorAll('#niri-keys tr')].find((tr) => tr.querySelector('kbd')?.textContent === 'R')?.cells[0].textContent")
+    assert said == "Recent\u2026", f"the keys list names R {said!r}"
     pg.close()
 
 
