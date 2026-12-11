@@ -1120,17 +1120,23 @@ def start_kept(b, port):
     frames = lambda: [json.loads(l) for l in subprocess.run(["curl", "-s", "--unix-socket", os.path.join(store, "sock"), "http://l/"], capture_output=True, text=True).stdout.splitlines()]
     began = lambda: [f["meta"].get("start") for f in frames() if f["topic"] == "xs.actor.n3cols.active"][-1]
     drawn = lambda *ts: until(lambda: all(f'id="nc-{x}"' in http(k, "/") for x in ts), f"threads {ts} aren't all drawn")
+    # A new thread is named as it arrives, by an n3.title event that changes
+    # its column. A board stopped before that event lands asks again at its
+    # next start, after that start's snapshot, and the column changes again.
+    named = lambda x: until(lambda: any(f["topic"] == "n3.title" and str(f["meta"].get("task")) == str(x) for f in frames()), f"thread {x} was never named")
     def snapshot(sql, *args):
         db = sqlite3.connect(snap); db.execute(sql, args); db.commit(); db.close()
     p = start(store, log); k = p.port
     try:
         t = request(k, "a thread before the second start")
+        named(t)
         p.terminate(); p.wait()
         # the second start reads the whole store, and saves the snapshot once it has
         p = start(store, log, k)
         snap = os.path.join(LOCAL, "snapshot", frames()[0]["id"] + ".db")
         until(lambda: os.path.exists(snap), "the second start saved no snapshot")
         u = request(k, "a thread after the second start")
+        named(u)
         p.terminate(); p.wait()
         # a mark put in the first thread's saved column stays: the third start
         # loads the snapshot, reads only the events after it, and doesn't draw
