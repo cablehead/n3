@@ -1764,6 +1764,13 @@ def place_old(b, port):
     until(lambda: pg.evaluate("document.querySelector('.niri-col.here')?.dataset.thread") == f"s{s}", "an old link to a clip didn't open its document")
     until(lambda: pg.evaluate("location.pathname + location.hash") == f"/{s}/{clip}", f"an old link to a clip didn't become its path: {pg.evaluate('location.href')}")
     pg.close()
+    # an address the board never had is a 404, not some page
+    try:
+        http(port, "/no/such/place")
+        raise AssertionError("/no/such/place answered as if it were a page")
+    except urllib.error.HTTPError as e:
+        body = e.read().decode()
+        assert e.code == 404 and body == "No such page", f"/no/such/place answered {e.code} {body[:80]!r}, not 404 No such page"
 
 
 def clip_far(b, port):
