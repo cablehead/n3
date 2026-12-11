@@ -1713,6 +1713,28 @@ def focus_document(b, port):
     assert not on_board(port, z, f"s{s}"), "a thread outside the document is in its focus"
 
 
+def focus_still(b, port):
+    # The column you're on reaches down to the footer over the margin the
+    # others keep, and takes it as room under its cards, so their box stays
+    # the same size: a column scrolled to its end used to shift its cards by
+    # that margin as the focus came and went (n3 #5710).
+    ts = [request(port, f"yak contract: a long thread to move between {i} {time.time()}") for i in range(2)]
+    for t in ts:
+        for k in range(8): respond(port, t, {"text": f"Card {k}. " + "A card long enough to fill the column. " * 8, "status": "done"})
+    pg = page(b, port, f"#col-{ts[0]}")
+    tops = lambda: pg.evaluate("(ids) => Object.fromEntries(ids.map((t) => { const cs = document.querySelectorAll(`.niri-col[data-thread=\"${t}\"] .thread-cards > .card`); return [t, cs.length === 9 ? cs[8].getBoundingClientRect().top : null]; }))", ts)
+    until(lambda: all(v is not None for v in tops().values()), "the threads' cards weren't drawn")
+    assert pg.evaluate(f"(() => {{ const s = document.querySelector('.niri-col[data-thread=\"{ts[0]}\"] .thread-cards'); return s.scrollHeight > s.clientHeight; }})()"), "the thread doesn't fill its column"
+    for key, on in (("h", ts[1]), ("l", ts[0])):
+        before = tops()
+        pg.keyboard.press(key)
+        until(lambda: pg.evaluate(f"!!document.querySelector('.niri-col.here[data-thread=\"{on}\"]')"), f"{key} didn't move the focus to the next column")
+        pg.wait_for_timeout(600)
+        moved = {t: round(a - before[t], 1) for t, a in tops().items() if abs(a - before[t]) > 0.5}
+        assert not moved, f"moving the focus with {key} moved the cards of {moved}"
+    pg.close()
+
+
 def focus_inplace(b, port):
     # a filter is a step in the page: its stream redraws the board around the
     # column you're on (n3 #4243)
@@ -3159,7 +3181,7 @@ def pages_draw(b, port):
 
 CHECKS = {"board.draws": board_draws, "pages.draw": pages_draw, "share.target": share_target, "share.screenshots": share_screenshots, "paisho.ink": paisho_ink, "penstar.fastink": penstar_fastink, "penstar.page": penstar_page, "penstar.count": penstar_count, "penstar.read": penstar_read, "penstar.actions": penstar_actions, "penstar.tables": penstar_tables, "penstar.end": penstar_end, "penstar.new": penstar_new, "penstar.live": penstar_live, "iphone.page": iphone_page, "request.ua": request_ua, "iphone.search": iphone_search, "respond.inflight": respond_inflight, "card.shape": card_shape, 
           "followup.menu": followup_menu, "footer.here": footer_here, "footer.wide": footer_wide, "menu.room": menu_room, "scroll.rules": scroll_rules, "menu.ghost": menu_ghost, "menu.slide": menu_slide, "clear.note": clear_note, "clear.place": clear_place, "clear.fade": clear_fade, "stash.returns": stash_returns, "keys.stash": keys_stash, "tag.filter": tag_filter, "tag.prefix": tag_prefix, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
-          "board.idle": board_idle, "board.quiet": board_quiet, "focus.document": focus_document, "focus.inplace": focus_inplace, "stack.diff": stack_diff, "tab.focus": tab_focus, "tabs.glide": tabs_glide, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "keys.tag": keys_tag, "add.menu": add_menu, "doc.card": doc_card, "paste.menu": paste_menu, "box.one": box_one, "keys.head": keys_head, "find.fts": find_fts, "find.filter": find_filter, "find.engine": find_engine, "drafts.column": drafts_column, "recent.undo": recent_undo, "engine.inflight": engine_inflight, "find.gone": find_gone, "find.last20": find_last20, "keys.escape": keys_escape, "board.name": board_name, "drop.clip": drop_clip, "bookmark": bookmark, "numbers.made": numbers_made, "rename.doc": rename_doc, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "clip.far": clip_far, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "thread.tab": thread_tab,
+          "board.idle": board_idle, "board.quiet": board_quiet, "focus.document": focus_document, "focus.inplace": focus_inplace, "focus.still": focus_still, "stack.diff": stack_diff, "tab.focus": tab_focus, "tabs.glide": tabs_glide, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "keys.tag": keys_tag, "add.menu": add_menu, "doc.card": doc_card, "paste.menu": paste_menu, "box.one": box_one, "keys.head": keys_head, "find.fts": find_fts, "find.filter": find_filter, "find.engine": find_engine, "drafts.column": drafts_column, "recent.undo": recent_undo, "engine.inflight": engine_inflight, "find.gone": find_gone, "find.last20": find_last20, "keys.escape": keys_escape, "board.name": board_name, "drop.clip": drop_clip, "bookmark": bookmark, "numbers.made": numbers_made, "rename.doc": rename_doc, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "clip.far": clip_far, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "thread.tab": thread_tab,
           "doc.title": doc_title, "doc.projected": doc_projected, "live.column": live_column, "live.move": live_move, "row.still": row_still, "view.gap": view_gap, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "clip.still": clip_still, "clip.retype": clip_retype, "design.draws": design_draws, "chart.palette": chart_palette, "board.window": board_window, "board.slide": board_slide, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "treemap.zoom": treemap_zoom, "treemap.links": treemap_links, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "card.html": card_html, "table.typed": table_typed, "start.kept": start_kept, "start.stopped": start_stopped, "start.log": start_log, "real.store": real_store, "real.apart": real_apart}
 
 

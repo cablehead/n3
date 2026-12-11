@@ -51,7 +51,7 @@
      reaches down over the column's padding to the footer, and takes at most
      40% of the column, so most of its cards stay in view. */
   .menu-slot { display: contents; }
-  .menu-slot > #niri-menu { flex: none; --cap: 0.4; max-height: calc(var(--cap) * 100%); margin-bottom: calc(-1 * var(--size-2)); }
+  .menu-slot > #niri-menu { flex: none; --cap: 0.4; max-height: calc(var(--cap) * 100%); margin-bottom: calc(-1 * var(--foot)); }
   /* It slides up into the column from behind the footer, and back down as it
      closes: the column cuts it off at its foot. */
   /* It slides by its height, not by moving its picture, so the column gives
@@ -61,8 +61,8 @@
      which its margin reaches over, so it covers the padding from the first
      frame and takes no room from the cards until it rises past it. */
   .menu-slot > #niri-menu { transition: max-height 0.18s ease-out, display 0.18s allow-discrete; }
-  .menu-slot > #niri-menu[hidden] { max-height: var(--size-2); }
-  @starting-style { .menu-slot > #niri-menu { max-height: var(--size-2); } }
+  .menu-slot > #niri-menu[hidden] { max-height: var(--foot); }
+  @starting-style { .menu-slot > #niri-menu { max-height: var(--foot); } }
   /* With no column to open in, it opens over the footer. */
   #niri-foot > #niri-menu { position: fixed; z-index: 2; left: var(--size-1); right: var(--size-1); bottom: anchor(--foot top); max-height: 40dvh; }
   /* No counts here: A goes to the nearest column that could use you instead

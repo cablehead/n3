@@ -190,7 +190,9 @@ html.fold {
 /* A thread's follow up, sleep and clear are in the menu (n2 #12494). */
 .niri-col .sv-thread-acts { display: none; }
 .niri-col .card > .choices > .choice { display: list-item; list-style: disc inside; border: 0; background: none; box-shadow: none; padding: 0; pointer-events: none; }
-.niri-col { z-index: 1; overflow-y: auto; min-height: 0; margin: 0 0 var(--size--1); padding: var(--size--1) var(--size--1) var(--size-2); border-radius: 0 0 8px 8px; background: var(--neutral-2); }
+/* --foot is the room under a column's cards, which the Actions menu reaches
+   over as it opens (templates/niri.html). */
+.niri-col { --foot: var(--size-2); z-index: 1; overflow-y: auto; min-height: 0; margin: 0 0 var(--size--1); padding: var(--size--1) var(--size--1) var(--foot); border-radius: 0 0 8px 8px; background: var(--neutral-2); }
 /* A column is narrow, so its replies and follow-ups run its full width (n2
    #12209). */
 .niri-col .card:is(.response, .request.followup) { margin-left: 0; }
@@ -200,7 +202,11 @@ html.fold {
 @keyframes clear-pulse { 50% { opacity: 0.4; } }
 @media (prefers-reduced-motion: reduce) { .niri-col.clearing { transition: none; animation: none; } }
 .niri-col.gone { position: absolute; z-index: 0; top: 0; bottom: var(--size--1); width: var(--col); pointer-events: none; animation: none; }
-.niri-col.here { margin-bottom: 0; border-radius: 0; background: var(--primary-4); box-shadow: var(--shadow-3); clip-path: inset(0 -2rem); }
+/* The column you're on reaches down to the footer, over the margin the
+   others keep. It takes that margin as room under its cards, so its box for
+   them stays the same size, and its cards stay where they were as the focus
+   comes and goes (n3 #5710). */
+.niri-col.here { --foot: calc(var(--size-2) + var(--size--1)); margin-bottom: 0; border-radius: 0; background: var(--primary-4); box-shadow: var(--shadow-3); clip-path: inset(0 -2rem); }
 /* Picked whole, the column takes a colour of its own, so a whole document
    picked doesn't read as one card picked with the rest at full strength (n3
    #2925). */
