@@ -935,25 +935,40 @@ def clear_fade(b, port):
 
 def clear_note(b, port):
     # C clears a thread: it leaves the board, and the cleared filter shows
-    # it. After a Clear, a strip at the foot of the column you land on says what
-    # was cleared, with Undo, and the column's cards rise to make room for it
-    # (n3 #2873). The column landed on holds more than fits, so it is at its
-    # foot, and its last card would go under the strip if they didn't. Newer
-    # threads put the two further along the row than the page draws around
-    # the column you're on, so a redraw that lost its place in the row would
-    # empty the column landed on, and the strip with it (n3 #5266): each
-    # frame, until the column has slid into place, the column keeps its
-    # cards and the strip stays at its foot.
+    # it. A strip says what was cleared, with Undo: at once over the foot of
+    # the column you cleared, as it fades and before the server answers, not
+    # faded with it; and once the server takes that column away, at the foot
+    # of the column that takes its place, whose cards rise to make room for
+    # it (n3 #2873, #5266). The column landed on holds more than fits, so it
+    # is at its foot, and its last card would go under the strip if they
+    # didn't. Newer threads put the two further along the row than the page
+    # draws around the column you're on, so a redraw that lost its place in
+    # the row would empty the column landed on, and the strip with it: each
+    # frame, the column landed on keeps its cards, and the strip is over the
+    # cleared column while it is there and in the column landed on once it
+    # has gone.
     u = request(port, "a thread the board lands on after a Clear")
     respond(port, u, {"text": "Done. " + "Words to fill the column. " * 300, "status": "done"})
     t = request(port, "a task to clear and bring back")
     respond(port, t, {"text": "Done.", "status": "done"})
     for i in range(7): request(port, f"a newer thread, {i + 1} of 7, ahead of the cleared one")
     pg = page(b, port, f"#col-{t}")
-    pg.evaluate(f"""() => {{ const n = document.querySelector('.undo-note'), log = window.__frames = [], t0 = performance.now();
-      const tick = () => {{ const c = document.getElementById('nc-{u}'); log.push({{cards: c?.querySelector(':scope > .thread-cards')?.children.length || 0, shown: !n.hidden && n.isConnected, col: n.closest('.niri-col')?.dataset.thread}}); if (performance.now() - t0 < 2000) requestAnimationFrame(tick); }};
+    held = []
+    pg.route("**/clear/**", lambda r: held.append(r))
+    over = f"""(n) => {{ const c = document.getElementById('nc-{t}'), r = n.getBoundingClientRect(), k = c?.getBoundingClientRect(), btn = n.querySelector('button'), br = btn?.getBoundingClientRect();
+      let op = 1; for (let e = n; e; e = e.parentElement) op *= +getComputedStyle(e).opacity;
+      return {{cleared: !!c, shown: !n.hidden && n.isConnected, over: !!k && Math.abs(r.left - k.left) < 2 && Math.abs(r.right - k.right) < 2 && Math.abs(r.bottom - k.bottom) < 2,
+        op, hit: !!br?.width && document.elementFromPoint(br.left + br.width / 2, br.top + br.height / 2) === btn}}; }}"""
+    pg.evaluate(f"""() => {{ const n = document.querySelector('.undo-note'), log = window.__frames = [], t0 = performance.now(), over = {over};
+      const tick = () => {{ const c = document.getElementById('nc-{u}'); log.push({{cards: c?.querySelector(':scope > .thread-cards')?.children.length || 0, col: n.closest('.niri-col')?.dataset.thread, ...over(n)}}); if (performance.now() - t0 < 3000) requestAnimationFrame(tick); }};
       requestAnimationFrame(tick); }}""")
     pg.keyboard.press("c")
+    pg.wait_for_timeout(400)
+    assert held, "the Clear never reached the server"
+    at = pg.evaluate(f"({over})(document.querySelector('.undo-note'))")
+    assert at["cleared"] and at["shown"] and at["over"], f"the strip isn't over the foot of the column you cleared before the server answered: {at}"
+    assert at["op"] > 0.99 and at["hit"], f"the strip over the cleared column faded with it, or doesn't take a click: {at}"
+    held[0].continue_(); pg.unroute("**/clear/**")
     until(lambda: not pg.evaluate(f"!!document.getElementById('nc-{t}')"), "the thread is still on the board")
     assert on_board(port, t, "cleared"), "the cleared filter doesn't show it"
     until(lambda: pg.evaluate("document.querySelector('.niri-col.here')?.dataset.thread") == u, "the board didn't land on the column beside the cleared one")
@@ -962,7 +977,8 @@ def clear_note(b, port):
     frames = pg.evaluate("window.__frames")
     seen = frames[next(i for i, f in enumerate(frames) if f["shown"]):]
     assert all(f["cards"] for f in frames), f"the column landed on was drawn empty for {sum(1 for f in frames if not f['cards'])} of {len(frames)} frames"
-    assert all(f["shown"] and f["col"] == u for f in seen), f"the strip left the column landed on, by frame: {[(f['shown'], f['col']) for f in seen if not (f['shown'] and f['col'] == u)][:5]}"
+    assert all(f["over"] for f in seen if f["cleared"]), f"the strip wasn't over the cleared column while it was there, by frame: {[(f['shown'], f['col']) for f in seen if f['cleared'] and not f['over']][:5]}"
+    assert all(f["shown"] and f["col"] == u for f in seen if not f["cleared"]), f"the strip didn't stay in the column landed on once the cleared one had gone, by frame: {[(f['shown'], f['col']) for f in seen if not f['cleared'] and not (f['shown'] and f['col'] == u)][:5]}"
     note = pg.evaluate("""() => { const n = document.querySelector('.undo-note'), c = n.closest('.niri-col'), s = c?.querySelector(':scope > .thread-cards');
       const last = s && [...s.children].filter((x) => x.offsetHeight).at(-1), r = n.getBoundingClientRect(), k = c?.getBoundingClientRect();
       return {shown: !n.hidden, col: c?.dataset.thread, what: n.querySelector('.what')?.textContent, act: n.querySelector('button')?.textContent,

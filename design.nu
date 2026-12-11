@@ -37,6 +37,10 @@ const CLEAR_CONTROLS = '<div class="clear-demo bar"><span class="conn" id="demo-
     const row = c.parentNode, r = row.getBoundingClientRect(), left = (x) => x.getBoundingClientRect().left;
     const before = new Map(cols().map((x) => [x, left(x)])), was = before.get(c), op = +getComputedStyle(c).opacity;
     c.remove();
+    // The Undo strip moves to the foot of the column taking its place, as the
+    // board seats it once the server answers (n3 #5266).
+    const slot = cols()[1]?.querySelector(":scope > .menu-slot");
+    if (slot && !note().hidden) slot.prepend(note());
     const now = new Map(cols().map((x) => [x, left(x)]));
     let dx = 0;
     for (const [x, l] of now) { const d = before.get(x) - l; if (Math.abs(d) > 1) x.animate([{transform: `translateX(${d}px)`}, {transform: "none"}], {duration: 320, easing: "ease-out"}); if (Math.abs(l - was) < 2) dx = d; }
@@ -50,20 +54,21 @@ const CLEAR_CONTROLS = '<div class="clear-demo bar"><span class="conn" id="demo-
     const row = c.parentNode, next = c.nextSibling, a = document.createElement("a"), undo = document.createElement("button");
     c.classList.add("clearing"); waiting = c;
     if (!down.checked) setTimeout(() => answer(c), 300);
-    // The Undo strip shows in the slot of the column that will take its
-    // place, as the board seats it (n3 #2873), and glides there with it.
-    const what = document.createElement("span"), slot = cols()[2]?.querySelector(":scope > .menu-slot");
+    // The Undo strip shows at once over the foot of the column cleared, from
+    // the footer, so it does not fade with it, as the board shows it (n3 #5266).
+    const what = document.createElement("span");
     a.href = "#"; a.textContent = "#" + c.dataset.thread;
     what.className = "what"; what.append("Cleared ", a, ".");
     undo.type = "button"; undo.className = "act"; undo.textContent = "Undo";
     undo.addEventListener("click", () => { note().hidden = true; c.classList.remove("clearing"); waiting = null; if (!c.isConnected) row.insertBefore(c, next); });
-    note().replaceChildren(what, undo); if (slot && note().parentElement !== slot) slot.prepend(note()); note().hidden = false;
+    note().replaceChildren(what, undo); note().hidden = false;
   });
   document.getElementById("demo-reset").addEventListener("click", () => location.reload());
 })();</script>'
 
 # The footer under the Clear story's columns. The Undo strip waits in it,
-# hidden, until a Clear shows it in a column (n3 #2873).
+# hidden, until a Clear shows it over the cleared column's foot (n3 #2873,
+# #5266).
 const CLEAR_FOOT = '<div class="bar"><div class="undo-note" id="demo-note" hidden></div></div>'
 
 # The Undo strip after clearing a document with a long name, in the slot of
@@ -353,7 +358,7 @@ export def stories [slug: string]: nothing -> list {
       ] }}
     ]
     "clear" => [
-      {label: "three threads: clear the middle one. It fades at once. With the live stream down it pulses after a second, until the stream comes back. When the server answers, the next column glides into its place and the faded one slides under the column before it. A strip at the foot of the column taking its place says what was cleared, with Undo to bring it back" controls: $CLEAR_CONTROLS after: $CLEAR_FOOT frames: {|b| [
+      {label: "three threads: clear the middle one. It fades at once. With the live stream down it pulses after a second, until the stream comes back. When the server answers, the next column glides into its place and the faded one slides under the column before it. A strip over the cleared column's foot says at once what was cleared, with Undo to bring it back, and moves to the foot of the column taking its place when the server answers" controls: $CLEAR_CONTROLS after: $CLEAR_FOOT frames: {|b| [
         (req "Which browsers support anchor positioning?" 30)
         (resp ($b + 1) "**All of them, for about a year.**" 28)
         (req "Make the tabs scroll sideways." 20)

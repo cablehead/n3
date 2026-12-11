@@ -81,8 +81,10 @@
   @starting-style { .menu-slot > .undo-note { max-height: var(--size-2); } }
   .menu-slot > .undo-note:has(+ #niri-menu:not([hidden])) { margin-bottom: 0; }
   .menu-slot > .undo-note:not([hidden]) + #niri-menu { border-top-left-radius: 0; border-top-right-radius: 0; }
-  /* With no column to land on, it shows over the footer, as the menu does. */
-  #niri-foot > .undo-note { position: fixed; z-index: 2; left: var(--size-1); right: var(--size-1); bottom: anchor(--foot top); }
+  /* Over the foot of the column you cleared, as it fades, it waits in the
+     footer, as the column's own slot fades with it. With no column at all,
+     it spans the footer, as the menu does. */
+  #niri-foot > .undo-note { position: fixed; z-index: 2; position-anchor: --here; left: anchor(left, var(--size-1)); right: anchor(right, var(--size-1)); bottom: anchor(--foot top); }
   /* With no column to open in, it opens over the footer. */
   #niri-foot > #niri-menu { position: fixed; z-index: 2; left: var(--size-1); right: var(--size-1); bottom: anchor(--foot top); max-height: 40dvh; }
   /* No counts here: A goes to the nearest column that could use you instead
@@ -522,16 +524,11 @@
     let noteT = 0;
     const fitNote = () => { const s = footOf(noteEl); if (s) toGap(s); };
     if (noteEl) new ResizeObserver(fitNote).observe(noteEl);
-    // It follows the column you're on, but not into one fading out after a
-    // Clear: it waits in the column that will take that one's place, and
-    // glides there with it. Over no column at all, it waits in the footer.
-    const noteCol = () => {
-      const h = colOf(here); if (!h?.classList.contains('clearing')) return h;
-      const all = cols().filter((x) => x === h || !x.classList.contains('clearing')), i = all.indexOf(h);
-      return (landOn && colOf(landOn)) || all[i + 1] || all[i - 1];
-    };
+    // It follows the column you're on: first the one you cleared, over its
+    // foot as it fades, and then the one the server puts in its place (n3
+    // #5266). Over no column at all, it waits in the footer.
     const seatNote = () => {
-      const c = noteCol(), to = c?.querySelector(':scope > .menu-slot') || footEl;
+      const c = colOf(here), to = (!c?.classList.contains('clearing') && c?.querySelector(':scope > .menu-slot')) || footEl;
       if (noteEl.parentElement === to) return;
       const s = c && scroller(c); if (s && s !== c) gaps.set(s, footGap(s));
       to.prepend(noteEl); fitNote();

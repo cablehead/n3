@@ -35,6 +35,10 @@
   .story .menu-slot > .undo-note { flex: none; align-items: flex-end; overflow: hidden; max-height: calc(1lh + 2 * var(--size--2)); margin-bottom: calc(-1 * var(--size-2)); transition: max-height 0.18s ease-out, display 0.18s allow-discrete; }
   .story .menu-slot > .undo-note[hidden] { max-height: var(--size-2); }
   @starting-style { .story .menu-slot > .undo-note { max-height: var(--size-2); } }
+  /* Over the foot of a column being cleared, it waits in the footer, as on
+     the board, so it doesn't fade with the column. */
+  .story .niri-col.clearing { anchor-name: --clearing; }
+  .story .bar > .undo-note { position: fixed; z-index: 2; position-anchor: --clearing; left: anchor(left); right: anchor(right); bottom: anchor(bottom); }
   .story .bar { display: flex; align-items: center; min-height: 46px; padding-inline: var(--size-1); background: var(--neutral-3); border-radius: 8px; }
   /* ?bare shows only the stories, for a clip's frame. */
   body.bare :is(#sf-row, .design-nav, .design-preview > h1, .design-preview > h1 + p) { display: none; }
