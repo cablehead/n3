@@ -551,7 +551,7 @@
     // its draft (send-files.js, data-draft), unless one of the menu's modes
     // has the box. None carry over from another column (n2 #12848).
     const holdDraft = () => {
-      const on = !menuEl.hidden && !moded(), want = on ? `col:${menuFor}` : '';
+      const on = !menuEl.hidden && !mode, want = on ? `col:${menuFor}` : '';
       menuAt = on ? menuFor : '';
       if ((mForm.dataset.draft || '') === want) return;
       if (want) mForm.dataset.draft = want; else delete mForm.dataset.draft;
@@ -568,7 +568,9 @@
       const p = await window.n3ChipsTake(key);
       try { const r = await go(p.urls); p.done(!!r?.ok); } catch { p.done(false); }
     };
-    let rows = [], sel = 0, sleeping = false, finding = false, tagging = false, filtering = false, adding = false, moving = false, renaming = false, recenting = false, recent = null, known = [], docs = [];
+    // mode is the list open in the menu, if any, and straight whether a key
+    // or the filter chip opened it (see open).
+    let rows = [], sel = 0, mode = '', straight = false, recent = null, known = [], docs = [];
     // Proofread (n3 #1414): your words go to the proofread action, and its
     // edit streams into the menu. Enter puts the edit in the box in place of
     // yours, and Keep mine leaves yours.
@@ -637,14 +639,14 @@
       const after = (x) => ({label: `Until #${x.dataset.thread} finishes: ${cut(x.dataset.name || x.querySelector('.card .text')?.textContent.trim() || '')}`, run: () => fetch('/tag', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({target: c.dataset.thread, tag: 'stashed', on: true, after: x.dataset.thread, note: `until #${x.dataset.thread} finishes`})})});
       // S opens it on any column (n3 #5542): Stash first, picked, so S then
       // Enter stashes, then the sleep times where the column can sleep.
-      if (sleeping) { const what = c.dataset.lane === 'stack' ? `document ${c.querySelector('.stack-head b')?.textContent.trim() || ''}`.trim() : 'thread #' + c.dataset.thread; rows = [...(tagsOf(c).includes('stashed') ? [] : [{label: `Stash ${kindOf(c)}`, run: () => tag(c, 'stashed', true)}]), ...times, ...(times.length ? cols().filter((x) => x !== c && x.dataset.lane !== 'stack' && ['moving', 'needs'].includes(x.dataset.lane)).map(after) : [])]; sel = 0; const head = menuEl.querySelector(':scope > p'); head.hidden = false; head.textContent = times.length ? `Stash or sleep ${what}` : `Stash ${what}`; draw(); return; }
+      if (mode === 'sleep') { const what = c.dataset.lane === 'stack' ? `document ${c.querySelector('.stack-head b')?.textContent.trim() || ''}`.trim() : 'thread #' + c.dataset.thread; rows = [...(tagsOf(c).includes('stashed') ? [] : [{label: `Stash ${kindOf(c)}`, run: () => tag(c, 'stashed', true)}]), ...times, ...(times.length ? cols().filter((x) => x !== c && x.dataset.lane !== 'stack' && ['moving', 'needs'].includes(x.dataset.lane)).map(after) : [])]; sel = 0; const head = menuEl.querySelector(':scope > p'); head.hidden = false; head.textContent = times.length ? `Stash or sleep ${what}` : `Stash ${what}`; draw(); return; }
       // Tag… lists the tags in use, and what you type as a new one, with the
       // column's own first, to take off (n3 #541). Add to… lists the
       // documents the picked clip, card, thread or document isn't in, and
       // joins the one picked (n3 #149). A clip added is in both documents, one clip (n3
       // #2772). A document added puts its clips at the end of the other's (n3
       // #2949).
-      if (adding && c) {
+      if (mode === 'add' && c) {
         const k = clipOf(c) || cardOf(c), id = k ? +k.id.slice(2) : null, post = (url, body) => fetch(url, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(body)});
         const doc = !k && kindOf(c) === 'document', own = doc ? c.dataset.thread.slice(1) : null;
         const these = doc ? [...c.querySelectorAll(':scope > .stack-clips > .doc-card > .card')].map((e) => +e.id.slice(2)) : [];
@@ -657,7 +659,7 @@
       // own (n3 #2921): a card or a thread to another thread, a clip or a
       // document to another document. A document a move leaves empty is
       // cleared.
-      if (moving && c) {
+      if (mode === 'move' && c) {
         const post = (url, body) => fetch(url, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(body)});
         const whole = !!c.querySelector(':scope > .stack-head.picked'), name = (x) => x.dataset.name || x.querySelector(':scope > .stack-head b')?.textContent.trim() || '';
         let head;
@@ -684,12 +686,12 @@
         sel = 0; const h = menuEl.querySelector(':scope > p'); h.hidden = false; h.textContent = head; draw(); return;
       }
       // Rename… on a document (n3 #3783).
-      if (renaming && c) {
+      if (mode === 'rename' && c) {
         const was = c.querySelector('.stack-head b')?.textContent.trim() || '';
         rows = t && t !== was ? [{label: `Rename to \u201c${cut(t)}\u201d`, run: () => fetch(`/stacks/${c.dataset.thread.slice(1)}`, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({name: t})})}] : [];
         sel = 0; const head = menuEl.querySelector(':scope > p'); head.hidden = false; head.textContent = `Rename document ${was}`; draw(); return;
       }
-      if (tagging && c) {
+      if (mode === 'tag' && c) {
         const own = (c.dataset.tags || '').split(' ').filter(Boolean);
         const fresh = t && !known.includes(t.toLowerCase()) && !own.includes(t.toLowerCase()) ? [{label: `Tag \u201c${cut(t)}\u201d`, run: () => tag(c, t, true)}] : [];
         rows = [...fresh, ...own.filter((g) => !t || hit(g)).map((g) => ({label: `Remove ${g}`, run: () => untag(c, g)})), ...known.filter((g) => !own.includes(g) && (!t || hit(g))).map((g) => ({label: `Tag ${g}`, run: () => tag(c, g, true)}))];
@@ -698,7 +700,7 @@
       // Filter… changes the board's filter. The address carries it, so Back
       // undoes a change (n3 #541). A tag picked on the usual board shows its
       // stashed threads too (n3 #2673).
-      if (filtering) {
+      if (mode === 'filter') {
         const chip = document.getElementById('filter-chips'), now = (chip?.dataset.f || '').split(',').filter(Boolean);
         const say = (x) => { const g = x.replace(/^-/, ''), d = /^s?\d+$/.test(g) ? colOf(g)?.dataset.name || colOf(g)?.querySelector('.stack-head b')?.textContent || (g.startsWith('s') ? `document ${g.slice(1)}` : `thread #${g}`) : g; return x.startsWith('-') ? `not ${d}` : d; };
         const usual = now.length === 2 && now.includes('-cleared') && now.includes('-stashed');
@@ -715,14 +717,14 @@
       // Recent… (n3 #2873): the changes made on the board's pages, newest
       // first, as the server lists them from the store. A row undoes its
       // change, and the list is read again.
-      if (recenting) {
+      if (mode === 'recent') {
         const head = menuEl.querySelector(':scope > p'); head.hidden = false; head.textContent = 'Recent: pick a change to undo it';
         const undo = (r) => fetch(`/undo/${r.frame}`, {method: 'POST'}).then(readRecent);
         rows = recent === null ? [{head: 'Reading\u2026'}] : recent.length === 0 ? [{head: 'No changes made on the board yet'}]
           : recent.filter((r) => !t || hit(r.what)).map((r) => ({label: r.what, note: r.undone ? `${r.ago}, undone` : r.ago, keep: true, run: r.undone ? null : () => undo(r)}));
         sel = rows.findIndex((r) => r.run); if (sel < 0) sel = 0; draw(); return;
       }
-      if (finding) {
+      if (mode === 'find') {
         const words = t.match(/[\p{L}\p{N}]{2,}/gu) || [];
         const name = (x) => x.dataset.lane === 'stack' ? `Document ${x.dataset.name || x.querySelector('.stack-head b')?.textContent || ''}` : `#${x.dataset.thread} ${cut(x.dataset.name || x.querySelector('.card .text')?.textContent.trim() || '')}`;
         rows = words.length ? [] : cols().map((x) => ({label: name(x), run: () => go(x.dataset.thread)}));
@@ -732,7 +734,7 @@
           // Only what the board's filter shows (n3 #4188).
           const f = document.getElementById('filter-chips')?.dataset.f;
           fetch(`/search?q=${encodeURIComponent(t)}${f === undefined ? '' : `&f=${encodeURIComponent(f)}`}`).then((r) => r.json()).then((hits) => {
-            if (!finding || mIn.value.trim() !== asked) return;
+            if (mode !== 'find' || mIn.value.trim() !== asked) return;
             rows = hits.map((h) => ({label: (h.gone ? (h.target.startsWith('s') ? 'stashed: ' : 'cleared: ') : '') + (h.dropped ? 'put back: ' : '') + h.title, note: h.snippet, run: () => reach(h)}));
             sel = 0; draw();
           }).catch(() => {});
@@ -740,7 +742,7 @@
         return;
       }
       let acts = btns.filter((b) => !b.dataset.action && !/_open/.test(b.getAttribute('data-show') || '')).map((b) => ({label: b.textContent.trim().replace(/^./, (x) => x.toUpperCase()), run: () => b.click()}));
-      if (times.length) acts.unshift({label: 'Sleep\u2026', keep: true, run: () => { sleeping = true; mIn.value = ''; build(); }});
+      if (times.length) acts.unshift({label: 'Sleep\u2026', keep: true, run: () => open('sleep')});
       // A PR's document offers its squash merge first, from any of its clips,
       // sent to the engine as a thread in the document, as Fork is (n3 #343).
       // Its status clip says which PR and where it stands, in data-pr, data-
@@ -834,22 +836,22 @@
       const c = slotCol(); if (c) held = menuEl.scrollTop + room(c);
       menuEl.hidden = true; menuEl.classList.remove('from-chip');
       const t = mIn.value; mIn.value = '';
-      if (!moded()) draftSet(menuFor, t.trim() ? t : '');
+      if (!mode) draftSet(menuFor, t.trim() ? t : '');
+      mode = '';
       holdDraft();
     };
     // A row that opens one of the menu's modes, such as Rename… or Sleep…,
     // takes the box for its own words, so what you typed waits as the draft,
     // unless it was the search that found the row.
-    const moded = () => sleeping || finding || tagging || adding || moving || filtering || renaming || recenting;
-    const readRecent = () => fetch('/recent.json').then((r) => r.json()).then((l) => { recent = l; if (recenting && !menuEl.hidden) build(); }).catch(() => {});
+    const readRecent = () => fetch('/recent.json').then((r) => r.json()).then((l) => { recent = l; if (mode === 'recent' && !menuEl.hidden) build(); }).catch(() => {});
     let running = false;
     const run = (n) => {
       const r = rows[n]; if (!r?.run) return;
-      const was = moded(), typed = mIn.value.trim();
+      const was = mode, typed = mIn.value.trim();
       if (!r.keep) { mIn.value = ''; close(); }
       running = true; try { r.run(); } finally { running = false; }
       const named = typeof r.label === 'string' && r.label.toLowerCase().includes(typed.toLowerCase());
-      if (r.keep && !was && moded() && typed && !named) draftSet(menuFor, typed);
+      if (r.keep && !was && mode && typed && !named) draftSet(menuFor, typed);
     };
     // The menu opens in the slot at the foot of the column you're on, or
     // over the footer when there is none, or under the filter chip that
@@ -863,14 +865,22 @@
     // does, takes the menu with it, so it comes back at once in the column
     // you're on, or over the footer.
     new MutationObserver(() => { if (!menuEl.hidden && !menuEl.isConnected) { seat(); mIn.focus({preventScroll: true}); } }).observe(box, {childList: true, subtree: true});
-    const open = (mode, chip) => {
-      // A row opening a mode keeps the menu open; run() keeps what was typed.
-      if (!menuEl.hidden && !running) close();
-      seat(chip);
-      menuEl.hidden = false; sleeping = mode === 'sleep'; finding = mode === 'find'; tagging = mode === 'tag'; adding = moving = renaming = false; filtering = mode === 'filter'; recenting = mode === 'recent'; if (recenting) { recent = null; readRecent(); }
-      menuFor = here; mIn.value = mode ? '' : drafts[here] || ''; if (!mode) draftSet(here, '');
+    // open(m) opens the menu at list m, or at its actions with none. A row
+    // picked in the open menu opens its list in place, and Escape goes back
+    // to the actions; a key or the filter chip opens the list straight, and
+    // Escape closes the menu (n3 #5598).
+    const open = (m = '', chip) => {
+      const within = !menuEl.hidden && running;
+      if (!menuEl.hidden && !within) close();
+      mode = m; straight = !within; mIn.value = m ? '' : drafts[here] || '';
+      if (m === 'recent') { recent = null; readRecent(); }
+      if (m === 'add' || m === 'move') fetch('/stacks.json').then((r) => r.json()).then((d) => { docs = d; if (mode === m) build(); }).catch(() => {});
+      fetch('/tags.json').then((r) => r.json()).then((g) => { known = g; if (mode === 'tag' || mode === 'filter') build(); }).catch(() => {});
+      if (within) return build();
+      seat(chip); menuEl.hidden = false; menuFor = here; if (!m) draftSet(here, '');
       build(); const c = slotCol(); if (c) { held = Math.min(menuEl.scrollHeight, cap(c)); hold(); }
-      mIn.focus({preventScroll: true}); fetch('/tags.json').then((r) => r.json()).then((g) => { known = g; if (tagging || filtering) build(); }).catch(() => {}); };
+      mIn.focus({preventScroll: true});
+    };
     document.addEventListener('click', (e) => { if (e.target.closest?.('#filter-add')) open('filter', true); });
     // A tag's target: a thread's id, or s<id> for a document.
     const target = (c) => c.dataset.thread;
@@ -926,7 +936,7 @@
       const down = e.key === 'ArrowDown' || (e.ctrlKey && e.key === 'n'), up = e.key === 'ArrowUp' || (e.ctrlKey && e.key === 'p');
       if (down || up) { e.preventDefault(); if (!rows.some((r) => r.run)) return; do { sel = (sel + (down ? 1 : -1) + rows.length) % rows.length; } while (!rows[sel].run); draw(); }
       else if (e.key === 'Enter') { e.preventDefault(); run(sel); }
-      else if (e.key === 'Escape') { e.preventDefault(); if (sleeping || finding || tagging || adding || filtering || renaming || recenting) { sleeping = finding = tagging = adding = filtering = renaming = recenting = false; mIn.value = drafts[menuFor] || ''; draftSet(menuFor, ''); build(); } else close(); }
+      else if (e.key === 'Escape') { e.preventDefault(); if (mode && !straight) { mode = ''; mIn.value = drafts[menuFor] || ''; draftSet(menuFor, ''); build(); } else close(); }
     });
     mIn.addEventListener('blur', () => setTimeout(() => { if (!menuEl.contains(document.activeElement)) close(); }));
     // A column asked for can arrive from the stream before the answer that
@@ -1076,10 +1086,10 @@
       {label: 'Clear if settled', applies: (c) => c && kindOf(c) === 'thread' && !tagsOf(c).includes('cleared'), run: (c) => fetch(`/followup/${c.dataset.thread}`, {method: 'POST', headers: {'Content-Type': 'application/json', 'datastar-request': 'true'}, body: JSON.stringify({[`fu${c.dataset.thread}`]: 'Clear if settled.'})})},
       // T opens the menu straight at Tag\u2026 for the column you're on (n3
       // #5540); picked in the open menu, it turns the menu into the list.
-      {label: 'Tag\u2026', key: 'T', keep: true, found: true, applies: (c) => !!c, run: () => { if (menuEl.hidden) return open('tag'); tagging = true; mIn.value = ''; build(); }},
-      {label: 'Rename\u2026', keep: true, found: true, applies: (c) => c?.dataset.lane === 'stack', run: (c) => { renaming = true; mIn.value = c.querySelector('.stack-head b')?.textContent.trim() || ''; build(); mIn.select(); }},
-      {label: 'Add to\u2026', keep: true, found: true, applies: (c) => !!c && !c.querySelector(':scope > .stack-clips.stack-diff'), run: () => { adding = true; mIn.value = ''; build(); fetch('/stacks.json').then((r) => r.json()).then((d) => { docs = d; if (adding) build(); }).catch(() => {}); }},
-      {label: 'Move to\u2026', keep: true, found: true, applies: (c) => !!c && !c.querySelector(':scope > .stack-clips.stack-diff'), run: () => { moving = true; mIn.value = ''; build(); fetch('/stacks.json').then((r) => r.json()).then((d) => { docs = d; if (moving) build(); }).catch(() => {}); }},
+      {label: 'Tag\u2026', key: 'T', keep: true, found: true, applies: (c) => !!c, run: () => open('tag')},
+      {label: 'Rename\u2026', keep: true, found: true, applies: (c) => c?.dataset.lane === 'stack', run: (c) => { open('rename'); put(mIn, c.querySelector('.stack-head b')?.textContent.trim() || ''); mIn.select(); }},
+      {label: 'Add to\u2026', keep: true, found: true, applies: (c) => !!c && !c.querySelector(':scope > .stack-clips.stack-diff'), run: () => open('add')},
+      {label: 'Move to\u2026', keep: true, found: true, applies: (c) => !!c && !c.querySelector(':scope > .stack-clips.stack-diff'), run: () => open('move')},
       // Bookmark puts the picked clip at the top of the Bookmarks document,
       // the leftmost column, the same clip in both (n3 #4134).
       {label: 'Bookmark', applies: (c) => !!clipOf(c), run: (c) => fetch(`/bookmark/${clipOf(c).id.slice(2)}`, {method: 'POST'})},
@@ -1110,7 +1120,7 @@
       // New thread is a document's own row, as it makes a thread in it. For a
       // thread it acts on no one thing (rest).
       {label: 'New thread', key: 'N', rest: (c) => c?.dataset.lane !== 'stack', run: () => newTask()},
-      {label: 'Filter\u2026', rest: true, keep: true, found: true, run: () => { filtering = true; mIn.value = ''; build(); }},
+      {label: 'Filter\u2026', rest: true, keep: true, found: true, run: () => open('filter')},
       {label: 'Find stack\u2026', key: '/', rest: true, keep: true, found: true, run: () => open('find')},
       // R opens Recent\u2026 straight from the board (n3 #5594).
       {label: 'Recent\u2026', key: 'R', rest: true, keep: true, found: true, run: () => open('recent')},

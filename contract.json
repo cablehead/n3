@@ -23,6 +23,7 @@
     {"id": "clear.settled", "says": "a thread's menu has Clear if settled, which files the follow-up \"Clear if settled.\" on the thread for the engine to answer"},
     {"id": "clear.any", "says": "a thread still waiting on the engine has Clear thread in its menu, and C clears it"},
     {"id": "keys.stash", "says": "S opens a list on a thread or document that isn't stashed, with Stash first and picked, so S then Enter stashes it; on a finished thread the Sleep times follow Stash; the Actions menu shows S beside Stash, and the keys list names S Stash, or sleep\u2026; Shift S stashes it at once, with no list"},
+    {"id": "keys.escape", "says": "a list the menu opens at straight from a key (S, T, R and /) or from the filter chip closes on Escape; a list picked in the open menu goes back to the menu's actions on Escape, and Escape again closes it"},
     {"id": "stash.returns", "says": "a thread stashed until a time leaves the board, and comes back when a new card arrives in it"},
     {"id": "tag.filter", "says": "a thread tagged x is on the board filtered by x, and a thread without it is not"},
     {"id": "tag.prefix", "says": "a new thread whose request starts with a word and a colon, as family: ..., carries that word as a tag; a link, a time, and stashed: or cleared: don't"},
