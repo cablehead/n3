@@ -9,7 +9,8 @@ const RECENT = 7
 
 # Puts the board's words in a SQLite full-text table kept in memory,
 # n3_search unless a table is named. Each card is a row, and so is each
-# document's name, each clip, and each earlier version of a clip. A row has
+# document's name, each clip, and each earlier version of a clip among its
+# last 20: a clip a script rewrites every minute has thousands (n3 #5600). A row has
 # four fields:
 #   doc     the thread ("4183") or document ("s3313") it belongs to
 #   target  the same, or for an earlier version "s3313@4260.2" (clip 4260,
@@ -48,7 +49,7 @@ export def index [b: record, ids?: list<string>, --table: string = "n3_search"]:
     for k in ($kept | append $gone) {
       let c = $b.clips | get -o ($k.i | into string)
       if $c == null { continue }
-      let vs = $c.versions? | default [] | enumerate
+      let vs = $c.versions? | default [] | enumerate | last 20
       let vs = if $k.old { $vs | drop 1 } else { $vs }
       for v in $vs { put $table $d $"($d)($k.mark)($c.id).($v.index + 1)" $title (.cas $v.item.hash | into string) }
     }

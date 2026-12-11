@@ -49,6 +49,7 @@
     {"id": "find.engine", "says": "engine search finds the threads and documents with the words given, cleared ones too, as Find stack does"},
     {"id": "find.filter", "says": "Find stack lists only the threads and documents the board's filter shows, and of two that match alike, the one changed last comes first"},
     {"id": "find.gone", "says": "Find stack finds words a document no longer holds: in an older version of a clip, opened at that version, or in a clip taken out, put back at the end of its document when picked"},
+    {"id": "find.last20", "says": "Find stack reads only the last 20 versions of a clip, so a clip rewritten every minute doesn't slow the board"},
     {"id": "annotate", "says": "annotate on a thread's card sends your marked-up copy as a follow-up, kept beside the card as what changed; the card stays as it was"},
     {"id": "focus.link", "says": "a new thread keeps what had focus as its place, /document/clip@version; one started with N joins no document, one started with Follow up in a document's Cmd+U menu joins that document"},
     {"id": "fork.action", "says": "Fork on a card or a document's clip makes a new thread holding its stack up to that card or clip, and goes there, a step Back undoes; the fork waits on no one, and the first Follow up in it is a follow-up on it, the one frame of the two the engine reads"},
