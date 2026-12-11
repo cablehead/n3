@@ -538,7 +538,11 @@ export def contract [] {
   rm -f ($work | path join skipped.json)
   # The boards it starts load the terminal's plugin when this host has it.
   let passed = try { with-env {N3_GHOSTTY: $s.ghostty} { ^$py -I ($s.here | path join tests contract.py) $s.here $work }; true } catch { false }
-  told $s $work
+  # Only the host's own run tells its board: engine update's, or one in the
+  # folder the board runs from. A run in a worktree of its own, a fork's
+  # test, only prints its skips, so a test never files a task on the live
+  # board (n3 #5719).
+  if ($env.N3_SKIPPED? != null) or (^git -C $s.here rev-parse --git-dir | str trim) == (^git -C $s.here rev-parse --git-common-dir | str trim) { told $s $work }
   if not $passed { error make {msg: "a promise failed: see the FAIL lines above"} }
 }
 

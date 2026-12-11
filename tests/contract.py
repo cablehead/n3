@@ -3315,7 +3315,7 @@ CHECKS["inventory.touched"] = inventory_touched
 def term_drop(b, port):
     # the drop-down terminal (n3 #5693), on a board that loaded
     # nu_plugin_ghostty: launch() passes it where this host has it, and a
-    # host without it lists this check in local/contract-skip
+    # host without it skips the check (needs: ghostty)
     t = request(port, "A thread under the terminal.")
     pg = page(b, port, f"#col-{t}")
     assert pg.evaluate("!!document.getElementById('term-drop')"), "the board has no drop-down terminal: did it load nu_plugin_ghostty (N3_GHOSTTY)?"
