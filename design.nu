@@ -27,6 +27,25 @@ const CLEAR_CONTROLS = '<div class="clear-demo bar"><span class="conn" id="demo-
   const conn = document.getElementById("demo-conn"), down = document.getElementById("demo-down");
   down.addEventListener("change", () => { conn.dataset.state = down.checked ? "slow" : "live"; conn.querySelector(".word").textContent = down.checked ? "stream stuck" : "live"; });
   const note = () => document.getElementById("demo-note");
+  // The column you are on: the middle one, or the one that takes its place.
+  // The footer lines up under it and names its place in the row.
+  const foot = () => {
+    const cs = cols().filter((x) => !x.classList.contains("gone")), c = cs[1] || cs.at(-1), p = document.getElementById("demo-place"), a = document.createElement("a");
+    cols().forEach((x) => x.classList.toggle("here", x === c));
+    if (!p || !c) return;
+    a.href = "#"; a.textContent = "#" + c.dataset.thread;
+    p.replaceChildren(`${cs.indexOf(c) + 1} of ${cs.length} `, a);
+  };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", foot); else foot();
+  // While the column you are on glides into place, the footer waits where it
+  // is going, as an anchor does not follow a glide, as on the board.
+  const hold = (x, r, a) => {
+    const h = note().parentElement, d = getComputedStyle(x);
+    if (!x.classList.contains("here")) return;
+    h.style.left = `${r.left + parseFloat(d.paddingLeft)}px`; h.style.right = `${document.documentElement.clientWidth - r.right + parseFloat(d.paddingRight)}px`;
+    const free = () => { h.style.left = h.style.right = ""; };
+    a.finished.then(free, free);
+  };
   // The answer from the server, as the board draws it (n3 #4990): the column goes,
   // the next glides into its place, and the faded one slides under the one
   // before it in step with it.
@@ -36,14 +55,10 @@ const CLEAR_CONTROLS = '<div class="clear-demo bar"><span class="conn" id="demo-
     waiting = null;
     const row = c.parentNode, r = row.getBoundingClientRect(), left = (x) => x.getBoundingClientRect().left;
     const before = new Map(cols().map((x) => [x, left(x)])), was = before.get(c), op = +getComputedStyle(c).opacity;
-    c.remove();
-    // The Undo strip moves to the foot of the column taking its place, as the
-    // board seats it once the server answers (n3 #5266).
-    const slot = cols()[1]?.querySelector(":scope > .menu-slot");
-    if (slot && !note().hidden) slot.prepend(note());
+    c.remove(); c.classList.remove("here"); foot();
     const now = new Map(cols().map((x) => [x, left(x)]));
     let dx = 0;
-    for (const [x, l] of now) { const d = before.get(x) - l; if (Math.abs(d) > 1) x.animate([{transform: `translateX(${d}px)`}, {transform: "none"}], {duration: 320, easing: "ease-out"}); if (Math.abs(l - was) < 2) dx = d; }
+    for (const [x, l] of now) { const d = before.get(x) - l; if (Math.abs(d) > 1) hold(x, x.getBoundingClientRect(), x.animate([{transform: `translateX(${d}px)`}, {transform: "none"}], {duration: 320, easing: "ease-out"})); if (Math.abs(l - was) < 2) dx = d; }
     c.classList.add("gone"); c.style.left = `${was - r.left - row.clientLeft + row.scrollLeft}px`; row.append(c);
     if (dx) c.animate([{transform: "none"}, {transform: `translateX(${-dx}px)`}], {duration: 320, easing: "ease-out"});
     c.animate(dx ? [{opacity: op}, {opacity: op, offset: 0.6}, {opacity: 0}] : [{opacity: op}, {opacity: 0}], {duration: 320}).finished.then(() => { c.remove(); c.classList.remove("gone"); c.style.left = ""; });
@@ -54,30 +69,34 @@ const CLEAR_CONTROLS = '<div class="clear-demo bar"><span class="conn" id="demo-
     const row = c.parentNode, next = c.nextSibling, a = document.createElement("a"), undo = document.createElement("button");
     c.classList.add("clearing"); waiting = c;
     if (!down.checked) setTimeout(() => answer(c), 300);
-    // The Undo strip shows at once over the foot of the column cleared, from
-    // the footer, so it does not fade with it, as the board shows it (n3 #5266).
+    // The footer says at once what was cleared, with Undo beside Actions,
+    // under the column as it fades, as the board does (n3 #5437).
     const what = document.createElement("span");
     a.href = "#"; a.textContent = "#" + c.dataset.thread;
     what.className = "what"; what.append("Cleared ", a, ".");
     undo.type = "button"; undo.className = "act"; undo.textContent = "Undo";
-    undo.addEventListener("click", () => { note().hidden = true; c.classList.remove("clearing"); waiting = null; if (!c.isConnected) row.insertBefore(c, next); });
+    undo.addEventListener("click", () => { note().hidden = true; c.classList.remove("clearing"); waiting = null; if (!c.isConnected) row.insertBefore(c, next); foot(); });
     note().replaceChildren(what, undo); note().hidden = false;
   });
   document.getElementById("demo-reset").addEventListener("click", () => location.reload());
 })();</script>'
 
-# The footer under the Clear story's columns. The Undo strip waits in it,
-# hidden, until a Clear shows it over the cleared column's foot (n3 #2873,
-# #5266).
-const CLEAR_FOOT = '<div class="bar"><div class="undo-note" id="demo-note" hidden></div></div>'
+# The footer under the Clear story's columns: under the column you're on,
+# where you are, and Actions, with Undo waiting between them, hidden, until a
+# Clear (n3 #2873, #5437).
+const CLEAR_FOOT = '<div class="bar board-foot"><div class="nf-here"><span class="nf-place" id="demo-place"></span><div class="undo-note" id="demo-note" hidden></div><button type="button" class="act nf-menu">Actions <kbd>⌘</kbd><kbd>U</kbd></button></div></div>'
 
-# The Undo strip after clearing a document with a long name, in the slot of
-# the column landed on, as the board shows it.
-const CLEAR_LONG = '<div class="bar"></div><script>(() => {
-  const n = document.createElement("div"), slot = document.currentScript.closest(".story").querySelector(".niri-col > .menu-slot");
-  n.className = "undo-note"; n.innerHTML = `<span class="what">Cleared <a href="#">Which column the board lands on after a Clear, and how it keeps the row where you left it</a>.</span><button type="button" class="act">Undo</button>`;
-  slot.prepend(n);
+# The footer under a story's one column, as the board draws it under the
+# column you're on: the column's place in the row and its status, then what
+# the footer holds just now, then Actions (n3 #5437).
+const FOOT_REST = '<button type="button" class="act nf-menu">Actions <kbd>⌘</kbd><kbd>U</kbd></button></div></div><script>(() => {
+  const s = document.currentScript.closest(".story"), c = s.querySelector(".niri-col"), p = s.querySelector(".nf-place"), a = document.createElement("a");
+  c.classList.add("here");
+  const said = {needs: "needs you", finished: "finished", moving: "moving", snoozed: "snoozed"};
+  a.href = "#"; a.textContent = "#" + c.dataset.thread;
+  p.append("1 of 1 ", a, said[c.dataset.lane] ? ", " + said[c.dataset.lane] : "");
 })();</script>'
+def foot-bar [middle: string = ""]: nothing -> string { '<div class="bar board-foot"><div class="nf-here"><span class="nf-place"></span>' + $middle + $FOOT_REST }
 
 const MD_SAMPLE = "## A heading
 
@@ -126,7 +145,8 @@ export const CATALOG = [
   {slug: "markdown" title: "markdown" desc: "everything a card can say: headings, lists, links, code, a table, a quote and a diagram; a click on a table's header sorts it."}
   {slug: "pr-card" title: "pr card" desc: "a pull request's document: its status clip, with one badge for its state and its lines added and removed, then a treemap of its new lines by file, each box a link to that file's diff."}
   {slug: "document" title: "document" desc: "a stack: a column of clips, each edited in place, with its tags."}
-  {slug: "clear" title: "clear" desc: "Clear on a column: it fades at once, then the server's update removes it and the next column glides into its place. With the live stream down, no update comes, and it pulses where it stood. A strip at the foot of the column you land on says what was cleared, with Undo, for ten seconds."}
+  {slug: "clear" title: "clear" desc: "Clear on a column: it fades at once, then the server's update removes it and the next column glides into its place. With the live stream down, no update comes, and it pulses where it stood. The footer under the column you're on says what was cleared, with Undo beside Actions, for ten seconds."}
+  {slug: "footer" title: "footer" desc: "the bar under the board's columns, and in it, under the column you're on and lined up with its cards: where you are at the left, as the column's place in the row and its status; Actions and its keys at the right; and beside Actions, what you can do just now, such as Undo after a Clear. They move with the column as the row slides."}
   {slug: "far" title: "far column" desc: "a column more than 5 columns from the middle of your screen: it keeps its place in the row, empty, and the stream fills it in once you move or scroll near it."}
   {slug: "annotate" title: "annotate" desc: "your marked-up copy of a card, sent back as a follow-up and kept beside it as what changed; the card stays as it was."}
   {slug: "clip-edit" title: "clip edit" desc: "your edit of a clip, filed as a task in the clip's document, with what changed."}
@@ -358,7 +378,7 @@ export def stories [slug: string]: nothing -> list {
       ] }}
     ]
     "clear" => [
-      {label: "three threads: clear the middle one. It fades at once. With the live stream down it pulses after a second, until the stream comes back. When the server answers, the next column glides into its place and the faded one slides under the column before it. A strip over the cleared column's foot says at once what was cleared, with Undo to bring it back, and moves to the foot of the column taking its place when the server answers" controls: $CLEAR_CONTROLS after: $CLEAR_FOOT frames: {|b| [
+      {label: "three threads: clear the middle one. It fades at once. With the live stream down it pulses after a second, until the stream comes back. When the server answers, the next column glides into its place and the faded one slides under the column before it. Under the column you're on, the footer says at once what was cleared, with Undo beside Actions to bring it back, and moves to the column that takes its place" controls: $CLEAR_CONTROLS after: $CLEAR_FOOT frames: {|b| [
         (req "Which browsers support anchor positioning?" 30)
         (resp ($b + 1) "**All of them, for about a year.**" 28)
         (req "Make the tabs scroll sideways." 20)
@@ -366,7 +386,13 @@ export def stories [slug: string]: nothing -> list {
         (req "Why is the menu over my card?" 10)
         (resp ($b + 5) "**It opens over the column you're in.**" 8)
       ] }}
-      {label: "after clearing a document with a long name: the name is cut short, so Undo stays in view" after: $CLEAR_LONG frames: {|b| [
+    ]
+    "footer" => [
+      {label: "on a thread waiting on you: under the column, where you are at its left, and Actions with its keys at its right" after: (foot-bar) frames: {|b| [
+        (req "Tag my open stacks." 20)
+        (resp ($b + 1) "**Two kinds of tag: a project tag for work on a project, and one shared tag for the thinking you're fleshing out.**" 5 --status "" --choices ["Tag them like this, as garden" "Let me adjust first"])
+      ] }}
+      {label: "after clearing a document with a long name: what was cleared and Undo, beside Actions, the name cut short first, so where you are and Undo stay in view" after: (foot-bar '<div class="undo-note"><span class="what">Cleared <a href="#">Which column the board lands on after a Clear, and how it keeps the row where you left it</a>.</span><button type="button" class="act">Undo</button></div>') frames: {|b| [
         (req "Why is the menu over my card?" 10)
         (resp ($b + 1) "**It opens over the column you're in.**" 8)
       ] }}

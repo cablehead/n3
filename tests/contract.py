@@ -901,17 +901,15 @@ def clear_fade(b, port):
 
 def clear_note(b, port):
     # C clears a thread: it leaves the board, and the cleared filter shows
-    # it. A strip says what was cleared, with Undo: at once over the foot of
-    # the column you cleared, as it fades and before the server answers, not
-    # faded with it; and once the server takes that column away, at the foot
-    # of the column that takes its place (n3 #2873, #5266); that its cards
-    # rise to make room for it is scroll.rules'. Newer threads put the two
-    # further along the row than the page
-    # draws around the column you're on, so a redraw that lost its place in
-    # the row would empty the column landed on, and the strip with it: each
-    # frame, the column landed on keeps its cards, and the strip is over the
-    # cleared column while it is there and in the column landed on once it
-    # has gone.
+    # it. Under the column you're on, the footer says what was cleared, with
+    # Undo beside Actions (n3 #2873, #5437): at once under the column you
+    # cleared, as it fades and before the server answers, and once the server
+    # takes it away, under the column that takes its place, holding still
+    # where that column is going as it glides in. Newer threads put
+    # the two further along the row than the page draws around the column
+    # you're on, so a redraw that lost its place in the row would empty the
+    # column landed on: each frame, the column landed on keeps its cards (n3
+    # #5266).
     u = request(port, "a thread the board lands on after a Clear")
     respond(port, u, {"text": "Done. " + "Words to fill the column. " * 300, "status": "done"})
     t = request(port, "a task to clear and bring back")
@@ -920,19 +918,17 @@ def clear_note(b, port):
     pg = page(b, port, f"#col-{t}")
     held = []
     pg.route("**/clear/**", lambda r: held.append(r))
-    over = f"""(n) => {{ const c = document.getElementById('nc-{t}'), r = n.getBoundingClientRect(), k = c?.getBoundingClientRect(), btn = n.querySelector('button'), br = btn?.getBoundingClientRect();
-      let op = 1; for (let e = n; e; e = e.parentElement) op *= +getComputedStyle(e).opacity;
-      return {{cleared: !!c, shown: !n.hidden && n.isConnected, over: !!k && Math.abs(r.left - k.left) < 2 && Math.abs(r.right - k.right) < 2 && Math.abs(r.bottom - k.bottom) < 2,
-        op, hit: !!br?.width && document.elementFromPoint(br.left + br.width / 2, br.top + br.height / 2) === btn}}; }}"""
-    pg.evaluate(f"""() => {{ const n = document.querySelector('.undo-note'), log = window.__frames = [], t0 = performance.now(), over = {over};
-      const tick = () => {{ const c = document.getElementById('nc-{u}'); log.push({{cards: c?.querySelector(':scope > .thread-cards')?.children.length || 0, col: n.closest('.niri-col')?.dataset.thread, ...over(n)}}); if (performance.now() - t0 < 3000) requestAnimationFrame(tick); }};
+    beside = """(n) => { const h = document.querySelector('#niri-foot .nf-here'), m = h.querySelector('.nf-menu'), k = m.getBoundingClientRect(), btn = n.querySelector('button'), br = btn?.getBoundingClientRect();
+      return {shown: !n.hidden && n.isConnected, beside: n.parentElement === h && n.nextElementSibling === m && !!br?.width && br.right <= k.left && Math.abs(br.top + br.bottom - k.top - k.bottom) < 4,
+        hit: !!br?.width && document.elementFromPoint(br.left + br.width / 2, br.top + br.height / 2) === btn}; }"""
+    pg.evaluate(f"""() => {{ const n = document.querySelector('.undo-note'), log = window.__frames = [], t0 = performance.now(), beside = {beside}, track = {FOOT_TRACK};
+      const tick = () => {{ const c = document.getElementById('nc-{u}'); log.push({{cards: c?.querySelector(':scope > .thread-cards')?.children.length || 0, cleared: !!document.querySelector('#nc-{t}:not(.gone)'), ...beside(n), ...track()}}); if (performance.now() - t0 < 3000) requestAnimationFrame(tick); }};
       requestAnimationFrame(tick); }}""")
     pg.keyboard.press("c")
     pg.wait_for_timeout(400)
     assert held, "the Clear never reached the server"
-    at = pg.evaluate(f"({over})(document.querySelector('.undo-note'))")
-    assert at["cleared"] and at["shown"] and at["over"], f"the strip isn't over the foot of the column you cleared before the server answered: {at}"
-    assert at["op"] > 0.99 and at["hit"], f"the strip over the cleared column faded with it, or doesn't take a click: {at}"
+    at = pg.evaluate(f"() => ({{...({beside})(document.querySelector('.undo-note')), ...({FOOT_TRACK})()}})")
+    assert at["shown"] and at["beside"] and at["hit"] and at["here"] == t and abs(at["right"]) <= 1.5, f"Undo isn't beside Actions under the column you cleared, taking a click, before the server answered: {at}"
     held[0].continue_(); pg.unroute("**/clear/**")
     until(lambda: not pg.evaluate(f"!!document.getElementById('nc-{t}')"), "the thread is still on the board")
     assert on_board(port, t, "cleared"), "the cleared filter doesn't show it"
@@ -942,17 +938,61 @@ def clear_note(b, port):
     frames = pg.evaluate("window.__frames")
     seen = frames[next(i for i, f in enumerate(frames) if f["shown"]):]
     assert all(f["cards"] for f in frames), f"the column landed on was drawn empty for {sum(1 for f in frames if not f['cards'])} of {len(frames)} frames"
-    assert all(f["over"] for f in seen if f["cleared"]), f"the strip wasn't over the cleared column while it was there, by frame: {[(f['shown'], f['col']) for f in seen if f['cleared'] and not f['over']][:5]}"
-    assert all(f["shown"] and f["col"] == u for f in seen if not f["cleared"]), f"the strip didn't stay in the column landed on once the cleared one had gone, by frame: {[(f['shown'], f['col']) for f in seen if not f['cleared'] and not (f['shown'] and f['col'] == u)][:5]}"
-    note = pg.evaluate("""() => { const n = document.querySelector('.undo-note'), c = n.closest('.niri-col'), r = n.getBoundingClientRect(), k = c?.getBoundingClientRect();
-      return {shown: !n.hidden, col: c?.dataset.thread, what: n.querySelector('.what')?.textContent, act: n.querySelector('button')?.textContent,
-        bottom: r.bottom, left: r.left, right: r.right, colBottom: k?.bottom, colLeft: k?.left, colRight: k?.right}; }""")
-    assert note["shown"] and note["col"] == u, f"the strip isn't at the foot of the column landed on: {note}"
-    assert note["what"] == f"Cleared #{t}." and note["act"] == "Undo", f"the strip didn't say what was cleared, with Undo: {note}"
-    assert abs(note["bottom"] - note["colBottom"]) < 2 and note["left"] >= note["colLeft"] - 1 and note["right"] <= note["colRight"] + 1, f"the strip doesn't sit at the column's foot, within it: {note}"
+    off = [(f["cleared"], f["here"], f["right"] and round(f["right"])) for f in seen if not (f["shown"] and f["beside"] and f["here"] == (t if f["cleared"] else u) and abs(f["right"]) <= 1.5)]
+    assert not off, f"Undo and Actions weren't under the column cleared, then the one landed on, in {len(off)} of {len(seen)} frames (cleared, under, px off): {off[:5]}"
+    note = pg.evaluate("() => { const n = document.querySelector('.undo-note'); return {what: n.querySelector('.what')?.textContent, act: n.querySelector('button')?.textContent}; }")
+    assert note["what"] == f"Cleared #{t}." and note["act"] == "Undo", f"the footer didn't say what was cleared, with Undo: {note}"
     pg.click(".undo-note button")
     until(lambda: pg.evaluate("document.querySelector('.niri-col.here')?.dataset.thread") == t, "Undo didn't bring the thread back and go to it")
     assert not on_board(port, t, "cleared"), "the thread is still cleared after Undo"
+    pg.close()
+
+
+# Where the footer's items stand against the column you're on: the left edge
+# of where you are and the right edge of Actions, less the edges of that
+# column's cards. Its place in the row is from offsetLeft, which leaves out a
+# glide, so a column gliding into place after a redraw counts where it is
+# going (n3 #5437).
+FOOT_TRACK = """() => { const f = document.getElementById('niri-foot'), c = document.querySelector('#niri-cols > .niri-col.here');
+  if (!c) return {here: null, x: null, left: null, right: null};
+  const cs = getComputedStyle(c), row = c.parentElement, l = row.getBoundingClientRect().left + row.clientLeft + c.offsetLeft - row.scrollLeft, p = f.querySelector('.nf-place').getBoundingClientRect(), m = f.querySelector('.nf-menu').getBoundingClientRect();
+  return {here: c.dataset.thread, x: Math.round(c.getBoundingClientRect().left), left: p.left - l - parseFloat(cs.paddingLeft), right: l + c.offsetWidth - parseFloat(cs.paddingRight) - m.right}; }"""
+
+
+def footer_here(b, port):
+    # Under the column you're on, the footer has where you are at the left
+    # edge of its cards and Actions at their right edge, and they move with
+    # it every frame as H and L slide the row (n3 #5437).
+    ts = [request(port, f"a column the footer follows {i}") for i in range(4)]
+    for t in ts: respond(port, t, {"text": "Done.", "status": "done"})
+    pg = page(b, port, f"#col-{ts[1]}")
+    pg.evaluate(f"""() => {{ const log = window.__frames = [], t0 = performance.now(), track = {FOOT_TRACK};
+      const tick = () => {{ log.push(track()); if (performance.now() - t0 < 2600) requestAnimationFrame(tick); }}; requestAnimationFrame(tick); }}""")
+    for k in "lhh": pg.keyboard.press(k); pg.wait_for_timeout(700)
+    pg.wait_for_timeout(600)
+    frames = pg.evaluate("window.__frames")
+    assert len({f["here"] for f in frames}) >= 3 and len({(f["here"], f["x"]) for f in frames}) > 6, f"the row didn't slide under the footer: {[(f['here'], f['x']) for f in frames][::10]}"
+    off = [(f["here"], f["x"], f["left"] and round(f["left"]), f["right"] and round(f["right"])) for f in frames if f["here"] is None or abs(f["left"]) > 1.5 or abs(f["right"]) > 1.5]
+    assert not off, f"the footer's items left the column you're on in {len(off)} of {len(frames)} frames (column, its left, px off at left and right): {off[:5]}"
+    # A document with a long name, cleared: its name gives up its room first,
+    # so where you are, Undo and Actions stay whole, within the column.
+    name = "A document whose name runs on " + "and on " * 14 + "past the column"
+    t = request(port, "a thread in the document with a long name")
+    s = document(port, name, task=t)
+    respond(port, t, {"text": "Done.", "status": "done"})
+    until(lambda: on_board(port, t, f"s{s}"), "the thread isn't in its document")
+    pg.close(); pg = page(b, port, f"#col-{t}")
+    pg.keyboard.press("c")
+    until(lambda: pg.evaluate("document.querySelector('.niri-col.here')?.dataset.thread") == f"s{s}", "clearing the thread didn't land on its document")
+    pg.wait_for_timeout(400); pg.keyboard.press("c")
+    until(lambda: pg.evaluate("document.querySelector('.niri-col.here')?.dataset.thread") not in (f"s{s}", None), "clearing the document didn't land on another column")
+    pg.wait_for_timeout(800)
+    fit = pg.evaluate("""() => { const f = document.getElementById('niri-foot'), c = document.querySelector('#niri-cols > .niri-col.here'), r = c.getBoundingClientRect(), cs = getComputedStyle(c), l = r.left + parseFloat(cs.paddingLeft), rr = r.right - parseFloat(cs.paddingRight);
+      const el = (q) => f.querySelector(q), cut = (q) => el(q).scrollWidth > el(q).clientWidth + 1, box = (q) => el(q).getBoundingClientRect();
+      return {what: el('.undo-note .what').textContent, shown: !el('.undo-note').hidden, cut: cut('.undo-note .what'), placeCut: cut('.nf-place'),
+        within: ['.nf-place', '.undo-note .what', '.undo-note .act', '.nf-menu'].every((q) => box(q).width > 0 && box(q).left >= l - 1 && box(q).right <= rr + 1)}; }""")
+    assert fit["shown"] and name in fit["what"], f"the footer didn't name the document cleared: {fit}"
+    assert fit["cut"] and not fit["placeCut"] and fit["within"], f"a long name cleared didn't give up its room first, with where you are, Undo and Actions whole within the column: {fit}"
     pg.close()
 
 
@@ -1211,17 +1251,13 @@ def scroll_rules(b, port):
     # the foot when you're at it, otherwise the card at the top of the view.
     # Keep: D, the window resizing, a card above growing, the row reordering
     # and the menu closing leave your place where it was on screen. Uncover:
-    # the menu or the Undo strip opening over your place scrolls just enough
-    # to show it above them. Follow: a new card shows only at the foot.
+    # the menu opening over your place scrolls just enough to show it above
+    # the menu. Follow: a new card shows only at the foot.
     # Pick: J, K, a click or a link to a card scrolls as little as it takes
     # to show it. Return: a column drawn again opens where you left it. Each
     # interaction is driven in turn, and every broken one is named.
     t = request(port, "a column whose place is kept")
     ids = [respond(port, t, {"text": f"Card {i}. " + "A line to fill the column. " * 30, "status": "done"}) for i in range(8)]
-    u = request(port, "a column the board lands on after a Clear")
-    respond(port, u, {"text": "Done. " + "Words to fill the column. " * 300, "status": "done"})
-    v = request(port, "a thread to clear")
-    respond(port, v, {"text": "Done.", "status": "done"})
     for i in range(10): request(port, f"a newer thread, {i + 1} of 10")
     clips = [json.loads(http(port, "/clips", {"text": f"## Clip {i}\n\n" + "A line of the clip. " * 40}))["id"] for i in range(8)]
     d = json.loads(http(port, "/stacks", {"name": "A document that moves", "clips": clips}))["id"]
@@ -1397,19 +1433,6 @@ def scroll_rules(b, port):
         y = pg.evaluate(f"document.querySelector('{D}').scrollTop")
         assert abs(y - 300) <= 1, f"the document moved to the front, and its scroll went from 300 to {y}"
     row("row reorders (Keep)", reorder)
-
-    def strip():
-        link(f"/{v}")
-        until(lambda: pg.evaluate("document.querySelector('.niri-col.here')?.dataset.thread") == v, "didn't go to the thread to clear")
-        pg.wait_for_timeout(500)
-        pg.keyboard.press("c")
-        until(lambda: pg.evaluate("document.querySelector('.undo-note')?.closest('.niri-col')?.dataset.thread") == u and not pg.evaluate(f"!!document.getElementById('nc-{v}')"), "the Undo strip didn't come to the column landed on", timeout=10)
-        pg.wait_for_timeout(800)
-        note = pg.evaluate("""() => { const n = document.querySelector('.undo-note'), c = n.closest('.niri-col'), s = c.querySelector(':scope > .thread-cards');
-          const last = [...s.children].filter((x) => x.offsetHeight).at(-1);
-          return {top: n.getBoundingClientRect().top, last: last.getBoundingClientRect().bottom, foot: s.scrollHeight - s.clientHeight - s.scrollTop}; }""")
-        assert note["foot"] < 2 and note["last"] <= note["top"] + 1, f"the column's last card went under the Undo strip: {note}"
-    row("Undo strip over the foot (Uncover)", strip)
 
     pg.close()
     assert not bad, "; ".join(bad)
@@ -2972,7 +2995,7 @@ def pages_draw(b, port):
 
 
 CHECKS = {"board.draws": board_draws, "pages.draw": pages_draw, "share.target": share_target, "share.screenshots": share_screenshots, "paisho.ink": paisho_ink, "penstar.fastink": penstar_fastink, "penstar.page": penstar_page, "penstar.count": penstar_count, "penstar.read": penstar_read, "penstar.actions": penstar_actions, "penstar.tables": penstar_tables, "penstar.end": penstar_end, "penstar.new": penstar_new, "penstar.live": penstar_live, "iphone.page": iphone_page, "request.ua": request_ua, "iphone.search": iphone_search, "respond.inflight": respond_inflight, "card.shape": card_shape, 
-          "followup.menu": followup_menu, "menu.room": menu_room, "scroll.rules": scroll_rules, "menu.ghost": menu_ghost, "menu.slide": menu_slide, "clear.note": clear_note, "clear.place": clear_place, "clear.fade": clear_fade, "stash.returns": stash_returns, "tag.filter": tag_filter, "tag.prefix": tag_prefix, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
+          "followup.menu": followup_menu, "footer.here": footer_here, "menu.room": menu_room, "scroll.rules": scroll_rules, "menu.ghost": menu_ghost, "menu.slide": menu_slide, "clear.note": clear_note, "clear.place": clear_place, "clear.fade": clear_fade, "stash.returns": stash_returns, "tag.filter": tag_filter, "tag.prefix": tag_prefix, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
           "board.idle": board_idle, "board.quiet": board_quiet, "focus.document": focus_document, "focus.inplace": focus_inplace, "stack.diff": stack_diff, "tab.focus": tab_focus, "tabs.glide": tabs_glide, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "add.menu": add_menu, "doc.card": doc_card, "paste.menu": paste_menu, "box.one": box_one, "keys.head": keys_head, "find.fts": find_fts, "find.filter": find_filter, "find.engine": find_engine, "drafts.column": drafts_column, "recent.undo": recent_undo, "engine.inflight": engine_inflight, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "bookmark": bookmark, "numbers.made": numbers_made, "rename.doc": rename_doc, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "clip.far": clip_far, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "thread.tab": thread_tab,
           "doc.title": doc_title, "doc.projected": doc_projected, "live.column": live_column, "live.move": live_move, "row.still": row_still, "view.gap": view_gap, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "clip.still": clip_still, "clip.retype": clip_retype, "design.draws": design_draws, "chart.palette": chart_palette, "board.window": board_window, "board.slide": board_slide, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "treemap.zoom": treemap_zoom, "treemap.links": treemap_links, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "card.html": card_html, "table.typed": table_typed, "start.kept": start_kept, "start.stopped": start_stopped, "start.log": start_log, "real.store": real_store, "real.apart": real_apart}
 

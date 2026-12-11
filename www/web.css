@@ -236,10 +236,29 @@ html.fold {
 /* The disk's free space wears the same pill. */
 .conn[data-state="ok"] .dot { background: var(--ok-7); }
 
-/* The Undo strip after a Clear, at the foot of the column you land on: what
-   was cleared, and Undo at its end. A long name is cut short, so Undo always
-   shows (n3 #2873). */
-.undo-note { display: flex; gap: var(--size-0); padding: var(--size--2) var(--size--1); border-radius: var(--border-radius-2) var(--border-radius-2) 0 0; background: var(--neutral-3); box-shadow: var(--shadow-3); color: var(--neutral-1-on); font-size: var(--font-size--1); white-space: nowrap; }
+/* The footer under the board's columns (n3 #5437). Its items sit under the
+   column you're on, lined up with that column's cards: where you are at the
+   left, Actions at the right, and what you can do just now beside Actions,
+   such as Undo after a Clear, with a thin line between (n2 #12638). They
+   move with the column as the row slides. The page names the anchors: the
+   column you're on is --here, and the footer is --foot. */
+.board-foot { padding: var(--size--2) var(--size-1); font-size: var(--font-size--1); color: var(--neutral-1-dim); background: var(--neutral-3); }
+.board-foot .nf-here { position: fixed; position-anchor: --here; top: anchor(--foot top); bottom: anchor(--foot bottom); left: calc(anchor(left, var(--size-1)) + var(--size--1)); right: calc(anchor(right, var(--size-1)) + var(--size--1)); display: flex; align-items: center; gap: var(--size-1); white-space: nowrap; }
+/* Short of room, the name of what was cleared is cut short first, then where
+   you are; Undo and Actions always show. */
+.board-foot .nf-place { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; margin-right: auto; }
+/* As Stacks2's footer: the label plain, centred on its key caps. */
+.board-foot .nf-menu { flex: none; display: inline-flex; align-items: center; gap: 4px; text-decoration: none; color: var(--neutral-1-on); padding: 0; }
+.board-foot .nf-menu kbd { display: inline-grid; place-items: center; min-width: 1.6em; height: 1.6em; line-height: 1; }
+/* With a mouse or trackpad, and so most likely a keyboard, Actions shows its
+   keys at any width. On a touch screen it is a button (n2 #12841). */
+@media (pointer: coarse) {
+  .board-foot .nf-menu { height: 2.2rem; padding: 0 var(--size-0); border-radius: 6px; background: var(--neutral-8); color: var(--neutral-1); font-size: var(--font-size-0); }
+  .board-foot .nf-menu kbd { display: none; }
+}
+/* After a Clear: what was cleared, and Undo (n3 #2873). Its two parts are
+   the footer's own items, so the name gives up its room first. */
+.undo-note { display: contents; }
 .undo-note[hidden] { display: none; }
-.undo-note .what { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.undo-note .act { flex: none; margin-left: auto; font-size: inherit; }
+.undo-note .what { flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.undo-note .act { flex: none; font-size: inherit; padding-right: var(--size-1); border-right: 1px solid var(--neutral-4); }
