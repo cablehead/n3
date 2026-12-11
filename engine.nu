@@ -239,8 +239,9 @@ The card you are about to write is read by the person with only this
 thread in front of them. It must be understandable when this is all
 they are able to see: every name, file, function, permission, ticket,
 term and \"it/this/either\" explained or pointing at something above;
-say plainly what was done and what is only a possibility; answer what
-they last asked, near the top.
+say plainly what was done and what is only a possibility. Open on the
+question or focus still open where they left the thread, which may be
+older than their last message, stated as what is so; then answer it.
 ----------------------------------------------------------------------"
 
 # Every thread and document, cleared and stashed too, unless --filter names a

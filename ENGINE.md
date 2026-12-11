@@ -63,7 +63,7 @@ Every card is one of four kinds. Pick the kind before posting:
    nu -c "use engine.nu; {text: (open --raw card.md), choices: ['This one' 'That one']} | engine answer <task>"
    ```
 
-3. **The answer.** Plain Markdown, written to a file, and posted as a record piped to `engine answer <task>`: `{text: (open --raw card.md)}` for a done card, with `choices: [...]` for an ask, `status: snoozed` for a snooze and `status: settled` for a settled card. Its fields stay data all the way to the store: `engine answer` checks their shape before it posts, and the board checks again before it appends, refusing a card of the wrong shape with what's wrong. A card can be HTML instead, with `type: html`, built only from the components on [/design](/design/). A card that needs something /design lacks may hold HTML of its own, as a proposal to add it to /design, and says so. It runs the card check first and posts nothing while the check names a break. The board checks only a card's shape, not its writing, so a card or clip posted with curl skips the card check: post every card but an in-flight one through `engine answer`, and every clip through `engine clip`. Before writing any card, read its thread with `engine thread <task>`. An answer, an ask or a snooze closes the task's cards still in flight.
+3. **The answer.** Plain Markdown, written to a file, and posted as a record piped to `engine answer <task>`: `{text: (open --raw card.md)}` for a done card, with `choices: [...]` for an ask, `status: snoozed` for a snooze and `status: settled` for a settled card. Its fields stay data all the way to the store: `engine answer` checks their shape before it posts, and the board checks again before it appends, refusing a card of the wrong shape with what's wrong. A card can be HTML instead, with `type: html`, built only from the components on [/design](/design/). A card that needs something /design lacks may hold HTML of its own, as a proposal to add it to /design, and says so. It runs the card check first and posts nothing while the check names a break. The board checks only a card's shape, not its writing, so a card or clip posted with curl skips the card check: post every card but an in-flight one through `engine answer`, and every clip through `engine clip`. Before writing any card, prepare it as [Preparing a card](#preparing-a-card) says. An answer, an ask or a snooze closes the task's cards still in flight.
 
 4. **A wait on the world is snoozed.** Once nothing more can be done until something outside happens, post a snooze card saying what it waits for. The task moves to Snoozed and stays quiet; the next card brings it back. Check on the wait as often as it deserves, not on a timer.
 
@@ -125,12 +125,25 @@ The engine keeps answering the board, and hands each long job (a build and test 
 
 Everything the engine writes, a card, a clip, a PR, a commit or a comment, is read by a person with only that text in front of them, at about 240 words a minute. Every card pings them, so post when there is something they need, not to narrate the work.
 
-- **Answer first, then stop.** Open with what they asked, or what they can now use or decide. A question gets an answer; a change waits for a go. When the request already says what they want, do it.
+- **Answer first, then stop.** Open on the question or focus still open in the thread, stated as what is so, then answer it, or say what they can now use or decide. A question gets an answer; a change waits for a go. When the request already says what they want, do it.
 - **One fact per sentence.** Put facts in the order the reader cares about. Name things as the reader knows them, not as the code does. Write whole sentences, define a name before using it, and use plain ASCII with no dashes for pauses.
 - **Show, don't paraphrase.** Show a mechanism by its data, its code or a picture of now and after: real HTML in an HTML card, or a video of a change you can only see in motion. Use a table only for values, a code block only for something to run or read as code, and a link for anything they should open: a thread as `[#N](/N)`, a card or clip as `[name](/N/M)`.
 - **Check, don't guess.** Check every fact at its source, and measure before diagnosing. Check a caveat or leave it out. Say what is still unexplained.
 - **Three passes before posting.** First cut the tells: a colon setting up a reveal, balanced lists with matching glosses, a clipped closing line, a label standing in for a sentence, counting in passing. Then check it says what this reader needs, with nothing cryptic. Then say it in fewer words, and check again that nothing they need was cut. Repeat until all three come up clean.
 - **When writing is called out,** say the mistake was the engine's, then rewrite the whole piece, not the flagged sentence.
+
+### Preparing a card
+
+Before writing any card but an in-flight one:
+
+1. Read the whole thread with `engine thread <task>`, and the page it was sent from.
+2. Find the question or focus still open where the person left the column. It may not be the thread's first request, and it may be older than their last message.
+3. Open the card by stating that open tension as what is so, in a sentence or two: "A change takes 8 minutes to reach the board, mostly in quality checks that may repeat each other. You want to understand where the time goes."
+4. List the concepts the answer needs. Pair each with the boundary object that carries it best to the person: a sentence for a fact, a picture for how something looks, a before and after for a change, a table for values that line up, a diagram for steps between parts, a video for motion, and a link for anything to open.
+5. Build the card only from those pairs, and stop once the opening is answered.
+6. Run the three passes above until all three come up clean.
+
+A **boundary object** is a part a card or clip is built from, each drawn by a component on [/design](/design/).
 
 PR and commit titles follow the repository's convention, conventional commits where it uses them. A PR description has no personal pronouns. Nothing carries an AI attribution line, and the board never names the engine's maker. Card texts are history and are not rewritten.
 
