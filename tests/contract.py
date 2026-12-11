@@ -996,6 +996,49 @@ def footer_here(b, port):
     pg.close()
 
 
+
+# Where the footer's items sit against one column's width centred under the
+# column you're on: px off at the left and at the right, both 0 when they
+# line up with the cards of a column of the row's width (n3 #5589).
+FOOT_ONE = """() => { const f = document.getElementById('niri-foot'), c = document.querySelector('#niri-cols > .niri-col.here');
+  if (!c) return {here: null, wide: null, left: null, right: null};
+  const cs = getComputedStyle(c), row = c.parentElement, one = parseFloat(getComputedStyle(row).gridAutoColumns), l = row.getBoundingClientRect().left + row.clientLeft + c.offsetLeft - row.scrollLeft, mid = l + c.offsetWidth / 2, p = f.querySelector('.nf-place').getBoundingClientRect(), m = f.querySelector('.nf-menu').getBoundingClientRect();
+  return {here: c.dataset.thread, wide: c.offsetWidth > one * 1.5, left: p.left - (mid - one / 2 + parseFloat(cs.paddingLeft)), right: mid + one / 2 - parseFloat(cs.paddingRight) - m.right}; }"""
+
+
+def footer_wide(b, port):
+    # Under a double-width column, the footer's items stay one column wide,
+    # centred under it, and stay so in every frame as a Clear glides the
+    # wide column into the cleared one's place (n3 #5589).
+    ts = [request(port, f"a column for the wide footer {i}") for i in range(3)]
+    for t in ts: respond(port, t, {"text": "Done.", "status": "done"})
+    here = lambda: pg.evaluate("document.querySelector('#niri-cols > .niri-col.here')?.dataset.thread")
+    row = lambda: pg.evaluate("[...document.querySelectorAll('#niri-cols > .niri-col:not(.gone)')].map((c) => c.dataset.thread)")
+    pg = page(b, port, f"#col-{ts[0]}")
+    order = [t for t in row() if t in ts]
+    first, w = order[0], order[1]
+    pg.close(); pg = page(b, port, f"#col-{w}")
+    pg.keyboard.press("d")
+    until(lambda: pg.evaluate(FOOT_ONE)["wide"], "D didn't double the column you're on")
+    pg.wait_for_timeout(600)
+    at = pg.evaluate(FOOT_ONE)
+    assert abs(at["left"]) <= 1.5 and abs(at["right"]) <= 1.5, f"under a double-width column, the footer's items aren't one column wide and centred under it (px off at left and right): {at}"
+    pg.keyboard.press("h")
+    until(lambda: here() == first, "H didn't move to the column before the wide one")
+    pg.wait_for_timeout(700)
+    pg.evaluate(f"""() => {{ const log = window.__frames = [], track = {FOOT_ONE};
+      const tick = () => {{ log.push(track()); if (!window.__stop) requestAnimationFrame(tick); }}; requestAnimationFrame(tick); }}""")
+    pg.keyboard.press("c")
+    until(lambda: here() == w and first not in row(), "the Clear didn't land on the wide column")
+    pg.wait_for_timeout(1200)
+    pg.evaluate("window.__stop = true")
+    frames = [f for f in pg.evaluate("window.__frames") if f["here"] == w]
+    assert frames, "no frame had the wide column as the one you're on"
+    off = [(round(f["left"]), round(f["right"])) for f in frames if abs(f["left"]) > 1.5 or abs(f["right"]) > 1.5]
+    assert not off, f"as the wide column glided into place, the footer's items left one column centred under it in {len(off)} of {len(frames)} frames (px off at left and right): {off[:5]}"
+    pg.close()
+
+
 def clear_any(b, port):
     steps = {"text": "Working.", "status": "in-flight", "steps": [{"label": "Work", "done": False}]}
     t, u = request(port, "a task the engine is working on"), request(port, "another the engine is working on")
@@ -3056,7 +3099,7 @@ def pages_draw(b, port):
 
 
 CHECKS = {"board.draws": board_draws, "pages.draw": pages_draw, "share.target": share_target, "share.screenshots": share_screenshots, "paisho.ink": paisho_ink, "penstar.fastink": penstar_fastink, "penstar.page": penstar_page, "penstar.count": penstar_count, "penstar.read": penstar_read, "penstar.actions": penstar_actions, "penstar.tables": penstar_tables, "penstar.end": penstar_end, "penstar.new": penstar_new, "penstar.live": penstar_live, "iphone.page": iphone_page, "request.ua": request_ua, "iphone.search": iphone_search, "respond.inflight": respond_inflight, "card.shape": card_shape, 
-          "followup.menu": followup_menu, "footer.here": footer_here, "menu.room": menu_room, "scroll.rules": scroll_rules, "menu.ghost": menu_ghost, "menu.slide": menu_slide, "clear.note": clear_note, "clear.place": clear_place, "clear.fade": clear_fade, "stash.returns": stash_returns, "keys.stash": keys_stash, "tag.filter": tag_filter, "tag.prefix": tag_prefix, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
+          "followup.menu": followup_menu, "footer.here": footer_here, "footer.wide": footer_wide, "menu.room": menu_room, "scroll.rules": scroll_rules, "menu.ghost": menu_ghost, "menu.slide": menu_slide, "clear.note": clear_note, "clear.place": clear_place, "clear.fade": clear_fade, "stash.returns": stash_returns, "keys.stash": keys_stash, "tag.filter": tag_filter, "tag.prefix": tag_prefix, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
           "board.idle": board_idle, "board.quiet": board_quiet, "focus.document": focus_document, "focus.inplace": focus_inplace, "stack.diff": stack_diff, "tab.focus": tab_focus, "tabs.glide": tabs_glide, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "keys.tag": keys_tag, "add.menu": add_menu, "doc.card": doc_card, "paste.menu": paste_menu, "box.one": box_one, "keys.head": keys_head, "find.fts": find_fts, "find.filter": find_filter, "find.engine": find_engine, "drafts.column": drafts_column, "recent.undo": recent_undo, "engine.inflight": engine_inflight, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "bookmark": bookmark, "numbers.made": numbers_made, "rename.doc": rename_doc, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "clip.far": clip_far, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "thread.tab": thread_tab,
           "doc.title": doc_title, "doc.projected": doc_projected, "live.column": live_column, "live.move": live_move, "row.still": row_still, "view.gap": view_gap, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "clip.still": clip_still, "clip.retype": clip_retype, "design.draws": design_draws, "chart.palette": chart_palette, "board.window": board_window, "board.slide": board_slide, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "treemap.zoom": treemap_zoom, "treemap.links": treemap_links, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "card.html": card_html, "table.typed": table_typed, "start.kept": start_kept, "start.stopped": start_stopped, "start.log": start_log, "real.store": real_store, "real.apart": real_apart}
 

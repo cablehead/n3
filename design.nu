@@ -92,11 +92,14 @@ const CLEAR_FOOT = '<div class="bar board-foot"><div class="nf-here"><span class
 const FOOT_REST = '<button type="button" class="act nf-menu">Actions <kbd>⌘</kbd><kbd>U</kbd></button></div></div><script>(() => {
   const s = document.currentScript.closest(".story"), c = s.querySelector(".niri-col"), p = s.querySelector(".nf-place"), a = document.createElement("a");
   c.classList.add("here");
+  // Under a double-width column, as D makes it on the board, with narrower
+  // columns so the two widths fit the page.
+  if (s.querySelector(".board-foot[data-wide]")) { s.style.setProperty("--col", "22rem"); c.style.gridColumn = "span 2"; }
   const said = {needs: "needs you", finished: "finished", moving: "moving", snoozed: "snoozed"};
   a.href = "#"; a.textContent = "#" + c.dataset.thread;
   p.append("1 of 1 ", a, said[c.dataset.lane] ? ", " + said[c.dataset.lane] : "");
 })();</script>'
-def foot-bar [middle: string = ""]: nothing -> string { '<div class="bar board-foot"><div class="nf-here"><span class="nf-place"></span>' + $middle + $FOOT_REST }
+def foot-bar [middle: string = "", --wide]: nothing -> string { '<div class="bar board-foot"' + (if $wide { ' data-wide' } else { '' }) + '><div class="nf-here"><span class="nf-place"></span>' + $middle + $FOOT_REST }
 
 const MD_SAMPLE = "## A heading
 
@@ -391,6 +394,10 @@ export def stories [slug: string]: nothing -> list {
       {label: "on a thread waiting on you: under the column, where you are at its left, and Actions with its keys at its right" after: (foot-bar) frames: {|b| [
         (req "Tag my open stacks." 20)
         (resp ($b + 1) "**Two kinds of tag: a project tag for work on a project, and one shared tag for the thinking you're fleshing out.**" 5 --status "" --choices ["Tag them like this, as garden" "Let me adjust first"])
+      ] }}
+      {label: "under a double-width column: the same items, one column wide and centred under it" after: (foot-bar --wide) frames: {|b| [
+        (req "Keep the footer one column wide under a wide column." 20)
+        (resp ($b + 1) "**Under a double-width column, the footer's items stay one column wide, centred under it.**" 5)
       ] }}
       {label: "after clearing a document with a long name: what was cleared and Undo, beside Actions, the name cut short first, so where you are and Undo stay in view" after: (foot-bar '<div class="undo-note"><span class="what">Cleared <a href="#">Which column the board lands on after a Clear, and how it keeps the row where you left it</a>.</span><button type="button" class="act">Undo</button></div>') frames: {|b| [
         (req "Why is the menu over my card?" 10)

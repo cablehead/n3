@@ -240,10 +240,11 @@ html.fold {
    column you're on, lined up with that column's cards: where you are at the
    left, Actions at the right, and what you can do just now beside Actions,
    such as Undo after a Clear, with a thin line between (n2 #12638). They
-   move with the column as the row slides. The page names the anchors: the
-   column you're on is --here, and the footer is --foot. */
+   move with the column as the row slides. Under a double-width column they
+   stay one column wide, --col, centred under it (n3 #5589). The page names
+   the anchors: the column you're on is --here, and the footer is --foot. */
 .board-foot { padding: var(--size--2) var(--size-1); font-size: var(--font-size--1); color: var(--neutral-1-dim); background: var(--neutral-3); }
-.board-foot .nf-here { position: fixed; position-anchor: --here; top: anchor(--foot top); bottom: anchor(--foot bottom); left: calc(anchor(left, var(--size-1)) + var(--size--1)); right: calc(anchor(right, var(--size-1)) + var(--size--1)); display: flex; align-items: center; gap: var(--size-1); white-space: nowrap; }
+.board-foot .nf-here { position: fixed; position-anchor: --here; top: anchor(--foot top); bottom: anchor(--foot bottom); left: calc(max(anchor(left, var(--size-1)), anchor(center, var(--size-1)) - var(--col, 100vw) / 2) + var(--size--1)); right: calc(max(anchor(right, var(--size-1)), anchor(center, var(--size-1)) - var(--col, 100vw) / 2) + var(--size--1)); display: flex; align-items: center; gap: var(--size-1); white-space: nowrap; }
 /* Short of room, the name of what was cleared is cut short first, then where
    you are; Undo and Actions always show. */
 .board-foot .nf-place { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; margin-right: auto; }
