@@ -229,11 +229,18 @@ def clip-card [c: record]: nothing -> record {
   }
 }
 
+# A thread's card in a document is drawn as a clip with its thread as its
+# source. A card is history, so it has no edit (n3 #5123).
+def card-clip [c: record]: nothing -> record {
+  let t = if $c.re == "" { $c.id } else { $c.re }
+  clip-card {id: $c.id text: $c.text type: ($c.type? | default '') source: $t} | reject edit | merge {noun: (if ($c.choices? | default [] | is-not-empty) { "ask" } else { $c.kind })}
+}
+
 export def stacks [doc_card: closure, --only: list<string>]: record -> list {
   let b = $in
   $b.stacks | values | where {|s| $only == null or ($s.id | into string) in $only } | each {|s|
-    let cs = $s.clips | each {|i| $b.clips | get -o ($i | into string) } | compact
-    {id: ($s.id | into string) name: $s.name n: ($cs | length) ms: (ms-of $s.at) clips: ($cs | each {|c| do $doc_card (clip-card $c) })}
+    let cs = $s.clips | each {|i| $b | fold item $i } | compact
+    {id: ($s.id | into string) name: $s.name n: ($cs | length) ms: (ms-of $s.at) clips: ($cs | each {|c| do $doc_card (if $c.kind? == null { clip-card $c } else { card-clip $c }) })}
   }
 }
 

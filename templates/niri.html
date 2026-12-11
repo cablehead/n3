@@ -616,18 +616,18 @@
       if (sleeping) { rows = [...times, ...cols().filter((x) => x !== c && x.dataset.lane !== 'stack' && ['moving', 'needs'].includes(x.dataset.lane)).map(after)]; sel = 0; const head = menuEl.querySelector(':scope > p'); head.hidden = false; head.textContent = `Sleep #${c.dataset.thread}`; draw(); return; }
       // Tag… lists the tags in use, and what you type as a new one, with the
       // column's own first, to take off (n3 #541). Add to… lists the
-      // documents the picked clip, thread or document isn't in, and joins the
-      // one picked (n3 #149). A clip added is in both documents, one clip (n3
+      // documents the picked clip, card, thread or document isn't in, and
+      // joins the one picked (n3 #149). A clip added is in both documents, one clip (n3
       // #2772). A document added puts its clips at the end of the other's (n3
       // #2949).
       if (adding && c) {
-        const k = clipOf(c), id = k ? +k.id.slice(2) : null, post = (url, body) => fetch(url, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(body)});
+        const k = clipOf(c) || cardOf(c), id = k ? +k.id.slice(2) : null, post = (url, body) => fetch(url, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(body)});
         const doc = !k && kindOf(c) === 'document', own = doc ? c.dataset.thread.slice(1) : null;
         const these = doc ? [...c.querySelectorAll(':scope > .stack-clips > .doc-card > .card')].map((e) => +e.id.slice(2)) : [];
         const inn = k ? docs.filter((d) => d.clips.includes(id)).map((d) => String(d.id)) : doc ? [own] : [...c.querySelectorAll(':scope > .stack-head .badge.fork a')].map((l) => l.pathname.match(/\d+/)[0]);
         rows = docs.filter((d) => !inn.includes(String(d.id)) && !d.of && (!t || hit(d.name))).map((d) => ({label: `Add to ${d.name}`, run: () => (k ? post(`/stacks/${d.id}`, {clips: [...d.clips, id]}) : doc ? post(`/stacks/${d.id}`, {clips: [...d.clips, ...these.filter((i) => !d.clips.includes(i))]}) : post(`/tasks/${c.dataset.thread}`, {stack: String(d.id)}))}));
         const name = c.querySelector(':scope > .stack-head b')?.textContent.trim() || '';
-        sel = 0; const head = menuEl.querySelector(':scope > p'); head.hidden = false; head.textContent = k ? `Add clip #${id} to a document` : doc ? `Add ${name} to a document` : `Add thread #${c.dataset.thread} to a document`; draw(); return;
+        sel = 0; const head = menuEl.querySelector(':scope > p'); head.hidden = false; head.textContent = k ? `Add ${k.closest('.doc-card') ? 'clip' : 'card'} #${id} to a document` : doc ? `Add ${name} to a document` : `Add thread #${c.dataset.thread} to a document`; draw(); return;
       }
       // Move to… sends what's picked to the end of another stack, out of its
       // own (n3 #2921): a card or a thread to another thread, a clip or a
@@ -1019,6 +1019,13 @@
     const kindOf = (c) => c?.dataset.lane === 'stack' ? 'document' : 'thread';
     const tagsOf = (c) => (c?.dataset.tags || '').split(' ').filter(Boolean);
     const clipOf = (c) => { const k = c?.dataset.lane === 'stack' ? pickedCard() : null; return k?.closest('.stack-clips > .doc-card') ? k : null; };
+    // A card picked in a thread, other than its first card or its head, is
+    // one Add to… puts in a document alone, the card itself (n3 #5123).
+    const cardOf = (c) => {
+      if (!c || kindOf(c) !== 'thread' || c.querySelector(':scope > .stack-head.picked')) return null;
+      const k = pickedCard(), first = c.querySelector(`#c-${c.dataset.thread}`);
+      return k && c.contains(k) && /^c-\d+$/.test(k.id) && k !== first && (!first || first.compareDocumentPosition(k) & Node.DOCUMENT_POSITION_FOLLOWING) ? k : null;
+    };
     const labelOf = (x, c) => typeof x.label === 'function' ? x.label(c) : x.label;
     const ACTIONS = [
       {label: 'Column before', key: 'H', menu: false, run: () => { const n = col(-1); if (n) go(n.dataset.thread); }},

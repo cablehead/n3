@@ -66,6 +66,9 @@ def focus-doc [b: record, focus: string]: nothing -> any {
 }
 def put [c: record]: record -> record { let b = $in; $b | update cards ($b.cards | upsert ($c.id | into string) $c) }
 def card [id]: record -> any { $in.cards | get -o ($id | into string) }
+# What a document lists: a clip, or a thread's card, the card itself in both
+# its thread and the document (n3 #5123, the design's clip 3233).
+export def item [id]: record -> any { let b = $in; let k = $id | into string; $b.clips | get -o $k | default ($b.cards | get -o $k) }
 def thread-of [c: record]: nothing -> string { if $c.re == "" { $c.id | into string } else { $c.re } }
 
 # A clip's thread joins the stack the clip is put in, however it got there,
@@ -73,7 +76,9 @@ def thread-of [c: record]: nothing -> string { if $c.re == "" { $c.id | into str
 def join-sources [k: string, ids: list]: record -> record {
   let b = $in
   $ids | reduce --fold $b {|i, acc|
-    let src = $acc.clips | get -o ($i | into string) | get -o source
+    # A card's thread is the one it is in.
+    let x = $acc | item $i
+    let src = if $x == null { null } else if $x.kind? == null { $x.source? } else if $x.re == "" { $x.id } else { $x.re }
     let t = if $src == null { null } else { $acc | card $src }
     if $t == null or $k in ($t.out? | default []) { $acc } else { $acc | put ($t | upsert stacks ($t.stacks? | default [] | append $k | uniq)) }
   }
@@ -182,7 +187,7 @@ export def step [f: record]: record -> record {
     "n3.stack" => {
       let name = $m.name? | default "" | str trim
       if $name == "" { return $b }
-      let clips = $m.clips? | default [] | each { into int } | where {|i| ($b.clips | get -o ($i | into string)) != null }
+      let clips = $m.clips? | default [] | each { into int } | where {|i| ($b | item $i) != null }
       let same = $b | named $name
       if $same != null { return ($b | put-stack ($same | update clips { append $clips | uniq } | update at ($m.at? | default $same.at)) | join-sources ($same.id | into string) ($clips | where $it not-in $same.clips)) }
       let id = $b.n + 1

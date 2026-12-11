@@ -60,7 +60,7 @@ export def shows [b: record, n: any]: nothing -> record {
   let card = if $n == null { null } else { $b.cards | get -o $n }
   let t = if $card == null { null } else if $card.re == "" { $n } else { $card.re }
   if $stack != null {
-    let clips = $stack.clips | each {|i| $b.clips | get -o ($i | into string) } | compact | each {|c|
+    let clips = $stack.clips | each {|i| $b | fold item $i } | compact | each {|c|
       {id: $c.id label: "" html: (clip-text $c | view clip-html ($c.type? | default ''))}
     }
     {read: {kind: stack id: $stack.id name: $stack.name} sections: $clips}

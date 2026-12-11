@@ -176,7 +176,7 @@ export def prints [b: record]: nothing -> record {
     let k = $"s($s.id)"
     # A projected document changes with the two it compares.
     let from = $s.of?.diff? | default [] | each {|d| $b.stacks | get -o ($d | into string) } | compact
-    let src_of = {s: $s clips: ($s.clips | append ($from | each {|f| $f.clips } | flatten) | each {|i| $b.clips | get -o ($i | into string) }) from: $from own: (own-tags $b $k) hold: (hold-note $b $k)}
+    let src_of = {s: $s clips: ($s.clips | append ($from | each {|f| $f.clips } | flatten) | each {|i| $b | fold item $i }) from: $from own: (own-tags $b $k) hold: (hold-note $b $k)}
     [$k ($src_of | to json -r | hash md5)]
   }
   $tasks | append $stacks | reduce --fold {} {|p, acc| $acc | insert $p.0 $p.1 }
