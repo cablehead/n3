@@ -783,6 +783,19 @@ def menu_pick(b, port):
     pg.wait_for_timeout(300)
     pg.keyboard.press("Meta+u")
     until(lambda: (lambda r: r["open"] and abs(r["gap"] - r["want"]) < 2)(pg.evaluate(gap, ids[2])), "the picked card isn't one gap above the open menu")
+    # Closing, the card holds still on every frame as the menu sinks away
+    # under it; it once jumped up by the menu's height, then slid back down
+    # (n3 #5259).
+    pg.wait_for_timeout(500)
+    pg.evaluate(f"""() => {{ const k = document.getElementById('c-{ids[2]}'); window.K = []; window.go = true;
+      const f = () => {{ window.K.push(k.getBoundingClientRect().top); if (window.go) requestAnimationFrame(f); }}; requestAnimationFrame(f); }}""")
+    pg.keyboard.press("Meta+u")
+    pg.wait_for_timeout(800)
+    K = pg.evaluate("window.go = false, window.K")
+    assert pg.evaluate("document.getElementById('niri-menu').hidden"), "Cmd+U didn't close the menu"
+    assert len(K) > 5 and max(K) - min(K) < 1, f"the picked card moved as the menu closed, its top by frame: {[round(k) for k in K]}"
+    pg.keyboard.press("Meta+u")
+    until(lambda: (lambda r: r["open"] and abs(r["gap"] - r["want"]) < 2)(pg.evaluate(gap, ids[2])), "opened again, the picked card isn't one gap above the menu")
     pg.evaluate("() => document.querySelector('.niri-col.here > .thread-cards').scrollBy(0, 200)")
     pg.wait_for_timeout(300)
     pg.keyboard.type("zz")
