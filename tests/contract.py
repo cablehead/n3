@@ -13,7 +13,8 @@ asks and clears threads.
 WORK_DIR holds the stores and the servers' logs; its path must stay short,
 as an xs store's socket can't be made at a path over about 104 characters
 on macOS. The results go to WORK_DIR/results.json, in contract.json's
-order, each with the board it ran on.
+order, each with the board it ran on, and what each check touched goes to
+WORK_DIR/touched.json, which tests/inventory.py reads.
 """
 import collections, glob, json, os, re, shutil, signal, socket, sqlite3, subprocess, sys, threading, time, traceback, urllib.error, urllib.parse, urllib.request, zlib
 from playwright.sync_api import sync_playwright
@@ -23,6 +24,11 @@ HTTP_NU = os.environ.get("HTTP_NU") or shutil.which("http-nu") or os.path.expand
 SHARDS = int(os.environ.get("N3_SHARDS") or 4)
 # each board's store, by its port, for the checks that read the store itself
 STORES = {}
+# what each check touches, for the inventory of the board (n3 #5208): each
+# board's log, by its file, with its port and the check that started it, if
+# one did; the check running on each thread; when each check ran on each
+# board; and what each check's pages and commands did
+LOGS, NOW, WINDOWS, TOUCHES, FOLLOWS = {}, threading.local(), [], collections.defaultdict(set), {}
 
 
 def free_port():
@@ -38,10 +44,11 @@ def launch(store, log, port=None):
     # and every check would fail against its old code (n3 #4074, #4139)
     held = subprocess.run(["lsof", "-nP", f"-iTCP:{port}", "-sTCP:LISTEN", "-t"], capture_output=True, text=True).stdout.split()
     if held: raise RuntimeError(f"port {port} is already held, by pid {', '.join(held)}: a copy an earlier run left?")
-    p = subprocess.Popen([HTTP_NU, "--datastar", "--services", "--store", store, f"127.0.0.1:{port}", "serve.nu"],
+    p = subprocess.Popen([HTTP_NU, "--datastar", "--services", "--log-format", "jsonl", "--store", store, f"127.0.0.1:{port}", "serve.nu"],
                          cwd=N3, stdout=open(log, "w"), stderr=subprocess.STDOUT,
                          env={**os.environ, "N3_NAMER": os.path.join(N3, "tests", "namer.sh"), "N3_REC": os.path.join(N3, "tests", "rec.sh"), "N3_HAIKU": os.path.join(N3, "tests", "haiku.sh"), **({"N3_MERMAID": mermaid_drawer()} if mermaid_drawer() else {})})
     p.port, p.log, STORES[port] = port, log, store
+    LOGS[log] = (port, getattr(NOW, "check", None))
     return p
 
 
@@ -2630,10 +2637,136 @@ CHECKS = {"board.draws": board_draws, "pages.draw": pages_draw, "share.target": 
           "doc.title": doc_title, "doc.projected": doc_projected, "live.column": live_column, "live.move": live_move, "row.still": row_still, "view.gap": view_gap, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "clip.still": clip_still, "clip.retype": clip_retype, "design.draws": design_draws, "chart.palette": chart_palette, "board.window": board_window, "board.slide": board_slide, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "treemap.zoom": treemap_zoom, "treemap.links": treemap_links, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "card.html": card_html, "table.typed": table_typed, "start.kept": start_kept, "start.stopped": start_stopped, "start.log": start_log, "real.store": real_store}
 
 
+# What a check's pages do, said to the check as it happens: each key
+# pressed outside a box, each menu row run (by click or Enter) with the
+# menu's heading, the heading above the row and what was typed, and each
+# card button with a data-action.
+TOUCH_JS = r"""(() => {
+  const say = (kind, what) => { try { window.__n3touch?.(kind, what); } catch (e) {} };
+  const menu = () => document.getElementById('niri-menu');
+  const row = (b) => {
+    const m = menu(), p = m.querySelector(':scope > p'), l = b.querySelector('.lbl');
+    let g = b.previousElementSibling; while (g && !g.classList.contains('menu-head')) g = g.previousElementSibling;
+    const text = l ? l.firstChild?.textContent : [...b.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('');
+    const label = (text || '').trim();
+    // whether the row is an ask's choice, or one of the thread's own buttons
+    const choice = [...document.querySelectorAll('.card .choices > .choice[data-v]')].some((c) => label === c.dataset.v || label.startsWith(c.dataset.v + ' + \u201c'));
+    const button = [...document.querySelectorAll('.sv-thread-acts button.act')].some((x) => x.textContent.trim().replace(/^./, (y) => y.toUpperCase()) === label);
+    say('row', {label, choice, button, head: p && !p.hidden ? p.textContent.trim() : '', group: g ? g.textContent.trim() : '', typed: (m.querySelector('input:not([type=hidden])')?.value || '').trim()});
+  };
+  addEventListener('keydown', (e) => {
+    // keys only count on the board's own page, which has the menu
+    const m = menu(); if (!m) return;
+    if (!m.hidden && m.contains(e.target)) { if (e.key === 'Enter') { const b = m.querySelector('.choice.picked'); if (b) row(b); } return; }
+    if (e.metaKey && e.key.toLowerCase() === 'u') return say('key', '⌘U');
+    if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || e.target.closest?.('input, textarea, select, [contenteditable]')) return;
+    say('key', e.key === 'Escape' ? 'Esc' : e.key === '?' ? '?' : (e.shiftKey && /^[A-Z]$/.test(e.key) ? '⇧' : '') + e.key.toUpperCase());
+  }, true);
+  addEventListener('click', (e) => {
+    const b = e.target.closest?.('#niri-menu .choice'); if (b) row(b);
+    const a = e.target.closest?.('[data-action]'); if (a) say('action', a.dataset.action);
+  }, true);
+})();"""
+
+
+class Spy:
+    """The browser a check is handed: each page it opens sends its check's
+    name as a header, which the board's log keeps, and says its keys and
+    menu rows to the check's touches."""
+    def __init__(self, b, check): self.b, self.check = b, check
+    def __getattr__(self, k): return getattr(self.b, k)
+    def _kw(self, kw): return {**kw, "extra_http_headers": {**kw.get("extra_http_headers", {}), "x-n3-check": self.check}}
+    def _watch(self, x):
+        x.add_init_script(TOUCH_JS)
+        x.expose_function("__n3touch", lambda kind, what: TOUCHES[self.check].add((kind, json.dumps(what, ensure_ascii=False, sort_keys=True))))
+        return x
+    def new_context(self, **kw): return self._watch(self.b.new_context(**self._kw(kw)))
+    def new_page(self, **kw): return self._watch(self.b.new_page(**self._kw(kw)))
+
+
+def spied(run):
+    # an engine command a check runs is one it touches
+    def go(args, *a, **kw):
+        cmd = " ".join(args) if isinstance(args, list) else str(args)
+        if getattr(NOW, "check", None) and "use engine.nu" in cmd:
+            for c in re.findall(r"\bengine ([a-z][\w-]*)\b(?!\.nu)", cmd): TOUCHES[NOW.check].add(("command", json.dumps(c)))
+        return run(args, *a, **kw)
+    return go
+
+
+def _ms(stamp):
+    # a scru128 id's first 48 bits are its time in milliseconds
+    return int(stamp, 36) >> 80
+
+
+def tally():
+    """What each check touched, as the inventory's items: the requests in
+    the boards' logs, by the check's header, the check that started the
+    board, or the check running on the board then; the frames each fresh
+    board's store took, by the check running on it then; and what the
+    checks' pages and commands said."""
+    sys.path.insert(0, os.path.join(N3, "tests"))
+    import inventory
+    items = inventory.inventory(N3)
+    ran = collections.defaultdict(list)
+    for p, t0, t1, c in WINDOWS: ran[p].append((t0 * 1000, t1 * 1000, c))
+    on = lambda port, ms: next((c for t0, t1, c in ran[port] if t0 <= ms <= t1), None)
+    out = collections.defaultdict(set)
+    for log, (port, owner) in LOGS.items():
+        if not os.path.exists(log): continue
+        for l in open(log, errors="replace"):
+            if not l.startswith("{"): continue
+            try: e = json.loads(l)
+            except ValueError: continue
+            if e.get("message") != "request": continue
+            r = e["request"]; h = r.get("headers", {})
+            c = h.get("x-n3-check") or owner or on(port, _ms(e["stamp"]))
+            it = inventory.request_of(items, r["method"], r["path"], r.get("query") or {}, h.get("user-agent", ""))
+            if c and it: out[c].add(f"request: {it['name']}")
+    topics = {it["topic"] for it in items if it["kind"] == "event"}
+    for port, (frames, follow) in FOLLOWS.items():
+        follow.terminate(); follow.wait()
+        for l in open(frames, errors="replace"):
+            try: f = json.loads(l)
+            except ValueError: continue
+            c = on(port, _ms(f["id"]))
+            if c and f["topic"] in topics: out[c].add(f"event: {f['topic']}")
+    keys = {it["key"]: it for it in items if it["kind"] == "key"}
+    for c, said in TOUCHES.items():
+        for kind, what in said:
+            what = json.loads(what)
+            if kind == "command": out[c].add(f"command: engine {what}")
+            elif kind == "key" and what in keys: out[c].add(f"key: {keys[what]['name']}")
+            elif kind == "row" and (it := inventory.row_of(items, what)): out[c].add(f"row: {it['name']}")
+    return {c: sorted(t) for c, t in sorted(out.items())}
+
+
+def inventory_touched(touched, whole):
+    # Every item of the board's inventory (tests/inventory.py) is touched by
+    # some check, or is on contract.json's list of what no check touches yet.
+    # Only a run of every promise can say.
+    assert whole, "only a run of every promise can say what no check touches"
+    sys.path.insert(0, os.path.join(N3, "tests"))
+    import inventory
+    every = {f"{it['kind']}: {it['name']}" for it in inventory.inventory(N3)}
+    hit = set().union(*touched.values()) if touched else set()
+    known = set(json.load(open(os.path.join(N3, "contract.json"))).get("untouched", []))
+    new = sorted(every - hit - known)
+    assert not new, f"no check touches {'; '.join(new)}"
+    gone = sorted(known - every)
+    assert not gone, f"contract.json's untouched names what the board no longer has: {'; '.join(gone)}"
+    now = sorted(known & hit)
+    return f"now touched, so off contract.json's untouched: {'; '.join(now)}" if now else ""
+
+
+CHECKS["inventory.touched"] = inventory_touched
+
+
 def main():
     promises = json.load(open(os.path.join(N3, "contract.json")))["promises"]
     missing = [p["id"] for p in promises if p["id"] not in CHECKS]
     if missing: raise SystemExit(f"no check for: {', '.join(missing)}")
+    every = len(promises)
     # N3_ONLY=a,b checks only those promises, while working on them
     if os.environ.get("N3_ONLY"): promises = [p for p in promises if p["id"] in os.environ["N3_ONLY"].split(",")]
     os.makedirs(WORK, exist_ok=True)
@@ -2655,7 +2788,9 @@ def main():
     for sig in (signal.SIGTERM, signal.SIGHUP): signal.signal(sig, lambda n, f: sys.exit(128 + n))
     # pages.draw takes a minute, a seventh of a run: it goes first, so it
     # doesn't finish last
-    todo = collections.deque(sorted(promises, key=lambda pr: pr["id"] != "pages.draw"))
+    last = [pr for pr in promises if pr["id"] == "inventory.touched"]
+    todo = collections.deque(sorted([pr for pr in promises if pr not in last], key=lambda pr: pr["id"] != "pages.draw"))
+    subprocess.run = spied(subprocess.run)
     servers, results, lock = [], {}, threading.Lock()
     try:
         on_real = [pr for pr in promises if pr["id"] == "real.store"]
@@ -2666,6 +2801,11 @@ def main():
 
         def run(board):
             ready(board)
+            # every frame the board's store takes from here, the ephemeral
+            # ones too, which the store doesn't keep, for the tally
+            frames = board.log[:-4] + ".frames"
+            FOLLOWS[board.port] = (frames, subprocess.Popen(["curl", "-sN", "--unix-socket", os.path.join(STORES[board.port], "sock"), "http://l/?follow=true&new=true"],
+                                                            stdout=open(frames, "w"), stderr=subprocess.DEVNULL))
             with sync_playwright() as p:
                 b = p.webkit.launch()
                 while True:
@@ -2679,7 +2819,10 @@ def main():
                             # one board's thread waits for the real store's
                             # board, which reads the whole store as it starts
                             with real_ready: on = ready(servers[-1])
-                        CHECKS[pr["id"]](b, on.port); ok, why = True, ""
+                        NOW.check = pr["id"]
+                        try: CHECKS[pr["id"]](Spy(b, pr["id"]), on.port)
+                        finally: NOW.check = None; WINDOWS.append((on.port, t, time.time(), pr["id"]))
+                        ok, why = True, ""
                     except Exception as e:
                         # A wait's timeout doesn't say which wait, so the failure
                         # names the check's own line.
@@ -2698,8 +2841,25 @@ def main():
         for w in workers: w.start()
         for w in workers: w.join()
         if crashed: raise crashed[0]
+        # what every check touched, which the inventory's check reads
+        try:
+            touched = tally()
+            json.dump(touched, open(os.path.join(WORK, "touched.json"), "w"), indent=1, ensure_ascii=False)
+        except Exception as e:
+            touched = e
+        for pr in last:
+            t = time.time()
+            try:
+                if isinstance(touched, Exception): raise touched
+                note = inventory_touched(touched, len(promises) == every and len(results) == every - 1)
+                ok, why = True, ""
+            except Exception as e:
+                ok, why, note = False, str(e).splitlines()[0], ""
+            results[pr["id"]] = {"id": pr["id"], "says": pr["says"], "ok": ok, "why": why, "s": round(time.time() - t, 1), "board": "", **({"note": note} if note else {})}
+            print(f"{'ok  ' if ok else 'FAIL'} {pr['id']:<18} {why or note}", flush=True)
     finally:
         for s in servers: s.kill()
+        for frames, follow in FOLLOWS.values(): follow.kill()
     results = [results[pr["id"]] for pr in promises if pr["id"] in results]
     json.dump(results, open(os.path.join(WORK, "results.json"), "w"), indent=1)
     sys.exit(0 if len(results) == len(promises) and all(r["ok"] for r in results) else 1)
