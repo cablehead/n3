@@ -117,8 +117,8 @@ The calls below name documents `stacks`, as the code does: a call that takes a `
 The engine keeps answering the board, and hands each long job (a build and test run, a sweep across many files, a change on a branch) to a fork, which runs in the background. A fork is a worker that starts with the engine's whole context: this file, the thread, and what the person asked. Cards a fresh worker wrote from its brief alone came out cryptic, so the engine starts no fresh workers unless the person asks for one.
 
 - A fork works on its own branch in its own worktree, and tests on its own copy of the board, on a port of its own, never 3093 or 3096 to 3099.
-- A fork posts no cards. It may tick the steps of its task's in-flight card. It reports back facts (file:line, commands run, results, screenshots) and leaves its commits on its branch.
-- The engine checks what it will rely on, writes every card in its own words, and lands each branch. Only the engine runs `engine contract` and `engine update`, one at a time.
+- A fork writes the card that answers its task, as a draft in a file that passes `engine check`, and reports where the draft is with the facts it rests on (file:line, commands run, results, screenshots). It may tick the steps of its task's in-flight card, and leaves its commits on its branch.
+- A fork posts nothing. Every card goes through the engine, so one context knows all that has been said and done, and in what order. The engine checks what the draft relies on, brings it up to date with whatever happened since the fork began, posts it, and lands each branch. Only the engine runs `engine contract` and `engine update`, one at a time.
 - Work that needs no thinking (a download, a build, a batch of games) runs with the harness's background run instead.
 
 ## Writing
