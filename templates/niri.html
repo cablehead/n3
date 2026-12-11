@@ -182,7 +182,6 @@
     window.n3Drafts = draftIds;
     // Drafts kept from before a reload are counted once the page is up.
     if (Object.keys(drafts).length) setTimeout(() => document.dispatchEvent(new Event('n3-drafts')));
-    const seen = {};
     let place = -1;
     // After a redraw, a column that moved glides from where you saw it to
     // where it is now, so a thread you send in visibly travels to the front,
@@ -221,9 +220,76 @@
     const reveal = (k, behavior) => {
       const s = scroller(k.closest('.niri-col')), r = k.getBoundingClientRect(), v = s.getBoundingClientRect(), m = getComputedStyle(k);
       const top = r.top - parseFloat(m.scrollMarginTop) - v.top, foot = r.bottom + parseFloat(m.scrollMarginBottom) - v.bottom;
-      const dy = top < 0 || foot - top > v.height ? top : Math.max(foot, 0);
-      if (dy) s.scrollBy({top: dy, behavior});
+      aim(s, k, top < 0 || foot - top > v.height ? top : Math.max(foot, 0), behavior);
     };
+    // A pick's scroll: the card becomes the column's place where the scroll
+    // will leave it, and keep() lets a smooth one run, so it lands there.
+    const aiming = new WeakMap();
+    const aim = (s, k, dy, behavior) => {
+      const c = s.closest('.niri-col'), r = k.getBoundingClientRect(), v = s.getBoundingClientRect();
+      if (c && s !== c) places[c.dataset.thread] = {k: k.id, top: r.top - dy - v.top, room: v.bottom - r.bottom + dy, bottom: v.bottom};
+      if (!dy) return;
+      if (behavior === 'smooth') { clearTimeout(aiming.get(s)); aiming.set(s, setTimeout(() => aiming.delete(s), 1000)); }
+      s.scrollBy({top: dy, behavior});
+    };
+    // Your place in each column, and the rules that keep you there (n3
+    // #5276):
+    // 1. Place: the picked card when it's on screen above the column's
+    //    foot; the foot when you're at it; otherwise the card at the top of
+    //    the view.
+    // 2. Keep: when anything changes a column's width, height or cards,
+    //    your place stays where it was on screen.
+    // 3. Uncover: when the Actions menu or the Undo strip slides over your
+    //    place, the column scrolls just enough to show it above them, a card
+    //    one gap above, the room between two cards (n3 #5094).
+    // 4. Follow: a new card scrolls into view only when your place is the
+    //    foot.
+    // 5. Pick: picking a card scrolls its column as little as it takes to
+    //    show it (reveal, step), and the card becomes your place.
+    // 6. Return: a column drawn again opens at your place in it, or at its
+    //    foot the first time.
+    // Each column notes its place, by its thread, as it scrolls and as a card
+    // is picked; after anything changes it (a redraw, or a change in the size
+    // of the column or of a card in it) keep() puts its place back.
+    const places = {}, seen = new WeakSet();
+    const listOf = (c) => c ? c.querySelector(':scope > :is(.stack-clips, .thread-cards)') : null;
+    const placeIn = (c, s) => {
+      const v = s.getBoundingClientRect();
+      if (s.scrollHeight - s.clientHeight - s.scrollTop <= 1) return {bottom: v.bottom};
+      const on = (x) => { const r = x.getBoundingClientRect(); return r.bottom > v.top && r.top < v.bottom; };
+      const p = c.dataset.thread === here && pickedCard(), k = p && s.contains(p) && on(p) ? p : cardsOf(c).find((x) => s.contains(x) && x.getBoundingClientRect().bottom > v.top);
+      if (!k) return {bottom: v.bottom};
+      const r = k.getBoundingClientRect();
+      return {k: k.id, top: r.top - v.top, room: v.bottom - r.bottom, bottom: v.bottom};
+    };
+    const notePlace = (c) => { const s = listOf(c); if (s) places[c.dataset.thread] = placeIn(c, s); };
+    const sizes = new ResizeObserver((es) => {
+      for (const e of es) if (!e.target.isConnected) { sizes.unobserve(e.target); seen.delete(e.target); }
+      for (const c of new Set(es.map((e) => e.target.closest('.niri-col')))) if (c?.isConnected && !c.classList.contains('gone')) keep(c);
+    });
+    const keep = (c) => {
+      const s = listOf(c); if (!s) return;
+      for (const x of [s, ...s.children]) if (!seen.has(x)) { seen.add(x); sizes.observe(x); }
+      if (aiming.has(s)) return;
+      const p = places[c.dataset.thread], k = p?.k && s.querySelector(`#${CSS.escape(p.k)}`);
+      if (!k) s.scrollTop = s.scrollHeight;
+      else {
+        const v = s.getBoundingClientRect();
+        s.scrollTop += k.getBoundingClientRect().top - v.top - p.top;
+        if (p.room >= 0 && v.bottom < p.bottom - 0.5 && [...(c.querySelector(':scope > .menu-slot')?.children || [])].some((x) => x.offsetHeight)) {
+          const d = getComputedStyle(k.closest('.doc-card') || k), gap = Math.max(parseFloat(d.marginTop) || 0, parseFloat(d.marginBottom) || 0);
+          // A column scrolls by whole pixels, so a room a pixel short of the
+          // gap is the gap.
+          const r = k.getBoundingClientRect(), need = (p.room >= gap - 1 ? gap : p.room) - (v.bottom - r.bottom);
+          if (need > 0) s.scrollTop += Math.max(0, Math.min(Math.ceil(need), r.top - v.top));
+        }
+      }
+      notePlace(c);
+    };
+    // A change the page makes itself, as D or a resize does, is kept at
+    // once, before the scroll it causes is noted as your place.
+    box.addEventListener('scroll', (e) => { if (seen.has(e.target)) notePlace(e.target.closest('.niri-col')); }, true);
+    box.addEventListener('scrollend', (e) => { if (aiming.has(e.target)) { clearTimeout(aiming.get(e.target)); aiming.delete(e.target); } }, true);
     // A document's head comes first: picked, a request is about the whole
     // document rather than one clip (n2 #13971). A projected document's clips
     // each sit in their comparison (n3 #2669).
@@ -285,7 +351,9 @@
     const sliding = (left) => { slideTo = left; clearTimeout(slideT); slideT = setTimeout(slid, 150); };
     box.addEventListener('scroll', (e) => { if (e.target.id !== 'niri-cols') return; if (slideTo !== null) sliding(slideTo); tell(); }, true);
     box.addEventListener('scrollend', (e) => { if (e.target.id === 'niri-cols') slid(); }, true);
-    const markCard = () => { const k = pickedCard(); for (const x of box.querySelectorAll(':is(.card, .stack-head).picked')) if (x !== k) x.classList.remove('picked'); k?.classList.add('picked'); keepSpot(); };
+    // A new pick is noted as your place in its column.
+    let noted = '';
+    const markCard = () => { const k = pickedCard(); for (const x of box.querySelectorAll(':is(.card, .stack-head).picked')) if (x !== k) x.classList.remove('picked'); k?.classList.add('picked'); keepSpot(); if (here + k?.id !== noted) { noted = here + k?.id; notePlace(colOf(here)); } };
     const remember = () => { seenAt = {}; for (const c of cols()) seenAt[c.dataset.thread] = at(c); markCard(); };
     const still = window.matchMedia('(prefers-reduced-motion: reduce)');
     const glide = () => {
@@ -337,6 +405,7 @@
     // column the narrower window cuts off goes back to the middle (n2
     // #12737).
     addEventListener('resize', () => {
+      cols().forEach(keep);
       const c = box.querySelector('.niri-col.here'), row = c?.parentElement.getBoundingClientRect(), r = c?.getBoundingClientRect();
       if (c && (r.left < row.left || r.right > row.right)) settle(c, false);
       remember();
@@ -423,8 +492,7 @@
       const t2 = performance.now();
       keepSpot();
       const t3 = performance.now();
-      // A column opens at its newest card, and follows new ones.
-      all.forEach((c) => { if (c.classList.contains('far')) { delete seen[c.dataset.thread]; return; } const n = +c.dataset.n, list = scroller(c); if (seen[c.dataset.thread] !== n) { seen[c.dataset.thread] = n; list.scrollTop = list.scrollHeight; } });
+      all.forEach(keep);
       const t4 = performance.now(); let t5 = t4, t6 = t4;
       // The view follows the thread only when it changed place, so a redraw
       // never pulls you away from a column you are reading.
@@ -474,64 +542,20 @@
     // type is a note: alone, the first row sends it; on a choice, it goes
     // with the choice. With no ask, it searches the rows.
     const menuEl = document.getElementById('niri-menu');
-    // The column's cards keep their distance from its foot as the menu
-    // opens, grows, shrinks or closes under them, so what sat at the foot
-    // stays just above the menu (n3 #4546). The distance is the one the
-    // column's last scroll left, and each change in the menu's room scrolls
-    // the column back to it, on each resize and, as the menu slides, on
-    // each frame (n3 #4774).
-    // The Undo strip below keeps the same distance, from the same record:
-    // each column's own, from its last scroll (n3 #2873).
     let slides = 0;
-    const footOf = (el = menuEl) => { const c = el.parentElement?.closest('.niri-col'), s = c && scroller(c); return s !== c ? s : null; };
-    const footGap = (s) => s.scrollHeight - s.clientHeight - s.scrollTop;
-    const gaps = new WeakMap(), toGap = (s, g = gaps.get(s) ?? 0) => { if (footGap(s) !== g) s.scrollTop = s.scrollHeight - s.clientHeight - g; };
-    // What you're reading in a column: the picked card, when it is in view
-    // and the column isn't at its foot, or else the foot, so a card that
-    // arrives lands there. It stays where it is on screen as the column's
-    // width changes (n3 #5276), and the menu opens under it (menu.pick).
-    const anchor = (s) => { const k = pickedCard(), v = s.getBoundingClientRect(), r = k && s.contains(k) && footGap(s) > 1 ? k.getBoundingClientRect() : null; return r && r.bottom > v.top && r.top < v.bottom ? {k, top: r.top - v.top} : {gap: footGap(s)}; };
-    const toAnchor = (s, p) => { if (p.k) s.scrollTop += p.k.getBoundingClientRect().top - s.getBoundingClientRect().top - p.top; else toGap(s, p.gap); };
-    // With a card picked, the menu opens under it instead: the column
-    // scrolls so the card's foot sits one gap above the menu, the room
-    // between two cards, as far as the column scrolls. The card stays there
-    // as the menu grows and shrinks, until you scroll the column yourself
-    // (n3 #5094). As the menu slides open, the column scrolls once, to where
-    // the card sits when the menu is all the way up. As it closes, the column
-    // holds still: the card stays where it is, and the menu sinks away from
-    // under it, showing the cards below (n3 #5259).
-    let pin = '', pinTop = -1;
-    const pinned = (s) => {
-      if (pin && menuEl.hidden) return pinTop;
-      const k = pin && s.querySelector(`#${CSS.escape(pin)}`), c = slotCol(); if (!k || !c) return null;
-      const d = getComputedStyle(k.closest('.doc-card') || k), gap = Math.max(parseFloat(d.marginTop) || 0, parseFloat(d.marginBottom) || 0);
-      const rise = Math.max(0, Math.min(menuEl.scrollHeight, cap(c)) - menuEl.offsetHeight);
-      return Math.min(s.scrollHeight - s.clientHeight + rise, Math.max(0, Math.round(s.scrollTop + k.getBoundingClientRect().bottom + gap + rise - s.getBoundingClientRect().bottom)));
-    };
-    box.addEventListener('scroll', (e) => { const s = e.target; if (!s.matches?.('.niri-col > :is(.stack-clips, .thread-cards)')) return; gaps.set(s, footGap(s)); if (pin && s === footOf() && Math.abs(s.scrollTop - pinTop) > 1) pin = ''; }, true);
-    const fit = () => {
-      const s = footOf(); if (!s) return;
-      const t = pinned(s); if (t != null) { if (Math.abs(s.scrollTop - t) > 1) s.scrollTop = t; pinTop = s.scrollTop; return; }
-      toGap(s);
-    };
-    new ResizeObserver(fit).observe(menuEl);
     // After a Clear, a strip says what left the row, with Undo to bring it
     // back, until the next Clear or for ten seconds (n3 #2873). It waits in
-    // the menu's slot, before the menu, in the column you're on, and that
-    // column's cards keep their distance from its foot as the strip slides
-    // in and out, as they do for the menu.
+    // the menu's slot, before the menu, in the column you're on, and slides
+    // over that column's foot as the menu does (keep(), Uncover).
     const noteEl = footEl?.querySelector('.undo-note');
     let noteT = 0;
-    const fitNote = () => { const s = footOf(noteEl); if (s) toGap(s); };
-    if (noteEl) new ResizeObserver(fitNote).observe(noteEl);
     // It follows the column you're on: first the one you cleared, over its
     // foot as it fades, and then the one the server puts in its place (n3
     // #5266). Over no column at all, it waits in the footer.
     const seatNote = () => {
       const c = colOf(here), to = (!c?.classList.contains('clearing') && c?.querySelector(':scope > .menu-slot')) || footEl;
       if (noteEl.parentElement === to) return;
-      const s = c && scroller(c); if (s && s !== c) gaps.set(s, footGap(s));
-      to.prepend(noteEl); fitNote();
+      to.prepend(noteEl);
     };
     // As it slides, its rows keep their place over the footer, so it rises
     // out of the footer and pushes the cards up, and sinks back into it,
@@ -544,7 +568,7 @@
     const cap = (c) => { const s = getComputedStyle(c); return getComputedStyle(menuEl).getPropertyValue('--cap') * (c.clientHeight - parseFloat(s.paddingTop) - parseFloat(s.paddingBottom)); };
     const room = (c) => c.getBoundingClientRect().bottom - menuEl.getBoundingClientRect().top;
     const hold = () => { const c = slotCol(); if (c) menuEl.scrollTop = Math.max(0, held - room(c)); };
-    const ride = () => { fit(); hold(); if (slides) requestAnimationFrame(ride); };
+    const ride = () => { hold(); if (slides) requestAnimationFrame(ride); };
     menuEl.addEventListener('transitionrun', (e) => { if (e.target === menuEl && !slides++) requestAnimationFrame(ride); });
     for (const t of ['transitionend', 'transitioncancel']) menuEl.addEventListener(t, (e) => { if (e.target === menuEl) slides = Math.max(0, slides - 1); });
     const mIn = menuEl.querySelector('input:not([type=hidden])'), mList = menuEl.querySelector('.choices'), mForm = menuEl.querySelector('form');
@@ -858,24 +882,19 @@
       const to = (!chip && colOf(here)?.querySelector(':scope > .menu-slot')) || footEl;
       if (menuEl.parentElement !== to) to.append(menuEl);
       menuEl.classList.toggle('from-chip', !!chip);
-      const s = footOf(); if (s) gaps.set(s, footGap(s));
     };
     // A redraw that takes out the column the open menu is in, as a Clear
     // does, takes the menu with it, so it comes back at once in the column
     // you're on, or over the footer.
-    new MutationObserver(() => { if (!menuEl.hidden && !menuEl.isConnected) { seat(); fit(); mIn.focus({preventScroll: true}); } }).observe(box, {childList: true, subtree: true});
+    new MutationObserver(() => { if (!menuEl.hidden && !menuEl.isConnected) { seat(); mIn.focus({preventScroll: true}); } }).observe(box, {childList: true, subtree: true});
     const open = (mode, chip) => {
       // A row opening a mode keeps the menu open; run() keeps what was typed.
       if (!menuEl.hidden && !running) close();
-      // The menu pins what you're reading when it's the picked card; at the
-      // foot, the foot stays just above the menu (menu.room).
       seat(chip);
-      const ps = !chip && footOf();
-      pin = (ps && anchor(ps).k?.id) || ''; pinTop = -1;
       menuEl.hidden = false; sleeping = mode === 'sleep'; finding = mode === 'find'; tagging = adding = moving = renaming = false; filtering = mode === 'filter'; recenting = mode === 'recent'; if (recenting) { recent = null; readRecent(); }
       menuFor = here; mIn.value = mode ? '' : drafts[here] || ''; if (!mode) draftSet(here, '');
       build(); const c = slotCol(); if (c) { held = Math.min(menuEl.scrollHeight, cap(c)); hold(); }
-      fit(); mIn.focus({preventScroll: true}); fetch('/tags.json').then((r) => r.json()).then((g) => { known = g; if (tagging || filtering) build(); }).catch(() => {}); };
+      mIn.focus({preventScroll: true}); fetch('/tags.json').then((r) => r.json()).then((g) => { known = g; if (tagging || filtering) build(); }).catch(() => {}); };
     document.addEventListener('click', (e) => { if (e.target.closest?.('#filter-add')) open('filter', true); });
     // A tag's target: a thread's id, or s<id> for a document.
     const target = (c) => c.dataset.thread;
@@ -973,8 +992,8 @@
       // the pick didn't change, as with J at the last card (n3 #945). A
       // document's head sits above its clips, so picking it goes to their
       // top.
-      if (to.classList.contains('stack-head')) scroller(c).scrollTo({top: 0, behavior: 'smooth'});
-      else to.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'smooth'});
+      if (!to.classList.contains('stack-head')) reveal(to, 'smooth');
+      else { const s = scroller(c), k = cardsOf(c).find((x) => s.contains(x)); if (k) aim(s, k, -s.scrollTop, 'smooth'); }
     };
     // Focus is the filter with a document's id in it (n3 #633): the document
     // and its threads, as the filter already narrows them. F adds the picked
@@ -1024,10 +1043,9 @@
     drawWide();
     const toggleWide = () => {
       if (!here) return;
-      const c = colOf(here), s = c && scroller(c), was = s && s !== c && anchor(s);
       wide = wide.includes(here) ? wide.filter((x) => x !== here) : [...wide, here];
       drawWide();
-      if (was) toAnchor(s, was);
+      const c = colOf(here); if (c) keep(c);
       try { localStorage.setItem('n3-wide', JSON.stringify(wide)); } catch {}
       tell();
       colOf(here)?.scrollIntoView({block: 'nearest', inline: 'nearest'});
@@ -1160,7 +1178,7 @@
       const o = new MutationObserver(() => {
         const c = find(); if (!c) return;
         o.disconnect(); clearTimeout(t);
-        requestAnimationFrame(() => { if (here !== id) return; seen[id] = +c.closest('.niri-col').dataset.n; cardPick = c.id; markCard(); reveal(c, 'auto'); });
+        requestAnimationFrame(() => { if (here !== id) return; cardPick = c.id; markCard(); reveal(c, 'auto'); });
       });
       const t = setTimeout(() => o.disconnect(), 10000);
       o.observe(box, {childList: true, subtree: true});
@@ -1222,14 +1240,14 @@
     // The columns go in order, newest first, by data-ms, so a column the
     // server morphed in place with a new time moves to its place here (n3
     // #933). Moving a node keeps it on the page, so it leaves no ghost. The
-    // browser scrolls a moved node back to its top, so its scroll is put back
-    // (n3 #3252).
+    // browser scrolls a moved node back to its top, and keep() puts its place
+    // back (n3 #3252).
     const order = () => {
       const row = box.querySelector('#niri-cols'); if (!row) return;
       const cs = [...row.children].filter((c) => c.matches('.niri-col:not(.gone)'));
       const want = [...cs].sort((a, b) => (+b.dataset.ms || 0) - (+a.dataset.ms || 0));
       if (want.every((c, i) => c === cs[i])) return;
-      want.forEach((c, i) => { if (row.children[i] !== c) { const s = scroller(c), y = s.scrollTop; row.insertBefore(c, row.children[i]); s.scrollTop = y; } });
+      want.forEach((c, i) => { if (row.children[i] !== c) row.insertBefore(c, row.children[i]); });
     };
     // A redraw that changes only classes, as the stream's first patch does
     // when it morphs in the columns the page already drew, takes off the

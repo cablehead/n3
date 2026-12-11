@@ -759,67 +759,21 @@ def followup_menu(b, port):
 
 
 def menu_room(b, port):
+    # The open menu is part of the column you're on, at its foot: the
+    # column's cards end where it starts. Closed, it takes no room. Where
+    # the column's cards sit as it opens and closes is scroll.rules'.
     t = request(port, "a task with a long thread")
     for i in range(10): respond(port, t, {"text": f"Card {i}. " + "A line to fill the column. " * 30, "status": "done"})
     pg = page(b, port, f"#col-{t}")
     room = """() => { const c = document.querySelector('.niri-col.here'), s = c.querySelector(':scope > :is(.stack-clips, .thread-cards)'), m = document.getElementById('niri-menu');
-      return {gap: s.scrollHeight - s.scrollTop - s.clientHeight, over: s.getBoundingClientRect().bottom - (m.hidden ? Infinity : m.getBoundingClientRect().top), menu: !m.hidden}; }"""
-    pg.evaluate("() => { const s = document.querySelector('.niri-col.here > :is(.stack-clips, .thread-cards)'); s.scrollTop = s.scrollHeight; }")
-    pg.wait_for_timeout(300)
+      return {over: s.getBoundingClientRect().bottom - (m.hidden ? Infinity : m.getBoundingClientRect().top), menu: !m.hidden}; }"""
     pg.keyboard.press("Meta+u")
-    until(lambda: (lambda r: r["menu"] and abs(r["over"]) < 2 and r["gap"] < 2)(pg.evaluate(room)), "the open menu covers the column's foot, or the column didn't move up to just above it")
+    until(lambda: (lambda r: r["menu"] and abs(r["over"]) < 2)(pg.evaluate(room)), "the open menu covers the column instead of the column's cards ending where it starts")
     assert pg.evaluate("!!document.getElementById('niri-menu').closest('.niri-col.here')"), "the open menu isn't part of the column you're on"
-    # A card that arrives while the menu is open redraws the column, and the
-    # column keeps its room: the new card lands just above the menu.
-    respond(port, t, {"text": "A card that arrives while the menu is open.", "status": "done"})
-    until(lambda: pg.evaluate("document.querySelector('.niri-col.here').textContent.includes('arrives while the menu is open')"), "the new card didn't reach the column")
-    until(lambda: (lambda r: r["menu"] and abs(r["over"]) < 2 and r["gap"] < 2)(pg.evaluate(room)), "a card that arrived while the menu was open went under it")
     pg.keyboard.press("Escape")
-    until(lambda: (lambda r: not r["menu"] and r["gap"] < 2)(pg.evaluate(room)), "closed, the column's foot isn't back in view")
     until(lambda: pg.evaluate("document.getElementById('niri-menu').offsetHeight") == 0, "closed, the menu still takes room in the column")
     pg.close()
 
-
-def menu_pick(b, port):
-    # With a card picked, the menu opens under it: the column scrolls so the
-    # card's foot sits one gap above the menu, and a scroll of your own lets
-    # go of it (n3 #5094).
-    t = request(port, "a task with a card to pick")
-    ids = [respond(port, t, {"text": f"Card {i}. " + "A line to fill the column. " * 30, "status": "done"}) for i in range(8)]
-    pg = page(b, port, f"#col-{t}")
-    gap = """(id) => { const c = document.querySelector('.niri-col.here'), m = document.getElementById('niri-menu'), k = document.getElementById('c-' + id), s = c.querySelector(':scope > .thread-cards');
-      return {open: !m.hidden, gap: m.getBoundingClientRect().top - k.getBoundingClientRect().bottom, want: parseFloat(getComputedStyle(k).marginTop), top: s.scrollTop}; }"""
-    pg.click(f"#c-{ids[2]} .card-head .who")
-    # the picked card in view, near the column's foot, with the column not at its own foot
-    pg.evaluate(f"() => {{ const s = document.querySelector('.niri-col.here > .thread-cards'), k = document.getElementById('c-{ids[2]}'); s.scrollTop += k.getBoundingClientRect().bottom - s.getBoundingClientRect().bottom + 40; }}")
-    pg.wait_for_timeout(300)
-    pg.keyboard.press("Meta+u")
-    until(lambda: (lambda r: r["open"] and abs(r["gap"] - r["want"]) < 2)(pg.evaluate(gap, ids[2])), "the picked card isn't one gap above the open menu")
-    # Closing, the card holds still on every frame as the menu sinks away
-    # under it; it once jumped up by the menu's height, then slid back down
-    # (n3 #5259).
-    pg.wait_for_timeout(500)
-    pg.evaluate(f"""() => {{ const k = document.getElementById('c-{ids[2]}'); window.K = []; window.go = true;
-      const f = () => {{ window.K.push(k.getBoundingClientRect().top); if (window.go) requestAnimationFrame(f); }}; requestAnimationFrame(f); }}""")
-    pg.keyboard.press("Meta+u")
-    pg.wait_for_timeout(800)
-    K = pg.evaluate("window.go = false, window.K")
-    assert pg.evaluate("document.getElementById('niri-menu').hidden"), "Cmd+U didn't close the menu"
-    assert len(K) > 5 and max(K) - min(K) < 1, f"the picked card moved as the menu closed, its top by frame: {[round(k) for k in K]}"
-    pg.keyboard.press("Meta+u")
-    until(lambda: (lambda r: r["open"] and abs(r["gap"] - r["want"]) < 2)(pg.evaluate(gap, ids[2])), "opened again, the picked card isn't one gap above the menu")
-    pg.evaluate("() => document.querySelector('.niri-col.here > .thread-cards').scrollBy(0, 200)")
-    pg.wait_for_timeout(300)
-    pg.keyboard.type("zz")
-    until(lambda: (lambda r: r["open"] and r["gap"] > 100)(pg.evaluate(gap, ids[2])), "a scroll of your own didn't let go of the picked card")
-    pg.keyboard.press("Escape")
-    # at the column's top, the request above the menu stays where it is
-    pg.evaluate("() => { document.querySelector('.niri-col.here > .thread-cards').scrollTop = 0; }")
-    pg.click(f"#c-{t} .card-head .who")
-    pg.wait_for_timeout(300)
-    pg.keyboard.press("Meta+u")
-    until(lambda: (lambda r: r["open"] and r["top"] == 0 and r["gap"] > 0)(pg.evaluate(gap, t)), "the column moved though it was at its top with the picked card in view")
-    pg.close()
 
 
 def menu_ghost(b, port):
@@ -950,10 +904,9 @@ def clear_note(b, port):
     # it. A strip says what was cleared, with Undo: at once over the foot of
     # the column you cleared, as it fades and before the server answers, not
     # faded with it; and once the server takes that column away, at the foot
-    # of the column that takes its place, whose cards rise to make room for
-    # it (n3 #2873, #5266). The column landed on holds more than fits, so it
-    # is at its foot, and its last card would go under the strip if they
-    # didn't. Newer threads put the two further along the row than the page
+    # of the column that takes its place (n3 #2873, #5266); that its cards
+    # rise to make room for it is scroll.rules'. Newer threads put the two
+    # further along the row than the page
     # draws around the column you're on, so a redraw that lost its place in
     # the row would empty the column landed on, and the strip with it: each
     # frame, the column landed on keeps its cards, and the strip is over the
@@ -991,14 +944,12 @@ def clear_note(b, port):
     assert all(f["cards"] for f in frames), f"the column landed on was drawn empty for {sum(1 for f in frames if not f['cards'])} of {len(frames)} frames"
     assert all(f["over"] for f in seen if f["cleared"]), f"the strip wasn't over the cleared column while it was there, by frame: {[(f['shown'], f['col']) for f in seen if f['cleared'] and not f['over']][:5]}"
     assert all(f["shown"] and f["col"] == u for f in seen if not f["cleared"]), f"the strip didn't stay in the column landed on once the cleared one had gone, by frame: {[(f['shown'], f['col']) for f in seen if not f['cleared'] and not (f['shown'] and f['col'] == u)][:5]}"
-    note = pg.evaluate("""() => { const n = document.querySelector('.undo-note'), c = n.closest('.niri-col'), s = c?.querySelector(':scope > .thread-cards');
-      const last = s && [...s.children].filter((x) => x.offsetHeight).at(-1), r = n.getBoundingClientRect(), k = c?.getBoundingClientRect();
+    note = pg.evaluate("""() => { const n = document.querySelector('.undo-note'), c = n.closest('.niri-col'), r = n.getBoundingClientRect(), k = c?.getBoundingClientRect();
       return {shown: !n.hidden, col: c?.dataset.thread, what: n.querySelector('.what')?.textContent, act: n.querySelector('button')?.textContent,
-        top: r.top, bottom: r.bottom, left: r.left, right: r.right, colBottom: k?.bottom, colLeft: k?.left, colRight: k?.right, last: last?.getBoundingClientRect().bottom, gap: s && s.scrollHeight - s.clientHeight - s.scrollTop}; }""")
+        bottom: r.bottom, left: r.left, right: r.right, colBottom: k?.bottom, colLeft: k?.left, colRight: k?.right}; }""")
     assert note["shown"] and note["col"] == u, f"the strip isn't at the foot of the column landed on: {note}"
     assert note["what"] == f"Cleared #{t}." and note["act"] == "Undo", f"the strip didn't say what was cleared, with Undo: {note}"
     assert abs(note["bottom"] - note["colBottom"]) < 2 and note["left"] >= note["colLeft"] - 1 and note["right"] <= note["colRight"] + 1, f"the strip doesn't sit at the column's foot, within it: {note}"
-    assert note["gap"] < 2 and note["last"] <= note["top"] + 1, f"the column's last card went under the strip: {note}"
     pg.click(".undo-note button")
     until(lambda: pg.evaluate("document.querySelector('.niri-col.here')?.dataset.thread") == t, "Undo didn't bring the thread back and go to it")
     assert not on_board(port, t, "cleared"), "the thread is still cleared after Undo"
@@ -1254,39 +1205,225 @@ def experiment_page(b, port):
         assert e.code == 404, f"an experiment with no file answered {e.code}"
 
 
-def keys_wide(b, port):
-    # D doubles the width of the column you're on, and D again puts it back,
-    # with what you were reading where it was: a column at its foot stays at
-    # its foot, and a picked card above it keeps its place on screen. D back
-    # once left the scroll where the wide column had it, and the picked last
-    # card below the column's foot (n3 #5276).
-    t = request(port, "a column to widen")
+def scroll_rules(b, port):
+    # Your place in a column, and the rules that keep you there (n3 #5276).
+    # Place: the picked card when it's on screen above the column's foot,
+    # the foot when you're at it, otherwise the card at the top of the view.
+    # Keep: D, the window resizing, a card above growing, the row reordering
+    # and the menu closing leave your place where it was on screen. Uncover:
+    # the menu or the Undo strip opening over your place scrolls just enough
+    # to show it above them. Follow: a new card shows only at the foot.
+    # Pick: J, K, a click or a link to a card scrolls as little as it takes
+    # to show it. Return: a column drawn again opens where you left it. Each
+    # interaction is driven in turn, and every broken one is named.
+    t = request(port, "a column whose place is kept")
     ids = [respond(port, t, {"text": f"Card {i}. " + "A line to fill the column. " * 30, "status": "done"}) for i in range(8)]
+    u = request(port, "a column the board lands on after a Clear")
+    respond(port, u, {"text": "Done. " + "Words to fill the column. " * 300, "status": "done"})
+    v = request(port, "a thread to clear")
+    respond(port, v, {"text": "Done.", "status": "done"})
+    for i in range(10): request(port, f"a newer thread, {i + 1} of 10")
+    clips = [json.loads(http(port, "/clips", {"text": f"## Clip {i}\n\n" + "A line of the clip. " * 40}))["id"] for i in range(8)]
+    d = json.loads(http(port, "/stacks", {"name": "A document that moves", "clips": clips}))["id"]
+    pg = page(b, port, f"#col-{t}")
+    S = f"#nc-{t} > .thread-cards"
+    at = lambda k, sel=S: pg.evaluate("""([sel, id]) => { const s = document.querySelector(sel), k = document.getElementById('c-' + id), v = s.getBoundingClientRect(), r = k.getBoundingClientRect();
+      return {top: r.top - v.top, room: v.bottom - r.bottom, foot: s.scrollHeight - s.clientHeight - s.scrollTop, y: s.scrollTop}; }""", [sel, k])
+    foot = lambda sel=S: pg.evaluate("(sel) => { const s = document.querySelector(sel); return s.scrollHeight - s.clientHeight - s.scrollTop; }", sel)
+    def put(k, y, sel=S):
+        pg.evaluate("([sel, id, y]) => { const s = document.querySelector(sel), k = document.getElementById('c-' + id); s.scrollTop += k.getBoundingClientRect().top - s.getBoundingClientRect().top - y; }", [sel, k, y])
+        pg.wait_for_timeout(300)
+    def pick(k, y):
+        put(k, y); pg.click(f"#c-{k} .card-head .who"); pg.wait_for_timeout(300)
+    def to_foot():
+        pg.evaluate("(sel) => { const s = document.querySelector(sel); s.scrollTop = s.scrollHeight; }", S); pg.wait_for_timeout(300)
+        k = pg.evaluate(f"[...document.querySelectorAll('#nc-{t} > .thread-cards > .card')].at(-1).id"); pg.click(f"#{k} .card-head .who"); pg.wait_for_timeout(300)
+    def link(p):
+        pg.evaluate("(p) => { const a = document.createElement('a'); a.href = p; document.body.append(a); a.click(); a.remove(); }", p)
+    width = lambda: pg.evaluate(f"document.getElementById('nc-{t}').getBoundingClientRect().width")
+    menu = lambda k: pg.evaluate("""(id) => { const m = document.getElementById('niri-menu'), k = id && document.getElementById('c-' + id), s = document.querySelector('.niri-col.here > :is(.stack-clips, .thread-cards)');
+      const last = [...s.children].filter((x) => x.offsetHeight).at(-1);
+      return {open: !m.hidden, gap: m.getBoundingClientRect().top - (k || last).getBoundingClientRect().bottom, want: k ? parseFloat(getComputedStyle(k).marginTop) : 0, foot: s.scrollHeight - s.clientHeight - s.scrollTop, y: s.scrollTop}; }""", k)
+    def shut():
+        if pg.evaluate("(() => { const m = document.getElementById('niri-menu'); return !!m && !m.hidden; })()"): pg.keyboard.press("Escape"); pg.wait_for_timeout(500)
+    bad = []
+    def row(name, f):
+        try: f()
+        except Exception as e: bad.append(f"{name}: {e}")
+        shut()
+
+    def d_keys():
+        one = width()
+        to_foot()
+        for n in (2, 1):
+            pg.keyboard.press("d")
+            until(lambda: width() > one * 1.9 if n == 2 else abs(width() - one) < 2, "D didn't change the column's width")
+            pg.wait_for_timeout(300)
+            assert foot() <= 1, f"at the foot, D left the foot by {round(foot())} px"
+        pick(ids[3], 150); was = at(ids[3])["top"]
+        for n in (2, 1):
+            pg.keyboard.press("d")
+            until(lambda: width() > one * 1.9 if n == 2 else abs(width() - one) < 2, "D didn't change the column's width")
+            pg.wait_for_timeout(300)
+            now = at(ids[3])["top"]
+            assert abs(now - was) <= 1, f"D moved the picked card from {round(was)} to {round(now)} px below the column's top"
+    row("D (Keep)", d_keys)
+
+    def menu_foot():
+        to_foot()
+        pg.keyboard.press("Meta+u")
+        until(lambda: (lambda r: r["open"] and r["foot"] < 2 and 0 <= r["gap"] < 30)(menu(None)), f"the menu opened over the foot and the foot didn't stay just above it: {menu(None)}")
+        respond(port, t, {"text": "A card that arrives while the menu is open.", "status": "done"})
+        until(lambda: pg.evaluate("document.querySelector('.niri-col.here').textContent.includes('arrives while the menu is open')"), "the new card didn't reach the column")
+        until(lambda: (lambda r: r["open"] and r["foot"] < 2 and 0 <= r["gap"] < 30)(menu(None)), f"a card that arrived at the foot with the menu open went under it: {menu(None)}")
+        pg.keyboard.press("Escape")
+        until(lambda: (lambda r: not r["open"] and r["foot"] < 2)(menu(None)), f"the menu closed and the column left its foot: {menu(None)}")
+    row("menu over the foot (Uncover, Follow, Keep)", menu_foot)
+
+    def menu_card():
+        k = ids[2]
+        pg.evaluate("([sel, id]) => { const s = document.querySelector(sel), k = document.getElementById('c-' + id); s.scrollTop += k.getBoundingClientRect().top - s.getBoundingClientRect().top - 100; }", [S, k]); pg.wait_for_timeout(300)
+        pg.click(f"#c-{k} .card-head .who")
+        pg.evaluate("([sel, id]) => { const s = document.querySelector(sel), k = document.getElementById('c-' + id); s.scrollTop += k.getBoundingClientRect().bottom - s.getBoundingClientRect().bottom + 40; }", [S, k]); pg.wait_for_timeout(300)
+        pg.keyboard.press("Meta+u")
+        until(lambda: (lambda r: r["open"] and abs(r["gap"] - r["want"]) < 2)(menu(k)), f"the menu opened over the picked card, which isn't one gap above it: {menu(k)}")
+        pg.wait_for_timeout(500)
+        pg.evaluate(f"""() => {{ const k = document.getElementById('c-{k}'); window.K = []; window.go = true;
+          const f = () => {{ window.K.push(k.getBoundingClientRect().top); if (window.go) requestAnimationFrame(f); }}; requestAnimationFrame(f); }}""")
+        pg.keyboard.press("Meta+u")
+        pg.wait_for_timeout(800)
+        K = pg.evaluate("window.go = false, window.K")
+        assert len(K) > 5 and max(K) - min(K) < 1, f"the picked card moved as the menu closed, its top by frame: {[round(x) for x in K]}"
+        pg.keyboard.press("Meta+u")
+        until(lambda: (lambda r: r["open"] and abs(r["gap"] - r["want"]) < 2)(menu(k)), f"opened again, the picked card isn't one gap above the menu: {menu(k)}")
+        pg.evaluate("(sel) => document.querySelector(sel).scrollBy(0, 200)", S); pg.wait_for_timeout(300)
+        pg.keyboard.type("zz")
+        until(lambda: (lambda r: r["open"] and r["gap"] > 100)(menu(k)), f"after a scroll of your own, the menu shrinking moved the picked card: {menu(k)}")
+        pg.keyboard.press("Escape"); pg.wait_for_timeout(500)
+        pg.evaluate("(sel) => { document.querySelector(sel).scrollTop = 0; }", S); pg.wait_for_timeout(300)
+        pg.click(f"#c-{t} .card-head .who"); pg.wait_for_timeout(300)
+        pg.keyboard.press("Meta+u")
+        until(lambda: menu(t)["open"], "the menu didn't open")
+        pg.wait_for_timeout(500)
+        r = menu(t)
+        assert r["y"] == 0 and r["gap"] > 0, f"the menu opened under a picked card it didn't cover, and the column moved: {r}"
+    row("menu over a picked card (Uncover, Keep)", menu_card)
+
+    def grows():
+        pick(ids[5], 200); was = at(ids[5])["top"]
+        http(port, f"/cards/{ids[4]}", {"text": "Card 4, grown. " + "A line to fill the column. " * 90})
+        until(lambda: pg.evaluate(f"document.getElementById('c-{ids[4]}').textContent.includes('grown')"), "the card above didn't grow")
+        pg.wait_for_timeout(500)
+        now = at(ids[5])["top"]
+        assert abs(now - was) <= 1, f"a card above grew and the picked card moved from {round(was)} to {round(now)} px below the column's top"
+    row("a card above grows (Keep)", grows)
+
+    def resize():
+        to_foot()
+        pg.set_viewport_size({"width": 1300, "height": 600}); pg.wait_for_timeout(500)
+        assert foot() <= 1, f"at the foot, a shorter window left the foot by {round(foot())} px"
+        pg.set_viewport_size({"width": 1300, "height": 800}); pg.wait_for_timeout(500)
+        assert foot() <= 1, f"at the foot, a taller window left the foot by {round(foot())} px"
+        pick(ids[3], 150); was = at(ids[3])["top"]
+        pg.set_viewport_size({"width": 1300, "height": 600}); pg.wait_for_timeout(500)
+        now = at(ids[3])["top"]
+        pg.set_viewport_size({"width": 1300, "height": 800}); pg.wait_for_timeout(500)
+        assert abs(now - was) <= 1, f"a shorter window moved the picked card from {round(was)} to {round(now)} px below the column's top"
+    row("window resizes (Keep)", resize)
+
+    def new_card():
+        to_foot()
+        respond(port, t, {"text": "A new card at the foot.", "status": "done"})
+        until(lambda: pg.evaluate(f"document.getElementById('nc-{t}').textContent.includes('A new card at the foot')"), "the new card didn't reach the column")
+        pg.wait_for_timeout(500)
+        assert foot() <= 1, f"at the foot, a new card arrived out of view, {round(foot())} px below"
+        pick(ids[3], 150); was = at(ids[3])["top"]
+        respond(port, t, {"text": "A new card while you read higher up.", "status": "done"})
+        until(lambda: pg.evaluate(f"document.getElementById('nc-{t}').textContent.includes('while you read higher up')"), "the new card didn't reach the column")
+        pg.wait_for_timeout(500)
+        now = at(ids[3])
+        assert abs(now["top"] - was) <= 1 and now["foot"] > 1, f"a new card arrived while you read a picked card above the foot, and the column moved it from {round(was)} to {round(now['top'])} px"
+    row("a new card arrives (Follow)", new_card)
+
+    def picks():
+        last = pg.evaluate(f"[...document.querySelectorAll('#nc-{t} > .thread-cards > .card')].at(-1).id.slice(2)")
+        before = pg.evaluate(f"[...document.querySelectorAll('#nc-{t} > .thread-cards > .card')].at(-2).id.slice(2)")
+        h = pg.evaluate("(sel) => document.querySelector(sel).clientHeight", S)
+        put(before, 40)
+        y = at(before)["y"]
+        pg.click(f"#c-{before} .card-head .who"); pg.wait_for_timeout(300)
+        assert abs(at(before)["y"] - y) <= 1, "clicking a card in view moved its column"
+        if at(last)["room"] >= 0: put(last, h - 60)
+        assert at(last)["room"] < 0, "the last card wasn't cut off to start with"
+        pg.keyboard.press("j")
+        until(lambda: at(last)["room"] >= -1, f"J didn't bring the cut-off last card into view: {at(last)}")
+        pg.wait_for_timeout(600)
+        r = at(last)
+        assert r["room"] < 40 or r["top"] > -1 and r["top"] < 40, f"J scrolled further than it took to show the last card: {r}"
+        y = at(last)["y"]
+        pg.keyboard.press("k"); pg.wait_for_timeout(600)
+        if at(before)["top"] >= -1: assert abs(at(before)["y"] - y) <= 1, "K to a card already in view moved its column"
+        pg.evaluate("(sel) => { document.querySelector(sel).scrollTop = document.querySelector(sel).scrollHeight; }", S); pg.wait_for_timeout(300)
+        link(f"/{t}/{ids[1]}")
+        until(lambda: pg.evaluate(f"document.getElementById('c-{ids[1]}').classList.contains('picked')"), "a link to a card didn't pick it")
+        pg.wait_for_timeout(800)
+        r = at(ids[1])
+        assert -1 <= r["top"] < 40, f"a link to a card above the view didn't bring it just into view: {r}"
+    row("J, K, click, link (Pick)", picks)
+
+    def back():
+        pick(ids[3], 150); was = at(ids[3])["top"]
+        far = pg.evaluate(f"(() => {{ const all = [...document.querySelectorAll('#niri-cols > .niri-col:not(.gone)')], i = all.findIndex((c) => c.dataset.thread === '{t}'); return (all[i + 7] || all[i - 7]).dataset.thread; }})()")
+        link("/" + far.lstrip("s"))
+        until(lambda: pg.evaluate(f"document.getElementById('nc-{t}').classList.contains('far')"), "the column wasn't drawn empty far down the row", timeout=10)
+        link(f"/{t}")
+        until(lambda: pg.evaluate(f"!!document.querySelector('#nc-{t} > .thread-cards #c-{ids[3]}')"), "the column wasn't drawn again", timeout=10)
+        pg.wait_for_timeout(800)
+        now = at(ids[3])["top"]
+        assert abs(now - was) <= 1, f"drawn again, the column put the card you left {round(was)} px below its top at {round(now)}"
+    row("column drawn again (Return)", back)
+
+    def reorder():
+        D = f"#nc-s{d} > .stack-clips"
+        request(port, "a thread newer than the document")
+        until(lambda: pg.evaluate(f"!!document.querySelector('{D}')"), "the document wasn't drawn", timeout=10)
+        y = pg.evaluate(f"(() => {{ const l = document.querySelector('{D}'); l.scrollTop = 300; return l.scrollTop; }})()")
+        assert y == 300, f"the document doesn't scroll: it went to {y}"
+        pg.wait_for_timeout(300)
+        http(port, f"/clips/{clips[-1]}", {"clip_text": "## Clip 7\n\nIt changed.", "quiet": True})
+        until(lambda: pg.evaluate(f"document.querySelector('{D}')?.textContent.includes('It changed')"), "the document's clip didn't change", timeout=10)
+        until(lambda: pg.evaluate("document.querySelector('#niri-cols > .niri-col:not(.gone)')?.dataset.thread") == f"s{d}", "the document with a changed clip didn't move to the front", timeout=5)
+        pg.wait_for_timeout(800)
+        y = pg.evaluate(f"document.querySelector('{D}').scrollTop")
+        assert abs(y - 300) <= 1, f"the document moved to the front, and its scroll went from 300 to {y}"
+    row("row reorders (Keep)", reorder)
+
+    def strip():
+        link(f"/{v}")
+        until(lambda: pg.evaluate("document.querySelector('.niri-col.here')?.dataset.thread") == v, "didn't go to the thread to clear")
+        pg.wait_for_timeout(500)
+        pg.keyboard.press("c")
+        until(lambda: pg.evaluate("document.querySelector('.undo-note')?.closest('.niri-col')?.dataset.thread") == u and not pg.evaluate(f"!!document.getElementById('nc-{v}')"), "the Undo strip didn't come to the column landed on", timeout=10)
+        pg.wait_for_timeout(800)
+        note = pg.evaluate("""() => { const n = document.querySelector('.undo-note'), c = n.closest('.niri-col'), s = c.querySelector(':scope > .thread-cards');
+          const last = [...s.children].filter((x) => x.offsetHeight).at(-1);
+          return {top: n.getBoundingClientRect().top, last: last.getBoundingClientRect().bottom, foot: s.scrollHeight - s.clientHeight - s.scrollTop}; }""")
+        assert note["foot"] < 2 and note["last"] <= note["top"] + 1, f"the column's last card went under the Undo strip: {note}"
+    row("Undo strip over the foot (Uncover)", strip)
+
+    pg.close()
+    assert not bad, "; ".join(bad)
+
+
+def keys_wide(b, port):
+    # D doubles the width of the column you're on, it stays wide when
+    # redrawn, and D again puts it back (n3 #1063). That your place holds
+    # through both is scroll.rules'.
+    t = request(port, "a column to widen")
+    respond(port, t, {"text": "Card. " + "A line to fill the column. " * 30, "status": "done"})
     pg = page(b, port, f"#col-{t}")
     w = lambda: pg.evaluate(f"document.getElementById('nc-{t}').getBoundingClientRect().width")
-    at = lambda k: pg.evaluate(f"""() => {{ const s = document.querySelector('#nc-{t} > .thread-cards'), k = document.getElementById('c-{k}'), v = s.getBoundingClientRect(), r = k.getBoundingClientRect();
-      return {{top: Math.round(r.top - v.top), seen: r.top >= v.top - 1 && r.bottom <= v.bottom + 1, foot: s.scrollHeight - s.clientHeight - s.scrollTop <= 1}}; }}""")
     one = w()
-    pg.click(f"#c-{ids[-1]} .card-head .who"); pg.wait_for_timeout(300)
-    was = at(ids[-1])
-    assert was["foot"] and was["seen"], f"the column didn't open at its foot with its last card in view: {was}"
-    for n in (2, 1):
-        pg.keyboard.press("d")
-        until(lambda: w() > one * 1.9 if n == 2 else abs(w() - one) < 2, "D didn't double the column" if n == 2 else "D again didn't put the width back")
-        pg.wait_for_timeout(300)
-        now = at(ids[-1])
-        assert now["foot"] and now["seen"], f"after D the column left its foot, or its picked last card left the view: {now}"
-    assert now["top"] == was["top"], f"after D twice the picked last card is at {now['top']}, not {was['top']} where it was"
-    pg.evaluate(f"() => {{ const s = document.querySelector('#nc-{t} > .thread-cards'), k = document.getElementById('c-{ids[3]}'); s.scrollTop += k.getBoundingClientRect().top - s.getBoundingClientRect().top - 150; }}")
-    pg.wait_for_timeout(300)
-    pg.click(f"#c-{ids[3]} .card-head .who"); pg.wait_for_timeout(300)
-    was = at(ids[3])
-    for n in (2, 1):
-        pg.keyboard.press("d")
-        until(lambda: w() > one * 1.9 if n == 2 else abs(w() - one) < 2, "D didn't double the column" if n == 2 else "D again didn't put the width back")
-        pg.wait_for_timeout(300)
-        now = at(ids[3])
-        assert abs(now["top"] - was["top"]) <= 1, f"after D the picked card moved from {was['top']} to {now['top']} in its column"
     pg.keyboard.press("d")
     until(lambda: w() > one * 1.9, "D didn't double the column")
     respond(port, t, {"text": "A new card redraws the column.", "status": "done"})
@@ -1713,17 +1850,6 @@ def whole(b, port, col, ids, at):
     pg.keyboard.press("k"); until(lambda: picked() == head, f"K from the first didn't pick {col} whole: {picked()}")
     pg.close()
 
-
-def keys_jlast(b, port):
-    t = request(port, "a thread whose last card gets cut off")
-    for i in range(6): respond(port, t, {"text": "A long card.\n\n" + "A line of the card. " * 60, "status": "done"})
-    pg = page(b, port, f"#col-{t}")
-    gap = lambda: pg.evaluate(f"(() => {{ const c = document.getElementById('nc-{t}'), k = c.querySelector('.card.picked'); return Math.round(c.getBoundingClientRect().bottom - k.getBoundingClientRect().bottom); }})()")
-    pg.evaluate(f"document.querySelector('#nc-{t} > .thread-cards').scrollTop -= 200"); pg.wait_for_timeout(300)
-    assert gap() < 0, "the last card wasn't cut off to start with"
-    pg.keyboard.press("j")
-    until(lambda: gap() >= 0, "J didn't bring the last card into view")
-    pg.close()
 
 
 def annotate(b, port):
@@ -2316,21 +2442,15 @@ def live_move(b, port):
     n = pg.evaluate(f"document.querySelectorAll('#niri-cols > .niri-col:not(.gone)[data-thread=\"{a}\"]').length")
     assert n == 1, f"the thread is on the page {n} times"
     assert pg.evaluate("window.__dup") == 0, "two columns had the same id"
-    # a document moves to the front when a clip in it changes, and keeps
-    # the place you scrolled it to (n3 #3252)
+    # a document moves to the front when a clip in it changes; that it keeps
+    # the place you scrolled it to (n3 #3252) is scroll.rules'
     clips = [json.loads(http(port, "/clips", {"text": f"## Clip {i}\n\n" + "A line of the clip. " * 40}))["id"] for i in range(8)]
     s = json.loads(http(port, "/stacks", {"name": "A document that moves", "clips": clips}))["id"]
     until(lambda: pg.evaluate(f"!!document.querySelector('#nc-s{s} .stack-clips')"), "the document wasn't drawn")
     request(port, "a thread newer than the document")
     until(lambda: first() != f"s{s}", "the newer thread isn't first")
-    pg.wait_for_timeout(800)
-    y = pg.evaluate(f"(() => {{ const l = document.querySelector('#nc-s{s} .stack-clips'); l.scrollTop = 300; return l.scrollTop; }})()")
-    assert y == 300, f"the document doesn't scroll: it went to {y}"
     http(port, f"/clips/{clips[-1]}", {"clip_text": "## Clip 7\n\nIt changed.", "quiet": True})
     until(lambda: first() == f"s{s}", "the document with a changed clip didn't move to the front", timeout=5)
-    pg.wait_for_timeout(800)
-    y = pg.evaluate(f"document.querySelector('#nc-s{s} .stack-clips').scrollTop")
-    assert y == 300, f"the document moved to the front, and its scroll went from 300 to {y}"
     pg.close()
 
 
@@ -2852,8 +2972,8 @@ def pages_draw(b, port):
 
 
 CHECKS = {"board.draws": board_draws, "pages.draw": pages_draw, "share.target": share_target, "share.screenshots": share_screenshots, "paisho.ink": paisho_ink, "penstar.fastink": penstar_fastink, "penstar.page": penstar_page, "penstar.count": penstar_count, "penstar.read": penstar_read, "penstar.actions": penstar_actions, "penstar.tables": penstar_tables, "penstar.end": penstar_end, "penstar.new": penstar_new, "penstar.live": penstar_live, "iphone.page": iphone_page, "request.ua": request_ua, "iphone.search": iphone_search, "respond.inflight": respond_inflight, "card.shape": card_shape, 
-          "followup.menu": followup_menu, "menu.room": menu_room, "menu.pick": menu_pick, "menu.ghost": menu_ghost, "menu.slide": menu_slide, "clear.note": clear_note, "clear.place": clear_place, "clear.fade": clear_fade, "stash.returns": stash_returns, "tag.filter": tag_filter, "tag.prefix": tag_prefix, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
-          "board.idle": board_idle, "board.quiet": board_quiet, "focus.document": focus_document, "focus.inplace": focus_inplace, "stack.diff": stack_diff, "tab.focus": tab_focus, "tabs.glide": tabs_glide, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "add.menu": add_menu, "doc.card": doc_card, "paste.menu": paste_menu, "box.one": box_one, "keys.head": keys_head, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.filter": find_filter, "find.engine": find_engine, "drafts.column": drafts_column, "recent.undo": recent_undo, "engine.inflight": engine_inflight, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "bookmark": bookmark, "numbers.made": numbers_made, "rename.doc": rename_doc, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "clip.far": clip_far, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "thread.tab": thread_tab,
+          "followup.menu": followup_menu, "menu.room": menu_room, "scroll.rules": scroll_rules, "menu.ghost": menu_ghost, "menu.slide": menu_slide, "clear.note": clear_note, "clear.place": clear_place, "clear.fade": clear_fade, "stash.returns": stash_returns, "tag.filter": tag_filter, "tag.prefix": tag_prefix, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
+          "board.idle": board_idle, "board.quiet": board_quiet, "focus.document": focus_document, "focus.inplace": focus_inplace, "stack.diff": stack_diff, "tab.focus": tab_focus, "tabs.glide": tabs_glide, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "add.menu": add_menu, "doc.card": doc_card, "paste.menu": paste_menu, "box.one": box_one, "keys.head": keys_head, "find.fts": find_fts, "find.filter": find_filter, "find.engine": find_engine, "drafts.column": drafts_column, "recent.undo": recent_undo, "engine.inflight": engine_inflight, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "bookmark": bookmark, "numbers.made": numbers_made, "rename.doc": rename_doc, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "clip.far": clip_far, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "thread.tab": thread_tab,
           "doc.title": doc_title, "doc.projected": doc_projected, "live.column": live_column, "live.move": live_move, "row.still": row_still, "view.gap": view_gap, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "clip.still": clip_still, "clip.retype": clip_retype, "design.draws": design_draws, "chart.palette": chart_palette, "board.window": board_window, "board.slide": board_slide, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "treemap.zoom": treemap_zoom, "treemap.links": treemap_links, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "card.html": card_html, "table.typed": table_typed, "start.kept": start_kept, "start.stopped": start_stopped, "start.log": start_log, "real.store": real_store, "real.apart": real_apart}
 
 
