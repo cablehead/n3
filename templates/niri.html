@@ -448,10 +448,12 @@
       place = i;
       remember();
       foot(all, i);
-      // A redraw that took the strip's column away, as a ghost would carry
-      // it under the row, puts it back in the footer, hidden.
-      if (noteEl && !noteEl.isConnected) { noteEl.hidden = true; footEl.append(noteEl); }
-      else if (noteEl && !noteEl.hidden) seatNote();
+      // A redraw that took the strip's column away, as a ghost carries it
+      // under the row, or a redraw of its column, seats it again: a strip
+      // still showing goes to the column you're on, and a hidden one back to
+      // the footer (n3 #5266).
+      if (noteEl && !noteEl.hidden) seatNote();
+      else if (noteEl && !noteEl.isConnected) footEl.append(noteEl);
       markCard();
     };
     // The footer: the picked column's place in the row.

@@ -938,17 +938,31 @@ def clear_note(b, port):
     # it. After a Clear, a strip at the foot of the column you land on says what
     # was cleared, with Undo, and the column's cards rise to make room for it
     # (n3 #2873). The column landed on holds more than fits, so it is at its
-    # foot, and its last card would go under the strip if they didn't.
+    # foot, and its last card would go under the strip if they didn't. Newer
+    # threads put the two further along the row than the page draws around
+    # the column you're on, so a redraw that lost its place in the row would
+    # empty the column landed on, and the strip with it (n3 #5266): each
+    # frame, until the column has slid into place, the column keeps its
+    # cards and the strip stays at its foot.
     u = request(port, "a thread the board lands on after a Clear")
     respond(port, u, {"text": "Done. " + "Words to fill the column. " * 300, "status": "done"})
     t = request(port, "a task to clear and bring back")
     respond(port, t, {"text": "Done.", "status": "done"})
+    for i in range(7): request(port, f"a newer thread, {i + 1} of 7, ahead of the cleared one")
     pg = page(b, port, f"#col-{t}")
+    pg.evaluate(f"""() => {{ const n = document.querySelector('.undo-note'), log = window.__frames = [], t0 = performance.now();
+      const tick = () => {{ const c = document.getElementById('nc-{u}'); log.push({{cards: c?.querySelector(':scope > .thread-cards')?.children.length || 0, shown: !n.hidden && n.isConnected, col: n.closest('.niri-col')?.dataset.thread}}); if (performance.now() - t0 < 2000) requestAnimationFrame(tick); }};
+      requestAnimationFrame(tick); }}""")
     pg.keyboard.press("c")
     until(lambda: not pg.evaluate(f"!!document.getElementById('nc-{t}')"), "the thread is still on the board")
     assert on_board(port, t, "cleared"), "the cleared filter doesn't show it"
     until(lambda: pg.evaluate("document.querySelector('.niri-col.here')?.dataset.thread") == u, "the board didn't land on the column beside the cleared one")
+    until(lambda: pg.evaluate("window.__frames.length > 1 && !document.querySelector('#niri-cols > .niri-col.gone')"), "the cleared column's ghost never left")
     pg.wait_for_timeout(600)
+    frames = pg.evaluate("window.__frames")
+    seen = frames[next(i for i, f in enumerate(frames) if f["shown"]):]
+    assert all(f["cards"] for f in frames), f"the column landed on was drawn empty for {sum(1 for f in frames if not f['cards'])} of {len(frames)} frames"
+    assert all(f["shown"] and f["col"] == u for f in seen), f"the strip left the column landed on, by frame: {[(f['shown'], f['col']) for f in seen if not (f['shown'] and f['col'] == u)][:5]}"
     note = pg.evaluate("""() => { const n = document.querySelector('.undo-note'), c = n.closest('.niri-col'), s = c?.querySelector(':scope > .thread-cards');
       const last = s && [...s.children].filter((x) => x.offsetHeight).at(-1), r = n.getBoundingClientRect(), k = c?.getBoundingClientRect();
       return {shown: !n.hidden, col: c?.dataset.thread, what: n.querySelector('.what')?.textContent, act: n.querySelector('button')?.textContent,

@@ -83,10 +83,14 @@ def filter-key [q: any]: nothing -> string { filter-of $q | each {|x| if $x.not 
 # other column is sent empty, so the row keeps its width and its order
 # (n3 #3831).
 const AROUND = 5
-def near [ids: list, focus: string, wide: list]: nothing -> list {
+def near [ids: list, focus: string, wide: list, was: list = []]: nothing -> list {
   # The address /212 names document 212, whose column is s212. A thread and
-  # a document never share a number, so either form matches.
-  let i = $ids | enumerate | where {|e| $e.item == $focus or $e.item == $"s($focus)" } | get 0?.index | default 0
+  # a document never share a number, so either form matches. A focus that
+  # has left the row, as a Clear takes it, keeps its place in the row as it
+  # was, where the column that takes its place now stands, so the redraw
+  # doesn't empty the column you land on (n3 #5266).
+  let at = {|xs| $xs | enumerate | where {|e| $e.item == $focus or $e.item == $"s($focus)" } | get 0?.index }
+  let i = do $at $ids | default ([(do $at $was | default 0) (($ids | length) - 1)] | math min | [$in 0] | math max)
   let side = {|xs| $xs | reduce --fold {room: $AROUND ids: []} {|x, acc| let w = if $x in $wide { 2 } else { 1 }; if $acc.room >= $w { {room: ($acc.room - $w) ids: ($acc.ids | append $x)} } else { $acc | update room 0 } } | get ids }
   do $side ($ids | take $i | reverse) | append ($ids | skip $i | first 1) | append (do $side ($ids | skip ($i + 1)))
 }
@@ -120,7 +124,7 @@ def board-rows [f: list, --table: string = "n3_cols"]: nothing -> record {
 }
 def board-view [r: record, --around: any]: nothing -> record {
   let cs = $r.shown
-  let near = if $around == null { null } else { near ($cs | get id) $around.focus $around.wide }
+  let near = if $around == null { null } else { near ($cs | get id) $around.focus $around.wide ($around.was? | default []) }
   let full = $cs
   let cs = if $near == null { $cs } else { $cs | each {|r| if $r.id in $near { $r } else { $r | update html (far $r) } } }
   let shown = $cs | where kind == task
@@ -451,7 +455,7 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
           return {out: (patches $rows $ids $moved) next: ($st | update near $near)}
         }
         let rows = board-rows (filter-of $st.fk)
-        let v = board-view $rows --around {focus: $st.focus wide: $st.wide}
+        let v = board-view $rows --around {focus: $st.focus wide: $st.wide was: $st.order}
         let order = $v.rows | get id
         let moved = $v.near | where $it not-in $st.near | append ($st.near | where {|x| $x not-in $v.near and $x in $order })
         let ids = $ev.cols.ids? | default [] | append $moved | uniq
