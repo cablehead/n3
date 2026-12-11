@@ -3295,6 +3295,12 @@ def main():
     every = len(promises)
     # N3_ONLY=a,b checks only those promises, while working on them
     if os.environ.get("N3_ONLY"): promises = [p for p in promises if p["id"] in os.environ["N3_ONLY"].split(",")]
+    # N3_SKIP=a,b leaves out the checks this host's browser can't run, which
+    # engine contract reads from the host's local/contract-skip; the hosts
+    # that can run them keep the promise (n3 #5691)
+    skipped = [p for p in promises if p["id"] in os.environ.get("N3_SKIP", "").split(",")]
+    promises = [p for p in promises if p not in skipped]
+    for p in skipped: print(f"skip {p['id']:<18} this host skips it (local/contract-skip)", flush=True)
     os.makedirs(WORK, exist_ok=True)
     real = os.path.join(WORK, "real")
     for d in [real, LOCAL, os.path.join(WORK, "draw")] + glob.glob(os.path.join(WORK, "fresh*")):
@@ -3383,7 +3389,10 @@ def main():
             t = time.time()
             try:
                 if isinstance(touched, Exception): raise touched
-                note = inventory_touched(touched, len(promises) == every and len(results) == every - 1)
+                # the skipped checks touch nothing here, so the hosts that run
+                # them all judge the inventory
+                note = (f"not judged, as this host skips {', '.join(p['id'] for p in skipped)}" if skipped
+                        else inventory_touched(touched, len(promises) == every and len(results) == every - 1))
                 ok, why = True, ""
             except Exception as e:
                 ok, why, note = False, str(e).splitlines()[0], ""

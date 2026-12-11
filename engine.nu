@@ -524,11 +524,20 @@ export def clip [
 # short path.
 export def contract [] {
   let s = settings
+  let skips = $env.N3_SKIP? | default (skips $s)
   let venv = $nu.home-dir | path join .local share webkit-test bin python
   let py = $env.N3_PYTHON? | default (if ($venv | path exists) { $venv } else { "python3" })
   let work = $s.local | path join contract
   mkdir $work
-  ^$py -I ($s.here | path join tests contract.py) $s.here $work
+  with-env {N3_SKIP: $skips} { ^$py -I ($s.here | path join tests contract.py) $s.here $work }
+}
+
+# The checks this host's browser can't run, from local/contract-skip: one id
+# a line, with anything after a # a note (n3 #5691).
+def skips [s: record]: nothing -> string {
+  let f = $s.local | path join contract-skip
+  if not ($f | path exists) { return "" }
+  open --raw $f | lines | each {|l| $l | str replace -r '#.*' '' | str trim } | where {|l| $l != "" } | str join ","
 }
 
 # Lands a change, this host's own or the others' (n3 #917, #1190). This host's
@@ -565,7 +574,7 @@ export def update [
     error make {msg: $"($behind) commit\(s\) on GitHub conflict with this host's, in: ($files | str join ', '). Nothing changed here."}
   }
   print $"rebased ($mine) commit\(s\) of this host's onto ($behind) from GitHub; checking the contract"
-  let check = do { cd $wt; with-env {N3_REAL_STORE: $s.store} { ^nu -c "use engine.nu; engine contract" } } | complete
+  let check = do { cd $wt; with-env {N3_REAL_STORE: $s.store, N3_SKIP: (skips $s)} { ^nu -c "use engine.nu; engine contract" } } | complete
   if $check.exit_code != 0 {
     # The contract's logs are kept before its worktree goes, so the error's
     # "see <log>" still leads to the log (n3 #4268).
