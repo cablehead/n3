@@ -2460,10 +2460,14 @@ def find_last20(b, port):
     c = json.loads(http(port, "/clips", {"text": "## Versions\n\nzebucontract"}))["id"]
     s = str(json.loads(http(port, "/stacks", {"name": "A clip of many versions", "clips": [int(c)]}))["id"])
     for n in range(2, 22):
-        http(port, f"/clips/{c}", {"clip_text": f"## Versions\n\nversion {n}" + (" yakcontract" if n == 5 else ""), "quiet": True})
+        http(port, f"/clips/{c}", {"clip_text": f"## Versions\n\nversion {n}" + (" yakcontract" if n == 5 else "") + (" ibexcontract" if n == 21 else ""), "quiet": True})
     hits = lambda q: [h for h in json.loads(http(port, f"/search?q={q}")) if h["target"] == f"s{s}"]
-    until(lambda: hits("yakcontract"), "version 5 of 21 wasn't found")
-    assert not hits("zebucontract"), f"version 1 of 21 was found: {hits('zebucontract')}"
+    # the index takes in the edits as the columns actor redraws, so wait
+    # for the last version's words before asking what's left out
+    until(lambda: hits("ibexcontract"), "version 21 of 21 wasn't found")
+    assert hits("yakcontract"), "version 5 of 21 wasn't found"
+    v1 = hits("zebucontract")
+    assert not v1, f"version 1 of 21 was found: {v1}"
 
 
 def drop_clip(b, port):
