@@ -1096,6 +1096,7 @@
       // S opens Stash and the sleep times as a list (n3 #5542). Its label is
       // the menu's Stash row's, so that row shows S as its key.
       {label: (c) => `Stash ${kindOf(c)}`, say: 'Stash, or sleep\u2026', key: 'S', menu: false, applies: (c) => !!c && !tagsOf(c).includes('stashed'), run: () => open('sleep')},
+      {label: (c) => `Stash ${kindOf(c)} at once`, say: 'Stash at once', key: '\u21e7S', menu: false, applies: (c) => !!c && !tagsOf(c).includes('stashed'), run: (c) => tag(c, 'stashed', true)},
       {label: 'Wake', key: 'W', menu: false, applies: () => !!act('wake'), run: () => act('wake').click()},
       {label: 'Double the column\u2019s width, or undo it', key: 'D', menu: false, run: () => toggleWide()},
       {label: 'Back, as the browser\u2019s Back button', key: 'B', menu: false, run: () => history.back()},

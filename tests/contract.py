@@ -1505,6 +1505,16 @@ def keys_stash(b, port):
     pg.keyboard.press("?"); pg.wait_for_timeout(300)
     said = pg.evaluate("[...document.querySelectorAll('#niri-keys tr')].find((tr) => tr.querySelector('kbd')?.textContent === 'S')?.cells[0].textContent")
     assert said == "Stash, or sleep\u2026", f"the keys list names S {said!r}"
+    said = pg.evaluate("[...document.querySelectorAll('#niri-keys tr')].find((tr) => tr.querySelector('kbd')?.textContent === '\u21e7S')?.cells[0].textContent")
+    assert said == "Stash at once", f"the keys list names \u21e7S {said!r}"
+    pg.close()
+    # Shift S stashes at once, with no list (n3 #5570).
+    s = document(port, "Shift S stashes this document")
+    until(lambda: on_board(port, f"s{s}"), "the document isn't on the board")
+    pg = page(b, port, f"#col-s{s}")
+    pg.keyboard.press("Shift+S"); pg.wait_for_timeout(400)
+    assert pg.evaluate("document.querySelector('#niri-menu').hidden"), "Shift S opened a list"
+    until(lambda: not on_board(port, f"s{s}"), "Shift S didn't stash the document")
     pg.close()
 
 
