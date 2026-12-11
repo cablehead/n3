@@ -812,6 +812,10 @@ def menu_slide(b, port):
     until(lambda: pg.evaluate("!!document.querySelector('.niri-col.here > :is(.stack-clips, .thread-cards)')"), "the thread's column wasn't drawn")
     pg.evaluate("() => { const s = document.querySelector('.niri-col.here > :is(.stack-clips, .thread-cards)'); s.scrollTop = s.scrollHeight; }")
     pg.wait_for_timeout(300)
+    # The gap between two cards, which the last card keeps above the menu
+    # on every frame (n3 #4774).
+    gap = pg.evaluate("() => { const ks = [...document.querySelectorAll('.niri-col.here > .thread-cards > .card')].slice(-2).map((k) => k.getBoundingClientRect()); return ks[1].top - ks[0].bottom; }")
+    assert gap > 2, f"the thread's cards have no gap between them to keep: {gap}"
     # Each frame, once it is drawn: the menu's top, the bottom of the
     # column's last card, and the bottom of the menu's last row.
     pg.evaluate("""() => { const m = document.getElementById('niri-menu'); window.F = []; window.go = true;
@@ -824,7 +828,7 @@ def menu_slide(b, port):
     F = pg.evaluate("window.go = false, window.F")
     tops = [round(a) for a, _, _, _ in F]
     assert len(set(tops)) > 2, f"the menu didn't slide in, its top by frame: {tops}"
-    assert all(abs(c - a) < 3 for a, c, _, _ in F), f"the cards didn't ride up with the menu, the menu's top and the last card's bottom by frame: {[(round(a), round(c)) for a, c, _, _ in F]}"
+    assert all(abs(a - c - gap) < 3 for a, c, _, _ in F), f"the cards didn't ride up with the menu one gap ({round(gap)} px) above it, the gap above the menu by frame: {[round(a - c) for a, c, _, _ in F]}"
     # It rises out of the footer: its rows hold still as its top edge moves,
     # rather than unrolling down from the cards (n3 #4774).
     rows = [round(r) for _, _, r, _ in F]
@@ -851,7 +855,7 @@ def menu_slide(b, port):
     G = pg.evaluate("window.go = false, window.G")
     tops = [round(a) for a, _, _, _ in G]
     assert len(set(tops)) > 2 and tops == sorted(tops), f"the menu didn't slide down as it closed, its top by frame: {tops}"
-    assert all(abs(c - a) < 3 for a, c, _, _ in G), f"the cards didn't ride down with the menu, the menu's top and the last card's bottom by frame: {[(round(a), round(c)) for a, c, _, _ in G]}"
+    assert all(abs(a - c - gap) < 3 for a, c, _, _ in G), f"the cards didn't ride down with the menu one gap ({round(gap)} px) above it, the gap above the menu by frame: {[round(a - c) for a, c, _, _ in G]}"
     rows = [round(r) for _, _, r, _ in G]
     assert max(rows) - min(rows) < 3, f"the menu's rows moved as it closed, its last row's bottom by frame: {rows}"
     gaps = [round(g) for _, _, _, g in G]

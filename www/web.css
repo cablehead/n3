@@ -214,6 +214,11 @@ html.fold {
    without being pinned (n3 #778, #964). */
 .niri-col:is(.stack-col, .thread) { display: flex; flex-direction: column; overflow: hidden; }
 .niri-col:is(.stack-col, .thread) > :is(.stack-clips, .thread-cards) { flex: 1; min-height: 0; overflow-y: auto; }
+/* A thread's last card keeps the gap its cards have between them above
+   what sits at the column's foot, the Actions menu as it slides and while
+   it is open (n3 #4774). A document's cards keep theirs in their own
+   margins. */
+.niri-col.thread > .thread-cards { padding-bottom: var(--card-gap); }
 .niri-col.here :is(.card, .stack-head).picked, .niri-col.here:has(> .stack-head.picked) :is(.stack-clips > .doc-card, .thread-cards) > .card { box-shadow: var(--shadow-2); }
 /* Room left around a card the movement keys bring into view (n3 #945). */
 .niri-col .card { scroll-margin-block: var(--size-1); }

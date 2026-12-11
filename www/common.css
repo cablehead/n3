@@ -113,7 +113,10 @@ main :is(p, li, dd, dt, blockquote, h1, h2, h3, h4) { max-width: 99ch; }
 .thread .card-head { border-bottom: var(--border-width-1) solid var(--neutral-4); border-radius: 5px 5px 0 0; }
 /* A card that is only its head, such as a fork nobody has written in. */
 .thread .card-head:only-child { margin-bottom: calc(-1 * var(--size--1)); border-bottom: 0; border-radius: 5px; }
-.thread .card.response, .thread .card.request.followup { margin: 6px 0 0 var(--size-3); }
+/* The gap between a thread's cards, which its last card also keeps above
+   the Actions menu at the column's foot (n3 #4774). */
+.thread { --card-gap: 6px; }
+.thread .card.response, .thread .card.request.followup { margin: var(--card-gap) 0 0 var(--size-3); }
 /* A ```card block in a document is framed as in a thread, but not set in,
    since no request sits above it. */
 .thread.doc-card { margin: var(--size-1) 0 var(--size-2); }
