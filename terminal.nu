@@ -68,6 +68,17 @@ export def input [body: string]: nothing -> bool {
   true
 }
 
+# Every terminal's changes, read from the plugin once for the whole board and
+# handed on as n3.termtick on the bus, which each page's stream follows. The
+# plugin keeps at most 16 such streams, and frees one only when a terminal
+# writes after its reader has gone. When each page's stream read the plugin
+# itself, 16 page loads used them up, and every page after failed to draw
+# (n3 #5693). It starts as the board loads; a second call finds it running.
+export def follow []: nothing -> nothing {
+  if (job list | where description? == "n3-termtick" | is-not-empty) { return }
+  job spawn --description "n3-termtick" { ghostty changes --all | each {|t| $t | .bus pub "n3.termtick" } } | ignore
+}
+
 # The terminal's ticks for page vid's stream: one each time its program
 # writes, and a last one when it ends, each {term seq total base gen rows
 # alive code?}, term its handle. They go only while the page's last report (POST /view) says it
@@ -75,7 +86,7 @@ export def input [body: string]: nothing -> bool {
 # element (www/term.js). They skip the board's settle, which waits 50 ms after
 # each change of the columns, so a key's echo isn't held behind it.
 export def ticks [vid: string]: nothing -> any {
-  null | interleave { ghostty changes --all | each {|t| {tick: $t} } } { .bus sub "n3.view" | where {|e| ($e.value.v? | default "") == $vid } | each {|e| {view: $e.value} } }
+  null | interleave { .bus sub "n3.termtick" | each {|e| {tick: $e.value} } } { .bus sub "n3.view" | where {|e| ($e.value.v? | default "") == $vid } | each {|e| {view: $e.value} } }
   | generate {|ev, st|
     if $ev.view? != null {
       # a report older than the last one taken came in late

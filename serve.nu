@@ -27,6 +27,7 @@ let design_tpl = .mj compile ($TPL | path join design.html)
 let diff_tpl = .mj compile ($TPL | path join stack_diff.html)
 # The drop-down terminal, when http-nu loaded nu_plugin_ghostty (terminal.nu).
 let TERM_ON = terminal on
+if $TERM_ON { terminal follow }
 
 # Each actor is registered with the store only when its script has changed.
 # http-nu runs the actors only when it is started with --services.

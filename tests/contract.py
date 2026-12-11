@@ -3319,6 +3319,15 @@ def term_drop(b, port):
     t = request(port, "A thread under the terminal.")
     pg = page(b, port, f"#col-{t}")
     assert pg.evaluate("!!document.getElementById('term-drop')"), "the board has no drop-down terminal: did it load nu_plugin_ghostty (N3_GHOSTTY)?"
+    # pages come and go, and every page's stream follows the terminal: 20
+    # streams opened and closed in turn each draw the board, where the
+    # plugin's 16 streams of every terminal once ran out (n3 #5693)
+    for i in range(20):
+        r = urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{port}/sse?v=many{i}&at=", headers={"Accept": "text/event-stream", "datastar-request": "true"}), timeout=15)
+        end, drew = time.time() + 10, False
+        while time.time() < end and not drew: drew = b"niri-col" in r.readline()
+        r.close()
+        assert drew, f"page stream {i + 1} of 20, opened after {i} had closed, drew no board"
     shown = "getComputedStyle(document.getElementById('term-drop')).visibility === 'visible'"
     rows = "document.querySelector('#term-drop n3-term .win')?.innerText || ''"
     assert not pg.evaluate(shown), "the terminal shows before it is opened"
