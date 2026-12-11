@@ -13,6 +13,7 @@ use search.nu
 use shapes.nu
 use penstar/penstar.nu
 use iphone/iphone.nu
+use terminal.nu
 
 const DIR = path self .
 const TPL = path self ./templates
@@ -24,6 +25,8 @@ let experiment_tpl = .mj compile ($TPL | path join experiment.html)
 let tabs_tpl = .mj compile ($TPL | path join tabs.html)
 let design_tpl = .mj compile ($TPL | path join design.html)
 let diff_tpl = .mj compile ($TPL | path join stack_diff.html)
+# The drop-down terminal, when http-nu loaded nu_plugin_ghostty (terminal.nu).
+let TERM_ON = terminal on
 
 # Each actor is registered with the store only when its script has changed.
 # http-nu runs the actors only when it is started with --services.
@@ -232,6 +235,7 @@ def page [fq: any = null, path: string = "/"]: nothing -> string {
     glance: (glance $v) request_area: (view busy-area input) request_box: (view send-box input "/request?focus=" "New request")
     brand_link: $"<a id=\"brand-name\" href=\"/\" class=\"brand\">($name)</a>" disk: "" rename_area: "" rename_box: ""
     live: $v.cols tabs_html: $v.tabs sse: $"/sse?f=(filter-key $fq | url encode)&v=($vid)&at=($at | url encode)" view: $vid around: $AROUND filter_html: (chips $f (names-of $r))
+    term: $TERM_ON
   } | .mj render $page_tpl
 }
 def brand-style [r: record]: nothing -> string { $"<style id=\"brand-css\">($r.extra | where kind == brand | get 0?.html | default '')</style>" }
@@ -440,6 +444,7 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
       # full, and empties those that went far, from the columns the stream
       # last read (n3 #3831). A new filter in the page's report sends the
       # board for it, drawn around the focus (n3 #4243).
+      let term = if $TERM_ON { [{ terminal ticks $vid | each { to datastar-patch-signals } }] } else { [] }
       null | interleave {
         null | interleave { .cat --follow --new | where topic == "n3.cols" | each {|fr| {cols: ($fr.meta? | default {})} } } { .bus sub "n3.view" | where {|e| ($e.value.v? | default "") == $vid } | each {|e| {view: $e.value} } }
         | generate {|ev, st|
@@ -468,13 +473,28 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
         }
         {out: $out next: ($st | merge {order: $order full: $v.full near: $v.near})}
       } {order: ($v.rows | get id) full: $v.full near: $v.near focus: $at wide: [] seq: 0 fk: $fk} | prepend [(do $whole $v $first $fk)] | view settled
-      } { .bus sub "n3.beat" | each {|e| {beat: ($e.value.n? | default "")} | to datastar-patch-signals } }
+      } { .bus sub "n3.beat" | each {|e| {beat: ($e.value.n? | default "")} | to datastar-patch-signals } } ...$term
       | prepend ({beat: $"open:($BOOT)"} | to datastar-patch-signals) | to sse
     }
     # f is the filter as the page's address has it, null for the usual one.
     ["POST" "/view/:id"] => {
       let m = $raw | from json
-      {v: ($req.path | parse -r '/(?<id>\d+)$' | get 0.id) focus: ($m.focus? | default "" | into string) wide: ($m.wide? | default [] | each { into string }) seq: ($m.seq? | default 0 | into int) f: (if "f" in ($m | columns) { filter-key $m.f } else { null })} | .bus pub "n3.view"
+      {v: ($req.path | parse -r '/(?<id>\d+)$' | get 0.id) focus: ($m.focus? | default "" | into string) wide: ($m.wide? | default [] | each { into string }) seq: ($m.seq? | default 0 | into int) f: (if "f" in ($m | columns) { filter-key $m.f } else { null }) term: ($m.term? | default false)} | .bus pub "n3.view"
+      ok
+    }
+    # The drop-down terminal (terminal.nu, n3 #5693): opening it starts its
+    # program when none runs; the page asks for its rows and posts its keys.
+    ["POST" "/term/open"] => {
+      if not $TERM_ON { return ("No terminal on this board" | metadata set { merge {'http.response': {status: 404}} }) }
+      terminal start | to json -r | metadata set { merge {'http.response': {headers: {content-type: "application/json"}}} }
+    }
+    ["GET" "/term/win"] => {
+      let w = if $TERM_ON { terminal window $req.query } else { null }
+      if $w == null { return ("No terminal" | metadata set { merge {'http.response': {status: 404}} }) }
+      $w | to json -r | metadata set { merge {'http.response': {headers: {content-type: "application/json" cache-control: "no-store"}}} }
+    }
+    ["POST" "/term/input"] => {
+      if $TERM_ON { terminal input ($raw | into string) | ignore }
       ok
     }
     ["POST" "/proofread"] => {

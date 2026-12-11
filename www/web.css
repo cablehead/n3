@@ -269,3 +269,22 @@ html.fold {
 .undo-note[hidden] { display: none; }
 .undo-note .what { flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .undo-note .act { flex: none; font-size: inherit; padding-right: var(--size-1); border-right: 1px solid var(--neutral-4); }
+
+/* The drop-down terminal (n3 #5693): Ctrl and the backquote slide it down
+   over the top of the board, and away (www/term.js). It is the terminal's own
+   dark, from its palette, the colours its rows name, which the page gets the
+   first time it opens it. */
+.term-drop { position: fixed; inset: 0 0 auto; z-index: var(--zindex-drawer); block-size: 50dvh; padding: var(--size--2) var(--size--1); box-sizing: border-box; background: var(--vt-palette-0); color: var(--vt-palette-7); border-radius: 0 0 var(--border-radius-2) var(--border-radius-2); box-shadow: var(--shadow-4); translate: 0 -100%; visibility: hidden; transition: translate var(--anim-duration-base) var(--anim-ease-standard), visibility 0s linear var(--anim-duration-base); }
+.term-drop.open { translate: none; visibility: visible; transition: translate var(--anim-duration-base) var(--anim-ease-standard); }
+@media (prefers-reduced-motion: reduce) { .term-drop, .term-drop.open { transition: none; } }
+/* The system's own monospace, not --font-mono: that leads with Inconsolata,
+   which the board loads without its box-drawing glyphs, and nu's tables
+   came apart in it. The font's own line height leaves no seam between rows. */
+n3-term { display: block; position: relative; block-size: 100%; overflow: hidden; font-family: ui-monospace, Menlo, monospace; font-size: var(--font-size--1); line-height: normal; }
+n3-term .scroll { position: relative; block-size: 100%; overflow: hidden auto; overflow-anchor: none; }
+n3-term .win { position: absolute; inset: 0 0 auto; }
+n3-term .win a[href] { color: inherit; }
+n3-term .cursor { position: absolute; background: var(--vt-palette-7); opacity: var(--anim-opacity-muted); pointer-events: none; }
+n3-term .compose { position: absolute; inset: 0 auto auto 0; inline-size: 0; block-size: 0; padding: 0; border: 0; opacity: 0; resize: none; }
+n3-term.ended .win { opacity: var(--anim-opacity-muted); }
+n3-term .ended-note { position: absolute; inset: auto 0 0; margin: 0; padding: var(--size--2) var(--size--1); font-family: var(--font-sans); background: var(--neutral-12); color: var(--neutral-12-on); }

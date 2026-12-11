@@ -55,9 +55,11 @@ def launch(store, log, port=None):
     # and every check would fail against its old code (n3 #4074, #4139)
     held = subprocess.run(["lsof", "-nP", f"-iTCP:{port}", "-sTCP:LISTEN", "-t"], capture_output=True, text=True).stdout.split()
     if held: raise RuntimeError(f"port {port} is already held, by pid {', '.join(held)}: a copy an earlier run left?")
-    p = subprocess.Popen([HTTP_NU, "--datastar", "--services", "--log-format", "jsonl", "--store", store, f"127.0.0.1:{port}", "serve.nu"],
+    # the drop-down terminal's plugin, where this host has it (engine.nu's settings)
+    plugin = ["--plugin", os.environ["N3_GHOSTTY"]] if os.environ.get("N3_GHOSTTY") else []
+    p = subprocess.Popen([HTTP_NU, "--datastar", "--services", "--log-format", "jsonl", *plugin, "--store", store, f"127.0.0.1:{port}", "serve.nu"],
                          cwd=N3, stdout=open(log, "w"), stderr=subprocess.STDOUT,
-                         env={**os.environ, "N3_LOCAL": LOCAL, "N3_NAMER": os.path.join(N3, "tests", "namer.sh"), "N3_REC": os.path.join(N3, "tests", "rec.sh"), "N3_HAIKU": os.path.join(N3, "tests", "haiku.sh"), **({"N3_MERMAID": mermaid_drawer()} if mermaid_drawer() else {})})
+                         env={**os.environ, "N3_LOCAL": LOCAL, "N3_TERMINAL": "nu --no-config-file --no-history", "N3_NAMER": os.path.join(N3, "tests", "namer.sh"), "N3_REC": os.path.join(N3, "tests", "rec.sh"), "N3_HAIKU": os.path.join(N3, "tests", "haiku.sh"), **({"N3_MERMAID": mermaid_drawer()} if mermaid_drawer() else {})})
     p.port, p.log, STORES[port] = port, log, store
     LOGS[log] = (port, getattr(NOW, "check", None))
     return p
@@ -3310,6 +3312,63 @@ def inventory_touched(touched, whole):
 CHECKS["inventory.touched"] = inventory_touched
 
 
+def term_drop(b, port):
+    # the drop-down terminal (n3 #5693), on a board that loaded
+    # nu_plugin_ghostty: launch() passes it where this host has it, and a
+    # host without it lists this check in local/contract-skip
+    t = request(port, "A thread under the terminal.")
+    pg = page(b, port, f"#col-{t}")
+    assert pg.evaluate("!!document.getElementById('term-drop')"), "the board has no drop-down terminal: did it load nu_plugin_ghostty (N3_GHOSTTY)?"
+    shown = "getComputedStyle(document.getElementById('term-drop')).visibility === 'visible'"
+    rows = "document.querySelector('#term-drop n3-term .win')?.innerText || ''"
+    assert not pg.evaluate(shown), "the terminal shows before it is opened"
+    # count the ticks the page's stream hands the page
+    pg.evaluate("() => { const f = window.n3TermTick; window.ticks = 0; window.n3TermTick = (s) => { window.ticks++; f(s); }; }")
+    pg.keyboard.press("Control+Backquote")
+    until(lambda: pg.evaluate(shown), "Ctrl and the backquote don't open the terminal")
+    until(lambda: "Nushell" in pg.evaluate(rows), "the terminal doesn't show nu's banner", timeout=15)
+    # what is typed reaches nu, and its answer comes back, as rows the page
+    # asks for when a tick comes on its stream
+    pg.keyboard.type("expr 2 + 40"); pg.keyboard.press("Enter")
+    until(lambda: re.search(r"^42\s*$", pg.evaluate(rows), re.M), "what was typed didn't reach the terminal, or its answer didn't come back", timeout=10)
+    assert pg.evaluate("window.ticks") > 0, "the terminal's rows came back with no tick on the page's stream"
+    # a backquote alone goes to the terminal, which stays open
+    pg.keyboard.type("`")
+    until(lambda: "`" in pg.evaluate(rows), "a backquote typed alone didn't reach the terminal")
+    assert pg.evaluate(shown), "a backquote typed alone closed the terminal"
+    pg.keyboard.press("Backspace")
+    # every page shows the same terminal
+    pg2 = page(b, port, f"#col-{t}")
+    pg2.keyboard.press("Control+Backquote")
+    until(lambda: re.search(r"^42\s*$", pg2.evaluate(rows), re.M), "a second page doesn't show the same terminal", timeout=10)
+    pg2.close()
+    # closed, it keeps running, and the stream sends no ticks
+    pg.keyboard.press("Control+Backquote")
+    until(lambda: not pg.evaluate(shown), "Ctrl and the backquote don't close the terminal")
+    pg.wait_for_timeout(600)
+    n = pg.evaluate("window.ticks")
+    http(port, "/term/input", {"t": "text", "s": "expr 3 + 4\r"})
+    pg.wait_for_timeout(1500)
+    assert pg.evaluate("window.ticks") == n, "the page's stream sent the terminal's ticks while it was closed"
+    pg.keyboard.press("Control+Backquote")
+    until(lambda: re.search(r"^7\s*$", pg.evaluate(rows), re.M), "the terminal didn't run what it was sent while it was closed", timeout=10)
+    # once its program ends, the next opening starts a new one
+    pg.keyboard.type("exit"); pg.keyboard.press("Enter")
+    until(lambda: pg.evaluate("!!document.querySelector('#term-drop n3-term.ended .ended-note')"), "the terminal doesn't say its program ended", timeout=10)
+    pg.keyboard.press("Control+Backquote")
+    until(lambda: not pg.evaluate(shown), "Ctrl and the backquote don't close an ended terminal")
+    pg.keyboard.press("Control+Backquote")
+    fresh = lambda: pg.evaluate("!!document.querySelector('#term-drop n3-term:not(.ended)')") and "Nushell" in pg.evaluate(rows) and not re.search(r"^7\s*$", pg.evaluate(rows), re.M)
+    try: until(fresh, "", timeout=15)
+    except AssertionError:
+        cls, last = pg.evaluate("document.querySelector('#term-drop n3-term')?.className"), pg.evaluate(rows).strip()[-160:]
+        raise AssertionError(f"opening the terminal after its program ended doesn't start a new one: its class is {cls!r}, its last rows {last!r}")
+    pg.close()
+
+
+CHECKS["term.drop"] = term_drop
+
+
 def main():
     promises = json.load(open(os.path.join(N3, "contract.json")))["promises"]
     missing = [p["id"] for p in promises if p["id"] not in CHECKS]
@@ -3319,10 +3378,12 @@ def main():
     if os.environ.get("N3_ONLY"): promises = [p for p in promises if p["id"] in os.environ["N3_ONLY"].split(",")]
     # A check needs what its promise names (needs), and a host without it
     # skips the check: video plays in WebKit only with a gpu, which a Mac
-    # always has and a Linux host has when /dev/dri gives it one. The skipped
+    # always has and a Linux host has when /dev/dri gives it one, and the
+    # drop-down terminal needs nu_plugin_ghostty (N3_GHOSTTY). The skipped
     # go to WORK/skipped.json, which engine contract tells the host's board
     # of, once (n3 #5705).
-    has = {"gpu": sys.platform == "darwin" or bool(glob.glob("/dev/dri/renderD*"))}
+    has = {"gpu": sys.platform == "darwin" or bool(glob.glob("/dev/dri/renderD*")),
+           "ghostty": bool(os.environ.get("N3_GHOSTTY"))}
     skipped = [dict(p, lacks=[n for n in p.get("needs", []) if not has.get(n)]) for p in promises]
     skipped = [p for p in skipped if p["lacks"]]
     promises = [p for p in promises if p["id"] not in {s["id"] for s in skipped}]

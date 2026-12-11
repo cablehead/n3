@@ -165,7 +165,30 @@ export const CATALOG = [
   {slug: "tabs" title: "tabs" desc: "one tab per document shown, with its open threads counted, then one per thread in no document, by its name; the tab of the column you're in is marked on the board."}
   {slug: "filter" title: "filter" desc: "the top bar's filter: the tags the board shows, and those it hides."}
   {slug: "settings" title: "settings" desc: "settings: one card per section, each setting named on the left with its control on the right, two cards to a row when there's room."}
+  {slug: "terminal" title: "terminal" desc: "the drop-down terminal: Ctrl and the backquote slide it over the top of the board, and away. It runs while it's away, and every page shows the same one."}
 ]
+
+# The drop-down terminal, its rows as nu_plugin_ghostty draws them (one div,
+# each run of colour an inline div naming the palette), and the first colours
+# of that palette, which the page gets when it first opens the terminal.
+def term-sample [--ended]: nothing -> string {
+  let run = {|c, s| $'<div style="display: inline;color: var\(--vt-palette-($c)\);">($s)</div>' }
+  let prompt = $"(do $run 2 '~/notes')(do $run 4 '>') "
+  let rows = [
+    $"($prompt)ls | first 3"
+    "╭───┬──────────┬──────┬───────╮"
+    "│ # │   name   │ type │ size  │"
+    "├───┼──────────┼──────┼───────┤"
+    "│ 0 │ ideas.md │ file │ 812 B │"
+    "│ 1 │ plans    │ dir  │ 160 B │"
+    "│ 2 │ todo.md  │ file │ 1.1 kB│"
+    "╰───┴──────────┴──────┴───────╯"
+    (if $ended { $"($prompt)exit" } else { $'($prompt)<div style="display: inline;background-color: var\(--vt-palette-7\);"> </div>' })
+  ]
+  let note = if $ended { '<p class="ended-note">The program ended. Close the terminal and open it again to start a new one.</p>' } else { "" }
+  $'<div class="term-story" style="--vt-palette-0: #1d1f21; --vt-palette-2: #b5bd68; --vt-palette-4: #81a2be; --vt-palette-7: #c5c8c6;"><div class="term-drop open"><n3-term(if $ended { ' class="ended"' } else { "" })><div class="scroll"><div class="win"><div style="white-space: pre;">($rows | str join "
+")</div></div></div>($note)</n3-term></div></div>'
+}
 
 def ago [min: int]: nothing -> string { (date now) - ($min * 1min) | date to-timezone UTC | format date "%Y-%m-%dT%H:%M:%S%.3fZ" }
 
@@ -517,6 +540,10 @@ export def stories [slug: string]: nothing -> list {
     "send-box" => [
       {label: "a new request: what New (N) opens" html: $'<div class="request-area" (view busy-area designnew)>(view send-box designnew "/followup/900000" "New request")</div>'}
       {label: "a follow-up, as the iPhone's Follow up opens it; on the board, the Actions menu takes a follow-up" html: (view send-box designfu "/followup/900000" "Follow up on this")}
+    ]
+    "terminal" => [
+      {label: "open, at nu's prompt in your home folder; Ctrl and the backquote again slide it away" html: (term-sample)}
+      {label: "its program ended: the last screen stays, and the next opening starts a new one" html: (term-sample --ended)}
     ]
     "settings" => [
       {label: "a panel's settings: a slider, toggles, and a list with its actions" html: (view settings [

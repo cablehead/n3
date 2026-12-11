@@ -39,13 +39,19 @@ export def settings []: nothing -> record {
   let pem = $nu.home-dir | path join .config n3 combined.pem
   let tls = if 'N3_TLS' in $env { $env.N3_TLS } else if ($pem | path exists) { $pem } else { '' }
   let scheme = if ($tls | is-empty) { 'http' } else { 'https' }
+  let local = $env.N3_LOCAL? | default ($here | path join local)
+  # nu_plugin_ghostty, which gives the board its drop-down terminal (n3
+  # #5693), where this host has it: N3_GHOSTTY, or local/nu_plugin_ghostty,
+  # a link to the plugin's build. Empty where there is none.
+  let plugin = $local | path join nu_plugin_ghostty
   {
     here: $here
     port: $port
     store: ($env.N3_STORE? | default ($here | path join store))
     tls: $tls
     url: ($env.N3_URL? | default $"($scheme)://127.0.0.1:($port)")
-    local: ($env.N3_LOCAL? | default ($here | path join local))
+    local: $local
+    ghostty: ($env.N3_GHOSTTY? | default (if ($plugin | path exists) { $plugin } else { '' }))
   }
 }
 
@@ -70,12 +76,13 @@ export def start [] {
   cd $s.here
   let http_nu = which http-nu | get 0?.path | default http-nu
   let tls = if ($s.tls | is-empty) { [] } else { [--tls $s.tls] }
+  let plugin = if ($s.ghostty | is-empty) { [] } else { [--plugin $s.ghostty] }
   # One log, local/server.log, as JSON lines: every request, with its
   # headers, so the user agent tells your devices apart (n3 #4163). A start
   # adds to it.
   # The board is told this host's local folder, where it keeps its snapshot
   # and client log. A board started without N3_LOCAL keeps no snapshot.
-  let pid = with-env {N3_LOCAL: $s.local} { detach $log $http_nu --datastar --services --log-format jsonl ...$tls --store $s.store $"127.0.0.1:($s.port)" serve.nu }
+  let pid = with-env {N3_LOCAL: $s.local} { detach $log $http_nu --datastar --services --log-format jsonl ...$tls ...$plugin --store $s.store $"127.0.0.1:($s.port)" serve.nu }
   $pid | into string | save -f ($s.local | path join server.pid)
   for _ in 1..60 {
     if (answering $s) { print $"n3 on ($s.url), pid ($pid), log ($log)"; return }
@@ -529,7 +536,8 @@ export def contract [] {
   let work = $s.local | path join contract
   mkdir $work
   rm -f ($work | path join skipped.json)
-  let passed = try { ^$py -I ($s.here | path join tests contract.py) $s.here $work; true } catch { false }
+  # The boards it starts load the terminal's plugin when this host has it.
+  let passed = try { with-env {N3_GHOSTTY: $s.ghostty} { ^$py -I ($s.here | path join tests contract.py) $s.here $work }; true } catch { false }
   told $s $work
   if not $passed { error make {msg: "a promise failed: see the FAIL lines above"} }
 }
@@ -544,7 +552,7 @@ def told [s: record, work: string] {
   let kept = $env.N3_SKIPPED? | default ($s.local | path join contract-skipped)
   let old = if ($kept | path exists) { open --raw $kept | lines } else { [] }
   for k in (open $f | where {|k| $k.id not-in $old }) {
-    let text = $"The contract skips ($k.id) on this host: it needs ($k.lacks | each {|n| {gpu: "a GPU"} | get -o $n | default $n } | str join ' and '), which this host lacks. A host with it still checks the promise."
+    let text = $"The contract skips ($k.id) on this host: it needs ($k.lacks | each {|n| {gpu: "a GPU", ghostty: "nu_plugin_ghostty"} | get -o $n | default $n } | str join ' and '), which this host lacks. A host with it still checks the promise."
     try {
       http post --insecure --content-type application/json $"($s.url)/request" {input: $text} | ignore
       $"($k.id)\n" | save --append $kept
@@ -586,7 +594,7 @@ export def update [
     error make {msg: $"($behind) commit\(s\) on GitHub conflict with this host's, in: ($files | str join ', '). Nothing changed here."}
   }
   print $"rebased ($mine) commit\(s\) of this host's onto ($behind) from GitHub; checking the contract"
-  let check = do { cd $wt; with-env {N3_REAL_STORE: $s.store, N3_SKIPPED: ($s.local | path join contract-skipped)} { ^nu -c "use engine.nu; engine contract" } } | complete
+  let check = do { cd $wt; with-env {N3_REAL_STORE: $s.store, N3_SKIPPED: ($s.local | path join contract-skipped), N3_GHOSTTY: $s.ghostty} { ^nu -c "use engine.nu; engine contract" } } | complete
   if $check.exit_code != 0 {
     # The contract's logs are kept before its worktree goes, so the error's
     # "see <log>" still leads to the log (n3 #4268).

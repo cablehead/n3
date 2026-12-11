@@ -125,6 +125,11 @@
 <div id="niri" data-view="{{ view }}" data-around="{{ around }}" data-init="@get('{{ sse }}', {openWhenHidden: true, filterSignals: {include: /^$/}})">{{ live | safe }}</div>
 <div id="niri-keys" hidden role="dialog" aria-label="keyboard shortcuts"></div>
 <footer id="niri-foot" class="board-foot"><div id="niri-menu" hidden><form class="send-box" onsubmit="return false"><div class="send-chips"></div><input placeholder="Type a follow-up, a note, or search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="the menu: a note, or a search"></form><p hidden></p><div class="choices" role="listbox"></div></div><div class="nf-here"><span class="nf-place"></span><div class="undo-note" hidden></div><button type="button" class="act nf-menu">Actions <kbd>⌘</kbd><kbd>U</kbd></button></div></footer>
+{#- The drop-down terminal (n3 #5693), when the board has one: Ctrl and the
+    backquote slide it over the board (www/term.js). Its ticks come as the
+    termtick signal while it shows. -#}
+{% if term %}<div id="term-drop" class="term-drop" data-signals:termtick__ifmissing="''"><span hidden data-effect="window.n3TermTick && window.n3TermTick($termtick)"></span></div>
+<script src="/static/term.js?v={{ rev }}"></script>{% endif %}
 {% endblock %}
 {% block scripts %}
 <script>
@@ -302,9 +307,12 @@
       return all.find((c) => mid < c.offsetLeft + c.offsetWidth)?.dataset.thread || here;
     };
     const tell = () => {
-      const view = box.dataset.view, focus = middle(); if (!view || !focus) return;
+      // term: the page shows the drop-down terminal, whose ticks the stream
+      // then sends, on a board with no columns too (n3 #5693)
+      const term = !!document.querySelector('#term-drop.open');
+      const view = box.dataset.view, focus = middle(); if (!view || (!focus && !term)) return;
       let wide = []; try { wide = JSON.parse(localStorage.getItem('n3-wide') || '[]'); } catch {}
-      const msg = JSON.stringify({focus, wide, f: filterNow()});
+      const msg = JSON.stringify({focus, wide, f: filterNow(), term});
       if (msg === told) return;
       const wait = toldAt + 40 - performance.now();
       clearTimeout(tellT); if (wait > 0) { tellT = setTimeout(tell, wait); return; }
@@ -319,6 +327,7 @@
     // show it.
     const loadedF = filterNow();
     let holdHere = 0;
+    window.n3Tell = tell;
     const opened = window.n3OnOpen; window.n3OnOpen = () => { opened?.(); if (filterNow() !== loadedF) holdHere = performance.now() + 3000; told = ''; tell(); };
     const slid = () => { clearTimeout(slideT); if (slideTo === null) return; slideTo = null; tell(); };
     const sliding = (left) => { slideTo = left; clearTimeout(slideT); slideT = setTimeout(slid, 150); };
