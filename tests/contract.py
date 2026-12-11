@@ -355,6 +355,10 @@ def penstar_actions(b, port):
     pg.click("text=Clear thread"); at(pg, "/", "Clear didn't go back to the list")
     until(lambda: next((c for c in cards(port) if str(c["id"]) == t and c.get("cleared")), None), "Clear on the Penstar didn't clear the thread")
     until(lambda: not (pg.reload(), listed(t))[1], "the list still shows the cleared thread")
+    # the list redraws itself 300 ms after a change, such as the document
+    # made next, and that reload cancelled the goto when it came late (n3
+    # #5705), so the page leaves the list first
+    pg.goto("about:blank")
     s = document(port, "Penstar actions", clips=6)
     pg.goto(f"{home}{s}"); pg.wait_for_selector("#doc")
     pg.keyboard.press("ArrowRight")
@@ -1531,12 +1535,14 @@ def keys_escape(b, port):
     pg = page(b, port, f"#col-{t}")
     hidden = lambda: pg.evaluate("document.getElementById('niri-menu').hidden")
     head = lambda: pg.evaluate("(() => { const p = document.querySelector('#niri-menu > p'); return !p || p.hidden ? '' : p.textContent.trim(); })()")
+    # each key straight after the Escape before it, while the closed menu
+    # still slides away: its box kept the focus till then, and took the key
+    # as typing (n3 #5705)
     for k, says in (("s", "Stash or sleep thread"), ("t", "Tag thread"), ("r", "Recent"), ("/", "Find stack")):
         pg.keyboard.press(k)
         until(lambda: not hidden() and head().startswith(says), f"{k} didn't open its list: {head()!r}")
         pg.keyboard.press("Escape")
         until(hidden, f"Escape didn't close the menu {k} opened at {says}")
-        pg.wait_for_timeout(300)
     pg.click("#filter-add")
     until(lambda: not hidden() and head().startswith("Filter"), f"the filter chip didn't open Filter…: {head()!r}")
     pg.keyboard.press("Escape")

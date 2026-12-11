@@ -848,6 +848,11 @@
       if (menuEl.hidden) return;
       const c = slotCol(); if (c) held = menuEl.scrollTop + room(c);
       menuEl.hidden = true; menuEl.classList.remove('from-chip');
+      // The menu stays drawn while it slides away, and its box kept the
+      // focus till then, so a key pressed then, such as T just after
+      // Escape, was typed into the closed menu instead of opening its list
+      // (n3 #5705).
+      if (menuEl.contains(document.activeElement)) document.activeElement.blur();
       const t = mIn.value; mIn.value = '';
       if (!mode) draftSet(menuFor, t.trim() ? t : '');
       mode = '';
