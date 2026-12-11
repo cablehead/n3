@@ -3291,6 +3291,67 @@ def tally():
     return {c: sorted(t) for c, t in sorted(out.items())}
 
 
+# a stand-in for gh: one open pull request with its checks passed, and its
+# diff of two files
+FAKE_GH = r"""#!/usr/bin/env python3
+import json, sys
+a = sys.argv[1:3]
+if a == ["pr", "view"]:
+    print(json.dumps({"title": "feat: a wombat", "url": "https://github.com/example/zoo/pull/7", "state": "OPEN", "headRefName": "wombat", "baseRefName": "main", "body": "Adds a wombat.", "statusCheckRollup": [{"name": "test", "status": "COMPLETED", "conclusion": "SUCCESS"}], "additions": 3, "deletions": 1}))
+elif a == ["pr", "diff"]:
+    sys.stdout.write("diff --git a/zoo/wombat.rs b/zoo/wombat.rs\n--- a/zoo/wombat.rs\n+++ b/zoo/wombat.rs\n@@ -1 +1,2 @@\n-old\n+new\n+more\ndiff --git a/README.md b/README.md\n--- a/README.md\n+++ b/README.md\n@@ -1 +1,2 @@\n+a wombat\n")
+elif a != ["pr", "checks"]:
+    sys.exit(f"the stand-in gh has no {a}")
+"""
+
+
+def pr_document(b, port):
+    # engine pr makes a pull request's document (n3 #5714): its status, its
+    # description, a treemap of its new lines by file, and a clip for each
+    # file's diff, with the thread that made it; the menu offers its squash
+    # merge, and once one is scheduled, no second
+    t = request(port, "A thread that opened a pull request.")
+    d = os.path.join(WORK, f"pr-{port}"); os.makedirs(os.path.join(d, "bin"), exist_ok=True)
+    gh = os.path.join(d, "bin", "gh"); open(gh, "w").write(FAKE_GH); os.chmod(gh, 0o755)
+    env = {**os.environ, "N3_URL": f"http://127.0.0.1:{port}", "N3_LOCAL": d, "PATH": os.path.join(d, "bin") + os.pathsep + os.environ["PATH"]}
+    def pr(args):
+        r = subprocess.run(["nu", "-c", f"use engine.nu; engine pr example/zoo 7 {args}"], cwd=N3, capture_output=True, text=True, env=env, timeout=120)
+        assert r.returncode == 0, f"engine pr {args} failed: {r.stderr.strip()[-400:]}"
+    pr(f"--thread {t} --try 'on a preview of its branch'")
+    doc = json.load(open(os.path.join(d, "pr.json")))["example/zoo#7"]
+    s = next(x for x in json.loads(http(port, "/stacks.json")) if x["id"] == doc["stack"])
+    assert s["name"] == "zoo #7 feat: a wombat", f"the document is named {s['name']!r}"
+    text = {c["id"]: c["text"] for c in json.loads(http(port, f"/clips.json?only={','.join(map(str, s['clips']))}"))}
+    st, desc, tm, *files = [text[i] for i in s["clips"]]
+    assert s["clips"][:3] == [doc["status"], doc["description"], doc["treemap"]], f"the document's clips are {s['clips']}, not its status, description and treemap first: {doc}"
+    assert '<p data-pr="zoo #7" data-state="open" data-checks="green">' in st and f"Made in [#{t}](/{t})" in st, f"the status clip says {st!r}"
+    assert desc == "Adds a wombat.", f"the description clip says {desc!r}"
+    assert [re.match(r"```diff\ndiff --git a/\S+ b/(\S+)", f).group(1) for f in files] == ["zoo/wombat.rs", "README.md"], f"the file clips are {[f[:40] for f in files]}"
+    assert f'"[wombat.rs](/{s["id"]}/{s["clips"][3]})": 2' in tm and f'"[README.md](/{s["id"]}/{s["clips"][4]})": 1' in tm, f"the treemap says {tm!r}"
+    pg = page(b, port, str(s["id"]))
+    until(lambda: "in document zoo #7" in pg.evaluate(f"document.getElementById('nc-{t}')?.innerText || ''"), "the thread that opened the PR doesn't say it is in the PR's document")
+    # the menu's squash merge, with what you typed and without
+    pg.keyboard.press("ControlOrMeta+u"); pg.wait_for_timeout(500); pg.keyboard.type("after the release"); pg.wait_for_timeout(300)
+    ok = pg.evaluate("() => { const r = [...document.querySelectorAll('#niri-menu .choice')].find((e) => e.textContent.trim().startsWith('Squash merge zoo #7 + ')); if (r) r.click(); return !!r; }")
+    assert ok, "the menu offers no squash merge with what you typed"
+    until(lambda: any(c["text"] == "Squash merge zoo #7, after the release" for c in cards(port)), "the squash merge with what you typed sent no task")
+    pg.keyboard.press("Escape"); pg.wait_for_timeout(300)
+    menu_click(pg, "Squash merge zoo #7")
+    until(lambda: any(c["text"] == "Squash merge zoo #7" for c in cards(port)), "the squash merge sent no task")
+    pg.close()
+    pr("--schedule 'merges when its checks pass'")
+    st = json.loads(http(port, f"/clips.json?only={doc['status']}"))[0]["text"]
+    assert "data-scheduled" in st and "merges when its checks pass" in st, f"the scheduled merge isn't on the status clip: {st!r}"
+    pg = page(b, port, str(s["id"]))
+    pg.keyboard.press("ControlOrMeta+u"); pg.wait_for_timeout(500)
+    rows = pg.evaluate("[...document.querySelectorAll('#niri-menu .choice')].map((e) => e.textContent.trim())")
+    assert not any(r.startswith("Squash merge") for r in rows), f"the menu offers a second merge once one is scheduled: {rows}"
+    pg.close()
+
+
+CHECKS["pr.document"] = pr_document
+
+
 def inventory_touched(touched, whole):
     # Every item of the board's inventory (tests/inventory.py) is touched by
     # some check, or is on contract.json's list of what no check touches yet.

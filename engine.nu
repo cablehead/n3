@@ -13,6 +13,7 @@
 #   engine spawn          start a long-running process on the engine's list
 #   engine stop <pid>     stop a process on that list, if the pid still runs it
 #   engine procs          the list, and whether each is still running
+#   engine pr <repo> <n>  a pull request's document: its status, description, treemap and diffs
 #   engine contract       check every promise in contract.json, before a commit
 #   engine update [br]    land a branch, and what other hosts pushed: checked, vetted, then pushed
 #   engine vet [range]    what a push would leak: paths, Stardust, deny list, board text, media, gitleaks, Haiku
@@ -522,6 +523,220 @@ export def clip [
   } else {
     http post --insecure --content-type application/json $"($s.url)/clips" ({text: $text type: (if $html { "html" } else { "Markdown" }) stack: $stack} | merge $src)
   }
+}
+
+# A pull request's document (n3 #329, #2650, #5714): a status clip, with
+# where to try it, the PR's state, its lines and its checks; its
+# description; a treemap of its new lines by file; and a clip for each
+# file's diff, which the treemap's boxes link to. The thread that made the
+# PR goes in it. This host keeps each PR's document in local/pr.json, so a
+# refresh needs only the PR.
+#
+#   engine pr owner/name 213 --thread 405 --try "on a preview of its branch"   make it
+#   engine pr owner/name 213              refresh it, as its checks, description or diff change
+#   engine pr owner/name 213 --watch      wait for its checks to finish, then refresh
+#   engine pr owner/name 213 --schedule "merges when its checks pass"
+#   engine pr owner/name 213 --update 334 --description 336   take on a document made before
+#
+# The status clip's <p data-pr data-state data-checks> is what the board's
+# Cmd+K menu reads to offer its squash merge (n3 #343, #405). A merge waiting
+# on the checks (--schedule) shows on it, and the menu offers no second one
+# (n3 #471), until the PR merges or closes. A refresh rewrites its clips
+# quietly: a file's clip in place, a new one for a file new to the PR, none
+# for a file that left it. A treemap the engine rewrote with words of its own
+# is left alone.
+export def pr [
+  repo: string          # the PR's repository, owner/name
+  number: int           # the PR's number
+  --thread: int         # the thread that made the PR, which goes in its document
+  --try: string         # Markdown for where to try it, which the status leads with
+  --note: string        # a last line for the status
+  --watch               # wait for the PR's checks to finish, then refresh
+  --schedule: string    # a merge waiting on the checks, shown on the status
+  --update: int         # a document made before this host kept it, to take on
+  --description: int    # with --update, that document's description clip
+] {
+  let s = settings
+  let short = $repo | split row / | last
+  let key = $"($repo)#($number)"
+  let book_f = $s.local | path join pr.json
+  let book = if ($book_f | path exists) { open $book_f } else { {} }
+  if $watch {
+    # a PR's checks show up a moment after its push
+    sleep 20sec
+    ^gh pr checks $number -R $repo --watch --interval 60 | complete | ignore
+  }
+  let found = if $update != null { pr-adopt $s $update $short $number $description } else { $book | get -o $key | default {} }
+  let given = {thread: $thread try: $try note: $note scheduled: $schedule} | pr-set
+  let doc = $found | merge $given
+  let v = ^gh pr view $number -R $repo --json title,url,state,headRefName,baseRefName,body,statusCheckRollup,additions,deletions | from json
+  let state = $v.state | str lowercase
+  # a merge waits on the checks only while the PR is open
+  let doc = if $state == open { $doc } else { $doc | reject -o scheduled }
+  let files = ^gh pr diff $number -R $repo | pr-files
+  if ($doc.thread? == null) or ($doc.try? == null) { error make {msg: $"($key) has no document on this host yet: make one with --thread and --try, or take one on with --update"} }
+  let status = pr-status $v $short $number $doc
+  let doc = if $doc.stack? == null { pr-make $s $v $short $number $doc $status $files } else { pr-refresh $s $v $short $number $doc $status $files }
+  $book | upsert $key $doc | save -f $book_f
+  let checks = $v.statusCheckRollup | each {|c| pr-check $c } | where res != "" | group-by res | items {|k, l| $"($l | length) ($k)" } | str join ", "
+  print $"($short) #($number) ($state)(if $checks == '' { '' } else { $', checks: ($checks)' }): document ($doc.stack), status ($doc.status), description ($doc.description? | default 'unknown'), treemap ($doc.treemap? | default 'unknown'), ($files | length) file clips"
+}
+
+# a check's name and where it stands: success, failure, in_progress, queued
+# or pending, from a check run's conclusion or status, or a commit status's
+# state
+def pr-check [c: record]: nothing -> record {
+  let k = $c.conclusion? | default ""
+  let res = if $k != "" { $k } else { $c.status? | default ($c.state? | default "") }
+  {name: ($c.name? | default ($c.context? | default "")) res: ($res | str lowercase)}
+}
+
+def pr-status [v: record, short: string, number: int, doc: record]: nothing -> string {
+  let checks = $v.statusCheckRollup | each {|c| pr-check $c }
+  let passed = $checks | where res == success | get name
+  let failed = $checks | where res == failure | get name
+  let running = $checks | where res in [in_progress queued pending] | get name
+  let state = $v.state | str lowercase
+  let checks_state = if ($failed | is-not-empty) { "failed" } else if ($running | is-not-empty) { "running" } else if ($passed | is-not-empty) { "green" } else { "none" }
+  let st = {open: st-info merged: st-ok closed: st-none} | get $state
+  let badges = [
+    (if ($passed | is-not-empty) { $'<span class="badge st-ok">($passed | length) passed</span>' })
+    (if ($failed | is-not-empty) { $'<span class="badge st-error">($failed | length) failed</span>' })
+    (if ($running | is-not-empty) { $'<span class="badge st-info">($running | length) running</span>' })
+  ] | compact | str join " "
+  let names = [
+    (if ($failed | is-not-empty) { $" Failed: ($failed | str join ', ')." })
+    (if ($running | is-not-empty) { $" Running: ($running | str join ', ')." })
+  ] | compact | str join ""
+  let waiting = if $doc.scheduled? == null { "" } else { $' <span class="badge st-info">($doc.scheduled)</span>' }
+  let sched = if $doc.scheduled? == null { "" } else { " data-scheduled" }
+  [
+    $"**[($short) PR #($number)]\(($v.url)\): ($v.title)**" ""
+    $"Try it: ($doc.try)" ""
+    $'<p data-pr="($short) #($number)" data-state="($state)" data-checks="($checks_state)"($sched)><span class="badge ($st)">($state)</span> <span class="added">+($v.additions)</span> <span class="removed">&minus;($v.deletions)</span>($waiting)</p>' ""
+    $"- Checks: ($badges)($names)"
+    $"- Branch: `($v.headRefName)`, into `($v.baseRefName)`"
+    $"- Made in [#($doc.thread)]\(/($doc.thread)\)"
+    ...(if ($doc.note? | default "") == "" { [] } else { [$"- ($doc.note)"] })
+  ] | str join "\n"
+}
+
+# the diff, a piece for each file, keyed by its path after the change
+def pr-files []: string -> list<record<path: string, added: int, text: string>> {
+  let ls = $in | split row "\n"
+  let starts = $ls | enumerate | where {|l| $l.item | str starts-with "diff --git " } | get index
+  $starts | enumerate | each {|st|
+    let piece = $ls | slice $st.item..<($starts | get -o ($st.index + 1) | default ($ls | length)) | str join "\n" | str trim --right
+    let m = $piece | parse -r '^diff --git a/(?<a>\S+) b/(?<b>\S+)' | get 0?
+    if $m != null {
+      let added = $piece | lines | where {|l| ($l | str starts-with "+") and not ($l | str starts-with "+++") } | length
+      {path: $m.b added: $added text: $"```diff\n($piece)\n```"}
+    }
+  } | compact
+}
+
+# the treemap of new lines: a section for each top folder (the repository's
+# name for files at its top), a box for each file in it, named as a link to
+# that file's clip
+const PR_TREEMAP = "## New lines by file\n\n```mermaid\ntreemap-beta\n"
+def pr-treemap [stack: int, ids: list<record<path: string, id: int>>, files: list, short: string]: nothing -> string {
+  let boxes = $files | where added > 0 | each {|f|
+    let top = $f.path | split row / | first
+    $f | insert sec (if ($f.path | str contains /) { $top } else { $short }) | insert base ($f.path | path basename)
+  }
+  let body = $boxes | group-by sec | items {|sec, items|
+    let lines = $items | each {|f|
+      let name = if ($items | where base == $f.base | length) == 1 { $f.base } else { $f.path | str replace -r '^[^/]*/' '' | if $in == "" { $f.path } else { $in } }
+      let id = $ids | where path == $f.path | get 0.id
+      $"    \"[($name)]\(/($stack)/($id)\)\": ($f.added)\n"
+    } | str join ""
+    $"\"($sec)\"\n($lines)"
+  } | str join ""
+  $"($PR_TREEMAP)($body)```"
+}
+
+def pr-post [s: record, path: string, body: record]: nothing -> any {
+  let r = http post --insecure --content-type application/json $"($s.url)($path)" $body
+  if ($r | describe) == "string" and ($r | str starts-with "{") { $r | from json } else { $r }
+}
+
+# a new clip's id
+def pr-clip [s: record, body: record]: nothing -> int { (pr-post $s /clips $body).id | into int }
+
+def pr-get [s: record, path: string]: nothing -> any {
+  let r = http get --insecure $"($s.url)($path)"
+  if ($r | describe) == "string" { $r | from json } else { $r }
+}
+
+def pr-make [s: record, v: record, short: string, number: int, doc: record, status: string, files: list]: nothing -> record {
+  let src = $doc.thread
+  # the status clip draws its badges as HTML
+  let st = (pr-clip $s {text: $status source: $src type: html})
+  let desc = (pr-clip $s {text: $v.body source: $src type: Markdown})
+  let ids = $files | each {|f| {path: $f.path id: (pr-clip $s {text: $f.text source: $src})} }
+  let stack = (pr-post $s /stacks {name: $"($short) #($number) ($v.title)" clips: ([$st $desc] ++ $ids.id) task: $src}).id | into int
+  let tm = (pr-clip $s {text: (pr-treemap $stack $ids $files $short) source: $src})
+  pr-post $s $"/stacks/($stack)" {clips: ([$st $desc $tm] ++ $ids.id)} | ignore
+  pr-post $s $"/tasks/($src)" {stack: $stack} | ignore
+  $doc | merge {stack: $stack status: $st description: $desc treemap: $tm}
+}
+
+def pr-refresh [s: record, v: record, short: string, number: int, doc: record, status: string, files: list]: nothing -> record {
+  let src = $doc.thread
+  let stack = pr-get $s /stacks.json | where id == $doc.stack | get 0
+  let order = $stack.clips
+  let have = if ($order | is-empty) { [] } else { pr-get $s $"/clips.json?only=($order | str join ',')" | select id text }
+  let text_of = {|id| $have | where id == $id | get 0?.text | default "" }
+  let rewrite = {|id, text| if (do $text_of $id) != $text { pr-post $s $"/clips/($id)" {clip_text: $text source: $src quiet: true} | ignore } }
+  do $rewrite $doc.status $status
+  if $doc.description? != null { do $rewrite $doc.description $v.body }
+  let name = $"($short) #($number) ($v.title)"
+  if $stack.name != $name { pr-post $s $"/stacks/($doc.stack)" {name: $name} | ignore }
+  # a clip holding one file's diff, by its path
+  let diffs = {|t| if ($t | str starts-with "```diff\n") { $t | lines | where {|l| $l | str starts-with "diff --git " } | length } else { 0 } }
+  let by_path = $have | where {|c| (do $diffs $c.text) == 1 } | each {|c| {path: ($c.text | parse -r '^```diff\ndiff --git a/\S+ b/(?<p>\S+)' | get 0.p) id: $c.id} }
+  let ids = $files | each {|f|
+    let had = $by_path | where path == $f.path | get 0?.id
+    if $had == null { {path: $f.path id: (pr-clip $s {text: $f.text source: $src})} } else { do $rewrite $had $f.text; {path: $f.path id: $had} }
+  }
+  # the clips that aren't a file's diff keep their order, and the files
+  # follow in the diff's order; a clip for the whole diff, made before there
+  # was one for each file, goes
+  let keep = $order | where {|id| (do $diffs (do $text_of $id)) == 0 }
+  let tm = $doc.treemap? | default ($keep | where {|id| let t = do $text_of $id; ($t | str starts-with "## New lines by file") and ($t | str contains "```mermaid\ntreemap-beta") } | get 0?)
+  let fresh = pr-treemap $doc.stack $ids $files $short
+  let generated = {|t| ($t | str starts-with $PR_TREEMAP) and ($t | str ends-with "```") and ($t | split row "```" | length) == 3 }
+  let tm_now = if $tm != null and $tm in $keep { $tm } else { null }
+  let made = if $tm_now == null { (pr-clip $s {text: $fresh source: $src}) } else { $tm_now }
+  let keep = if $tm_now != null { $keep } else {
+    let at = $keep | enumerate | where item == ($doc.description? | default (-1)) | get 0?.index
+    $keep | insert (if $at == null { $keep | length } else { $at + 1 }) $made
+  }
+  if $tm_now != null and (do $generated (do $text_of $tm_now)) { do $rewrite $tm_now $fresh }
+  if ($keep ++ $ids.id) != $order { pr-post $s $"/stacks/($doc.stack)" {clips: ($keep ++ $ids.id)} | ignore }
+  $doc | merge {treemap: $made}
+}
+
+# a document made by hand or before this host kept one: its status clip, the
+# one that names the PR, says where to try it, the thread and the last line
+def pr-adopt [s: record, stack: int, short: string, number: int, description: any]: nothing -> record {
+  let order = pr-get $s /stacks.json | where id == $stack | get 0.clips
+  let clips = pr-get $s $"/clips.json?only=($order | str join ',')"
+  let st = $clips | where {|c| $c.text | str contains $'<p data-pr="($short) #($number)"' } | get 0?
+  if $st == null { error make {msg: $"document ($stack) has no status clip for ($short) #($number)"} }
+  let ls = $st.text | lines
+  let made = $ls | enumerate | where {|l| $l.item | str starts-with "- Made in " } | get 0?.index
+  let note = if $made == null { null } else { $ls | get -o ($made + 1) | default "" | if ($in | str starts-with "- ") { $in | str substring 2.. } else { null } }
+  {
+    stack: $stack status: $st.id description: $description thread: $st.source?
+    try: ($ls | where {|l| $l | str starts-with "Try it: " } | get 0? | default "" | str replace "Try it: " "")
+    note: $note
+  } | pr-set
+}
+
+# a record without its empty fields
+def pr-set []: record -> record {
+  $in | items {|k, v| {k: $k v: $v} } | where v != null | reduce -f {} {|f, r| $r | insert $f.k $f.v }
 }
 
 # tests/contract.py checks each promise in WebKit on throwaway boards with

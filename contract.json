@@ -124,6 +124,7 @@
     {"id": "real.store", "says": "the board draws from a copy of the real store, a new /sse connection gets its columns, and a new thread is drawn"},
     {"id": "real.apart", "says": "a board keeps its snapshot, its saved drawing of the columns, in the local folder its starter names; a copy of the real store keeps its own in the contract's folder, and no board the contract starts writes the live board's, though a copy shares the live store's first event, which names it"},
     {"id": "term.drop", "needs": ["ghostty"], "says": "on a board that loaded nu_plugin_ghostty, Ctrl and the backquote slide a terminal down over the board and away; it runs nu, a backquote alone goes to it, what is typed reaches it and its rows come back on the page's own stream, which sends them only while the terminal shows; it keeps running while closed, every page shows the same one, and once its program ends the next opening starts a new one"},
+    {"id": "pr.document", "says": "engine pr makes a pull request's document, with its status, description, a treemap of its new lines by file and a clip for each file's diff, and the thread that made it; the Actions menu on it offers Squash merge, with what you typed or without, and once a merge is scheduled for when its checks pass, offers no second one"},
     {"id": "inventory.touched", "says": "every request the server answers, every kind of event the store keeps, every engine command, every row of the Actions menu and every key the ? list shows, each read from the code (tests/inventory.py), is touched by some check in a run of the whole contract, or is on untouched, the list below of what no check touches yet"}
   ],
   "untouched": [
@@ -161,8 +162,6 @@
     "row: Find stack: a column, before you type",
     "row: One of the thread's own buttons, such as Wake",
     "row: Sleep…",
-    "row: Squash merge a PR, with what you typed",
-    "row: Squash merge a PR",
     "row: Edit",
     "row: Copy",
     "row: Fork",
