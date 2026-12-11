@@ -1,5 +1,5 @@
 {#- The request box, at the top of every page (base.html). It stays open
     (sf-open) while it holds text or images (n2 #2504), read from its
     signals, so a send that empties it folds it (n2 #3400). -#}
-<div class="request-area" {{ request_area | safe }} data-class:sf-open="$input.trim() !== '' || $input_images !== ''" data-signals:sent_tokens__ifmissing="''" data-effect="$input_token && $sent_tokens.includes(' ' + $input_token + ' ') && ($input = '', $input_images = '', $input_busy = false, $input_token = '')">
+<div class="request-area" {{ request_area | safe }} data-class:sf-open="$input.trim() !== '' || $input_images !== ''">
 {{ request_box | safe }}</div>

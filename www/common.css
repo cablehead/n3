@@ -192,13 +192,9 @@ main :is(p, li, dd, dt, blockquote, h1, h2, h3, h4) { max-width: 99ch; }
 .card.old-version > .text .ver-note { color: var(--neutral-1-dim); font-size: var(--font-size--1); }
 .card.old-version > .text .ver-changes { margin-top: var(--size-0); }
 .card.old-version > .text .ver-changes summary { cursor: pointer; color: var(--neutral-1-dim); font-size: var(--font-size--1); }
-.followup-box { margin: 6px 0 0 var(--size-3); font-size: var(--font-size--1); }
-/* An ask's row of actions sits as a finished thread's follow-up row does, so
-   both rows sit alike (n2 #7755). */
+/* A thread's own buttons, in a row under its last card. */
 .sv-thread-acts > .foot-acts { margin: 6px 0 0; }
-.followup-box summary { cursor: pointer; color: var(--neutral-1-dim); width: fit-content; }
-.followup-box summary .act + .act, .sv-thread-acts > p > .act + .act { margin-left: var(--size-0); }
-.followup-box .send-box { margin-top: 6px; }
+.sv-thread-acts > p > .act + .act { margin-left: var(--size-0); }
 
 .head-right { display: inline-flex; gap: 10px; align-items: baseline; }
 .thread { scroll-margin-top: var(--size-2); }

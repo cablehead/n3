@@ -5,16 +5,14 @@ const HERE = path self .
 
 export def esc-html []: string -> string { str replace -a '&' '&amp;' | str replace -a '<' '&lt;' | str replace -a '>' '&gt;' | str replace -a '"' '&quot;' }
 
-export def send-box [sig: string, url: string, placeholder: string, --token, --label: string = "Send", --area]: nothing -> string {
+export def send-box [sig: string, url: string, placeholder: string, --label: string = "Send", --area]: nothing -> string {
   let busy = $"($sig)_busy"
-  let post = "@post('" + $url + "')"
-  let submit = if $token { "$" + $sig + ".trim() && ($" + $sig + "_token = Math.random().toString(36).slice(2), $" + $busy + " = true, " + $post + ")" } else { "$" + $sig + ".trim() && ($" + $busy + " = true, " + $post + ")" }
-  let token_def = if $token { $" data-signals:($sig)_token__ifmissing=\"''\"" } else { "" }
+  let submit = "$" + $sig + ".trim() && ($" + $busy + " = true, @post('" + $url + "'))"
   let images = $"($sig)_images"
   let chips = $"<div class=\"send-chips\" data-ignore-morph data-effect=\"$($images) === '' && el.dispatchEvent\(new CustomEvent\('n3-chips-clear', {bubbles: true}\)\)\"></div><input type=\"hidden\" data-bind:($images)>"
   let words = $"data-bind:($sig) data-attr:disabled=\"$($busy)\" autocapitalize=\"off\" autocorrect=\"off\" autocomplete=\"off\" placeholder=\"($placeholder)\" aria-label=\"($placeholder)\""
   let field = if $area { $"<textarea ($words)></textarea>" } else { $"<input ($words)>" }
-  $"<form class=\"send-box\" data-signals:($sig)__ifmissing=\"''\" data-signals:($images)__ifmissing=\"''\"($token_def) data-on:submit=\"($submit)\">($chips)($field)<button type=\"submit\" data-attr:disabled=\"$($busy)\">($label)</button></form>"
+  $"<form class=\"send-box\" data-signals:($sig)__ifmissing=\"''\" data-signals:($images)__ifmissing=\"''\" data-on:submit=\"($submit)\">($chips)($field)<button type=\"submit\" data-attr:disabled=\"$($busy)\">($label)</button></form>"
 }
 export def busy-area [...sigs: string]: nothing -> string {
   let defs = $sigs | each {|s| $"data-signals:($s)_busy=\"false\"" } | str join " "
@@ -27,7 +25,7 @@ def reset-signals [values: record]: nothing -> string {
 }
 def act [label: string, --on: string, --show: string, --prevent]: nothing -> string {
   let show_attr = if $show == null { "" } else { $" data-show=\"($show)\"" }
-  if $on != null { $"<button type=\"button\" class=\"act\"($show_attr) data-on:click(if $prevent { '__prevent' } else { '' })=\"($on)\">($label)</button>" } else { $"<span class=\"act\">($label)</span>" }
+  $"<button type=\"button\" class=\"act\"($show_attr) data-on:click(if $prevent { '__prevent' } else { '' })=\"($on)\">($label)</button>"
 }
 def ms-of [at: string]: nothing -> int { try { $at | into datetime | into int | $in // 1000000 } catch { 0 } }
 export def ago-text [ms: int]: nothing -> string {
@@ -140,7 +138,6 @@ def card-view [c: record, edit?: record]: nothing -> record {
     picked: ($c.answer | split row "\n" | first) note: ($c.answer | split row "\n" | skip 1 | str join "\n" | str trim)
   }
   | merge (if ($c.focus? | default "") != "" { focus-from $c } else { sent-from $c.page })
-  | if ($c.choices | is-not-empty) and $c.answer == "" { merge {area: (busy-area $"ans($c.id)") reply_box: (send-box $"ans($c.id)" $"/answer/($c.id)" "Add a note, or say something else")} } else if ($c.choices | is-not-empty) { merge {area: (reset-signals {$"ans($c.id)": "" $"ans($c.id)_images": "" $"ans($c.id)_busy": false $"pick($c.id)": -1})} } else { $in }
   | if $c.text == "" and $c.from? != null { insert noun fork } else if $edit != null { insert edit $edit } else { $in }
 }
 
@@ -199,15 +196,13 @@ export def threads [--all, --only: list<string>]: record -> list {
       lane: $t.lane asleep: $t.asleep asleep_ask: ($t.asleep and $t.ask_lane == needs) class: "" class_line: "" stacks: (stacks-of $b $t.request) stack: (stacks-of $b $t.request | str join " ")
       stack_links: (stacks-of $b $t.request | each {|k| let n = $k | str substring 1..; {id: $n name: ($b.stacks | get -o $n | get -o name | default $k)} })
       since_ms: $ms
-      area: (if $finished or $asking or $moving { [(busy-area $"fu($id)" $"sleep($id)" $"wake($id)") (reset-signals {$"wake($id)_busy": false $"sleep($id)_open": false})] | str join " " } else { reset-signals {$"fu($id)": "" $"fu($id)_images": "" $"fu($id)_busy": false} })
-      followup_box: (if $finished or $moving { send-box $"fu($id)" $"/followup/($id)" "Follow up on this" } else { "" })
+      area: (if $finished or $asking { [(busy-area $"sleep($id)" $"wake($id)") (reset-signals {$"wake($id)_busy": false $"sleep($id)_open": false})] | str join " " } else { "" })
       acts: (if $finished or $asking { {
-        foot_follow: (if $finished { act "follow up" } else { "" })
         # It names its action, and the page's one list of actions runs it (n3
         # #1167).
         foot_clear: "<button type=\"button\" class=\"act\" data-action=\"clear\">clear</button>"
         foot_sleep: (if $t.asleep { act "wake" --show $"!$wake($id)_busy" --on $"$wake($id)_busy = true; @post\('/tag?target=($id)&tag=stashed&on=false'\)" --prevent } else { [(act "sleep" --on $"$sleep($id)_open = !$sleep($id)_open" --prevent) (do $at morning "until morning") (do $at monday "until Monday") (do $at hours "for 2 hours")] | str join "" })
-      } } else if $moving { {foot_follow: (act "follow up")} } else { {} })
+      } } else { {} })
     }
   }
 }

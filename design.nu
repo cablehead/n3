@@ -478,7 +478,7 @@ export def stories [slug: string]: nothing -> list {
     ]
     "send-box" => [
       {label: "a new request: what New (N) opens" html: $'<div class="request-area" (view busy-area designnew)>(view send-box designnew "/followup/900000" "New request")</div>'}
-      {label: "a follow-up, under a finished thread" html: (view send-box designfu "/followup/900000" "Follow up on this")}
+      {label: "a follow-up, as the iPhone's Follow up opens it; on the board, the Actions menu takes a follow-up" html: (view send-box designfu "/followup/900000" "Follow up on this")}
     ]
     "settings" => [
       {label: "a panel's settings: a slider, toggles, and a list with its actions" html: (view settings [

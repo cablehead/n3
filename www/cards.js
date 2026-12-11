@@ -63,6 +63,28 @@
     zoom(el);
   });
 })();
+// A choice on an open ask answers it with a post to its own address (n3
+// #2825): the pick, and a note and pictures where the ask has a box of its
+// own, as the iPhone's do. The board's asks have none; its Actions menu
+// answers with what you typed there, through n3Answer. The card greys at
+// once, until the stream brings the answered ask.
+window.n3Answer = (choice, note = '', images = '') => {
+  const card = choice.closest('.card'), id = card?.id.replace(/^c-/, '');
+  if (!id || card.classList.contains('busy')) return Promise.resolve(null);
+  choice.classList.add('picked'); card.classList.add('busy');
+  for (const x of card.querySelectorAll(':scope > .choices > .choice')) x.setAttribute('aria-disabled', 'true');
+  for (const x of card.querySelectorAll(':scope > form.send-box :is(input, textarea, button)')) x.disabled = true;
+  return fetch(choice.dataset.answer, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({[`ans${id}`]: note, [`ans${id}_images`]: images})});
+};
+document.addEventListener('click', (e) => {
+  const ch = e.target.closest?.('.choice[data-answer]');
+  if (!ch || !getSelection().isCollapsed) return;
+  const box = ch.closest('.card')?.querySelector(':scope > form.send-box');
+  window.n3Answer(ch, box?.querySelector('input:not([type=hidden]), textarea')?.value.trim() || '', box?.querySelector('input[type=hidden]')?.value || '');
+});
+document.addEventListener('keydown', (e) => {
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('.choice[data-answer]')) { e.preventDefault(); e.target.click(); }
+});
 
 // Sleep's three times (n2 #7445, #12494) are worked out from this browser's
 // clock, and the server stores the instant and these words for it, in your

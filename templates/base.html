@@ -164,14 +164,6 @@
       const form = list[next++ % list.length];
       if (typeof form === 'string') { window.n3MenuWith?.(form); return; }
       if (form.closest('#niri-menu')) { if (form.closest('#niri-menu').hidden) window.n3Actions?.(); return; }
-      // The board keeps a thread's follow-up box and an ask's note box
-      // hidden, so the click goes to the box's column and opens the menu
-      // with its text, where the menu sends it (n3 #353).
-      const inp = form.querySelector('input:not([type=hidden])'), col = form.closest('.niri-col');
-      if (!inp.getClientRects().length && col && window.n3MenuWith) {
-        const t = inp.value; inp.value = ''; inp.dispatchEvent(new Event('input', {bubbles: true}));
-        window.n3MenuWith(col.dataset.thread, t); return;
-      }
       for (let d = form.closest('details'); d; d = d.parentElement.closest('details')) d.open = true;
       form.scrollIntoView({block: 'center', behavior: 'smooth'});
       form.querySelector('input:not([type=hidden])').focus({preventScroll: true});
@@ -410,11 +402,6 @@
       bar(); roomy.addEventListener('change', bar);
       document.addEventListener('click', (e) => { if (settings.open && !settings.contains(e.target)) settings.open = false; });
     }
-    document.addEventListener('toggle', (e) => {
-      if (!e.target.matches?.('.followup-box') || !e.target.open) return;
-      const box = e.target.querySelector('input:not([type=hidden])');
-      if (box) { box.focus({preventScroll: true}); box.scrollIntoView({block: 'nearest', behavior: 'smooth'}); }
-    }, true);
     const input = () => area?.querySelector('.send-box input:not([type=hidden])');
     const mod = /Mac|iPhone|iPad/.test(navigator.platform) ? '\u2318' : 'Ctrl';
     window.n3New = () => { area?.classList.add('new-open'); input()?.focus(); };
@@ -463,14 +450,6 @@
       draw(now) { const v = text(Math.max(0, Math.floor((now - Number(this.dataset.ms)) / 1000))); if (this.textContent !== v) this.textContent = v; }
     }
     customElements.define('n3-ago', Ago);
-    document.addEventListener('click', (e) => {
-      const a = e.target.closest('a[href^="#fu-"]');
-      if (!a) return;
-      const box = document.getElementById(a.getAttribute('href').slice(1));
-      if (!box) return;
-      box.open = true;
-      setTimeout(() => box.querySelector('input')?.focus(), 0);
-    });
   })();
   // Keep your place when a live update changes what is above you. Safari's
   // own scroll anchoring didn't hold on a document whose diff view the

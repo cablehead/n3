@@ -1507,6 +1507,61 @@ def paste_menu(b, port):
     pg.close()
 
 
+
+PASTE_PNG = """() => { const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='), c => c.charCodeAt(0)); const dt = new DataTransfer(); dt.items.add(new File([png], 'image.png', {type: 'image/png'})); document.querySelector('#niri-menu input:not([type=hidden])').dispatchEvent(new ClipboardEvent('paste', {clipboardData: dt, bubbles: true, cancelable: true})); }"""
+
+
+def box_one(b, port):
+    # The Actions menu is the board's one box for its columns (n3 #2825): no
+    # column holds a box or signals of its own, and what the menu sends
+    # posts to the column's own address, with the pictures pasted on that
+    # column, which wait with its draft until sent.
+    a = request(port, "box contract: a finished thread")
+    respond(port, a, {"text": "Done.", "status": "done"})
+    q = request(port, "box contract: a thread asking")
+    k = respond(port, q, {"text": "Which one?", "choices": ["Left", "Right"]})
+    pg = page(b, port, a)
+    assert pg.evaluate("document.querySelectorAll('.niri-col form.send-box, .niri-col .followup-box').length") == 0, "a column still holds a box of its own"
+    pg.evaluate("() => { const d = document.createElement('pre'); d.id = 'sigs'; d.setAttribute('data-json-signals', ''); d.hidden = true; document.body.append(d); }"); pg.wait_for_timeout(500)
+    own = [x for x in json.loads(pg.evaluate("document.getElementById('sigs').textContent")) if re.match(r"(fu|ans|pick)\d", x)]
+    assert not own, f"the page still has signals for columns' boxes: {own[:6]}"
+    posts = []
+    pg.on("request", lambda r: posts.append((r.url, r.post_data)) if r.method == "POST" and re.search(r"/(followup|answer)/", r.url) else None)
+    here = lambda: pg.evaluate("document.querySelector('.niri-col.here')?.dataset.thread")
+    chips = lambda: pg.evaluate("document.querySelectorAll('#niri-menu .send-chips .chip').length")
+    pg.keyboard.press("Meta+u"); pg.wait_for_timeout(500)
+    pg.evaluate(PASTE_PNG)
+    until(lambda: chips() == 1 and pg.evaluate("!document.querySelector('#niri-menu .send-chips .chip.uploading')"), "the pasted picture didn't show in the menu")
+    pg.keyboard.press("Escape"); pg.wait_for_timeout(300)
+    until(lambda: pg.evaluate(f"!!document.querySelector('.stack-tab[data-id=\"{a}\"][data-draft]')"), "a picture alone didn't mark its column's tab as holding a draft")
+    # the asking thread's menu doesn't show it, and a note and a pick post
+    # to the ask's own address
+    pg.click(f'#stack-tabs .stack-tab[data-id="{q}"]'); until(lambda: here() == q, f"its tab didn't go to the asking thread: {here()}")
+    pg.keyboard.press("Meta+u"); pg.wait_for_timeout(500)
+    assert chips() == 0, "the picture pasted on one thread showed in another's menu"
+    pg.keyboard.type("a note"); pg.wait_for_timeout(300)
+    pg.evaluate("[...document.querySelectorAll('#niri-menu .choice')].find((e) => e.textContent.startsWith('Right +')).click()")
+    # Playwright hands over the requests seen only while it waits.
+    until(lambda: pg.wait_for_timeout(100) or any(f"/answer/{k}?c=1" in u for u, _ in posts), "the pick didn't post to the ask's address")
+    body = json.loads(next(d for u, d in posts if f"/answer/{k}?c=1" in u))
+    assert body == {f"ans{k}": "a note", f"ans{k}_images": ""}, f"the pick posted {body}"
+    until(lambda: next((c for c in cards(port) if str(c["id"]) == k), {}).get("answer") == "Right\na note", "the store didn't get the pick with its note")
+    # back on the finished thread, the picture is there, and goes with the
+    # follow-up to the thread's address
+    pg.click(f'#stack-tabs .stack-tab[data-id="{a}"]'); until(lambda: here() == a, f"its tab didn't go back to the finished thread: {here()}")
+    pg.keyboard.press("Meta+u"); pg.wait_for_timeout(500)
+    until(lambda: chips() == 1, "the picture didn't wait with its column's draft")
+    text = f"a follow-up with the picture {time.time()}"
+    pg.keyboard.type(text); pg.wait_for_timeout(300)
+    pg.evaluate("[...document.querySelectorAll('#niri-menu .choice')].find((e) => e.textContent.startsWith('Follow up')).click()")
+    until(lambda: pg.wait_for_timeout(100) or any(f"/followup/{a}" in u for u, _ in posts), "the follow-up didn't post to the thread's address")
+    body = json.loads(next(d for u, d in posts if f"/followup/{a}" in u))
+    assert body.get(f"fu{a}") == text and body.get(f"fu{a}_images", "").startswith("/uploads/"), f"the follow-up posted {body}"
+    sent = until(lambda: next((c for c in cards(port) if c["text"] == text), None), "the follow-up wasn't stored")
+    assert sent.get("images") and str(sent.get("re")) == a, f"the follow-up isn't the thread's, with its picture: {sent}"
+    until(lambda: pg.evaluate(f"!document.querySelector('.stack-tab[data-id=\"{a}\"][data-draft]')"), "the column's tab still shows a draft once it was sent")
+    pg.close()
+
 def keys_head(b, port):
     ids = [json.loads(http(port, "/clips", {"text": f"## Clip {i}\n\nA line."}))["id"] for i in range(3)]
     s = str(json.loads(http(port, "/stacks", {"name": "Keys to the head", "clips": [int(i) for i in ids]}))["id"])
@@ -2644,7 +2699,7 @@ def pages_draw(b, port):
 
 CHECKS = {"board.draws": board_draws, "pages.draw": pages_draw, "share.target": share_target, "share.screenshots": share_screenshots, "paisho.ink": paisho_ink, "penstar.fastink": penstar_fastink, "penstar.page": penstar_page, "penstar.count": penstar_count, "penstar.read": penstar_read, "penstar.actions": penstar_actions, "penstar.tables": penstar_tables, "penstar.end": penstar_end, "penstar.new": penstar_new, "penstar.live": penstar_live, "iphone.page": iphone_page, "request.ua": request_ua, "iphone.search": iphone_search, "respond.inflight": respond_inflight, "card.shape": card_shape, 
           "followup.menu": followup_menu, "menu.room": menu_room, "menu.pick": menu_pick, "menu.ghost": menu_ghost, "menu.slide": menu_slide, "clear.note": clear_note, "clear.place": clear_place, "clear.fade": clear_fade, "stash.returns": stash_returns, "tag.filter": tag_filter, "tag.prefix": tag_prefix, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
-          "board.idle": board_idle, "board.quiet": board_quiet, "focus.document": focus_document, "focus.inplace": focus_inplace, "stack.diff": stack_diff, "tab.focus": tab_focus, "tabs.glide": tabs_glide, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "add.menu": add_menu, "doc.card": doc_card, "paste.menu": paste_menu, "keys.head": keys_head, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.filter": find_filter, "find.engine": find_engine, "drafts.column": drafts_column, "recent.undo": recent_undo, "engine.inflight": engine_inflight, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "bookmark": bookmark, "numbers.made": numbers_made, "rename.doc": rename_doc, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "clip.far": clip_far, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "thread.tab": thread_tab,
+          "board.idle": board_idle, "board.quiet": board_quiet, "focus.document": focus_document, "focus.inplace": focus_inplace, "stack.diff": stack_diff, "tab.focus": tab_focus, "tabs.glide": tabs_glide, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "add.menu": add_menu, "doc.card": doc_card, "paste.menu": paste_menu, "box.one": box_one, "keys.head": keys_head, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.filter": find_filter, "find.engine": find_engine, "drafts.column": drafts_column, "recent.undo": recent_undo, "engine.inflight": engine_inflight, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "bookmark": bookmark, "numbers.made": numbers_made, "rename.doc": rename_doc, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "clip.far": clip_far, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "thread.tab": thread_tab,
           "doc.title": doc_title, "doc.projected": doc_projected, "live.column": live_column, "live.move": live_move, "row.still": row_still, "view.gap": view_gap, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "clip.still": clip_still, "clip.retype": clip_retype, "design.draws": design_draws, "chart.palette": chart_palette, "board.window": board_window, "board.slide": board_slide, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "treemap.zoom": treemap_zoom, "treemap.links": treemap_links, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "card.html": card_html, "table.typed": table_typed, "start.kept": start_kept, "start.stopped": start_stopped, "start.log": start_log, "real.store": real_store}
 
 

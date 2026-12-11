@@ -184,9 +184,8 @@ html.fold {
 
 /* A column of the board, as the board page and /design both draw it (n3
    #635). */
-/* An ask on a card is answered from the menu, which works the card's own note
-   box and choices. */
-.niri-col .card > form.send-box, .niri-col .card > .choice-hint { display: none; }
+/* An ask on a card is answered from the menu, which posts the pick and what
+   you typed (n3 #2825); the card lists its choices. */
 .niri-col .card > .choices { display: block; }
 /* A thread's follow up, sleep and clear are in the menu (n2 #12494). */
 .niri-col .sv-thread-acts { display: none; }

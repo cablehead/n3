@@ -99,16 +99,25 @@ export def acts [t: record, --open]: nothing -> string {
   $'<div class="lone-acts"><button type="button" data-opens="acts-($id)">Actions</button></div><dialog id="acts-($id)" class="phone-sheet" aria-label="Actions" data-preserve-attr="open"(if $open { " open" } else { "" })>($rows)<button type="button" data-close>Cancel</button></dialog>'
 }
 
+# An open ask on the iPhone has a box for a note, sent alone or with the
+# choice tapped (n2 #5987). The board's asks have none: its Actions menu
+# sends the note (n3 #2825).
+def ask-box []: record -> record {
+  let c = $in
+  if ($c.choices? | default [] | is-empty) or ($c.answer? | default "") != "" { return $c }
+  $c | merge {area: (view busy-area $"ans($c.id)") reply_box: (view send-box $"ans($c.id)" $"/answer/($c.id)" "Add a note, or say something else")}
+}
+
 # A phone has no editor to annotate a card or edit a clip in, so its cards
 # carry no edit.
 export def draw [b: record, id: any, --sheet]: nothing -> string {
   if ($id | default "" | into string | str starts-with "s") {
-    let s = $b | view stacks --only [($id | str substring 1..)] {|c| $c | reject -o edit } | get 0?
+    let s = $b | view stacks --only [($id | str substring 1..)] {|c| $c | reject -o edit | ask-box } | get 0?
     return ({title: $s.name label: $"document #($id)" cards: $s.clips attrs: $'data-doc="($id)"'} | .mj $THREAD)
   }
   let t = if $id == null { null } else { $b | view threads --all --only [($id | into string)] | get 0? }
   if $t == null { return '<main class="thread lone-thread" id="thread"><p class="sv-help">No open threads.</p></main>' }
-  let t = $t | update request { reject -o edit } | update responses { each { reject -o edit } } | update before { each { reject -o edit } }
+  let t = $t | update request { reject -o edit } | update responses { each { reject -o edit | ask-box } } | update before { each { reject -o edit | ask-box } }
   let title = $b.titles? | default {} | get -o ($id | into string) | default (columns first-line $t.request.text)
   {title: $title label: $"#($id)" cards: ($t.before | append $t.request | append $t.responses) foot: (acts $t --open=$sheet)
    attrs: $'data-thread="($t.request.id)" data-lane="($t.lane)" ($t.area)'} | .mj $THREAD

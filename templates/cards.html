@@ -5,8 +5,8 @@
     (doc_card.html) has no time (at empty), and one not in the store
     (unstored: an answer, drawn from its ask) no fork. A response is one of:
       in flight  status in-flight: a progress bar and a checklist of steps
-      an ask     choices: buttons and a reply box until the first answer,
-                 then read-only with that answer marked
+      an ask     choices until the first answer, then read-only with that
+                 answer marked
       final      everything else -#}
 {#- Steps drawn as a mission, after Appleton's. -#}
 {%- macro steps(c) %}
@@ -21,20 +21,21 @@
 {%- endif %}
 {%- endmacro %}
 {#- An ask is open until its first answer, then read-only, with your
-    answer marked. To change your mind, send a new request. -#}
+    answer marked. To change your mind, send a new request. A choice posts
+    to its own address (cards.js), and the card greys at once until /sse
+    brings the answered ask. The board's ask has no box: its Actions menu
+    sends a note with a pick (n3 #2825). The iPhone's page gives its asks a
+    box (reply_box), and a note typed there goes with the choice tapped
+    (n2 #5987). -#}
 {%- macro ask(c) %}
 {%- if not c.answer %}
-{#- Instant intent: a click sets pick<id> and ans<id>_busy, which greys
-    the card and disables its inputs until /sse brings the answered ask. -#}
-{#- An ask on a local page (c.sig, c.answer_url) is not in the store, so
-    a choice fills its box's signal and sends it as a request. -#}
-{%- set sig = c.sig or ("ans" ~ c.id) %}
-{#- A note typed in the box goes with the choice tapped (n2 #5987). -#}
+{%- if c.reply_box %}
 {{ c.reply_box | safe }}
-<div class="choice-hint" data-show="${{ sig }}.trim() !== ''" style="display: none">Tap a choice to send it with this note.</div>
-<div class="choices" role="group" aria-label="choices" data-signals:pick{{ c.id }}__ifmissing="-1">
+<div class="choice-hint" data-show="$ans{{ c.id }}.trim() !== ''" style="display: none">Tap a choice to send it with this note.</div>
+{%- endif %}
+<div class="choices" role="group" aria-label="choices">
 {%- for ch in c.choices %}
-<div class="choice" role="button" tabindex="0" data-v="{{ ch }}" data-attr:aria-disabled="${{ sig }}_busy" data-class:picked="$pick{{ c.id }} == {{ loop.index0 }}" data-on:keydown="(evt.key == 'Enter' || evt.key == ' ') && (evt.preventDefault(), el.click())" data-on:click="if (!${{ sig }}_busy && getSelection().isCollapsed) { $pick{{ c.id }} = {{ loop.index0 }}; {% if c.answer_url %}${{ sig }} = ${{ sig }}.trim() ? el.dataset.v + '\n' + ${{ sig }}.trim() : el.dataset.v; {% endif %}${{ sig }}_busy = true; @post('{{ c.answer_url or ('/answer/' ~ c.id ~ '?c=' ~ loop.index0) }}') }">{{ ch }}</div>
+<div class="choice" role="button" tabindex="0" data-v="{{ ch }}" data-answer="/answer/{{ c.id }}?c={{ loop.index0 }}">{{ ch }}</div>
 {%- endfor %}
 </div>
 {%- endif %}

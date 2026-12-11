@@ -1,22 +1,15 @@
 {#- One column of the board, a thread or a document, as the columns actor
     stores it. serve.nu joins the rows into the board. -#}
 {%- from "cards.html" import card %}
-{#- A moving thread's follow up is queued for the engine. -#}
+{#- The thread's own buttons, which the Actions menu works. data-follow
+    marks a thread that takes a follow-up, which the menu posts to the
+    thread's address (n3 #2825); a moving thread's is queued for the
+    engine. -#}
 {%- macro thread_acts(t) %}
 {%- if t.lane in ["finished", "snoozed"] and not t.asleep_ask %}
-<div class="sv-thread-acts" id="sv-acts-{{ t.request.id }}" data-thread="{{ t.request.id }}" {{ t.area | safe }}>
-<details class="followup-box" id="fu-{{ t.request.id }}" data-preserve-attr="open"><summary>{{ t.acts.foot_follow | safe }}{{ t.acts.foot_sleep | default("") | safe }}{{ t.acts.foot_clear | safe }}</summary>
-{{ t.followup_box | safe }}
-</details>
-{{- t.class_line | default("") | safe }}
-</div>
+<div class="sv-thread-acts" id="sv-acts-{{ t.request.id }}" data-thread="{{ t.request.id }}" data-follow {{ t.area | safe }}><p class="foot-acts">{{ t.acts.foot_sleep | default("") | safe }}{{ t.acts.foot_clear | safe }}</p>{{ t.class_line | default("") | safe }}</div>
 {%- elif t.lane == "moving" %}
-<div class="sv-thread-acts" id="sv-acts-{{ t.request.id }}" data-thread="{{ t.request.id }}" {{ t.area | safe }}>
-<details class="followup-box" id="fu-{{ t.request.id }}" data-preserve-attr="open"><summary>{{ t.acts.foot_follow | safe }}</summary>
-{{ t.followup_box | safe }}
-</details>
-{{- t.class_line | default("") | safe }}
-</div>
+<div class="sv-thread-acts" id="sv-acts-{{ t.request.id }}" data-thread="{{ t.request.id }}" data-follow>{{ t.class_line | default("") | safe }}</div>
 {%- elif (t.lane == "needs" or t.asleep_ask) and t.acts.foot_clear %}
 <div class="sv-thread-acts" id="sv-acts-{{ t.request.id }}" data-thread="{{ t.request.id }}" {{ t.area | safe }}><p class="foot-acts">{{ t.acts.foot_sleep | default("") | safe }}{{ t.acts.foot_clear | safe }}</p>{{ t.class_line | default("") | safe }}</div>
 {%- elif t.lane != "cleared" and t.class_line %}

@@ -4,13 +4,16 @@
 // may rebuild the box, and they are drawn back into it. Sending sets
 // <sig>_images, the box's hidden input, to their URLs just before Datastar
 // posts, after any upload still going has finished. Once the box is reset
-// (n3-chips-clear), the sent chips go.
+// (n3-chips-clear), the sent chips go. The board's Actions menu holds them
+// by its column's draft instead (data-draft, col:<id>), and takes them
+// when it sends (n3ChipsTake, n3 #2825).
 (() => {
-  const held = {}; // sig -> [{file, src, url, state, sent}]
-  const sigOf = (form) => form.querySelector('input[type=hidden]')?.getAttributeNames().find((n) => n.startsWith('data-bind:'))?.slice(10);
-  // The box on screen first: a hidden box can share its signal with one that
-  // stands in for it (the menu, n2 #12613).
-  const formOf = (sig) => { const fs = [...document.querySelectorAll('.send-box')].filter((f) => sigOf(f) === sig); return fs.find((f) => f.offsetParent) || fs[0]; };
+  const held = {}; // sig or col:<id> -> [{file, src, url, state, sent}]
+  const sigOf = (form) => form.dataset.draft || form.querySelector('input[type=hidden]')?.getAttributeNames().find((n) => n.startsWith('data-bind:'))?.slice(10);
+  const formOf = (sig) => [...document.querySelectorAll('.send-box')].find((f) => sigOf(f) === sig);
+  // A column's pictures are part of its draft, so the drafts' marks follow
+  // them (niri.html).
+  const changed = (sig) => { if (sig.startsWith('col:')) document.dispatchEvent(new Event('n3-drafts')); };
   const draw = (form) => {
     const sig = sigOf(form), chips = form.querySelector('.send-chips'); if (!sig || !chips) return;
     const list = held[sig] || [];
@@ -29,7 +32,7 @@
         face.textContent = `${h.file.name}  ${size(h.file.size)}${pct}`;
       }
       const x = document.createElement('button'); x.type = 'button'; x.textContent = 'x'; x.setAttribute('aria-label', `remove this ${h.src ? 'image' : 'file'}`);
-      x.addEventListener('click', () => { h.xhr?.abort(); held[sig] = list.filter((o) => o !== h); draw(form); });
+      x.addEventListener('click', () => { h.xhr?.abort(); held[sig] = list.filter((o) => o !== h); draw(form); changed(sig); });
       chip.append(face, x); return chip;
     }));
   };
@@ -41,7 +44,7 @@
     const sig = sigOf(form); if (!sig) return;
     const pic = /^image\/(png|jpeg|gif|webp)$/.test(file.type) && file.size <= IMAGE_CAP;
     const h = {file, src: pic ? URL.createObjectURL(file) : null, url: null, state: 'uploading', sent: false, pct: 0};
-    (held[sig] = held[sig] || []).push(h); draw(form);
+    (held[sig] = held[sig] || []).push(h); draw(form); changed(sig);
     const redraw = () => { const f = formOf(sig); if (f) draw(f); };
     if (file.size > FILE_CAP) { h.state = 'failed'; h.why = 'over 200 MB'; h.upload = Promise.resolve(); redraw(); return; }
     h.upload = new Promise((done) => {
@@ -89,18 +92,26 @@
     hidden.dispatchEvent(new Event('input', {bubbles: true}));
     list.forEach((h) => { h.sent = true; });
   }, true);
-  // A box's pictures sent some other way than its own submit, as Follow up in
-  // a document posts its request itself, are marked sent, so the box's reset
-  // drops them rather than holding them again.
-  window.n3ChipsSent = (form) => (held[sigOf(form)] || []).forEach((h) => { h.sent = true; });
   document.addEventListener('n3-chips-clear', (e) => {
     const form = e.target.closest?.('.send-box'); const sig = form && sigOf(form);
     if (!sig || !held[sig]?.some((h) => h.sent)) return;
-    // Every box on that signal, as one may stand in for another and showed
-    // the sent chips on (n2 #12848).
     held[sig] = held[sig].filter((h) => !h.sent);
-    for (const f of document.querySelectorAll('.send-box')) if (sigOf(f) === sig) draw(f);
+    draw(form);
   });
+  // The menu's send: once every upload has finished, the URLs of a column's
+  // pictures, marked sent. done(true) drops them, and any that failed to
+  // upload, as a box's own send does; done(false) holds them again.
+  window.n3ChipsTake = async (sig) => {
+    await Promise.allSettled((held[sig] || []).map((h) => h.upload));
+    const all = [...(held[sig] || [])], going = all.filter((h) => h.url);
+    going.forEach((h) => { h.sent = true; });
+    return {urls: going.map((h) => h.url).join(' '), done: (ok) => {
+      if (ok) held[sig] = (held[sig] || []).filter((h) => !all.includes(h)); else going.forEach((h) => { h.sent = false; });
+      const f = formOf(sig); if (f) draw(f); changed(sig);
+    }};
+  };
+  // The columns whose drafts hold pictures.
+  window.n3ChipsDrafts = () => Object.keys(held).filter((k) => k.startsWith('col:') && held[k].length).map((k) => k.slice(4));
   window.n3ChipsDraw = (form) => { const chips = form.querySelector('.send-chips'); if (!sigOf(form)) { chips?.replaceChildren(); return; } draw(form); };
   new MutationObserver(() => {
     for (const sig of Object.keys(held)) {
