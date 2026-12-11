@@ -2,4 +2,4 @@
 {"t":500,"type":"key","down":true,"key":"l","code":37,"mods":[]}
 {"t":1000,"type":"key","down":true,"key":"l","code":37,"mods":[]}
 {"t":1500,"type":"key","down":true,"key":"l","code":37,"mods":[]}
-{"t":2300,"type":"key","down":true,"key":"k","code":40,"mods":["meta"]}
+{"t":2300,"type":"key","down":true,"key":"u","code":32,"mods":["meta"]}

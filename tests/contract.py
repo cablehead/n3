@@ -565,7 +565,7 @@ def iphone_page(b, port):
     until(lambda: "the clip, edited" in pg.inner_text(f"#c-{cid}"), "a clip's edit didn't redraw the document on the phone")
     ctx.close()
     # a finished thread's sheet holds Follow up, Sleep's three times and
-    # Clear; Clear puts it away and goes home (n3 #4167)
+    # Clear; Sleep and Clear put it away and go home (n3 #4167)
     ctx = b.new_context(user_agent=IPHONE_UA, viewport={"width": 393, "height": 852}, has_touch=True); pg = ctx.new_page()
     t = request(port, "a thread to clear on a phone")
     respond(port, t, {"text": "**Done, with a picture.**\n\n![a picture](/static/design-sample.png)", "status": "done"})
@@ -585,6 +585,13 @@ def iphone_page(b, port):
     pg.click("#thread .lone-acts button"); pg.click(f"#acts-{t} button:text-is('Clear')")
     at(pg, "/", "Clear didn't go home on the iPhone")
     until(lambda: next((c for c in cards(port) if str(c["id"]) == t and c.get("cleared")), None), "Clear on the iPhone didn't clear the thread")
+    # Sleep puts a thread away too, and goes home
+    z = request(port, "a thread to put to sleep on a phone")
+    respond(port, z, {"text": "**Done, and put to sleep.**", "status": "done"})
+    pg.goto(f"http://127.0.0.1:{port}/{z}")
+    pg.click("#thread .lone-acts button"); pg.click(f"#acts-{z} button:text-is('Sleep for 2 hours')")
+    at(pg, "/", "Sleep didn't go home on the iPhone")
+    until(lambda: not on_board(port, z) and on_board(port, z, "stashed"), "Sleep on the iPhone didn't put the thread away")
     ctx.close()
 
 def request_ua(b, port):
@@ -605,8 +612,15 @@ def request_ua(b, port):
     sent(f"/answer/{a}?c=0", {})
     got = until(lambda: next((c for c in cards(port) if str(c["id"]) == a and c.get("answer")), None), "the answer wasn't stored")
     assert got.get("answer_ua") == ua, f"the answer didn't record its browser: {got.get('answer_ua')!r}"
-    out = subprocess.run(["nu", "-c", f"use engine.nu; engine thread {t['id']}"], cwd=N3, capture_output=True, text=True, env={**os.environ, "N3_URL": f"http://127.0.0.1:{port}"}).stdout
-    assert f"(sent with {ua})" in out, f"engine thread didn't show the browser:\n{out[-600:]}"
+    # a clip's edit records it on the thread the edit files
+    clip = json.loads(http(port, "/clips", {"text": "## A clip to edit from a browser"}))["id"]
+    http(port, "/stacks", {"name": f"A document edited from a browser {time.time()}", "clips": [int(clip)]})
+    sent(f"/clips/{clip}", {"clip_text": "## A clip edited from a browser"})
+    e = until(lambda: next((c for c in cards(port) if c["text"].startswith(f"Edited clip #{clip} ")), None), "the clip's edit filed no thread")
+    assert e.get("ua") == ua, f"the clip's edit didn't record its browser: {e.get('ua')!r}"
+    for k in (t["id"], e["id"]):
+        out = subprocess.run(["nu", "-c", f"use engine.nu; engine thread {k}"], cwd=N3, capture_output=True, text=True, env={**os.environ, "N3_URL": f"http://127.0.0.1:{port}"}).stdout
+        assert f"(sent with {ua})" in out, f"engine thread {k} didn't show the browser:\n{out[-600:]}"
 
 
 def iphone_search(b, port):
@@ -621,13 +635,6 @@ def iphone_search(b, port):
     text = pg.evaluate(f"document.querySelector('#results a.thread-summary[href=\"/{t}\"]').textContent")
     assert "quokkaflan" in text and pg.query_selector(f'#results a.thread-summary[href="/{t}"] .badge') is not None, f"the summary shows no words or state: {text!r}"
     ctx.close()
-
-def send_new(b, port):
-    request(port, "an older thread")
-    pg = page(b, port); text = f"sent from the New box {time.time()}"
-    pg.keyboard.press("n"); pg.wait_for_timeout(400); pg.keyboard.type(text); pg.keyboard.press("Enter")
-    until(lambda: text in (pg.evaluate("document.querySelector('.niri-col .card .text')?.textContent") or ""), "the new request isn't the first column")
-    pg.close()
 
 
 def table_sort(b, port):
@@ -675,17 +682,6 @@ def card_html(b, port):
     pg.close()
 
 
-def card_update(b, port):
-    # An update with none of text, status or steps once broke every fold after it (n3 #2873).
-    t = request(port, "a task whose card gets an empty update")
-    c = respond(port, t, {"text": "Working.", "status": "in-flight", "steps": [{"label": "Work", "done": False}]})
-    post_status(port, f"/cards/{c}", {"choices": ["One", "Two"]})
-    card = lambda: next(x for x in cards(port) if str(x["id"]) == c)
-    assert card()["steps"] == [{"label": "Work", "done": False}], f"the empty update changed the card: {card()}"
-    http(port, f"/cards/{c}", {"steps": [{"label": "Work", "done": True}]})
-    until(lambda: card()["steps"][0]["done"], "a steps update after the empty one didn't apply")
-
-
 def card_shape(b, port):
     # A card the fold couldn't read is refused before it reaches the store,
     # with what's wrong (n3 #4975).
@@ -704,6 +700,9 @@ def card_shape(b, port):
     thread = lambda: [x for x in cards(port) if str(x.get("re")) == t]
     assert [str(x["id"]) for x in thread()] == [c], f"a refused card reached the board: {thread()}"
     assert next(x for x in thread() if str(x["id"]) == c)["steps"] == [{"label": "Work", "done": False}], "a refused update changed the card"
+    # the refusals left the board answering: a later update still applies (n3 #2873)
+    http(port, f"/cards/{c}", {"steps": [{"label": "Work", "done": True}]})
+    until(lambda: next(x for x in thread() if str(x["id"]) == c)["steps"][0]["done"], "an update of the right shape after the refused ones didn't apply")
     ok = respond(port, t, {"text": "Pick one.", "status": "", "choices": ["One", "Two"]})
     until(lambda: any(str(x["id"]) == ok and x.get("choices") == ["One", "Two"] for x in thread()), "a card of the right shape didn't post")
 
@@ -713,16 +712,6 @@ def respond_inflight(b, port):
     respond(port, t, {"text": "Working on it.", "status": "in-flight", "steps": [{"label": "Step one", "done": False}]})
     pg = page(b, port, f"#col-{t}")
     until(lambda: pg.evaluate(f"(document.querySelector('#nc-{t} .card.in-flight')?.textContent || '').includes('Step one')"), "no in-flight card with its step")
-    pg.close()
-
-
-def ask_pick(b, port):
-    t = request(port, "a task with an ask")
-    a = respond(port, t, {"text": "Pick one.", "choices": ["This", "That"]})
-    pg = page(b, port, f"#col-{t}")
-    menu_click(pg, "This")
-    until(lambda: next((c for c in cards(port) if str(c["id"]) == a), {}).get("answer") == "This", "the store has no answer")
-    until(lambda: pg.evaluate(f"(document.getElementById('c-{a}')?.textContent || '').includes('answer submitted')"), "the ask isn't closed")
     pg.close()
 
 
@@ -863,16 +852,6 @@ def menu_slide(b, port):
     pg.close()
 
 
-def clear_leaves(b, port):
-    t = request(port, "a task to clear")
-    respond(port, t, {"text": "Done.", "status": "done"})
-    pg = page(b, port, f"#col-{t}")
-    pg.keyboard.press("c")
-    until(lambda: not pg.evaluate(f"!!document.getElementById('nc-{t}')"), "the thread is still on the board")
-    assert on_board(port, t, "cleared"), "the cleared filter doesn't show it"
-    pg.close()
-
-
 def clear_place(b, port):
     # The column now in the cleared one's place takes over where it stood,
     # rather than being held where it was itself, a column over (n3 #2873).
@@ -920,7 +899,8 @@ def clear_fade(b, port):
 
 
 def clear_note(b, port):
-    # After a Clear, a strip at the foot of the column you land on says what
+    # C clears a thread: it leaves the board, and the cleared filter shows
+    # it. After a Clear, a strip at the foot of the column you land on says what
     # was cleared, with Undo, and the column's cards rise to make room for it
     # (n3 #2873). The column landed on holds more than fits, so it is at its
     # foot, and its last card would go under the strip if they didn't.
@@ -931,6 +911,7 @@ def clear_note(b, port):
     pg = page(b, port, f"#col-{t}")
     pg.keyboard.press("c")
     until(lambda: not pg.evaluate(f"!!document.getElementById('nc-{t}')"), "the thread is still on the board")
+    assert on_board(port, t, "cleared"), "the cleared filter doesn't show it"
     until(lambda: pg.evaluate("document.querySelector('.niri-col.here')?.dataset.thread") == u, "the board didn't land on the column beside the cleared one")
     pg.wait_for_timeout(600)
     note = pg.evaluate("""() => { const n = document.querySelector('.undo-note'), c = n.closest('.niri-col'), s = c?.querySelector(':scope > .thread-cards');
@@ -1249,13 +1230,18 @@ def stream_diag(b, port):
 
 
 def new_folds(b, port):
+    # N opens the New box; a request sent there is the board's first column,
+    # and the box folds once the board has it
     request(port, "a thread already on the board")
     pg = page(b, port)
+    first = lambda: pg.evaluate("document.querySelector('#niri-cols > .niri-col:not(.gone) .card .text')?.textContent || ''")
     for i in range(4):
+        text = f"a request sent from the New box {i} {time.time()}"
         pg.keyboard.press("n"); pg.wait_for_timeout(300)
         assert pg.evaluate("() => document.activeElement.closest('.request-area') !== null"), "N doesn't open the New box"
-        pg.keyboard.type(f"a request sent from the New box {i}"); pg.keyboard.press("Enter")
-        request(port, f"a request sent from the New box {i}")
+        pg.keyboard.type(text); pg.keyboard.press("Enter")
+        until(lambda: any(c["text"] == text and not c.get("re") for c in cards(port)), f"request {i} from the New box wasn't stored")
+        until(lambda: text in first(), f"request {i} from the New box isn't the board's first column")
         until(lambda: pg.evaluate("() => getComputedStyle(document.querySelector('.sf-row .request-area')).display === 'none'"), f"send {i} left the New box open")
     pg.close()
 
@@ -1550,18 +1536,6 @@ def whole(b, port, col, ids, at):
     pg.close()
 
 
-def keys_jk(b, port):
-    t = request(port, "a task with cards to step through")
-    for i in range(3): respond(port, t, {"text": f"Card {i}.", "status": "done"})
-    pg = page(b, port, f"#col-{t}")
-    picked = lambda: pg.evaluate(f"document.querySelector('#nc-{t} .card.picked')?.id")
-    last = until(picked, "no card is picked")
-    pg.keyboard.press("k"); before = until(lambda: picked() != last and picked(), "K picked nothing new")
-    pg.keyboard.press("j"); until(lambda: picked() == last, "J didn't go back to the next card")
-    assert before != last
-    pg.close()
-
-
 def keys_jlast(b, port):
     t = request(port, "a thread whose last card gets cut off")
     for i in range(6): respond(port, t, {"text": "A long card.\n\n" + "A line of the card. " * 60, "status": "done"})
@@ -1724,8 +1698,22 @@ def answer_card(b, port):
     other = request(port, "okapi contract: a newer thread")
     pg = page(b, port, f"#col-{t}")
     menu_click(pg, "That")
+    until(lambda: next((c for c in cards(port) if str(c["id"]) == a), {}).get("answer") == "That", "the store has no answer")
+    until(lambda: pg.evaluate(f"(document.getElementById('c-{a}')?.textContent || '').includes('answer submitted')"), "the ask isn't closed")
     until(lambda: pg.evaluate(f"document.querySelector('#c-a{a} .choices.closed li.chosen')?.textContent.includes('That')"), "the answer isn't a card of its own with the pick checked")
     until(lambda: pg.evaluate("document.querySelector('.niri-col')?.dataset.thread") == t, "answering didn't bring the thread's column to the front")
+    # words typed in the menu go with the choice picked there, and the
+    # answer card shows them under the choices (n2 #5987)
+    k = respond(port, t, {"text": "And which of these?", "status": "", "choices": ["Left", "Right"]})
+    note = f"okapi contract: a note typed with the pick {time.time()}"
+    until(lambda: pg.evaluate(f"!!document.querySelector('#c-{k} .choices .choice')"), "the second ask wasn't drawn")
+    pg.keyboard.press("Meta+u"); pg.wait_for_timeout(500); pg.keyboard.type(note)
+    row = "[...document.querySelectorAll('#niri-menu .choice')].find((e) => e.textContent.startsWith('Right +'))"
+    until(lambda: pg.evaluate(f"!!{row}"), "the menu offers no choice with the words typed")
+    pg.evaluate(f"{row}.click()")
+    until(lambda: next((c for c in cards(port) if str(c["id"]) == k), {}).get("answer") == f"Right\n{note}", "the store didn't get the pick with the note typed")
+    until(lambda: pg.evaluate(f"document.querySelector('#c-a{k} .choices.closed li.chosen')?.textContent.includes('Right')"), "the answer with a note doesn't show the pick checked")
+    until(lambda: note in (pg.evaluate(f"document.querySelector('#c-a{k} .typed')?.textContent") or ""), "the answer card doesn't show what was typed")
     pg.close()
 
 
@@ -2034,6 +2022,15 @@ def bookmark(b, port):
     document(port, f"Newer than the bookmarks {time.time()}")
     pg = b.new_page(viewport={"width": 1300, "height": 800}); pg.goto(f"http://127.0.0.1:{port}/"); pg.wait_for_selector(".niri-col", timeout=15000)
     until(lambda: pg.evaluate("document.querySelector('#niri-cols > .niri-col')?.id") == f"nc-s{m['id']}", "the Bookmarks document isn't the leftmost column")
+    # a thread that comes to the front, new, answered or with a new card,
+    # comes in just after it
+    asks = request(port, f"a thread with an ask, beside the bookmarks {time.time()}")
+    q = respond(port, asks, {"text": "Which one?", "status": "", "choices": ["This", "That"]})
+    older = request(port, f"a thread that gets a card, beside the bookmarks {time.time()}")
+    new = request(port, f"a new thread, beside the bookmarks {time.time()}")
+    two = lambda: pg.evaluate("[...document.querySelectorAll('#niri-cols > .niri-col:not(.gone)')].slice(0, 2).map((c) => c.id)")
+    for t, how, go in [(new, "a new thread", lambda: None), (asks, "an answered thread", lambda: http(port, f"/answer/{q}?c=0", {})), (older, "a thread with a new card", lambda: respond(port, older, {"text": "A new card.", "status": "done"}))]:
+        go(); until(lambda: two() == [f"nc-s{m['id']}", f"nc-{t}"], f"{how} isn't the first column after Bookmarks: {two()}")
     pg.close()
     # renamed, it's an ordinary document again, so the checks after this
     # one see the newest column first
@@ -2229,9 +2226,9 @@ def video_keys(b, port):
     pg.evaluate("(v) => { v.muted = true; v.play(); }", v)
     until(lambda: caps() == ["l"], "the take's first key, l at 0.5s, didn't drop in as a key cap")
     assert pg.evaluate("(v) => v.currentTime", v) >= 0.45, "a key cap came before its key was pressed"
-    until(lambda: "\u2318K" in caps(), "Command-K didn't show as one cap, \u2318K")
+    until(lambda: "\u2318U" in caps(), "Command-U didn't show as one cap, \u2318U")
     pg.evaluate("(v) => v.pause()", v); pg.wait_for_timeout(1000)
-    assert "\u2318K" in caps(), "pausing didn't hold the key caps"
+    assert "\u2318U" in caps(), "pausing didn't hold the key caps"
     pg.evaluate("(v) => { v.currentTime = 0.2; }", v)
     until(lambda: caps() == [], "a seek didn't clear the key caps")
     pg.close()
@@ -2590,19 +2587,24 @@ def real_store(b, port):
 
 
 def board_quiet(b, port):
-    # an idle page wakes for the heartbeat only: the frame loop that times
-    # the gaps between frames runs around activity, and the unsent-text
+    # an idle page wakes for the heartbeat and the time labels only: the
+    # frame loop that times the gaps between frames runs around activity, and the unsent-text
     # pencil looks when a box can have changed (n3 #3367)
     request(port, "quokka contract: a board left alone")
     pg = b.new_page(viewport={"width": 1300, "height": 800})
     pg.add_init_script("""window.__frames = 0; const raf = window.requestAnimationFrame; window.requestAnimationFrame = (f) => raf((t) => { window.__frames++; f(t); });
-      window.__ticks = []; const si = window.setInterval; window.setInterval = (f, ms, ...a) => si(() => { window.__ticks.push(ms); f(); }, ms, ...a);""")
+      window.__ticks = []; const si = window.setInterval; window.setInterval = (f, ms, ...a) => si((...x) => { window.__ticks.push(['interval', ms]); return f(...x); }, ms, ...a);
+      const st = window.setTimeout; window.setTimeout = (f, ms, ...a) => st((...x) => { window.__ticks.push(['timeout', ms || 0]); return f(...x); }, ms, ...a);""")
     pg.goto(f"http://127.0.0.1:{port}/"); pg.wait_for_selector(".niri-col", timeout=15000); pg.wait_for_timeout(2500)
     pg.evaluate("window.__frames = 0; window.__ticks = []")
     pg.wait_for_timeout(3500)
     frames, ticks = pg.evaluate("window.__frames"), pg.evaluate("window.__ticks")
     assert frames == 0, f"an idle board asked for {frames} frames in 3.5 s"
-    assert all(t == 3000 for t in ticks), f"an idle board ran timers besides the heartbeat: {ticks}"
+    # the heartbeat's, every three seconds, and the time labels' one, which
+    # waits a second, a minute or an hour (board.idle)
+    others = [t for t in ticks if t not in (["interval", 3000], ["timeout", 1000], ["timeout", 60000], ["timeout", 3600000])]
+    assert not others, f"an idle board ran timers besides the heartbeat's and the time labels' one: {ticks}"
+    assert sum(t[0] == "timeout" for t in ticks) <= 4, f"the time labels' timer woke more than once a second: {ticks}"
     pg.keyboard.press("n"); pg.wait_for_timeout(400); pg.keyboard.type("quokka contract: text not sent yet")
     until(lambda: pg.evaluate("!document.getElementById('drafts').hidden"), "text typed in the New box didn't show the pencil")
     pg.keyboard.press("Enter")
@@ -2622,9 +2624,9 @@ def pages_draw(b, port):
     assert not fails, f"{len(fails)} pages failed to draw, the first: {fails[0]}"
 
 
-CHECKS = {"board.draws": board_draws, "pages.draw": pages_draw, "send.new": send_new, "share.target": share_target, "share.screenshots": share_screenshots, "paisho.ink": paisho_ink, "penstar.fastink": penstar_fastink, "penstar.page": penstar_page, "penstar.count": penstar_count, "penstar.read": penstar_read, "penstar.actions": penstar_actions, "penstar.tables": penstar_tables, "penstar.end": penstar_end, "penstar.new": penstar_new, "penstar.live": penstar_live, "iphone.page": iphone_page, "request.ua": request_ua, "iphone.search": iphone_search, "respond.inflight": respond_inflight, "card.update": card_update, "card.shape": card_shape, "ask.pick": ask_pick,
-          "followup.menu": followup_menu, "menu.room": menu_room, "menu.pick": menu_pick, "menu.ghost": menu_ghost, "menu.slide": menu_slide, "clear.leaves": clear_leaves, "clear.note": clear_note, "clear.place": clear_place, "clear.fade": clear_fade, "stash.returns": stash_returns, "tag.filter": tag_filter, "tag.prefix": tag_prefix, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
-          "board.idle": board_idle, "board.quiet": board_quiet, "focus.document": focus_document, "focus.inplace": focus_inplace, "stack.diff": stack_diff, "tab.focus": tab_focus, "tabs.glide": tabs_glide, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "add.menu": add_menu, "doc.card": doc_card, "paste.menu": paste_menu, "keys.jk": keys_jk, "keys.head": keys_head, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.filter": find_filter, "find.engine": find_engine, "drafts.column": drafts_column, "recent.undo": recent_undo, "engine.inflight": engine_inflight, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "bookmark": bookmark, "numbers.made": numbers_made, "rename.doc": rename_doc, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "clip.far": clip_far, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "thread.tab": thread_tab,
+CHECKS = {"board.draws": board_draws, "pages.draw": pages_draw, "share.target": share_target, "share.screenshots": share_screenshots, "paisho.ink": paisho_ink, "penstar.fastink": penstar_fastink, "penstar.page": penstar_page, "penstar.count": penstar_count, "penstar.read": penstar_read, "penstar.actions": penstar_actions, "penstar.tables": penstar_tables, "penstar.end": penstar_end, "penstar.new": penstar_new, "penstar.live": penstar_live, "iphone.page": iphone_page, "request.ua": request_ua, "iphone.search": iphone_search, "respond.inflight": respond_inflight, "card.shape": card_shape, 
+          "followup.menu": followup_menu, "menu.room": menu_room, "menu.pick": menu_pick, "menu.ghost": menu_ghost, "menu.slide": menu_slide, "clear.note": clear_note, "clear.place": clear_place, "clear.fade": clear_fade, "stash.returns": stash_returns, "tag.filter": tag_filter, "tag.prefix": tag_prefix, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
+          "board.idle": board_idle, "board.quiet": board_quiet, "focus.document": focus_document, "focus.inplace": focus_inplace, "stack.diff": stack_diff, "tab.focus": tab_focus, "tabs.glide": tabs_glide, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "add.menu": add_menu, "doc.card": doc_card, "paste.menu": paste_menu, "keys.head": keys_head, "keys.jlast": keys_jlast, "find.fts": find_fts, "find.filter": find_filter, "find.engine": find_engine, "drafts.column": drafts_column, "recent.undo": recent_undo, "engine.inflight": engine_inflight, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "bookmark": bookmark, "numbers.made": numbers_made, "rename.doc": rename_doc, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "clip.far": clip_far, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "thread.tab": thread_tab,
           "doc.title": doc_title, "doc.projected": doc_projected, "live.column": live_column, "live.move": live_move, "row.still": row_still, "view.gap": view_gap, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "clip.still": clip_still, "clip.retype": clip_retype, "design.draws": design_draws, "chart.palette": chart_palette, "board.window": board_window, "board.slide": board_slide, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "treemap.zoom": treemap_zoom, "treemap.links": treemap_links, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "card.html": card_html, "table.typed": table_typed, "start.kept": start_kept, "start.stopped": start_stopped, "start.log": start_log, "real.store": real_store}
 
 
