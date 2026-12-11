@@ -15,9 +15,10 @@ use N3_DIR/search.nu
 # (n3 #3776), in a file named for the store's first frame: once it has read
 # the store, then at most once a minute while it runs. A start loads the
 # snapshot and reads only the frames after it, so it redraws only the columns
-# those frames changed. A snapshot from another fold.nu, or whose frame isn't
-# in this store, is not used. One from other drawing code keeps its fold, and
-# every column is drawn again.
+# those frames changed. A start that found no frame to fold after it, with
+# the same drawing code, leaves the file as it was. A snapshot from another
+# fold.nu, or whose frame isn't in this store, is not used. One from other
+# drawing code keeps its fold, and every column is drawn again.
 # The snapshot folder is the one the board's starter names in N3_LOCAL
 # (engine start names this host's local folder), read from the server's own
 # environment as the actor starts, not filled in when it was registered. A
@@ -43,7 +44,7 @@ let loaded = if $saved == null { null } else {
   # The closure sees none of the lets above, so what it needs is in its state.
   # Its prints are null until it has columns drawn by this code.
   initial: {
-    b: ($loaded.b? | default (fold empty)) live: false at: $loaded.at? prints: $loaded.prints? saved: (date now)
+    b: ($loaded.b? | default (fold empty)) live: false at: $loaded.at? prints: $loaded.prints? saved: (date now) kept: $loaded.at?
     snap: $snap fold_v: $fold_v draw_v: $draw_v
   }
   run: {|frame, s|
@@ -86,7 +87,9 @@ let loaded = if $saved == null { null } else {
       stor create --table-name n3_board --columns {at: str b: str prints: str fold: str draw: str} | ignore
       if $s.at? != null {
         stor insert --table-name n3_board --data-record {at: $s.at b: ($s.b | to json -r) prints: "" fold: $s.fold_v draw: $s.draw_v} | ignore
-        do $save $s $prints
+        # kept is the frame the loaded snapshot ends at, and prints are null
+        # when it came from other drawing code
+        if $s.prints == null or $s.at != $s.kept { do $save $s $prints }
       }
       for q in ($s.b.cards | values | where re == "" | where {|q| ($s.b.titles? | default {} | get -o ($q.id | into string)) == null }) {
         let k = $q.id | into string

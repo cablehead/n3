@@ -31,8 +31,8 @@ LOCAL = os.path.join(WORK, "local")
 # was last written, once the store is copied
 LIVE = os.environ.get("N3_REAL_STORE") or os.path.join(N3, "store")
 LIVE_SNAP, SNAPS = os.path.join(os.path.dirname(LIVE), "local", "snapshot"), {}
-# each copy of a live snapshot in LOCAL, and when it was copied
-SEEDED = {}
+# each copy of a live snapshot in LOCAL, when it was copied, and the event it ends at
+SEEDED, SEEDED_AT = {}, {}
 # each board's store, by its port, for the checks that read the store itself
 STORES = {}
 # what each check touches, for the inventory of the board (n3 #5208): each
@@ -1136,11 +1136,23 @@ def start_kept(b, port):
         # loads the snapshot, reads only the events after it, and doesn't draw
         # that column again
         snapshot("UPDATE n3_cols SET html = replace(html, ?, ?) WHERE id = ?", f'id="nc-{t}"', f'id="nc-{t}" data-kept', t)
+        marked = os.stat(snap).st_mtime_ns
         p = start(store, log, k)
         assert isinstance(began(), dict) and began().get("after"), f"the third start began from {began()!r}, not after the snapshot"
         drawn(t, u)
         assert "data-kept" in http(k, "/"), "the third start drew again a column no event since the snapshot changed"
         assert {t, u} <= {str(c["id"]) for c in cards(k)}, "/cards.json is missing a thread after the third start"
+        # the third start had a thread new since the snapshot, so it saves it again
+        until(lambda: os.stat(snap).st_mtime_ns != marked, "the third start, with a thread new since the snapshot, didn't save it again")
+        p.terminate(); p.wait()
+        # a start with nothing new since the snapshot leaves the file as it
+        # was. The actor takes the start before any event after it, so once a
+        # thread posted after the start is drawn, the start is done.
+        saved = os.stat(snap).st_mtime_ns
+        p = start(store, log, k)
+        v = request(k, "a thread after the fourth start")
+        drawn(v)
+        assert os.stat(snap).st_mtime_ns == saved, "the fourth start, with nothing new since the snapshot, saved it again"
         p.terminate(); p.wait()
         # a snapshot from other drawing code keeps its fold, and every column is drawn again
         snapshot("UPDATE n3_board SET draw = 'other code'")
@@ -2743,9 +2755,18 @@ def real_apart(b, port):
     sock = os.path.join(STORES[port], "sock")
     first = json.loads(subprocess.run(["curl", "-s", "--unix-socket", sock, "http://l/?limit=1"], capture_output=True, text=True).stdout.splitlines()[0])["id"]
     mine = os.path.join(LOCAL, "snapshot", first + ".db")
-    # the copy saves its snapshot once it has read the store, over the copy
-    # of the live one it started from, or new when there was none
-    until(lambda: os.path.exists(mine) and os.stat(mine).st_mtime_ns > SEEDED.get(mine, 0), "the copy of the real store saved no snapshot in the contract's folder", timeout=90)
+    # The copy's columns actor takes its start before any event after it, so
+    # once a thread posted now is drawn, the start is done.
+    t = request(port, "okapi contract: a thread after the copy's start")
+    until(lambda: on_board(port, t), "a new thread on the real store wasn't drawn", timeout=90)
+    # The copy saved its snapshot once it had read the store, over the copy
+    # of the live one it started from, or new when there was none. A start
+    # with nothing new since the live board's snapshot leaves the copy of it
+    # as it was, and began from it, in the contract's folder.
+    if not (os.path.exists(mine) and os.stat(mine).st_mtime_ns > SEEDED.get(mine, 0)):
+        frames = [json.loads(l) for l in subprocess.run(["curl", "-s", "--unix-socket", sock, "http://l/"], capture_output=True, text=True).stdout.splitlines()]
+        began = ([f["meta"].get("start") for f in frames if f["topic"] == "xs.actor.n3cols.active"] or [None])[-1]
+        assert mine in SEEDED and isinstance(began, dict) and began.get("after") == SEEDED_AT.get(mine), f"the copy of the real store saved no snapshot in the contract's folder, and didn't begin from the one there: it began from {began!r}"
     now = {f: os.stat(os.path.join(LIVE_SNAP, f)).st_mtime_ns for f in (os.listdir(LIVE_SNAP) if os.path.isdir(LIVE_SNAP) else [])}
     new = sorted(set(now) - set(SNAPS))
     assert not new, f"a board the contract started saved a snapshot in the live board's folder, {LIVE_SNAP}: {new}"
@@ -2947,7 +2968,7 @@ def main():
     for f in glob.glob(os.path.join(LIVE_SNAP, "*.db")):
         to = os.path.join(LOCAL, "snapshot", os.path.basename(f))
         subprocess.run(["cp", "-c", f, to], stderr=subprocess.DEVNULL)
-        if os.path.exists(to): SEEDED[to] = os.stat(to).st_mtime_ns
+        if os.path.exists(to): SEEDED[to], SEEDED_AT[to] = os.stat(to).st_mtime_ns, db_at(to)
     subprocess.run(["cp", "-cR", LIVE, real], stderr=subprocess.DEVNULL)
     SNAPS.update({f: os.stat(os.path.join(LIVE_SNAP, f)).st_mtime_ns for f in (os.listdir(LIVE_SNAP) if os.path.isdir(LIVE_SNAP) else [])})
     # a second copy for pages.draw, which reads a store no server holds
