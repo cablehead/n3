@@ -440,10 +440,6 @@
       tell();
       const ms = (a, b) => Math.round((b - a) * 10) / 10;
       window.n3LastMark = {mark: ms(t0, t1), tabs: ms(t1, t2), spot: ms(t2, t3), count: ms(t3, t4), layout: ms(t4, t5), slide: ms(t5, t6)};
-      // The picked column glided though it kept its place. It shouldn't, so
-      // this tells the board's jump log what changed (n2 #12096).
-      const off = i >= 0 && i === place && seenAt[here] !== undefined ? seenAt[here] - at(all[i]) : 0;
-      if (!slide && Math.abs(off) > 40) fetch('/diag', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({page: location.pathname, at: new Date().toISOString(), card: all[i].id, moved: Math.round(off), cause: 'the picked column glided in place', scroll_left: Math.round(all[i].parentElement.scrollLeft), viewport: [innerWidth, innerHeight], ua: navigator.userAgent})}).catch(() => {});
       if (!slide) glide();
       place = i;
       remember();
