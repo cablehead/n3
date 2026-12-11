@@ -16,7 +16,7 @@
     {"id": "keys.two", "says": "? shows the keys in two columns, filled down the first, on a wide window, and in one column on a narrow one"},
     {"id": "code.colours", "says": "a code block colours its keywords, strings and numbers apart from its plain text, in light and dark"},
     {"id": "experiment.page", "says": "/experiments/<id> draws experiments/<id>.nu as a page over the board's own columns, and an id with no file is not found"},
-    {"id": "keys.wide", "says": "D doubles the width of the column you're on, it stays wide when redrawn, and D again puts it back"},
+    {"id": "keys.wide", "says": "D doubles the width of the column you're on, it stays wide when redrawn, and D again puts it back; through both, what you were reading stays where it was: a column at its foot stays at its foot, and a picked card above the foot keeps its place on screen"},
     {"id": "clear.settled", "says": "a thread's menu has Clear if settled, which files the follow-up \"Clear if settled.\" on the thread for the engine to answer"},
     {"id": "clear.any", "says": "a thread still waiting on the engine has Clear thread in its menu, and C clears it"},
     {"id": "stash.returns", "says": "a thread stashed until a time leaves the board, and comes back when a new card arrives in it"},

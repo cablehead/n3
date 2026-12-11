@@ -1209,10 +1209,38 @@ def experiment_page(b, port):
 
 
 def keys_wide(b, port):
+    # D doubles the width of the column you're on, and D again puts it back,
+    # with what you were reading where it was: a column at its foot stays at
+    # its foot, and a picked card above it keeps its place on screen. D back
+    # once left the scroll where the wide column had it, and the picked last
+    # card below the column's foot (n3 #5276).
     t = request(port, "a column to widen")
+    ids = [respond(port, t, {"text": f"Card {i}. " + "A line to fill the column. " * 30, "status": "done"}) for i in range(8)]
     pg = page(b, port, f"#col-{t}")
     w = lambda: pg.evaluate(f"document.getElementById('nc-{t}').getBoundingClientRect().width")
+    at = lambda k: pg.evaluate(f"""() => {{ const s = document.querySelector('#nc-{t} > .thread-cards'), k = document.getElementById('c-{k}'), v = s.getBoundingClientRect(), r = k.getBoundingClientRect();
+      return {{top: Math.round(r.top - v.top), seen: r.top >= v.top - 1 && r.bottom <= v.bottom + 1, foot: s.scrollHeight - s.clientHeight - s.scrollTop <= 1}}; }}""")
     one = w()
+    pg.click(f"#c-{ids[-1]} .card-head .who"); pg.wait_for_timeout(300)
+    was = at(ids[-1])
+    assert was["foot"] and was["seen"], f"the column didn't open at its foot with its last card in view: {was}"
+    for n in (2, 1):
+        pg.keyboard.press("d")
+        until(lambda: w() > one * 1.9 if n == 2 else abs(w() - one) < 2, "D didn't double the column" if n == 2 else "D again didn't put the width back")
+        pg.wait_for_timeout(300)
+        now = at(ids[-1])
+        assert now["foot"] and now["seen"], f"after D the column left its foot, or its picked last card left the view: {now}"
+    assert now["top"] == was["top"], f"after D twice the picked last card is at {now['top']}, not {was['top']} where it was"
+    pg.evaluate(f"() => {{ const s = document.querySelector('#nc-{t} > .thread-cards'), k = document.getElementById('c-{ids[3]}'); s.scrollTop += k.getBoundingClientRect().top - s.getBoundingClientRect().top - 150; }}")
+    pg.wait_for_timeout(300)
+    pg.click(f"#c-{ids[3]} .card-head .who"); pg.wait_for_timeout(300)
+    was = at(ids[3])
+    for n in (2, 1):
+        pg.keyboard.press("d")
+        until(lambda: w() > one * 1.9 if n == 2 else abs(w() - one) < 2, "D didn't double the column" if n == 2 else "D again didn't put the width back")
+        pg.wait_for_timeout(300)
+        now = at(ids[3])
+        assert abs(now["top"] - was["top"]) <= 1, f"after D the picked card moved from {was['top']} to {now['top']} in its column"
     pg.keyboard.press("d")
     until(lambda: w() > one * 1.9, "D didn't double the column")
     respond(port, t, {"text": "A new card redraws the column.", "status": "done"})

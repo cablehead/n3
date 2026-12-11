@@ -478,9 +478,18 @@
     // column's last scroll left, and each change in the menu's room scrolls
     // the column back to it, on each resize and, as the menu slides, on
     // each frame (n3 #4774).
-    let fromFoot = 0, slides = 0;
+    // The Undo strip below keeps the same distance, from the same record:
+    // each column's own, from its last scroll (n3 #2873).
+    let slides = 0;
     const footOf = (el = menuEl) => { const c = el.parentElement?.closest('.niri-col'), s = c && scroller(c); return s !== c ? s : null; };
     const footGap = (s) => s.scrollHeight - s.clientHeight - s.scrollTop;
+    const gaps = new WeakMap(), toGap = (s, g = gaps.get(s) ?? 0) => { if (footGap(s) !== g) s.scrollTop = s.scrollHeight - s.clientHeight - g; };
+    // What you're reading in a column: the picked card, when it is in view
+    // and the column isn't at its foot, or else the foot, so a card that
+    // arrives lands there. It stays where it is on screen as the column's
+    // width changes (n3 #5276), and the menu opens under it (menu.pick).
+    const anchor = (s) => { const k = pickedCard(), v = s.getBoundingClientRect(), r = k && s.contains(k) && footGap(s) > 1 ? k.getBoundingClientRect() : null; return r && r.bottom > v.top && r.top < v.bottom ? {k, top: r.top - v.top} : {gap: footGap(s)}; };
+    const toAnchor = (s, p) => { if (p.k) s.scrollTop += p.k.getBoundingClientRect().top - s.getBoundingClientRect().top - p.top; else toGap(s, p.gap); };
     // With a card picked, the menu opens under it instead: the column
     // scrolls so the card's foot sits one gap above the menu, the room
     // between two cards, as far as the column scrolls. The card stays there
@@ -497,11 +506,11 @@
       const rise = Math.max(0, Math.min(menuEl.scrollHeight, cap(c)) - menuEl.offsetHeight);
       return Math.min(s.scrollHeight - s.clientHeight + rise, Math.max(0, Math.round(s.scrollTop + k.getBoundingClientRect().bottom + gap + rise - s.getBoundingClientRect().bottom)));
     };
-    box.addEventListener('scroll', (e) => { if (e.target !== footOf()) return; if (pin && Math.abs(e.target.scrollTop - pinTop) > 1) pin = ''; fromFoot = footGap(e.target); }, true);
+    box.addEventListener('scroll', (e) => { const s = e.target; if (!s.matches?.('.niri-col > :is(.stack-clips, .thread-cards)')) return; gaps.set(s, footGap(s)); if (pin && s === footOf() && Math.abs(s.scrollTop - pinTop) > 1) pin = ''; }, true);
     const fit = () => {
       const s = footOf(); if (!s) return;
       const t = pinned(s); if (t != null) { if (Math.abs(s.scrollTop - t) > 1) s.scrollTop = t; pinTop = s.scrollTop; return; }
-      if (footGap(s) !== fromFoot) s.scrollTop = s.scrollHeight - s.clientHeight - fromFoot;
+      toGap(s);
     };
     new ResizeObserver(fit).observe(menuEl);
     // After a Clear, a strip says what left the row, with Undo to bring it
@@ -510,9 +519,9 @@
     // column's cards keep their distance from its foot as the strip slides
     // in and out, as they do for the menu.
     const noteEl = footEl?.querySelector('.undo-note');
-    let noteGap = 0, noteT = 0;
-    const fitNote = () => { const s = footOf(noteEl); if (s && footGap(s) !== noteGap) s.scrollTop = s.scrollHeight - s.clientHeight - noteGap; };
-    if (noteEl) { box.addEventListener('scroll', (e) => { if (e.target === footOf(noteEl)) noteGap = footGap(e.target); }, true); new ResizeObserver(fitNote).observe(noteEl); }
+    let noteT = 0;
+    const fitNote = () => { const s = footOf(noteEl); if (s) toGap(s); };
+    if (noteEl) new ResizeObserver(fitNote).observe(noteEl);
     // It follows the column you're on, but not into one fading out after a
     // Clear: it waits in the column that will take that one's place, and
     // glides there with it. Over no column at all, it waits in the footer.
@@ -524,7 +533,7 @@
     const seatNote = () => {
       const c = noteCol(), to = c?.querySelector(':scope > .menu-slot') || footEl;
       if (noteEl.parentElement === to) return;
-      const s = c && scroller(c); noteGap = s && s !== c ? footGap(s) : 0;
+      const s = c && scroller(c); if (s && s !== c) gaps.set(s, footGap(s));
       to.prepend(noteEl); fitNote();
     };
     // As it slides, its rows keep their place over the footer, so it rises
@@ -852,7 +861,7 @@
       const to = (!chip && colOf(here)?.querySelector(':scope > .menu-slot')) || footEl;
       if (menuEl.parentElement !== to) to.append(menuEl);
       menuEl.classList.toggle('from-chip', !!chip);
-      const s = footOf(); fromFoot = s ? footGap(s) : 0;
+      const s = footOf(); if (s) gaps.set(s, footGap(s));
     };
     // A redraw that takes out the column the open menu is in, as a Clear
     // does, takes the menu with it, so it comes back at once in the column
@@ -861,12 +870,11 @@
     const open = (mode, chip) => {
       // A row opening a mode keeps the menu open; run() keeps what was typed.
       if (!menuEl.hidden && !running) close();
-      // The picked card is pinned only when it's in view and the column
-      // isn't at its foot: at the foot, the foot stays just above the menu,
-      // so a card that arrives lands there (menu.room).
+      // The menu pins what you're reading when it's the picked card; at the
+      // foot, the foot stays just above the menu (menu.room).
       seat(chip);
-      const pk = !chip && pickedCard(), ps = footOf(), pr = pk?.getBoundingClientRect(), sr = ps?.getBoundingClientRect();
-      pin = (pk && ps && footGap(ps) > 1 && pr.bottom > sr.top && pr.top < sr.bottom && pk.id) || ''; pinTop = -1;
+      const ps = !chip && footOf();
+      pin = (ps && anchor(ps).k?.id) || ''; pinTop = -1;
       menuEl.hidden = false; sleeping = mode === 'sleep'; finding = mode === 'find'; tagging = adding = moving = renaming = false; filtering = mode === 'filter'; recenting = mode === 'recent'; if (recenting) { recent = null; readRecent(); }
       menuFor = here; mIn.value = mode ? '' : drafts[here] || ''; if (!mode) draftSet(here, '');
       build(); const c = slotCol(); if (c) { held = Math.min(menuEl.scrollHeight, cap(c)); hold(); }
@@ -1019,8 +1027,10 @@
     drawWide();
     const toggleWide = () => {
       if (!here) return;
+      const c = colOf(here), s = c && scroller(c), was = s && s !== c && anchor(s);
       wide = wide.includes(here) ? wide.filter((x) => x !== here) : [...wide, here];
       drawWide();
+      if (was) toAnchor(s, was);
       try { localStorage.setItem('n3-wide', JSON.stringify(wide)); } catch {}
       tell();
       colOf(here)?.scrollIntoView({block: 'nearest', inline: 'nearest'});
