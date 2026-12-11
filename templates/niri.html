@@ -524,7 +524,7 @@
     const menuEl = document.getElementById('niri-menu');
     let slides = 0;
     // After a Clear, the footer says what left the row, with Undo to bring
-    // it back, beside Actions, until the next Clear or for ten seconds (n3
+    // it back, beside Actions, until the next Clear or for five seconds (n3
     // #2873, #5437). It shows at once, before the server answers.
     const noteEl = footEl?.querySelector('.undo-note');
     let noteT = 0;
@@ -893,7 +893,7 @@
       b.type = 'button'; b.className = 'act'; b.textContent = 'Undo';
       b.addEventListener('click', () => { noteEl.hidden = true; c.classList.remove('clearing'); untag(c, 'cleared'); drawn(id, () => go(id)); });
       noteEl.replaceChildren(what, b); noteEl.hidden = false;
-      clearTimeout(noteT); noteT = setTimeout(() => { noteEl.hidden = true; }, 10000);
+      clearTimeout(noteT); noteT = setTimeout(() => { noteEl.hidden = true; }, 5000);
     };
     const untag = (c, g) => {
       if (g === 'cleared' && c.dataset.lane !== 'stack') { fetch(`/clear/${c.dataset.thread}?undo=1`, {method: 'POST'}); }
