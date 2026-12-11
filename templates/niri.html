@@ -862,7 +862,7 @@
       // A row opening a mode keeps the menu open; run() keeps what was typed.
       if (!menuEl.hidden && !running) close();
       seat(chip);
-      menuEl.hidden = false; sleeping = mode === 'sleep'; finding = mode === 'find'; tagging = adding = moving = renaming = false; filtering = mode === 'filter'; recenting = mode === 'recent'; if (recenting) { recent = null; readRecent(); }
+      menuEl.hidden = false; sleeping = mode === 'sleep'; finding = mode === 'find'; tagging = mode === 'tag'; adding = moving = renaming = false; filtering = mode === 'filter'; recenting = mode === 'recent'; if (recenting) { recent = null; readRecent(); }
       menuFor = here; mIn.value = mode ? '' : drafts[here] || ''; if (!mode) draftSet(here, '');
       build(); const c = slotCol(); if (c) { held = Math.min(menuEl.scrollHeight, cap(c)); hold(); }
       mIn.focus({preventScroll: true}); fetch('/tags.json').then((r) => r.json()).then((g) => { known = g; if (tagging || filtering) build(); }).catch(() => {}); };
@@ -1069,7 +1069,9 @@
       // settled, the engine posts the settled card and clears it; if not, it
       // asks about what is still open.
       {label: 'Clear if settled', applies: (c) => c && kindOf(c) === 'thread' && !tagsOf(c).includes('cleared'), run: (c) => fetch(`/followup/${c.dataset.thread}`, {method: 'POST', headers: {'Content-Type': 'application/json', 'datastar-request': 'true'}, body: JSON.stringify({[`fu${c.dataset.thread}`]: 'Clear if settled.'})})},
-      {label: 'Tag\u2026', keep: true, found: true, applies: (c) => !!c, run: () => { tagging = true; mIn.value = ''; build(); }},
+      // T opens the menu straight at Tag\u2026 for the column you're on (n3
+      // #5540); picked in the open menu, it turns the menu into the list.
+      {label: 'Tag\u2026', key: 'T', keep: true, found: true, applies: (c) => !!c, run: () => { if (menuEl.hidden) return open('tag'); tagging = true; mIn.value = ''; build(); }},
       {label: 'Rename\u2026', keep: true, found: true, applies: (c) => c?.dataset.lane === 'stack', run: (c) => { renaming = true; mIn.value = c.querySelector('.stack-head b')?.textContent.trim() || ''; build(); mIn.select(); }},
       {label: 'Add to\u2026', keep: true, found: true, applies: (c) => !!c && !c.querySelector(':scope > .stack-clips.stack-diff'), run: () => { adding = true; mIn.value = ''; build(); fetch('/stacks.json').then((r) => r.json()).then((d) => { docs = d; if (adding) build(); }).catch(() => {}); }},
       {label: 'Move to\u2026', keep: true, found: true, applies: (c) => !!c && !c.querySelector(':scope > .stack-clips.stack-diff'), run: () => { moving = true; mIn.value = ''; build(); fetch('/stacks.json').then((r) => r.json()).then((d) => { docs = d; if (moving) build(); }).catch(() => {}); }},

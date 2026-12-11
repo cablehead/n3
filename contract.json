@@ -18,6 +18,7 @@
     {"id": "code.colours", "says": "a code block colours its keywords, strings and numbers apart from its plain text, in light and dark"},
     {"id": "experiment.page", "says": "/experiments/<id> draws experiments/<id>.nu as a page over the board's own columns, and an id with no file is not found"},
     {"id": "keys.wide", "says": "D doubles the width of the column you're on, it stays wide when redrawn, and D again puts it back"},
+    {"id": "keys.tag", "says": "T opens the Actions menu at Tag… for the column you are on, as picking Tag… does, and a tag typed there and picked goes on that column; T in a box types a t"},
     {"id": "clear.settled", "says": "a thread's menu has Clear if settled, which files the follow-up \"Clear if settled.\" on the thread for the engine to answer"},
     {"id": "clear.any", "says": "a thread still waiting on the engine has Clear thread in its menu, and C clears it"},
     {"id": "stash.returns", "says": "a thread stashed until a time leaves the board, and comes back when a new card arrives in it"},
