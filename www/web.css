@@ -232,6 +232,10 @@ html.fold {
 /* The disk's free space wears the same pill. */
 .conn[data-state="ok"] .dot { background: var(--ok-7); }
 
-/* The footer's note on what was just done, with its Undo (n3 #2873). */
-.foot-note { font-size: var(--font-size--1); color: var(--neutral-1-on); }
-.foot-note .act { margin-left: var(--size--2); font-size: inherit; }
+/* The Undo strip after a Clear, at the foot of the column you land on: what
+   was cleared, and Undo at its end. A long name is cut short, so Undo always
+   shows (n3 #2873). */
+.undo-note { display: flex; gap: var(--size-0); padding: var(--size--2) var(--size--1); border-radius: var(--border-radius-2) var(--border-radius-2) 0 0; background: var(--neutral-3); box-shadow: var(--shadow-3); color: var(--neutral-1-on); font-size: var(--font-size--1); white-space: nowrap; }
+.undo-note[hidden] { display: none; }
+.undo-note .what { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.undo-note .act { flex: none; margin-left: auto; font-size: inherit; }

@@ -46,7 +46,7 @@
   /* A key on the lit row keeps its cap: the row's fill is the keys' own. */
   #niri-menu .choice.picked kbd { background: var(--neutral-5); }
   #niri-foot .nf-menu kbd { display: inline-grid; place-items: center; min-width: 1.6em; height: 1.6em; line-height: 1; }
-  #niri-foot :is(.nf-place, .foot-note) { padding-left: var(--size-1); border-left: 1px solid var(--neutral-4); }
+  #niri-foot .nf-place { padding-left: var(--size-1); border-left: 1px solid var(--neutral-4); }
   /* Centred under the picked column, but kept inside the window when that
      column runs off its edge (n3 #2873). */
   #niri-foot .nf-here { position: fixed; position-anchor: --here; top: anchor(--foot center); left: var(--size-1); right: var(--size-1); justify-self: anchor-center; transform: translateY(-50%); display: flex; align-items: center; gap: var(--size-1); white-space: nowrap; }
@@ -70,6 +70,19 @@
   .menu-slot > #niri-menu { transition: max-height 0.18s ease-out, display 0.18s allow-discrete; }
   .menu-slot > #niri-menu[hidden] { max-height: var(--size-2); }
   @starting-style { .menu-slot > #niri-menu { max-height: var(--size-2); } }
+  /* After a Clear, the Undo strip waits in the same slot, before the menu,
+     and slides up and down the same way (n3 #2873). Its words sit at its
+     foot, so its top edge is all that moves. WebKit can't animate to a
+     natural height, so it slides to its own: a line and its padding. Over an
+     open menu it stops at the menu's top, which reaches over the padding
+     instead, and the two meet square, as one panel. */
+  .menu-slot > .undo-note { flex: none; align-items: flex-end; overflow: hidden; max-height: calc(1lh + 2 * var(--size--2)); margin-bottom: calc(-1 * var(--size-2)); transition: max-height 0.18s ease-out, display 0.18s allow-discrete; }
+  .menu-slot > .undo-note[hidden] { max-height: var(--size-2); }
+  @starting-style { .menu-slot > .undo-note { max-height: var(--size-2); } }
+  .menu-slot > .undo-note:has(+ #niri-menu:not([hidden])) { margin-bottom: 0; }
+  .menu-slot > .undo-note:not([hidden]) + #niri-menu { border-top-left-radius: 0; border-top-right-radius: 0; }
+  /* With no column to land on, it shows over the footer, as the menu does. */
+  #niri-foot > .undo-note { position: fixed; z-index: 2; left: var(--size-1); right: var(--size-1); bottom: anchor(--foot top); }
   /* With no column to open in, it opens over the footer. */
   #niri-foot > #niri-menu { position: fixed; z-index: 2; left: var(--size-1); right: var(--size-1); bottom: anchor(--foot top); max-height: 40dvh; }
   /* No counts here: A goes to the nearest column that could use you instead
@@ -136,7 +149,7 @@
     headers (431), so the board refused the stream after a restart. -#}
 <div id="niri" data-view="{{ view }}" data-around="{{ around }}" data-init="@get('{{ sse }}', {openWhenHidden: true, filterSignals: {include: /^$/}})">{{ live | safe }}</div>
 <div id="niri-keys" hidden role="dialog" aria-label="keyboard shortcuts"></div>
-<footer id="niri-foot"><div id="niri-menu" hidden><form class="send-box" onsubmit="return false"><div class="send-chips"></div><input type="hidden"><input placeholder="Type a follow-up, a note, or search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="the menu: a note, or a search"></form><p hidden></p><div class="choices" role="listbox"></div></div><span class="nf-here"><button type="button" class="act nf-menu">Actions <kbd>⌘</kbd><kbd>U</kbd></button><span class="nf-place"></span><span class="foot-note" hidden></span></span></footer>
+<footer id="niri-foot"><div id="niri-menu" hidden><form class="send-box" onsubmit="return false"><div class="send-chips"></div><input type="hidden"><input placeholder="Type a follow-up, a note, or search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="the menu: a note, or a search"></form><p hidden></p><div class="choices" role="listbox"></div></div><div class="undo-note" hidden></div><span class="nf-here"><button type="button" class="act nf-menu">Actions <kbd>⌘</kbd><kbd>U</kbd></button><span class="nf-place"></span></span></footer>
 {% endblock %}
 {% block scripts %}
 <script>
@@ -435,6 +448,10 @@
       place = i;
       remember();
       foot(all, i);
+      // A redraw that took the strip's column away, as a ghost would carry
+      // it under the row, puts it back in the footer, hidden.
+      if (noteEl && !noteEl.isConnected) { noteEl.hidden = true; footEl.append(noteEl); }
+      else if (noteEl && !noteEl.hidden) seatNote();
       markCard();
     };
     // The footer: the picked column's place in the row.
@@ -460,7 +477,7 @@
     // the column back to it, on each resize and, as the menu slides, on
     // each frame (n3 #4774).
     let fromFoot = 0, slides = 0;
-    const footOf = () => { const c = menuEl.parentElement?.closest('.niri-col'), s = c && scroller(c); return s !== c ? s : null; };
+    const footOf = (el = menuEl) => { const c = el.parentElement?.closest('.niri-col'), s = c && scroller(c); return s !== c ? s : null; };
     const footGap = (s) => s.scrollHeight - s.clientHeight - s.scrollTop;
     // With a card picked, the menu opens under it instead: the column
     // scrolls so the card's foot sits one gap above the menu, the room
@@ -482,6 +499,29 @@
       if (footGap(s) !== fromFoot) s.scrollTop = s.scrollHeight - s.clientHeight - fromFoot;
     };
     new ResizeObserver(fit).observe(menuEl);
+    // After a Clear, a strip says what left the row, with Undo to bring it
+    // back, until the next Clear or for ten seconds (n3 #2873). It waits in
+    // the menu's slot, before the menu, in the column you're on, and that
+    // column's cards keep their distance from its foot as the strip slides
+    // in and out, as they do for the menu.
+    const noteEl = footEl?.querySelector('.undo-note');
+    let noteGap = 0, noteT = 0;
+    const fitNote = () => { const s = footOf(noteEl); if (s && footGap(s) !== noteGap) s.scrollTop = s.scrollHeight - s.clientHeight - noteGap; };
+    if (noteEl) { box.addEventListener('scroll', (e) => { if (e.target === footOf(noteEl)) noteGap = footGap(e.target); }, true); new ResizeObserver(fitNote).observe(noteEl); }
+    // It follows the column you're on, but not into one fading out after a
+    // Clear: it waits in the column that will take that one's place, and
+    // glides there with it. Over no column at all, it waits in the footer.
+    const noteCol = () => {
+      const h = colOf(here); if (!h?.classList.contains('clearing')) return h;
+      const all = cols().filter((x) => x === h || !x.classList.contains('clearing')), i = all.indexOf(h);
+      return (landOn && colOf(landOn)) || all[i + 1] || all[i - 1];
+    };
+    const seatNote = () => {
+      const c = noteCol(), to = c?.querySelector(':scope > .menu-slot') || footEl;
+      if (noteEl.parentElement === to) return;
+      const s = c && scroller(c); noteGap = s && s !== c ? footGap(s) : 0;
+      to.prepend(noteEl); fitNote();
+    };
     // As it slides, its rows keep their place over the footer, so it rises
     // out of the footer and pushes the cards up, and sinks back into it,
     // rather than unrolling down from the cards (n3 #4774). Each frame
@@ -792,7 +832,7 @@
     // opened it (n3 #4603).
     const seat = (chip) => {
       const to = (!chip && colOf(here)?.querySelector(':scope > .menu-slot')) || footEl;
-      if (menuEl.parentElement !== to) to.prepend(menuEl);
+      if (menuEl.parentElement !== to) to.append(menuEl);
       menuEl.classList.toggle('from-chip', !!chip);
       const s = footOf(); fromFoot = s ? footGap(s) : 0;
     };
@@ -824,23 +864,22 @@
     let landOn = '';
     const clear = (c) => {
       landOn = c.dataset.thread === here ? (c.dataset.stack || '').split(' ')[0] : '';
-      noteClear(c);
       // It fades at once, before the server answers (n3 #4990).
       c.classList.add('clearing');
+      noteClear(c);
       if (c.dataset.lane === 'stack') return tag(c, 'cleared', true);
       return fetch(`/clear/${c.dataset.thread}`, {method: 'POST'});
     };
-    // After a Clear, the footer says what left the row, with Undo to bring
-    // it back, until the next Clear or for ten seconds (n3 #2873).
-    const noteEl = footEl?.querySelector('.foot-note');
-    let noteT = 0;
+    // The Undo strip names what was cleared; a long name is cut short, so
+    // Undo always shows.
     const noteClear = (c) => {
       if (!noteEl) return;
-      const id = c.dataset.thread, a = document.createElement('a'), b = document.createElement('button');
+      const id = c.dataset.thread, what = document.createElement('span'), a = document.createElement('a'), b = document.createElement('button');
       a.href = pathOf(id); a.textContent = c.dataset.lane === 'stack' ? c.querySelector(':scope > .stack-head b')?.textContent.trim() || `document ${id.slice(1)}` : `#${id}`;
+      what.className = 'what'; what.append('Cleared ', a, '.');
       b.type = 'button'; b.className = 'act'; b.textContent = 'Undo';
       b.addEventListener('click', () => { noteEl.hidden = true; c.classList.remove('clearing'); untag(c, 'cleared'); drawn(id, () => go(id)); });
-      noteEl.replaceChildren('Cleared ', a, '. ', b); noteEl.hidden = false;
+      noteEl.replaceChildren(what, b); seatNote(); noteEl.hidden = false;
       clearTimeout(noteT); noteT = setTimeout(() => { noteEl.hidden = true; }, 10000);
     };
     const untag = (c, g) => {

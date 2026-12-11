@@ -896,17 +896,28 @@ def clear_fade(b, port):
 
 
 def clear_note(b, port):
-    # After a Clear, the footer says what was cleared, with Undo (n3 #2873).
+    # After a Clear, a strip at the foot of the column you land on says what
+    # was cleared, with Undo, and the column's cards rise to make room for it
+    # (n3 #2873). The column landed on holds more than fits, so it is at its
+    # foot, and its last card would go under the strip if they didn't.
+    u = request(port, "a thread the board lands on after a Clear")
+    respond(port, u, {"text": "Done. " + "Words to fill the column. " * 300, "status": "done"})
     t = request(port, "a task to clear and bring back")
     respond(port, t, {"text": "Done.", "status": "done"})
     pg = page(b, port, f"#col-{t}")
     pg.keyboard.press("c")
     until(lambda: not pg.evaluate(f"!!document.getElementById('nc-{t}')"), "the thread is still on the board")
-    note = pg.evaluate("""() => { const n = document.querySelector('#niri-foot .foot-note'), g = n.parentElement.getBoundingClientRect();
-      return {shown: !n.hidden, text: n.textContent, inside: g.left >= 0 && g.right <= innerWidth}; }""")
-    assert note["shown"] and note["text"] == f"Cleared #{t}. Undo", f"the footer didn't say what was cleared: {note}"
-    assert note["inside"], "the footer ran off the window"
-    pg.click("#niri-foot .foot-note button")
+    until(lambda: pg.evaluate("document.querySelector('.niri-col.here')?.dataset.thread") == u, "the board didn't land on the column beside the cleared one")
+    pg.wait_for_timeout(600)
+    note = pg.evaluate("""() => { const n = document.querySelector('.undo-note'), c = n.closest('.niri-col'), s = c?.querySelector(':scope > .thread-cards');
+      const last = s && [...s.children].filter((x) => x.offsetHeight).at(-1), r = n.getBoundingClientRect(), k = c?.getBoundingClientRect();
+      return {shown: !n.hidden, col: c?.dataset.thread, what: n.querySelector('.what')?.textContent, act: n.querySelector('button')?.textContent,
+        top: r.top, bottom: r.bottom, left: r.left, right: r.right, colBottom: k?.bottom, colLeft: k?.left, colRight: k?.right, last: last?.getBoundingClientRect().bottom, gap: s && s.scrollHeight - s.clientHeight - s.scrollTop}; }""")
+    assert note["shown"] and note["col"] == u, f"the strip isn't at the foot of the column landed on: {note}"
+    assert note["what"] == f"Cleared #{t}." and note["act"] == "Undo", f"the strip didn't say what was cleared, with Undo: {note}"
+    assert abs(note["bottom"] - note["colBottom"]) < 2 and note["left"] >= note["colLeft"] - 1 and note["right"] <= note["colRight"] + 1, f"the strip doesn't sit at the column's foot, within it: {note}"
+    assert note["gap"] < 2 and note["last"] <= note["top"] + 1, f"the column's last card went under the strip: {note}"
+    pg.click(".undo-note button")
     until(lambda: pg.evaluate("document.querySelector('.niri-col.here')?.dataset.thread") == t, "Undo didn't bring the thread back and go to it")
     assert not on_board(port, t, "cleared"), "the thread is still cleared after Undo"
     pg.close()

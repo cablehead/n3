@@ -50,17 +50,29 @@ const CLEAR_CONTROLS = '<div class="clear-demo bar"><span class="conn" id="demo-
     const row = c.parentNode, next = c.nextSibling, a = document.createElement("a"), undo = document.createElement("button");
     c.classList.add("clearing"); waiting = c;
     if (!down.checked) setTimeout(() => answer(c), 300);
+    // The Undo strip shows in the slot of the column that will take its
+    // place, as the board seats it (n3 #2873), and glides there with it.
+    const what = document.createElement("span"), slot = cols()[2]?.querySelector(":scope > .menu-slot");
     a.href = "#"; a.textContent = "#" + c.dataset.thread;
+    what.className = "what"; what.append("Cleared ", a, ".");
     undo.type = "button"; undo.className = "act"; undo.textContent = "Undo";
     undo.addEventListener("click", () => { note().hidden = true; c.classList.remove("clearing"); waiting = null; if (!c.isConnected) row.insertBefore(c, next); });
-    note().replaceChildren("Cleared ", a, ". ", undo); note().hidden = false;
+    note().replaceChildren(what, undo); if (slot && note().parentElement !== slot) slot.prepend(note()); note().hidden = false;
   });
   document.getElementById("demo-reset").addEventListener("click", () => location.reload());
 })();</script>'
 
-# The footer under the Clear story's columns, where the note shows after
-# a Clear (n3 #2873).
-const CLEAR_FOOT = '<div class="bar"><span class="foot-note" id="demo-note" hidden></span></div>'
+# The footer under the Clear story's columns. The Undo strip waits in it,
+# hidden, until a Clear shows it in a column (n3 #2873).
+const CLEAR_FOOT = '<div class="bar"><div class="undo-note" id="demo-note" hidden></div></div>'
+
+# The Undo strip after clearing a document with a long name, in the slot of
+# the column landed on, as the board shows it.
+const CLEAR_LONG = '<div class="bar"></div><script>(() => {
+  const n = document.createElement("div"), slot = document.currentScript.closest(".story").querySelector(".niri-col > .menu-slot");
+  n.className = "undo-note"; n.innerHTML = `<span class="what">Cleared <a href="#">Which column the board lands on after a Clear, and how it keeps the row where you left it</a>.</span><button type="button" class="act">Undo</button>`;
+  slot.prepend(n);
+})();</script>'
 
 const MD_SAMPLE = "## A heading
 
@@ -109,7 +121,7 @@ export const CATALOG = [
   {slug: "markdown" title: "markdown" desc: "everything a card can say: headings, lists, links, code, a table, a quote and a diagram; a click on a table's header sorts it."}
   {slug: "pr-card" title: "pr card" desc: "a pull request's document: its status clip, with one badge for its state and its lines added and removed, then a treemap of its new lines by file, each box a link to that file's diff."}
   {slug: "document" title: "document" desc: "a stack: a column of clips, each edited in place, with its tags."}
-  {slug: "clear" title: "clear" desc: "Clear on a column: it fades and lifts, then the server's update removes it and the row closes up. With the live stream down, no update comes, and its space stays. The footer says what was cleared, with Undo, for ten seconds."}
+  {slug: "clear" title: "clear" desc: "Clear on a column: it fades at once, then the server's update removes it and the next column glides into its place. With the live stream down, no update comes, and it pulses where it stood. A strip at the foot of the column you land on says what was cleared, with Undo, for ten seconds."}
   {slug: "far" title: "far column" desc: "a column more than 5 columns from the middle of your screen: it keeps its place in the row, empty, and the stream fills it in once you move or scroll near it."}
   {slug: "annotate" title: "annotate" desc: "your marked-up copy of a card, sent back as a follow-up and kept beside it as what changed; the card stays as it was."}
   {slug: "clip-edit" title: "clip edit" desc: "your edit of a clip, filed as a task in the clip's document, with what changed."}
@@ -341,13 +353,17 @@ export def stories [slug: string]: nothing -> list {
       ] }}
     ]
     "clear" => [
-      {label: "three threads: clear the middle one. It fades at once. With the live stream down it pulses after a second, until the stream comes back. When the server answers, the next column glides into its place and the faded one slides under the column before it. The footer says what was cleared, with Undo to bring it back" controls: $CLEAR_CONTROLS after: $CLEAR_FOOT frames: {|b| [
+      {label: "three threads: clear the middle one. It fades at once. With the live stream down it pulses after a second, until the stream comes back. When the server answers, the next column glides into its place and the faded one slides under the column before it. A strip at the foot of the column taking its place says what was cleared, with Undo to bring it back" controls: $CLEAR_CONTROLS after: $CLEAR_FOOT frames: {|b| [
         (req "Which browsers support anchor positioning?" 30)
         (resp ($b + 1) "**All of them, for about a year.**" 28)
         (req "Make the tabs scroll sideways." 20)
         (resp ($b + 3) "**Done: the tab strip scrolls.**" 18)
         (req "Why is the menu over my card?" 10)
         (resp ($b + 5) "**It opens over the column you're in.**" 8)
+      ] }}
+      {label: "after clearing a document with a long name: the name is cut short, so Undo stays in view" after: $CLEAR_LONG frames: {|b| [
+        (req "Why is the menu over my card?" 10)
+        (resp ($b + 1) "**It opens over the column you're in.**" 8)
       ] }}
     ]
     "annotate" => [
