@@ -2731,8 +2731,13 @@ def video_inline(b, port):
     sel = f'.niri-col[data-thread="{t}"] video'
     until(lambda: pg.evaluate(f"!!document.querySelector('{sel}')"), "the video isn't drawn as a player")
     assert pg.evaluate(f"!!document.querySelector('.niri-col[data-thread=\"{t}\"] media-controller media-play-button') && !!customElements.get('media-controller')"), "the video isn't in the Mux player"
-    played = pg.evaluate("""async (s) => { const v = document.querySelector(s); v.muted = true; await v.play(); await new Promise((r) => setTimeout(r, 800)); return v.currentTime; }""", sel)
-    assert played > 0.2, f"the video didn't play: it reached {played}s"
+    # play() can leave its promise unsettled where the browser can't play the
+    # file, and evaluate has no timeout of its own, so the wait gives up after
+    # 5 seconds rather than holding its board for good (n3 #5680)
+    said, played = pg.evaluate("""async (s) => { const v = document.querySelector(s); v.muted = true;
+      const said = await Promise.race([v.play().then(() => 'played', (e) => `refused it: ${e.name}`), new Promise((r) => setTimeout(() => r('gave no answer in 5 s'), 5000))]);
+      await new Promise((r) => setTimeout(r, 800)); return [said, v.currentTime]; }""", sel)
+    assert played > 0.2, f"the video didn't play: play() {said}, and it reached {played}s"
     assert pg.evaluate(f"!!document.querySelector('.niri-col[data-thread=\"{t}\"] figure.video a[download]')"), "the sent video has no download link"
     # the engine shows one in a card's Markdown the same way
     respond(port, t, {"text": f"Here it is zoomed.\n\n![the footer, zoomed]({url})", "status": "done"})
