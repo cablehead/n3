@@ -467,6 +467,18 @@ def penstar_live(b, port):
     # the list draws itself again when a thread arrives
     t2 = request(port, "Penstar thread that arrives")
     pg.wait_for_selector(f'a[href="/{t2}?p=Infinity"]', timeout=10000)
+    # changes that come together draw the list once, so the e-ink screen
+    # redraws once for a burst. The wait is the page's own (wait_for_timeout),
+    # as a sleep hands its events to no listener.
+    navs = []; seen = lambda f: navs.append(f.url) if f == pg.main_frame else None
+    pg.on("framenavigated", seen)
+    for _ in range(10):
+        n = len(navs); pg.wait_for_timeout(800)
+        if len(navs) == n: break
+    navs.clear()
+    for i in range(5): http(port, "/clips", {"text": f"## Burst {i}\n\nA change in a burst."}); time.sleep(0.06)
+    pg.wait_for_timeout(1500); pg.remove_listener("framenavigated", seen)
+    assert len(navs) == 1, f"five changes 60 ms apart drew the list {len(navs)} times"
     # an open thread draws itself again when a card arrives, on its last
     # page, where the card is
     pg.goto(f"http://127.0.0.1:{port}/{t}"); pg.wait_for_selector("#doc")

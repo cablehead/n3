@@ -307,12 +307,17 @@
       if (el.dataset.state === state) return;
       el.dataset.state = state; word.textContent = text;
     };
-    let quiet;
+    // Changes that come together are drawn once, 300 ms after the last or 2 s
+    // after the first. Drawn at each change, a burst reloaded the page again
+    // and again, since each reload's stream saw the rest of the burst. The
+    // e-ink screen redrew each time, and a reload under way could cancel
+    // opening another page.
+    let quiet, due = 0, since = 0;
     const es = new EventSource(`/penstar/sse?at=${encodeURIComponent(location.pathname)}&after=${document.body.dataset.after}`);
     es.onmessage = e => {
       show('live', 'live');
       clearTimeout(quiet); quiet = setTimeout(() => show('down', 'not connected'), 31000);
-      if (e.data === 'changed') stale();
+      if (e.data === 'changed') { if (!due) since = Date.now(); clearTimeout(due); due = setTimeout(() => { due = 0; stale(); }, Math.max(0, Math.min(300, since + 2000 - Date.now()))); }
     };
     es.onerror = () => show('down', 'not connected');
   })();
