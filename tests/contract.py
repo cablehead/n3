@@ -1,24 +1,39 @@
 #!/usr/bin/env python3
 """Check n3's contract (contract.json): each promise, in WebKit, against a
-throwaway n3 on a fresh store, and the last one against a copy of the real
-store. It starts both servers itself and stops them when done. Never point
-it at the live board: it sends requests, answers asks and clears threads.
+throwaway n3 on a fresh store, and real.store against a copy of the real
+store. N3_SHARDS boards (4 unless set) run the checks side by side, each
+with a fresh store and a browser of its own, taking the next check from
+one queue as it finishes the last (n3 #4977). Each board takes a free port,
+so two runs never collide. It starts every server itself and stops them
+when done. Never point it at the live board: it sends requests, answers
+asks and clears threads.
 
     python tests/contract.py N3_DIR WORK_DIR
 
-WORK_DIR holds the two stores and the servers' logs; its path must stay
-short, as an xs store's socket can't be made at a path over about 104
-characters on macOS. The results go to WORK_DIR/results.json.
+WORK_DIR holds the stores and the servers' logs; its path must stay short,
+as an xs store's socket can't be made at a path over about 104 characters
+on macOS. The results go to WORK_DIR/results.json, in contract.json's
+order, each with the board it ran on.
 """
-import json, os, re, shutil, signal, sqlite3, subprocess, sys, threading, time, traceback, urllib.error, urllib.parse, urllib.request, zlib
+import collections, glob, json, os, re, shutil, signal, socket, sqlite3, subprocess, sys, threading, time, traceback, urllib.error, urllib.parse, urllib.request, zlib
 from playwright.sync_api import sync_playwright
 
 N3, WORK = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2])
 HTTP_NU = os.environ.get("HTTP_NU") or shutil.which("http-nu") or os.path.expanduser("~/bin/http-nu")
-FRESH, REAL = 3098, 3099
+SHARDS = int(os.environ.get("N3_SHARDS") or 4)
+# each board's store, by its port, for the checks that read the store itself
+STORES = {}
 
 
-def start(store, port, log):
+def free_port():
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0)); return s.getsockname()[1]
+
+
+# A board on a port of its own, free unless given: a board started again
+# keeps its port. launch returns at once, so boards start side by side.
+def launch(store, log, port=None):
+    port = port or free_port()
     # a copy an earlier run left on the port would answer in this one's place,
     # and every check would fail against its old code (n3 #4074, #4139)
     held = subprocess.run(["lsof", "-nP", f"-iTCP:{port}", "-sTCP:LISTEN", "-t"], capture_output=True, text=True).stdout.split()
@@ -26,14 +41,23 @@ def start(store, port, log):
     p = subprocess.Popen([HTTP_NU, "--datastar", "--services", "--store", store, f"127.0.0.1:{port}", "serve.nu"],
                          cwd=N3, stdout=open(log, "w"), stderr=subprocess.STDOUT,
                          env={**os.environ, "N3_NAMER": os.path.join(N3, "tests", "namer.sh"), "N3_REC": os.path.join(N3, "tests", "rec.sh"), "N3_HAIKU": os.path.join(N3, "tests", "haiku.sh"), **({"N3_MERMAID": mermaid_drawer()} if mermaid_drawer() else {})})
-    # until it answers with the board drawn, not still reading the store
+    p.port, p.log, STORES[port] = port, log, store
+    return p
+
+
+# until it answers with the board drawn, not still reading the store
+def ready(p):
     for _ in range(240):
         try:
-            if b'id="starting"' not in urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=30).read(): return p
+            if b'id="starting"' not in urllib.request.urlopen(f"http://127.0.0.1:{p.port}/", timeout=30).read(): return p
         except Exception:
             pass
         time.sleep(0.5)
-    p.kill(); raise RuntimeError(f"n3 on {port} didn't answer; see {log}")
+    p.kill(); raise RuntimeError(f"n3 on {p.port} didn't answer; see {p.log}")
+
+
+def start(store, log, port=None):
+    return ready(launch(store, log, port))
 
 
 def http(port, path, body=None):
@@ -1009,7 +1033,7 @@ def start_log(b, port):
     # line with its headers, the user agent among them, and a start adds to
     # it (n3 #4163). Its own store, port and local folder, so the live
     # board's log and pid are never touched.
-    k, store, local = 3097, os.path.join(WORK, "log"), os.path.join(WORK, "log-local")
+    k, store, local = free_port(), os.path.join(WORK, "log"), os.path.join(WORK, "log-local")
     for d in (store, local): shutil.rmtree(d, ignore_errors=True)
     held = subprocess.run(["lsof", "-nP", f"-iTCP:{k}", "-sTCP:LISTEN", "-t"], capture_output=True, text=True).stdout.split()
     assert not held, f"port {k} is already held, by pid {', '.join(held)}"
@@ -1044,15 +1068,15 @@ def start_log(b, port):
 def start_stopped(b, port):
     # the actor that draws the columns, stopped by an error, is started again
     # with the board, which otherwise stays blank (n3 #4977): its own store and port
-    store, log, k = os.path.join(WORK, "stopped"), os.path.join(WORK, "stopped.log"), 3097
+    store, log = os.path.join(WORK, "stopped"), os.path.join(WORK, "stopped.log")
     shutil.rmtree(store, ignore_errors=True)
-    p = start(store, k, log)
+    p = start(store, log); k = p.port
     try:
         t = request(k, "a thread before its columns stop")
         # the store reads this frame as the actor's end, as it read the error that ended it
         subprocess.run(["curl", "-s", "--unix-socket", os.path.join(store, "sock"), "-X", "POST", "http://l/append/xs.actor.n3cols.fin.error"], capture_output=True, check=True)
         p.terminate(); p.wait()
-        p = start(store, k, log)
+        p = start(store, log, k)
         until(lambda: f'id="nc-{t}"' in http(k, "/"), "the board started again without its columns")
     finally:
         p.terminate(); p.wait()
@@ -1061,19 +1085,19 @@ def start_stopped(b, port):
 def start_kept(b, port):
     # a board started again begins from its snapshot, the in-memory SQLite
     # saved with its fold as of a frame (n3 #2824, #3776): its own store and port
-    store, log, k = os.path.join(WORK, "kept"), os.path.join(WORK, "kept.log"), 3096
+    store, log = os.path.join(WORK, "kept"), os.path.join(WORK, "kept.log")
     shutil.rmtree(store, ignore_errors=True)
     frames = lambda: [json.loads(l) for l in subprocess.run(["curl", "-s", "--unix-socket", os.path.join(store, "sock"), "http://l/"], capture_output=True, text=True).stdout.splitlines()]
     began = lambda: [f["meta"].get("start") for f in frames() if f["topic"] == "xs.actor.n3cols.active"][-1]
     drawn = lambda *ts: until(lambda: all(f'id="nc-{x}"' in http(k, "/") for x in ts), f"threads {ts} aren't all drawn")
     def snapshot(sql, *args):
         db = sqlite3.connect(snap); db.execute(sql, args); db.commit(); db.close()
-    p = start(store, k, log)
+    p = start(store, log); k = p.port
     try:
         t = request(k, "a thread before the second start")
         p.terminate(); p.wait()
         # the second start reads the whole store, and saves the snapshot once it has
-        p = start(store, k, log)
+        p = start(store, log, k)
         snap = os.path.join(N3, "local", "snapshot", frames()[0]["id"] + ".db")
         until(lambda: os.path.exists(snap), "the second start saved no snapshot")
         u = request(k, "a thread after the second start")
@@ -1082,7 +1106,7 @@ def start_kept(b, port):
         # loads the snapshot, reads only the events after it, and doesn't draw
         # that column again
         snapshot("UPDATE n3_cols SET html = replace(html, ?, ?) WHERE id = ?", f'id="nc-{t}"', f'id="nc-{t}" data-kept', t)
-        p = start(store, k, log)
+        p = start(store, log, k)
         assert isinstance(began(), dict) and began().get("after"), f"the third start began from {began()!r}, not after the snapshot"
         drawn(t, u)
         assert "data-kept" in http(k, "/"), "the third start drew again a column no event since the snapshot changed"
@@ -1090,14 +1114,14 @@ def start_kept(b, port):
         p.terminate(); p.wait()
         # a snapshot from other drawing code keeps its fold, and every column is drawn again
         snapshot("UPDATE n3_board SET draw = 'other code'")
-        p = start(store, k, log)
+        p = start(store, log, k)
         assert isinstance(began(), dict) and began().get("after"), f"with other drawing code, the start began from {began()!r}, not after the snapshot"
         drawn(t, u)
         assert "data-kept" not in http(k, "/"), "a snapshot from other drawing code kept its drawn columns"
         p.terminate(); p.wait()
         # one from another fold.nu isn't used: the fold starts over
         snapshot("UPDATE n3_board SET fold = 'other code'")
-        p = start(store, k, log)
+        p = start(store, log, k)
         assert began() == "first", f"with another fold.nu, the start began from {began()!r}, not the first frame"
         drawn(t, u)
     finally:
@@ -1106,7 +1130,7 @@ def start_kept(b, port):
 
 def telemetry_beat(b, port):
     # follow the fresh store's socket while a page beats
-    sock = os.path.join(WORK, "fresh", "sock")
+    sock = os.path.join(STORES[port], "sock")
     follow = subprocess.Popen(["curl", "-sN", "--max-time", "12", "--unix-socket", sock, "http://l/?follow=true&new=true"], stdout=subprocess.PIPE, text=True)
     time.sleep(0.5)
     request(port, "a column to move to")
@@ -1604,7 +1628,7 @@ def fork_action(b, port):
     # the fork's own frame is not one the engine reads
     pg.keyboard.press("Meta+u"); pg.wait_for_timeout(500); pg.keyboard.type("okapi contract: in this direction"); pg.wait_for_timeout(300); pg.keyboard.press("Enter")
     until(lambda: any(c.get("re") == f and c["text"] == "okapi contract: in this direction" for c in cards(port)), "the first Follow up in the fork wasn't stored on it")
-    frames = [json.loads(l) for l in subprocess.run(["curl", "-s", "--unix-socket", os.path.join(WORK, "fresh", "sock"), "http://l/"], capture_output=True, text=True).stdout.splitlines()]
+    frames = [json.loads(l) for l in subprocess.run(["curl", "-s", "--unix-socket", os.path.join(STORES[port], "sock"), "http://l/"], capture_output=True, text=True).stdout.splitlines()]
     assert any(x["topic"] == "n3.fork" and x["meta"]["from"] == int(k) for x in frames), "the fork isn't an n3.fork frame"
     assert any(x["topic"] == "n3.request" and x["meta"].get("re") == int(f) and x["meta"]["text"] == "okapi contract: in this direction" for x in frames), "the first words aren't a follow-up on the fork"
     # a document's clip: the fork holds the document up to it, and is in it
@@ -2587,7 +2611,7 @@ def board_quiet(b, port):
 
 def pages_draw(b, port):
     # tests/draw.nu draws every thread and document on a second copy of the
-    # real store (the server on REAL holds the first) as the board's column,
+    # real store (the real board holds the first) as the board's column,
     # the Penstar's page and the iPhone's page, and prints a FAIL line for
     # each that errors (n3 #3064)
     store = os.path.join(WORK, "draw")
@@ -2611,43 +2635,71 @@ def main():
     # N3_ONLY=a,b checks only those promises, while working on them
     if os.environ.get("N3_ONLY"): promises = [p for p in promises if p["id"] in os.environ["N3_ONLY"].split(",")]
     os.makedirs(WORK, exist_ok=True)
-    fresh, real = os.path.join(WORK, "fresh"), os.path.join(WORK, "real")
-    for d in (fresh, real): shutil.rmtree(d, ignore_errors=True)
+    real = os.path.join(WORK, "real")
+    for d in [real, os.path.join(WORK, "draw")] + glob.glob(os.path.join(WORK, "fresh*")):
+        if os.path.isdir(d): shutil.rmtree(d, ignore_errors=True)
+        elif os.path.exists(d): os.remove(d)
     # the live store to copy: this folder's, or N3_REAL_STORE's when the
-    # contract runs in a worktree, which has none (engine update)
+    # contract runs in a worktree, which has none (engine update). -c clones
+    # it, so the copy takes no time and no room until either side changes.
     live = os.environ.get("N3_REAL_STORE") or os.path.join(N3, "store")
-    subprocess.run(["cp", "-R", live, real], stderr=subprocess.DEVNULL)
+    subprocess.run(["cp", "-cR", live, real], stderr=subprocess.DEVNULL)
     # a second copy for pages.draw, which reads a store no server holds
     if any(pr["id"] == "pages.draw" for pr in promises):
-        shutil.rmtree(os.path.join(WORK, "draw"), ignore_errors=True)
-        subprocess.run(["cp", "-R", real, os.path.join(WORK, "draw")], stderr=subprocess.DEVNULL)
-    # each copy is stopped in the finally below, even when the next fails to
+        subprocess.run(["cp", "-cR", real, os.path.join(WORK, "draw")], stderr=subprocess.DEVNULL)
+    # each board is stopped in the finally below, even when another fails to
     # start, and when the run is told to stop (SIGTERM, SIGHUP), which would
     # otherwise end Python before it (n3 #4139)
     for sig in (signal.SIGTERM, signal.SIGHUP): signal.signal(sig, lambda n, f: sys.exit(128 + n))
-    servers, results = [], []
+    # pages.draw takes a minute, a seventh of a run: it goes first, so it
+    # doesn't finish last
+    todo = collections.deque(sorted(promises, key=lambda pr: pr["id"] != "pages.draw"))
+    servers, results, lock = [], {}, threading.Lock()
     try:
-        servers.append(start(fresh, FRESH, os.path.join(WORK, "fresh.log")))
-        servers.append(start(real, REAL, os.path.join(WORK, "real.log")))
-        with sync_playwright() as p:
-            b = p.webkit.launch()
-            for pr in promises:
-                port = REAL if pr["id"] == "real.store" else FRESH
-                t = time.time()
-                try:
-                    CHECKS[pr["id"]](b, port); ok, why = True, ""
-                except Exception as e:
-                    # A wait's timeout doesn't say which wait, so the failure
-                    # names the check's own line.
-                    line = next((f.lineno for f in reversed(traceback.extract_tb(e.__traceback__)) if f.filename == os.path.abspath(__file__)), None)
-                    ok, why = False, (str(e) or type(e).__name__).splitlines()[0] + (f" (contract.py:{line})" if line else "")
-                results.append({"id": pr["id"], "says": pr["says"], "ok": ok, "why": why, "s": round(time.time() - t, 1)})
-                print(f"{'ok  ' if ok else 'FAIL'} {pr['id']:<18} {why}", flush=True)
-            b.close()
+        on_real = [pr for pr in promises if pr["id"] == "real.store"]
+        boards = [launch(os.path.join(WORK, f"fresh-{i}"), os.path.join(WORK, f"fresh-{i}.log")) for i in range(max(1, min(SHARDS, len(promises) - len(on_real))))]
+        servers += boards
+        if on_real: servers.append(launch(real, os.path.join(WORK, "real.log")))
+        real_ready = threading.Lock()
+
+        def run(board):
+            ready(board)
+            with sync_playwright() as p:
+                b = p.webkit.launch()
+                while True:
+                    with lock:
+                        if not todo: break
+                        pr = todo.popleft()
+                    on = board
+                    t = time.time()
+                    try:
+                        if pr in on_real:
+                            # one board's thread waits for the real store's
+                            # board, which reads the whole store as it starts
+                            with real_ready: on = ready(servers[-1])
+                        CHECKS[pr["id"]](b, on.port); ok, why = True, ""
+                    except Exception as e:
+                        # A wait's timeout doesn't say which wait, so the failure
+                        # names the check's own line.
+                        line = next((f.lineno for f in reversed(traceback.extract_tb(e.__traceback__)) if f.filename == os.path.abspath(__file__)), None)
+                        ok, why = False, (str(e) or type(e).__name__).splitlines()[0] + (f" (contract.py:{line})" if line else "")
+                    with lock:
+                        results[pr["id"]] = {"id": pr["id"], "says": pr["says"], "ok": ok, "why": why, "s": round(time.time() - t, 1), "board": os.path.basename(on.log)[:-4]}
+                        print(f"{'ok  ' if ok else 'FAIL'} {pr['id']:<18} {why}", flush=True)
+                b.close()
+
+        crashed = []
+        def guarded(board):
+            try: run(board)
+            except Exception as e: crashed.append(e)
+        workers = [threading.Thread(target=guarded, args=(board,), daemon=True) for board in boards]
+        for w in workers: w.start()
+        for w in workers: w.join()
+        if crashed: raise crashed[0]
     finally:
         for s in servers: s.kill()
+    results = [results[pr["id"]] for pr in promises if pr["id"] in results]
     json.dump(results, open(os.path.join(WORK, "results.json"), "w"), indent=1)
-    sys.exit(0 if all(r["ok"] for r in results) else 1)
-
+    sys.exit(0 if len(results) == len(promises) and all(r["ok"] for r in results) else 1)
 
 main()

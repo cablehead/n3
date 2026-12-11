@@ -513,10 +513,11 @@ export def clip [
   }
 }
 
-# tests/contract.py checks each promise in WebKit on a throwaway n3 with a
-# fresh store (port 3098), and the last on a copy of the real store (3099),
-# then stops both. Its stores and logs are in local/contract, as a store's
-# socket needs a short path.
+# tests/contract.py checks each promise in WebKit on throwaway boards with
+# fresh stores, side by side (N3_SHARDS, 4 unless set), and real.store on a
+# copy of the real store, then stops them all. Each board takes a free port.
+# Its stores and logs are in local/contract, as a store's socket needs a
+# short path.
 export def contract [] {
   let s = settings
   let venv = $nu.home-dir | path join .local share webkit-test bin python
