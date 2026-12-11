@@ -632,7 +632,9 @@
       // finishing. Sleep… opens its times as a menu of their own, and Esc
       // goes back (n2 #12530).
       const after = (x) => ({label: `Until #${x.dataset.thread} finishes: ${cut(x.dataset.name || x.querySelector('.card .text')?.textContent.trim() || '')}`, run: () => fetch('/tag', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({target: c.dataset.thread, tag: 'stashed', on: true, after: x.dataset.thread, note: `until #${x.dataset.thread} finishes`})})});
-      if (sleeping) { rows = [...times, ...cols().filter((x) => x !== c && x.dataset.lane !== 'stack' && ['moving', 'needs'].includes(x.dataset.lane)).map(after)]; sel = 0; const head = menuEl.querySelector(':scope > p'); head.hidden = false; head.textContent = `Sleep #${c.dataset.thread}`; draw(); return; }
+      // S opens it on any column (n3 #5542): Stash first, picked, so S then
+      // Enter stashes, then the sleep times where the column can sleep.
+      if (sleeping) { const what = c.dataset.lane === 'stack' ? `document ${c.querySelector('.stack-head b')?.textContent.trim() || ''}`.trim() : 'thread #' + c.dataset.thread; rows = [...(tagsOf(c).includes('stashed') ? [] : [{label: `Stash ${kindOf(c)}`, run: () => tag(c, 'stashed', true)}]), ...times, ...(times.length ? cols().filter((x) => x !== c && x.dataset.lane !== 'stack' && ['moving', 'needs'].includes(x.dataset.lane)).map(after) : [])]; sel = 0; const head = menuEl.querySelector(':scope > p'); head.hidden = false; head.textContent = times.length ? `Stash or sleep ${what}` : `Stash ${what}`; draw(); return; }
       // Tag… lists the tags in use, and what you type as a new one, with the
       // column's own first, to take off (n3 #541). Add to… lists the
       // documents the picked clip, card, thread or document isn't in, and
@@ -1091,7 +1093,9 @@
         return [{label: `Go to document ${l.textContent}`, run: () => go(`s${s}`)},
           {label: `Take out of ${l.textContent}`, run: () => fetch(`/tasks/${c.dataset.thread}`, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({stack: s, out: true})})}];
       })},
-      {label: 'Sleep\u2026', key: 'S', menu: false, applies: () => !!act('sleep'), run: () => open('sleep')},
+      // S opens Stash and the sleep times as a list (n3 #5542). Its label is
+      // the menu's Stash row's, so that row shows S as its key.
+      {label: (c) => `Stash ${kindOf(c)}`, say: 'Stash, or sleep\u2026', key: 'S', menu: false, applies: (c) => !!c && !tagsOf(c).includes('stashed'), run: () => open('sleep')},
       {label: 'Wake', key: 'W', menu: false, applies: () => !!act('wake'), run: () => act('wake').click()},
       {label: 'Double the column\u2019s width, or undo it', key: 'D', menu: false, run: () => toggleWide()},
       {label: 'Back, as the browser\u2019s Back button', key: 'B', menu: false, run: () => history.back()},

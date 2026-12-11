@@ -1474,6 +1474,40 @@ def keys_wide(b, port):
     pg.close()
 
 
+def keys_stash(b, port):
+    # S opens a list with Stash first and picked, so S then Enter stashes a
+    # document or a thread; on a finished thread the Sleep times follow
+    # Stash (n3 #5542).
+    rows = "[...document.querySelectorAll('#niri-menu .choice')].map((e) => ({text: e.textContent.trim(), picked: e.classList.contains('picked')}))"
+    s = document(port, "S stashes this document")
+    until(lambda: on_board(port, f"s{s}"), "the document isn't on the board")
+    pg = page(b, port, f"#col-s{s}")
+    pg.keyboard.press("s"); pg.wait_for_timeout(400)
+    r = pg.evaluate(rows)
+    assert r and r[0]["text"].startswith("Stash document") and r[0]["picked"], f"S on a document didn't open a list with Stash first and picked: {r}"
+    assert not any(x["text"].startswith("Sleep") for x in r), f"S on a document offered Sleep times: {r}"
+    pg.keyboard.press("Enter")
+    until(lambda: not on_board(port, f"s{s}"), "S then Enter didn't stash the document")
+    pg.close()
+    t = request(port, "a finished thread for S to stash")
+    respond(port, t, {"text": "Done.", "status": "done"})
+    pg = page(b, port, f"#col-{t}")
+    pg.keyboard.press("Meta+u"); pg.wait_for_timeout(500)
+    hint = pg.evaluate("[...document.querySelectorAll('#niri-menu .choice')].find((e) => e.textContent.trim().startsWith('Stash thread'))?.querySelector('kbd')?.textContent")
+    assert hint == "S", f"the Actions menu's Stash row doesn't show S: {hint!r}"
+    pg.keyboard.press("Escape"); pg.wait_for_timeout(300)
+    pg.keyboard.press("s"); pg.wait_for_timeout(400)
+    r = pg.evaluate(rows)
+    assert r and r[0]["text"].startswith("Stash thread") and r[0]["picked"], f"S on a finished thread didn't open a list with Stash first and picked: {r}"
+    assert len(r) > 1 and r[1]["text"].startswith("Sleep "), f"the Sleep times don't follow Stash on a finished thread: {r}"
+    pg.keyboard.press("Enter")
+    until(lambda: not on_board(port, t), "S then Enter didn't stash the finished thread")
+    pg.keyboard.press("?"); pg.wait_for_timeout(300)
+    said = pg.evaluate("[...document.querySelectorAll('#niri-keys tr')].find((tr) => tr.querySelector('kbd')?.textContent === 'S')?.cells[0].textContent")
+    assert said == "Stash, or sleep\u2026", f"the keys list names S {said!r}"
+    pg.close()
+
+
 def stash_returns(b, port):
     t = request(port, "a task to stash")
     respond(port, t, {"text": "Done.", "status": "done"})
@@ -3012,7 +3046,7 @@ def pages_draw(b, port):
 
 
 CHECKS = {"board.draws": board_draws, "pages.draw": pages_draw, "share.target": share_target, "share.screenshots": share_screenshots, "paisho.ink": paisho_ink, "penstar.fastink": penstar_fastink, "penstar.page": penstar_page, "penstar.count": penstar_count, "penstar.read": penstar_read, "penstar.actions": penstar_actions, "penstar.tables": penstar_tables, "penstar.end": penstar_end, "penstar.new": penstar_new, "penstar.live": penstar_live, "iphone.page": iphone_page, "request.ua": request_ua, "iphone.search": iphone_search, "respond.inflight": respond_inflight, "card.shape": card_shape, 
-          "followup.menu": followup_menu, "footer.here": footer_here, "menu.room": menu_room, "scroll.rules": scroll_rules, "menu.ghost": menu_ghost, "menu.slide": menu_slide, "clear.note": clear_note, "clear.place": clear_place, "clear.fade": clear_fade, "stash.returns": stash_returns, "tag.filter": tag_filter, "tag.prefix": tag_prefix, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
+          "followup.menu": followup_menu, "footer.here": footer_here, "menu.room": menu_room, "scroll.rules": scroll_rules, "menu.ghost": menu_ghost, "menu.slide": menu_slide, "clear.note": clear_note, "clear.place": clear_place, "clear.fade": clear_fade, "stash.returns": stash_returns, "keys.stash": keys_stash, "tag.filter": tag_filter, "tag.prefix": tag_prefix, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
           "board.idle": board_idle, "board.quiet": board_quiet, "focus.document": focus_document, "focus.inplace": focus_inplace, "stack.diff": stack_diff, "tab.focus": tab_focus, "tabs.glide": tabs_glide, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "keys.tag": keys_tag, "add.menu": add_menu, "doc.card": doc_card, "paste.menu": paste_menu, "box.one": box_one, "keys.head": keys_head, "find.fts": find_fts, "find.filter": find_filter, "find.engine": find_engine, "drafts.column": drafts_column, "recent.undo": recent_undo, "engine.inflight": engine_inflight, "find.gone": find_gone, "board.name": board_name, "drop.clip": drop_clip, "bookmark": bookmark, "numbers.made": numbers_made, "rename.doc": rename_doc, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "clip.far": clip_far, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "thread.tab": thread_tab,
           "doc.title": doc_title, "doc.projected": doc_projected, "live.column": live_column, "live.move": live_move, "row.still": row_still, "view.gap": view_gap, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "clip.still": clip_still, "clip.retype": clip_retype, "design.draws": design_draws, "chart.palette": chart_palette, "board.window": board_window, "board.slide": board_slide, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "treemap.zoom": treemap_zoom, "treemap.links": treemap_links, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "card.html": card_html, "table.typed": table_typed, "start.kept": start_kept, "start.stopped": start_stopped, "start.log": start_log, "real.store": real_store, "real.apart": real_apart}
 
