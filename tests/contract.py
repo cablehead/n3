@@ -31,6 +31,9 @@ LOCAL = os.path.join(WORK, "local")
 # was last written, once the store is copied
 LIVE = os.environ.get("N3_REAL_STORE") or os.path.join(N3, "store")
 LIVE_SNAP, SNAPS = os.path.join(os.path.dirname(LIVE), "local", "snapshot"), {}
+# cp that clones a file where it can: -c on a Mac; GNU cp has no -c, and
+# refused every copy of the live store with it (n3 #5705)
+CLONE = ["cp", "-c"] if sys.platform == "darwin" else ["cp", "--reflink=auto"]
 # each copy of a live snapshot in LOCAL, when it was copied, and the event it ends at
 SEEDED, SEEDED_AT = {}, {}
 # each board's store, by its port, for the checks that read the store itself
@@ -814,7 +817,7 @@ def menu_slide(b, port):
       const f = () => { if (window.T0) setTimeout(() => { const s = document.querySelector('.niri-col.here > :is(.stack-clips, .thread-cards)'); const last = [...s.children].filter((x) => x.offsetHeight).at(-1);
         if (!m.hidden) window.F.push([m.getBoundingClientRect().top, last.getBoundingClientRect().bottom, m.querySelector('.choices').lastElementChild.getBoundingClientRect().bottom, m.closest('.niri-col').getBoundingClientRect().bottom - m.getBoundingClientRect().bottom]); }, 0);
         if (window.go) requestAnimationFrame(f); }; requestAnimationFrame(f);
-      document.addEventListener('keydown', (e) => { if (e.key === 'u' && e.metaKey) window.T0 = performance.now(); }, true); }""")
+      document.addEventListener('keydown', (e) => { if (e.key === 'u' && (e.metaKey || e.ctrlKey)) window.T0 = performance.now(); }, true); }""")
     pg.keyboard.press("ControlOrMeta+u")
     pg.wait_for_timeout(800)
     F = pg.evaluate("window.go = false, window.F")
@@ -3090,7 +3093,9 @@ def treemap_links(b, port):
 
 def real_store(b, port):
     html = http(port, "/")
-    assert 'class="niri-col' in html, "the page has no columns"
+    # a thread's column is "thread niri-col", so a store of threads alone
+    # has no class that starts with it (n3 #5705)
+    assert re.search(r'class="[^"]*\bniri-col\b', html), "the page has no columns"
     r = urllib.request.urlopen(f"http://127.0.0.1:{port}/sse", timeout=30); end = time.time() + 20
     while time.time() < end:
         line = r.readline().decode()
@@ -3208,7 +3213,8 @@ TOUCH_JS = r"""(() => {
     // keys only count on the board's own page, which has the menu
     const m = menu(); if (!m) return;
     if (!m.hidden && m.contains(e.target)) { if (e.key === 'Enter') { const b = m.querySelector('.choice.picked'); if (b) row(b); } return; }
-    if (e.metaKey && e.key.toLowerCase() === 'u') return say('key', '⌘U');
+    // the board opens its menu with Ctrl+U where the browser isn't a Mac's
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'u') return say('key', '⌘U');
     if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || e.target.closest?.('input, textarea, select, [contenteditable]')) return;
     say('key', e.key === 'Escape' ? 'Esc' : e.key === '?' ? '?' : (e.shiftKey && /^[A-Z]$/.test(e.key) ? '⇧' : '') + e.key.toUpperCase());
   }, true);
@@ -3465,20 +3471,20 @@ def main():
     for d in [real, LOCAL, os.path.join(WORK, "draw")] + glob.glob(os.path.join(WORK, "fresh*")):
         if os.path.isdir(d): shutil.rmtree(d, ignore_errors=True)
         elif os.path.exists(d): os.remove(d)
-    # -c clones, so a copy takes no time and no room until either side
-    # changes. The live board's snapshots are copied first, into the
+    # CLONE copies by cloning, so a copy takes no time and no room until
+    # either side changes. The live board's snapshots are copied first, into the
     # contract's own folder, so each ends at an event the store's copy has,
     # and the copy starts from its snapshot as the live board does.
     os.makedirs(os.path.join(LOCAL, "snapshot"), exist_ok=True)
     for f in glob.glob(os.path.join(LIVE_SNAP, "*.db")):
         to = os.path.join(LOCAL, "snapshot", os.path.basename(f))
-        subprocess.run(["cp", "-c", f, to], stderr=subprocess.DEVNULL)
+        subprocess.run([*CLONE, f, to], stderr=subprocess.DEVNULL)
         if os.path.exists(to): SEEDED[to], SEEDED_AT[to] = os.stat(to).st_mtime_ns, db_at(to)
-    subprocess.run(["cp", "-cR", LIVE, real], stderr=subprocess.DEVNULL)
+    subprocess.run([*CLONE, "-R", LIVE, real], stderr=subprocess.DEVNULL)
     SNAPS.update({f: os.stat(os.path.join(LIVE_SNAP, f)).st_mtime_ns for f in (os.listdir(LIVE_SNAP) if os.path.isdir(LIVE_SNAP) else [])})
     # a second copy for pages.draw, which reads a store no server holds
     if any(pr["id"] == "pages.draw" for pr in promises):
-        subprocess.run(["cp", "-cR", real, os.path.join(WORK, "draw")], stderr=subprocess.DEVNULL)
+        subprocess.run([*CLONE, "-R", real, os.path.join(WORK, "draw")], stderr=subprocess.DEVNULL)
     # each board is stopped in the finally below, even when another fails to
     # start, and when the run is told to stop (SIGTERM, SIGHUP), which would
     # otherwise end Python before it (n3 #4139)

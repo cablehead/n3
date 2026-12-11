@@ -332,7 +332,11 @@
     const slid = () => { clearTimeout(slideT); if (slideTo === null) return; slideTo = null; tell(); };
     const sliding = (left) => { slideTo = left; clearTimeout(slideT); slideT = setTimeout(slid, 150); };
     box.addEventListener('scroll', (e) => { if (e.target.id !== 'niri-cols') return; if (slideTo !== null) sliding(slideTo); tell(); }, true);
-    box.addEventListener('scrollend', (e) => { if (e.target.id === 'niri-cols') slid(); }, true);
+    // A slide's jump (Shift H, Shift L) ends a scroll of its own, and WPE
+    // WebKit says so with a scrollend before the slide has run, so only a
+    // scrollend where the slide stops ends it; one that stops short, as you
+    // scroll the row yourself, ends with the slide's timer (n3 #5705).
+    box.addEventListener('scrollend', (e) => { if (e.target.id === 'niri-cols' && (slideTo === null || Math.abs(e.target.scrollLeft - slideTo) < 1)) slid(); }, true);
     // A new pick is noted as your place in its column.
     let noted = '';
     const markCard = () => { const k = pickedCard(); for (const x of box.querySelectorAll(':is(.card, .stack-head).picked')) if (x !== k) x.classList.remove('picked'); k?.classList.add('picked'); keepSpot(); if (here + k?.id !== noted) { noted = here + k?.id; notePlace(colOf(here)); } };
