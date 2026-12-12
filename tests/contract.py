@@ -469,6 +469,25 @@ def penstar_new(b, port):
     assert png[:8] == b"\x89PNG\r\n\x1a\n" and c["images"][0].endswith("/new-page-1.png"), c["images"][0]
 
 
+def penstar_listink(b, port):
+    # the list takes Fast ink too, beside New (n3 #5849)
+    for i in range(3): request(port, f"Penstar list ink {i}")
+    ctx = b.new_context(user_agent=PENSTAR_UA, viewport={"width": 930, "height": 1240}); ctx.add_init_script(PAISHO)
+    pg = ctx.new_page(); pg.goto(f"http://127.0.0.1:{port}/"); pg.wait_for_selector("ul.stacks")
+    pg.wait_for_selector("#fastink", state="visible", timeout=5000)
+    assert pg.is_visible("#new") and not pg.is_visible("#send"), "the list hasn't New with Fast ink beside it"
+    pg.click("#fastink")
+    until(lambda: pg.is_visible("#send") and pg.is_visible("#cancel") and not pg.is_visible("#new"), "Fast ink on the list didn't put Send and Cancel in place of New", timeout=4)
+    pg.click("#send"); pg.wait_for_function("document.getElementById('at').textContent.startsWith('sent')", timeout=20000)
+    assert pg.is_visible("#new") and pg.is_visible("#fastink"), "New didn't come back once the ink was sent"
+    ctx.close()
+    c = until(lambda: next((c for c in cards(port) if c["text"] == "Marked up the main page on the Penstar."), None), "the marked list wasn't filed")
+    assert c.get("re") in (None, "", 0) and c.get("page") in (None, "") and len(c.get("images") or []) == 1, c
+    png = urllib.request.urlopen(f"http://127.0.0.1:{port}{c['images'][0]}", timeout=10).read()
+    # the list's rows are drawn, not only the ink
+    assert png[:8] == b"\x89PNG\r\n\x1a\n" and c["images"][0].endswith("/list-page-1.png") and len(png) > 20000, f"{c['images'][0]}: {len(png)} bytes"
+
+
 def penstar_live(b, port):
     t = request(port, "Penstar thread to watch")
     ctx = b.new_context(user_agent=PENSTAR_UA, viewport={"width": 677, "height": 858}, device_scale_factor=2.75); ctx.add_init_script(PAISHO)
@@ -3195,7 +3214,7 @@ def pages_draw(b, port):
     assert not fails, f"{len(fails)} pages failed to draw, the first: {fails[0]}"
 
 
-CHECKS = {"board.draws": board_draws, "pages.draw": pages_draw, "share.target": share_target, "share.screenshots": share_screenshots, "paisho.ink": paisho_ink, "penstar.fastink": penstar_fastink, "penstar.page": penstar_page, "penstar.count": penstar_count, "penstar.read": penstar_read, "penstar.actions": penstar_actions, "penstar.tables": penstar_tables, "penstar.end": penstar_end, "penstar.new": penstar_new, "penstar.live": penstar_live, "iphone.page": iphone_page, "request.ua": request_ua, "iphone.search": iphone_search, "respond.inflight": respond_inflight, "card.shape": card_shape, 
+CHECKS = {"board.draws": board_draws, "pages.draw": pages_draw, "share.target": share_target, "share.screenshots": share_screenshots, "paisho.ink": paisho_ink, "penstar.fastink": penstar_fastink, "penstar.page": penstar_page, "penstar.count": penstar_count, "penstar.read": penstar_read, "penstar.actions": penstar_actions, "penstar.tables": penstar_tables, "penstar.end": penstar_end, "penstar.new": penstar_new, "penstar.listink": penstar_listink, "penstar.live": penstar_live, "iphone.page": iphone_page, "request.ua": request_ua, "iphone.search": iphone_search, "respond.inflight": respond_inflight, "card.shape": card_shape, 
           "followup.menu": followup_menu, "footer.here": footer_here, "footer.wide": footer_wide, "menu.room": menu_room, "scroll.rules": scroll_rules, "menu.ghost": menu_ghost, "menu.slide": menu_slide, "clear.note": clear_note, "clear.place": clear_place, "clear.fade": clear_fade, "stash.returns": stash_returns, "keys.stash": keys_stash, "tag.filter": tag_filter, "tag.prefix": tag_prefix, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
           "board.idle": board_idle, "board.quiet": board_quiet, "focus.document": focus_document, "focus.inplace": focus_inplace, "focus.still": focus_still, "stack.diff": stack_diff, "tab.focus": tab_focus, "tabs.glide": tabs_glide, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "keys.tag": keys_tag, "add.menu": add_menu, "doc.card": doc_card, "paste.menu": paste_menu, "box.one": box_one, "keys.head": keys_head, "find.fts": find_fts, "find.filter": find_filter, "find.engine": find_engine, "drafts.column": drafts_column, "recent.undo": recent_undo, "engine.inflight": engine_inflight, "find.gone": find_gone, "find.last20": find_last20, "keys.escape": keys_escape, "board.name": board_name, "drop.clip": drop_clip, "bookmark": bookmark, "numbers.made": numbers_made, "rename.doc": rename_doc, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "clip.far": clip_far, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "thread.tab": thread_tab,
           "doc.title": doc_title, "doc.projected": doc_projected, "live.column": live_column, "live.move": live_move, "row.still": row_still, "view.gap": view_gap, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "clip.still": clip_still, "clip.retype": clip_retype, "design.draws": design_draws, "chart.palette": chart_palette, "board.window": board_window, "board.slide": board_slide, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "treemap.zoom": treemap_zoom, "treemap.links": treemap_links, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "card.html": card_html, "table.typed": table_typed, "start.kept": start_kept, "start.stopped": start_stopped, "start.log": start_log, "real.store": real_store, "real.apart": real_apart}

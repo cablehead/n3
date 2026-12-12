@@ -161,6 +161,7 @@ export const CATALOG = [
   {slug: "phone-compose" title: "phone writing box" desc: "a box over the whole screen made for writing, on an iPhone: Close and Send on its top row, any pictures pasted under them, and the words filling the rest. New request, in the header of every page, opens one, which opens the thread it made once sent; Follow up, in a thread's Actions, opens one, which closes on the thread as it sends."}
   {slug: "phone-thread" title: "phone thread" desc: "one thread alone, as the iPhone page shows it: its name, its cards oldest first, and Actions kept at the bottom of the screen, which opens a sheet of what can be done to the thread; or one document alone, its clips drawn as cards, as a link to a clip in it opens it."}
   {slug: "penstar-actions" title: "Penstar actions" desc: "Actions in the Penstar's top bar, on a thread or a document, opening a page of big rows for the pen: Clear and Stash, which put it away and go back to the list, and in a document, Bookmark for the clip at the top of the page shown."}
+  {slug: "penstar-list-ink" title: "Penstar list ink" desc: "Fast ink on the Penstar's list: where Pai Sho offers it, the list's top bar has Fast ink beside New, and the pen marks up the page of the list shown, which Send files as a new request; while it's on, Send and Cancel stand in its place, and New leaves until the ink is sent or cancelled."}
   {slug: "stack-diff" title: "document diff" desc: "two documents compared, clip by clip: in a changed clip, the words taken out struck through and the words put in marked; a clip in only one of them shown whole, put in or taken out."}
   {slug: "tabs" title: "tabs" desc: "one tab per document shown, with its open threads counted, then one per thread in no document, by its name; the tab of the column you're in is marked on the board."}
   {slug: "filter" title: "filter" desc: "the top bar's filter: the tags the board shows, and those it hides."}
@@ -485,6 +486,18 @@ export def stories [slug: string]: nothing -> list {
       {label: "a thread already stashed: its row brings it back instead" penstar: {|b| $"/($b + 1)/actions?p=1" } frames: {|b| [
         (req "Which light bulbs fit the hall fixture?" 40)
         {topic: "n3.tag" meta: {target: ($"($b + 1)") tag: stashed on: true}}
+      ] }}
+    ]
+    "penstar-list-ink" => [
+      {label: "the list on the Penstar, where Pai Sho offers Fast ink: Fast ink beside New" penstar: {|b| "/" } ink: false frames: {|b| [
+        (req "Which light bulbs fit the hall fixture?" 40)
+        {topic: "n3.title" meta: {task: ($b + 1) name: "Hall fixture bulbs"}}
+        (req "What time does the library open on Sunday?" 20)
+      ] }}
+      {label: "with Fast ink on: Send and Cancel in its place, and New gone until the ink is sent or cancelled" penstar: {|b| "/" } ink: true frames: {|b| [
+        (req "Which light bulbs fit the hall fixture?" 40)
+        {topic: "n3.title" meta: {task: ($b + 1) name: "Hall fixture bulbs"}}
+        (req "What time does the library open on Sunday?" 20)
       ] }}
     ]
     "phone-compose" => [

@@ -63,7 +63,7 @@
   {% if read %}<a href="/">n3</a>{% endif %}
   <strong class="name">{% if read %}{{ read.name }}{% else %}n3{% endif %}</strong>
   <span class="at" id="at" role="status"></span>
-  {% if acts %}<a class="button" id="back" href="{{ back }}">Back</a>{% elif read %}{% if read.kind != "new" %}<a class="button" id="actions" href="/{{ read.id }}/actions">Actions</a>{% endif %}<button id="fastink" hidden>Fast ink</button><button id="send" hidden>Send</button><button id="cancel" hidden>Cancel</button><span id="fastink-why" class="at" role="status"></span>{% else %}<a class="button" href="/new">New</a>{% endif %}
+  {% if acts %}<a class="button" id="back" href="{{ back }}">Back</a>{% else %}{% if not read %}<a class="button" id="new" href="/new">New</a>{% elif read.kind != "new" %}<a class="button" id="actions" href="/{{ read.id }}/actions">Actions</a>{% endif %}<button id="fastink" hidden>Fast ink</button><button id="send" hidden>Send</button><button id="cancel" hidden>Cancel</button><span id="fastink-why" class="at" role="status"></span>{% endif %}
   <span id="conn" class="conn" role="status" aria-live="polite"{% if still %} data-state="live"{% endif %}><span class="dot"></span><span class="word">{% if still %}live{% else %}connecting{% endif %}</span></span>
 </header>
 <script>
@@ -155,25 +155,40 @@
     pg.layout();
   })();
 </script>
-{% elif read %}
+{% else %}
+{% if read %}
 <main id="pages" data-kind="{{ read.kind }}" data-id="{{ read.id }}" data-name="{{ read.name }}">
   <article id="doc">{% for c in sections %}<section class="clip" id="c-{{ c.id }}">{% if c.label %}<p class="who">{{ c.label }}</p>{% endif %}{{ c.html | safe }}</section>{% endfor %}<span class="end"></span></article>
 </main>
+{% else %}
+<main id="pages" class="list" data-kind="list">
+  <div id="flow">
+    <h2>Threads</h2>
+    <ul class="stacks">{% for t in threads %}<li><a href="/{{ t.id }}?p=Infinity"><span>{{ t.name }}</span><small>{{ t.stands }}, {{ t.when }}</small></a></li>{% endfor %}</ul>
+    <h2>Stacks</h2>
+    <ul class="stacks">{% for s in stacks %}<li><a href="/{{ s.id }}?p=Infinity"><span>{{ s.name }}</span><small>{{ s.n }} {% if s.n == 1 %}clip{% else %}clips{% endif %}</small></a></li>{% endfor %}</ul>
+    <span class="end"></span>
+  </div>
+</main>
+{% endif %}
 <script>
   // Reading and marking up a document or a thread a page at a time (n3 #2979,
-  // #2996, #2999), or writing on the blank page New opens (n3 #3325). The pen
+  // #2996, #2999), writing on the blank page New opens (n3 #3325), or marking
+  // up the list (n3 #5849). The list is in pages too: a swipe that starts on a
+  // link turns the page instead of opening it, and a thread or a document
+  // opens on its last page, where its newest card or clip is (n3 #4488). The pen
   // writes through Pai Sho's Fast ink (n3 #2949, #3843), where Pai Sho offers
   // it (0.20 and up, on the Penstar). Fast ink draws straight to the e-ink
   // screen everywhere but the header, and while it's on, Send and Cancel
   // stand in its place, each turning it off. Send draws the page shown, text
   // and ink, into a PNG, uploads it, and files it: on a thread as a follow-
-  // up, on a document as a request sent from it, and from New as a request
-  // sent from no document. Ink Send couldn't deliver is kept, and Send tries
+  // up, on a document as a request sent from it, and from New or the list as
+  // a request sent from no document. Ink Send couldn't deliver is kept, and Send tries
   // again. Pai Sho's notification can turn Fast ink off too, so its state is
   // read again whenever the page shows. A press Pai Sho refuses says why in
   // the header, as its page view shows no alerts.
   (() => {
-    const pages = document.getElementById('pages'), doc = document.getElementById('doc');
+    const pages = document.getElementById('pages'), doc = document.getElementById('doc') || document.getElementById('flow');
     const at = document.getElementById('at'), fast = document.getElementById('fastink'), why = document.getElementById('fastink-why');
     const send = document.getElementById('send'), cancel = document.getElementById('cancel');
     const dpr = window.devicePixelRatio || 1;
@@ -181,8 +196,9 @@
     const paisho = window.paisho?.ink && window.paisho.strokes ? window.paisho : null;
     // on: Fast ink is on. kept: the ink taken from Pai Sho and not yet sent.
     let on = false, kept = null;
-    const acts = document.getElementById('actions');
-    const show = now => { on = now; fast.hidden = !paisho || on || !!kept; send.hidden = cancel.hidden = !(on || kept); if (acts) acts.hidden = on || !!kept; };
+    // Actions, or New on the list, leaves while there's ink.
+    const acts = document.getElementById('actions'), away = acts || document.getElementById('new');
+    const show = now => { on = now; fast.hidden = !paisho || on || !!kept; send.hidden = cancel.hidden = !(on || kept); if (away) away.hidden = on || !!kept; };
     // Actions opens with the page shown, to come back to, and in a document
     // with the clip at the top of it, for Bookmark (n3 #4662).
     acts?.addEventListener('click', () => {
@@ -244,8 +260,9 @@
     const picture = async (k, lines) => {
       const W = pg.W, H = pg.H;
       const box = document.createElement('div');
-      box.style.cssText = `width:${W}px;height:${H}px;overflow:hidden;background:#fff`;
-      const css = document.createElement('style'); css.textContent = document.getElementById('doc-css').textContent;
+      // The list takes the page's font, as the copy has no body to inherit it from.
+      box.style.cssText = `width:${W}px;height:${H}px;overflow:hidden;background:#fff;font:${getComputedStyle(document.body).font}`;
+      const css = document.createElement('style'); css.textContent = [...document.querySelectorAll('head style')].map(s => s.textContent).join('\n');
       const copy = doc.cloneNode(true); copy.style.transform = `translateX(${-k * W}px)`;
       const d = doc.getBoundingClientRect(), pics = [...doc.querySelectorAll('img')].map(im => [im, im.getBoundingClientRect()]);
       copy.querySelectorAll('img').forEach((im, i) => { const r = pics[i][1], s = document.createElement('span'); s.style.cssText = `display:inline-block;width:${r.width}px;height:${r.height}px`; im.replaceWith(s); });
@@ -272,28 +289,13 @@
         thread: [`/followup/${id}`, {[`fu${id}`]: `Marked up ${page} of this thread on the Penstar.`, [`fu${id}_images`]: url}],
         stack: [`/request?page=${encodeURIComponent(`/stacks/${id}/`)}`, {input: `Marked up ${page} of "${name}" on the Penstar.`, input_images: url}],
         new: ['/request', {input: 'Wrote a new request on the Penstar.', input_images: url}],
+        list: ['/request', {input: 'Marked up the main page on the Penstar.', input_images: url}],
       }[kind];
       const q = await fetch(to, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(body)});
       if (!q.ok) throw new Error(`request ${q.status}`);
     };
     pg.layout();
   })();
-</script>
-{% else %}
-<main id="pages" class="list">
-  <div id="flow">
-    <h2>Threads</h2>
-    <ul class="stacks">{% for t in threads %}<li><a href="/{{ t.id }}?p=Infinity"><span>{{ t.name }}</span><small>{{ t.stands }}, {{ t.when }}</small></a></li>{% endfor %}</ul>
-    <h2>Stacks</h2>
-    <ul class="stacks">{% for s in stacks %}<li><a href="/{{ s.id }}?p=Infinity"><span>{{ s.name }}</span><small>{{ s.n }} {% if s.n == 1 %}clip{% else %}clips{% endif %}</small></a></li>{% endfor %}</ul>
-    <span class="end"></span>
-  </div>
-</main>
-<script>
-  // The list, a page at a time. A swipe that starts on a link turns the page
-  // instead of opening it. A thread or a document opens on its last page,
-  // where its newest card or clip is (n3 #4488).
-  pager(document.getElementById('pages'), document.getElementById('flow')).layout();
 </script>
 {% endif %}
 {% if not still %}<script>
