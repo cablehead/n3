@@ -85,6 +85,10 @@
   #doc figure.chess .sq.dark { background: #c4c4c4; }
   #doc figure.chess .sq > i { font-style: normal; }
   #doc figure.chess figcaption { font: 16px/1.4 system-ui, sans-serif; margin-top: 4px; }
+  /* A diagram tapped open: alone over the page, as large as the page holds
+     it, edge to edge (n3 #5845). */
+  #pages > .zoomed { position: absolute; inset: 0; z-index: 1; background: #fff; }
+  #pages > .zoomed > svg { display: block; width: 100%; height: 100%; max-width: none; }
 </style>
 </head>
 <body data-after="{{ after }}">
@@ -251,6 +255,22 @@
     };
     const after = () => { if (held && !inked()) redraw(); else pg.show(); };
     const turn = pg.go; pg.go = n => { if (!inked()) turn(n); };
+    // A tap on a diagram shows a copy of it alone over the page, as large as
+    // the page holds it, as the board's zoom does (www/cards.js); a second
+    // tap, or a turn of the page, puts it back (n3 #5845). A swipe that
+    // starts on it still turns the page, and with ink about, a tap is ink.
+    let zoomed = null;
+    const unzoom = () => { zoomed?.remove(); zoomed = null; };
+    const turned = pg.go; pg.go = n => { if (!inked()) { unzoom(); turned(n); } };
+    doc.addEventListener('click', e => {
+      const svg = e.target.closest('figure.diagram')?.querySelector(':scope > svg');
+      if (!svg || e.defaultPrevented || inked() || e.target.closest('a[href]')) return;
+      zoomed = document.createElement('div'); zoomed.className = 'zoomed';
+      zoomed.setAttribute('role', 'dialog'); zoomed.setAttribute('aria-label', 'diagram');
+      const copy = svg.cloneNode(true); copy.removeAttribute('width'); copy.removeAttribute('height');
+      zoomed.append(copy); pages.append(zoomed);
+      zoomed.addEventListener('click', ev => { if (!ev.defaultPrevented && !inked()) unzoom(); });
+    });
     const header = () => { const r = document.querySelector('header').getBoundingClientRect(); return {x: r.left, y: r.top, width: r.width, height: r.height}; };
     fast.addEventListener('click', async () => {
       try { show(await paisho.ink(true, header())); why.textContent = ''; } catch (e) { why.textContent = e.message; read(); }
@@ -292,8 +312,10 @@
       // The list takes the page's font, as the copy has no body to inherit it from.
       box.style.cssText = `width:${W}px;height:${H}px;overflow:hidden;background:#fff;font:${getComputedStyle(document.body).font}`;
       const css = document.createElement('style'); css.textContent = [...document.querySelectorAll('head style')].map(s => s.textContent).join('\n');
-      const copy = doc.cloneNode(true); copy.style.transform = `translateX(${-k * W}px)`;
-      const d = doc.getBoundingClientRect(), pics = [...doc.querySelectorAll('img')].map(im => [im, im.getBoundingClientRect()]);
+      // A diagram tapped open is what the page shows, so it is what's drawn.
+      const src = zoomed || doc, shift = zoomed ? 0 : k * W;
+      const copy = src.cloneNode(true); copy.style.transform = `translateX(${-shift}px)`;
+      const d = src.getBoundingClientRect(), pics = [...src.querySelectorAll('img')].map(im => [im, im.getBoundingClientRect()]);
       copy.querySelectorAll('img').forEach((im, i) => { const r = pics[i][1], s = document.createElement('span'); s.style.cssText = `display:inline-block;width:${r.width}px;height:${r.height}px`; im.replaceWith(s); });
       box.append(css, copy);
       const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W * dpr}" height="${H * dpr}" viewBox="0 0 ${W} ${H}"><foreignObject width="${W}" height="${H}">${new XMLSerializer().serializeToString(box)}</foreignObject></svg>`;
@@ -305,7 +327,7 @@
       g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
       g.drawImage(img, 0, 0, c.width, c.height);
       g.setTransform(dpr, 0, 0, dpr, 0, 0); pen(g);
-      pics.forEach(([im, r]) => { if (im.naturalWidth) { const f = fitted(im, r); g.drawImage(im, f.left - d.left - k * W, f.top - d.top, f.width, f.height); } });
+      pics.forEach(([im, r]) => { if (im.naturalWidth) { const f = fitted(im, r); g.drawImage(im, f.left - d.left - shift, f.top - d.top, f.width, f.height); } });
       lines.forEach(s => stroke(g, s));
       return c;
     };

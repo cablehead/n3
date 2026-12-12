@@ -199,6 +199,10 @@ def design-page [b: record, slug: string, --bare]: nothing -> string {
         # A Penstar story with `ink` stands in for Pai Sho, which offers Fast
         # ink, on or off (n3 #5849).
         let ink = if $e.item.ink? == null { "" } else { "<script>window.paisho = {ink: () => Promise.resolve(" + ($e.item.ink | into string) + "), strokes: () => Promise.resolve([])};</script>" }
+        # One with `tap` taps what it names a moment after the page loads, to
+        # show what a tap opens; a tap at the next frame never came in a frame
+        # below the fold (n3 #5845).
+        let ink = if $e.item.tap? == null { $ink } else { $ink + "<script>addEventListener('load', () => setTimeout(() => document.querySelector('" + $e.item.tap + "')?.click(), 300));</script>" }
         let html = if $e.item.phone? != null { $'<div class="phone-frame">(iphone draw $d (do $e.item.phone (900000 + ($e.index + 1) * 1000)) --sheet=($e.item.sheet? | default false))</div>' } else if $e.item.home? != null { $'<div class="phone-frame">(iphone home $d {|q| search find-in $d $q } ($e.item.home.q? | default ""))</div>' } else if $e.item.penstar? != null { $'<div class="penstar-frame"><iframe title="the Penstar" srcdoc="(penstar draw $d (do $e.item.penstar (900000 + ($e.index + 1) * 1000)) --still | str replace '<head>' $'<head>($ink)' | view esc-html)"></iframe></div>' } else if $e.item.compose? != null { $'<div class="phone-frame">(if $e.item.compose == follow { iphone follow 1 --open } else { iphone compose --open })</div>' } else if ($e.item.part? | default "") == "tabs" { $'<div class="bar">(if $e.item.drafts? == null { $v.tabs } else { do $e.item.drafts (900000 + ($e.index + 1) * 1000) | reduce --fold $v.tabs {|id, h| $h | str replace $'data-id="($id)"' $'data-id="($id)" data-draft' } })</div>' } else { ($e.item.controls? | default "") + $cols + ($e.item.after? | default "") }
         {label: $e.item.label html: $html}
       }
