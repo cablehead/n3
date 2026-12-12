@@ -359,6 +359,11 @@ export def stories [slug: string]: nothing -> list {
         (resp ($b + 1) $CHESS_GAME 6)
         {topic: "n3.title" meta: {task: ($b + 1) name: "The Scotch"}}
       ] }}
+      {label: "a game on the iPhone: the board fills the card's width, its squares and pieces grown with it, with Back, Forward and the moves under it" phone: {|b| $b + 1} frames: {|b| [
+        (req "Show me the Scotch move by move." 8)
+        (resp ($b + 1) $CHESS_GAME 6)
+        {topic: "n3.title" meta: {task: ($b + 1) name: "The Scotch"}}
+      ] }}
       {label: "a game with a move that can't be played shows the fence as its source" frames: {|b| [
         (req "Draw this game." 5)
         (resp ($b + 1) "```chess\n1.e4 e5 2.Ke3\n```" 4)

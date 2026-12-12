@@ -2,12 +2,18 @@
    after common.css. */
 
 /* One thread alone at a phone's width, held upright (n3 #4072). The column's
-   box is what it measures, so /design's phone shows it too. */
+   box is what it measures, so /design's phone shows it too. A game you step
+   through (chess-moves) stands on a line of its own and fills its card's
+   width (n3 #5856): the board's font sets its squares at 1.25em each
+   (common.css), so eight squares and the rank labels span the figure, and
+   the pieces grow with them. */
 :has(> .lone-thread) { container-type: inline-size; }
 @container (max-width: 40rem) {
   .lone-thread .card, .lone-thread .card-head, .lone-thread .card-head:only-child { border-inline: 0; border-radius: 0; }
   .lone-thread .card { border-block: 0; }
   .lone-thread .card.response, .lone-thread .card.request.followup { margin: 0; }
+  .lone-thread .text.md chess-moves figure.chess { display: flex; inline-size: auto; margin-inline-end: 0; container-type: inline-size; }
+  .lone-thread .text.md chess-moves .board { font-size: calc((100cqi - var(--chess-label)) / 10); }
 }
 
 /* A thread alone, as the iPhone page shows it (n3 #2475), with Actions kept
