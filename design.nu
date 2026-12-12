@@ -151,13 +151,24 @@ rnbqkbnr/ppp2ppp/4p3/3pP3/3P4/8/PPP2PPP/RNBQKBNR b KQkq - 0 3
 After 1.e4 e6 2.d4 d5 3.e5
 ```"
 
+const CHESS_GAME = "The Scotch, move by move:
+
+```chess
+1.e4 e5 2.Nf3 Nc6 3.d4 exd4 4.Nxd4
+```"
+
+# A story's game stepped to position i once chess.js has defined its element.
+def chess-at [i: int]: nothing -> string {
+  "<script>(() => { const s = document.currentScript.closest('.story'); customElements.whenDefined('chess-moves').then(() => s.querySelector('chess-moves').show(I)); })();</script>" | str replace "I" ($i | into string)
+}
+
 export const CATALOG = [
   {slug: "moving" title: "moving" desc: "a task the engine is working on: your request, then its in-flight card ticking off steps."}
   {slug: "ask" title: "ask" desc: "a decision only you can make: its choices, the recommended one first; and once picked, your pick."}
   {slug: "finished" title: "finished" desc: "a task with nothing left: the answer, and the task's follow up, clear and sleep; or settled, each tangent closed or open in a linked thread."}
   {slug: "snoozed" title: "snoozed" desc: "a task waiting on something outside (CI, a release, a time), quiet until it moves."}
   {slug: "stashed" title: "stashed" desc: "a thread put away until something ends it: a time (Sleep), or another thread finishing; its column says which."}
-  {slug: "markdown" title: "markdown" desc: "everything a card can say: headings, lists, links, code, a table, a quote, a diagram and a chess position; a click on a table's header sorts it."}
+  {slug: "markdown" title: "markdown" desc: "everything a card can say: headings, lists, links, code, a table, a quote, a diagram, a chess position and a game you step through; a click on a table's header sorts it."}
   {slug: "pr-card" title: "pr card" desc: "a pull request's document: its status clip, with one badge for its state and its lines added and removed, then a treemap of its new lines by file, each box a link to that file's diff."}
   {slug: "document" title: "document" desc: "a stack: a column of clips, each edited in place, with its tags."}
   {slug: "clear" title: "clear" desc: "Clear on a column: it fades at once, then the server's update removes it and the next column glides into its place. With the live stream down, no update comes, and it pulses where it stood. The footer under the column you're on says what was cleared, with Undo beside Actions, for five seconds."}
@@ -306,7 +317,7 @@ export def stories [slug: string]: nothing -> list {
         (resp ($b + 1) "<p><strong>Maia 1100 against Maia 1900 is furthest from even, at 204 points.</strong> Click Elo to sort by it.</p>\n<table><thead><tr><th data-type=\"string\">first</th><th data-type=\"string\">second</th><th data-type=\"float\">Elo</th></tr></thead><tbody>\n<tr><td>Maia 1400</td><td>Maia 1500</td><td data-value=\"-21.4\">-21</td></tr>\n<tr><td>Stockfish 1400</td><td>Rodent 1400</td><td data-value=\"142.2\">+142</td></tr>\n<tr><td>Maia 1100</td><td>Maia 1900</td><td data-value=\"-204.1\">-204</td></tr>\n</tbody></table>" 6 --type html)
       ] }}
       {label: "a diagram: one the board can draw" html: (lint-code diagram)}
-      {label: "a chess position: a FEN in a chess fence, drawn as a board with its caption and whose move it is; two sit side by side when they fit" frames: {|b| [
+      {label: "a chess position: a FEN in a chess fence, drawn as a board with its caption; two sit side by side when they fit" frames: {|b| [
         (req "Show me the Scotch and the French Advance." 8)
         (resp ($b + 1) $CHESS_SAMPLE 6)
       ] }}
@@ -318,6 +329,27 @@ export def stories [slug: string]: nothing -> list {
       {label: "a chess fence that isn't a position shows as its source, and one inside a longer fence shows as written" frames: {|b| [
         (req "Draw this one." 5)
         (resp ($b + 1) "```chess\nrnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP\n```\n\nTo draw a board, write:\n\n````\n```chess\nrnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1\nThe start\n```\n````" 4)
+      ] }}
+      {label: "a game: a chess fence of moves draws every position, and opens on the last, the move that made it marked in the caption; Back, Forward and a tap on a move step through the game" frames: {|b| [
+        (req "Show me the Scotch move by move." 8)
+        (resp ($b + 1) $CHESS_GAME 6)
+      ] }}
+      {label: "the same game stepped back to the start: Start marked, Back greyed" after: (chess-at 0) frames: {|b| [
+        (req "Show me the Scotch move by move." 8)
+        (resp ($b + 1) $CHESS_GAME 6)
+      ] }}
+      {label: "the same game in the middle, after 2...Nc6" after: (chess-at 4) frames: {|b| [
+        (req "Show me the Scotch move by move." 8)
+        (resp ($b + 1) $CHESS_GAME 6)
+      ] }}
+      {label: "a game on the Penstar: Back and Forward big enough for the pen, the move shown in white on black" penstar: {|b| $"/($b + 1)" } frames: {|b| [
+        (req "Show me the Scotch move by move." 8)
+        (resp ($b + 1) $CHESS_GAME 6)
+        {topic: "n3.title" meta: {task: ($b + 1) name: "The Scotch"}}
+      ] }}
+      {label: "a game with a move that can't be played shows the fence as its source" frames: {|b| [
+        (req "Draw this game." 5)
+        (resp ($b + 1) "```chess\n1.e4 e5 2.Ke3\n```" 4)
       ] }}
       {label: "a treemap: what a total is made of, a box for each part, sized by its share" frames: {|b| [
         (req "Where do this change's 1,200 new lines come from?" 8)

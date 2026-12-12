@@ -74,7 +74,7 @@ def text-diff [a: string, b: string]: nothing -> string {
 # It goes in their addresses, so a browser fetches them again after a change.
 # /sse sends the stylesheet links too, so an open page takes up a new
 # stylesheet when it reconnects (n3 #1454).
-let CSS_REV = [common.css web.css ios.css send-files.js conn.js cards.js] | each {|f| open --raw ($DIR | path join www $f) } | str join | hash md5 | str substring 0..<8
+let CSS_REV = [common.css web.css ios.css send-files.js conn.js cards.js chess.js] | each {|f| open --raw ($DIR | path join www $f) } | str join | hash md5 | str substring 0..<8
 def css-link []: nothing -> string { $'<link id="common-css" rel="stylesheet" href="/static/common.css?v=($CSS_REV)"><link id="web-css" rel="stylesheet" href="/static/web.css?v=($CSS_REV)">' }
 let BOOT = random chars --length 8
 def filter-of [q: any]: nothing -> list {

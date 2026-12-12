@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="/static/manifest.webmanifest">
+<script src="/static/chess.js" defer></script>
 <title>{% if read %}{{ read.name }}{% else %}n3{% endif %}</title>
 <style>
   /* Black on white, with no colour and nothing that moves: the e-ink screen
@@ -92,6 +93,16 @@
   /* With Fast ink on, or ink not yet sent, a long press is ink: no text
      selection and no long-press menu (n3 #5893). */
   body[data-ink] { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  /* A game (www/chess.js): one board at a time, Back and Forward under it
+     big enough for the pen, and the move shown marked in white on black. */
+  chess-moves { display: contents; }
+  #doc figure.chess .board[hidden] { display: none; }
+  #doc figure.chess .step { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 8px; }
+  #doc figure.chess .step button { font: 18px system-ui, sans-serif; color: #000; background: #fff; border: 2px solid #000; border-radius: 6px; padding: 10px 0; }
+  #doc figure.chess .step button:disabled { border-style: dashed; color: #666; }
+  #doc figure.chess .moves { display: flex; flex-wrap: wrap; margin-left: -6px; }
+  #doc figure.chess .moves button { font: inherit; color: #000; background: #fff; border: 0; padding: 2px 6px; }
+  #doc figure.chess .moves button[aria-current] { color: #fff; background: #000; }
 </style>
 </head>
 <body data-after="{{ after }}">
@@ -272,6 +283,7 @@
     // under it either.
     const redraw = stale; let held = false;
     const inked = () => on || !!kept;
+    window.n3Inked = inked;
     stale = () => {
       if (!inked()) return redraw();
       if (!held) { held = true; pg.note = pages.dataset.kind === 'thread' ? 'a new card arrived' : 'changed on the board'; pg.show(); }

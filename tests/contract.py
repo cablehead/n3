@@ -3165,6 +3165,72 @@ def visuals_row(b, port):
     assert tm["treemap"] and tm["w"] >= tm["pw"] - 1, f"the treemap doesn't fill the line: {got}"
 
 
+# a chess fence of moves (n3 #5856): a game with a capture, an en passant, a
+# promotion and both sides castling. Every position is drawn, one shown at a
+# time, the last first; Back, Forward and a tap on a move step through them,
+# the move shown marked in the caption, on the board and on the Penstar. On
+# the Penstar a tap while Fast ink is on is ink, and a swipe that starts on
+# the board turns the page.
+def chess_moves(b, port):
+    game = "1.e4 a6 2.e5 d5 3.exd6 Nf6 4.dxc7 e6 5.cxb8=Q Rxb8 6.Nf3 Be7 7.Be2 O-O 8.O-O b5"
+    # the pieces after each move the check stops at, a8 first, from python-chess
+    want = {0: "rnbqkbnrpppppppp................................PPPPPPPPRNBQKBNR",
+            5: "rnbqkbnr.pp.ppppp..P............................PPPP.PPPRNBQKBNR",
+            6: "rnbqkb.r.pp.ppppp..P.n..........................PPPP.PPPRNBQKBNR",
+            9: "rQbqkb.r.p...pppp...pn..........................PPPP.PPPRNBQKBNR",
+            15: ".rbq.rk..p..bpppp...pn.......................N..PPPPBPPPRNBQ.RK.",
+            16: ".rbq.rk.....bpppp...pn...p...................N..PPPPBPPPRNBQ.RK."}
+    t = request(port, "Show me a game.")
+    respond(port, t, {"text": "A game:\n\n```chess\n" + game + "\nA test game\n```\n\n```chess\n1.e4 e5 2.Ke3\n```"})
+    for i in range(3): respond(port, t, {"text": "\n\n".join(f"A long card {i}, paragraph {k}, so the Penstar's thread runs to a second page." for k in range(12)), "status": "done"})
+    read = """(g) => { const b = [...g.querySelectorAll('.board')], i = b.findIndex((x) => !x.hidden);
+      return {n: b.length, shown: b.filter((x) => !x.hidden).length, i, pieces: [...b[i].querySelectorAll('.sq')].map((q) => q.querySelector('i')?.dataset.p || '.').join(''),
+              current: [...g.querySelectorAll('[aria-current]')].map((m) => m.textContent), back: g.querySelector('.back').disabled, fwd: g.querySelector('.fwd').disabled,
+              caption: g.querySelector('figcaption').textContent}; }"""
+    def walk(pg, where):
+        g = pg.locator("chess-moves").first
+        r = g.evaluate(read)
+        assert r["n"] == 17 and r["shown"] == 1, f"{where}: the game doesn't draw its 17 positions, one shown: {r}"
+        assert r["caption"].startswith("A test game. Start 1.e4 a6 2.e5 d5 3.exd6") and "5.cxb8=Q Rxb8" in r["caption"] and "to move" not in r["caption"], f"{where}: the caption is {r['caption']!r}"
+        for tap, i, move, why in [(None, 16, "b5", "it doesn't open on the last position"), (".back", 15, "8.O-O", "Back doesn't go to white castling"),
+                                  ("[data-ply='5']", 5, "3.exd6", "a tap on the en passant doesn't show it"), (".fwd", 6, "Nf6", "Forward doesn't step on"),
+                                  ("[data-ply='9']", 9, "5.cxb8=Q", "a tap on the promotion doesn't show it"), ("[data-ply='0']", 0, "Start", "Start doesn't show the start")]:
+            if tap: g.locator(tap).click()
+            r = g.evaluate(read)
+            assert r["i"] == i and r["pieces"] == want[i] and r["current"] == [move], f"{where}: {why}: {r}"
+            assert r["back"] == (i == 0) and r["fwd"] == (i == 16), f"{where}: Back and Forward aren't greyed at the ends only: {r}"
+        assert pg.locator("pre", has_text="1.e4 e5 2.Ke3").count() == 1, f"{where}: a game with a move that can't be played doesn't show as its source"
+        return g
+    pg = page(b, port, f"{t}")
+    errors = []; pg.on("pageerror", lambda e: errors.append(str(e)))
+    walk(pg, "the board")
+    # a redraw of the card keeps the position you stepped to
+    respond(port, t, {"text": "One more card.", "status": "done"})
+    until(lambda: pg.evaluate(f"(document.querySelector('#nc-{t}')?.textContent || '').includes('One more card.')"), "the board didn't draw the next card")
+    assert pg.locator("chess-moves").first.evaluate(read)["i"] == 0, "a redraw of the board lost the position stepped to"
+    pg.close()
+    assert not errors, errors
+    ctx = b.new_context(user_agent=PENSTAR_UA, viewport={"width": 677, "height": 858}); ctx.add_init_script(PAISHO)
+    pg = ctx.new_page(); pg.goto(f"http://127.0.0.1:{port}/{t}"); pg.wait_for_selector("#doc chess-moves")
+    g = walk(pg, "the Penstar")
+    at = lambda: pg.inner_text("#at")
+    assert at().startswith("page 1 of ") and not at().endswith(" 1"), f"the thread isn't in pages on the Penstar: {at()}"
+    big = g.locator(".back").evaluate("(e) => { const r = e.getBoundingClientRect(); return [r.width, r.height]; }")
+    assert big[0] >= 80 and big[1] >= 40, f"Back is too small for the pen: {big}"
+    # with Fast ink on, a tap on the board's buttons is ink
+    pg.click("#fastink"); pg.wait_for_selector("#send", state="visible", timeout=4000)
+    g.locator("[data-ply='16']").click()
+    assert g.evaluate(read)["i"] == 0, "a tap while Fast ink is on stepped the game"
+    pg.click("#cancel"); pg.wait_for_selector("#fastink", state="visible", timeout=4000)
+    g.locator("[data-ply='16']").click()
+    assert g.evaluate(read)["i"] == 16, "a tap with Fast ink off didn't step the game"
+    pg.evaluate("""() => { const el = document.querySelector('#doc chess-moves .board:not([hidden])'), y = el.getBoundingClientRect().top + 40;
+      const ev = (type, x) => el.dispatchEvent(new PointerEvent(type, {pointerType: 'touch', pointerId: 7, isPrimary: true, clientX: x, clientY: y, bubbles: true}));
+      ev('pointerdown', 500); ev('pointermove', 350); ev('pointerup', 200); }""")
+    assert at().startswith("page 2 of "), f"a swipe that starts on the board didn't turn the page: {at()}"
+    ctx.close()
+
+
 # a chess fence (n3 #5856): a FEN, and a caption under it, drawn as a board of
 # 64 squares with the FEN's pieces on their squares, the dark squares a grey
 # apart from the light, on the board and on the Penstar; two boards sit side
@@ -3180,7 +3246,7 @@ def chess_board(b, port):
       const sq = [...f.querySelectorAll('.board > .sq')], r = f.getBoundingClientRect();
       const bg = (q) => getComputedStyle(q).backgroundColor;
       return {n: sq.length, pieces: sq.map((q) => q.querySelector('i')?.dataset.p || '.').join(''), dark: sq.filter((q) => q.classList.contains('dark')).length,
-              shades: [bg(sq[0]), bg(sq[1])], a8dark: sq[0].classList.contains('dark'), caption: f.querySelector('figcaption')?.textContent || '',
+              shades: [bg(sq[0]), bg(sq[1])], a8dark: sq[0].classList.contains('dark'), caption: f.querySelector('figcaption')?.textContent || '', label: f.querySelector('.board').getAttribute('aria-label'),
               top: Math.round(r.top), left: Math.round(r.left), w: Math.round(r.width)};
     })"""
     pg = page(b, port, f"{t}")
@@ -3191,7 +3257,8 @@ def chess_board(b, port):
     for g, w in zip(got, want):
         assert g["n"] == 64 and g["pieces"] == w, f"a board's squares aren't the FEN's: {g['n']} squares, {g['pieces']} for {w}"
         assert g["dark"] == 32 and not g["a8dark"] and g["shades"][0] != g["shades"][1], f"the dark squares aren't a grey of their own: {g}"
-    assert got[0]["caption"] == "The Scotch. Black to move." and got[1]["caption"] == "The French Advance. Black to move.", f"the captions say {[g['caption'] for g in got]}"
+    assert got[0]["caption"] == "The Scotch." and got[1]["caption"] == "The French Advance.", f"the captions say {[g['caption'] for g in got]}"
+    assert got[0]["label"].endswith(", Black to move"), f"the board doesn't say whose move it is to a screen reader: {got[0]['label']}"
     assert got[0]["top"] == got[1]["top"] and got[1]["left"] >= got[0]["left"] + got[0]["w"], f"the two boards aren't side by side: {got}"
     assert "rnbqkbnr/pppppppp/8" in pre, f"a fence that isn't a position doesn't show as its source: {pre}"
     assert any(p.startswith("```chess\n" + fens[0]) for p in pre), f"a chess fence inside a longer fence isn't shown as written: {pre}"
@@ -3372,7 +3439,7 @@ def pages_draw(b, port):
 CHECKS = {"board.draws": board_draws, "pages.draw": pages_draw, "share.target": share_target, "share.screenshots": share_screenshots, "paisho.ink": paisho_ink, "penstar.fastink": penstar_fastink, "penstar.page": penstar_page, "penstar.count": penstar_count, "penstar.read": penstar_read, "penstar.actions": penstar_actions, "penstar.tables": penstar_tables, "penstar.end": penstar_end, "penstar.new": penstar_new, "penstar.listink": penstar_listink, "penstar.covers": penstar_covers, "penstar.live": penstar_live, "iphone.page": iphone_page, "request.ua": request_ua, "iphone.search": iphone_search, "respond.inflight": respond_inflight, "card.shape": card_shape, "penstar.zoom": penstar_zoom,
           "followup.menu": followup_menu, "footer.here": footer_here, "footer.wide": footer_wide, "menu.room": menu_room, "scroll.rules": scroll_rules, "menu.ghost": menu_ghost, "menu.slide": menu_slide, "clear.note": clear_note, "clear.place": clear_place, "clear.fade": clear_fade, "stash.returns": stash_returns, "keys.stash": keys_stash, "tag.filter": tag_filter, "tag.prefix": tag_prefix, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
           "board.idle": board_idle, "board.quiet": board_quiet, "focus.document": focus_document, "focus.inplace": focus_inplace, "focus.still": focus_still, "stack.diff": stack_diff, "tab.focus": tab_focus, "tabs.glide": tabs_glide, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "keys.tag": keys_tag, "add.menu": add_menu, "doc.card": doc_card, "paste.menu": paste_menu, "box.one": box_one, "keys.head": keys_head, "find.fts": find_fts, "find.filter": find_filter, "find.engine": find_engine, "drafts.column": drafts_column, "recent.undo": recent_undo, "engine.inflight": engine_inflight, "find.gone": find_gone, "find.last20": find_last20, "keys.escape": keys_escape, "board.name": board_name, "drop.clip": drop_clip, "bookmark": bookmark, "numbers.made": numbers_made, "rename.doc": rename_doc, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "clip.far": clip_far, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "thread.tab": thread_tab,
-          "doc.title": doc_title, "doc.projected": doc_projected, "live.column": live_column, "live.move": live_move, "row.still": row_still, "view.gap": view_gap, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "clip.still": clip_still, "clip.retype": clip_retype, "design.draws": design_draws, "chart.palette": chart_palette, "board.window": board_window, "board.slide": board_slide, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "chess.board": chess_board, "treemap.zoom": treemap_zoom, "treemap.links": treemap_links, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "card.html": card_html, "table.typed": table_typed, "start.kept": start_kept, "start.stopped": start_stopped, "start.log": start_log, "real.store": real_store, "real.apart": real_apart}
+          "doc.title": doc_title, "doc.projected": doc_projected, "live.column": live_column, "live.move": live_move, "row.still": row_still, "view.gap": view_gap, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "clip.still": clip_still, "clip.retype": clip_retype, "design.draws": design_draws, "chart.palette": chart_palette, "board.window": board_window, "board.slide": board_slide, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "chess.board": chess_board, "chess.moves": chess_moves, "treemap.zoom": treemap_zoom, "treemap.links": treemap_links, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "card.html": card_html, "table.typed": table_typed, "start.kept": start_kept, "start.stopped": start_stopped, "start.log": start_log, "real.store": real_store, "real.apart": real_apart}
 
 
 # What a check's pages do, said to the check as it happens: each key

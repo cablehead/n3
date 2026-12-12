@@ -1,6 +1,7 @@
 # What the board's templates need, built from the folded board.
 use http-nu/html [ICONIFY SCRIPT-ICONIFY]
 use fold.nu
+use chess.nu
 const HERE = path self .
 
 export def esc-html []: string -> string { str replace -a '&' '&amp;' | str replace -a '<' '&lt;' | str replace -a '>' '&gt;' | str replace -a '"' '&quot;' }
@@ -46,31 +47,53 @@ def diff-html [d: string]: nothing -> string {
   $"<figure class=\"diff\"><figcaption><span class=\"added\">+($ks | where $it == added | length)</span> <span class=\"removed\">&minus;($ks | where $it == removed | length)</span></figcaption><pre><code>($body)</code></pre></figure>"
 }
 
-# A ```chess fence holds a position as FEN, and a caption on the lines after
-# it. It is drawn as a board of 64 squares, the pieces as the chess glyphs,
-# each with U+FE0E so no browser draws a pawn as an emoji. A fence that isn't
-# a position shows as its source.
+# A ```chess fence (n3 #5856) draws a board. Its first line may be a
+# position as FEN. A line that starts with a move number is moves, in SAN,
+# played from that position or from the start; any other line is the
+# caption. A fence of moves draws every position of the game, the last one
+# shown, and its Back, Forward and moves step through them (www/chess.js).
+# The pieces are the chess glyphs, each with U+FE0E so no browser draws a
+# pawn as an emoji. A fence that isn't a position, or holds a move that
+# can't be played, shows as its source.
 const CHESS_GLYPHS = {K: "♔" Q: "♕" R: "♖" B: "♗" N: "♘" P: "♙" k: "♚" q: "♛" r: "♜" b: "♝" n: "♞" p: "♟"}
-def chess-html [src: string]: nothing -> string {
-  let lines = $src | lines | each { str trim } | where $it != ""
-  let fen = $lines | get 0? | default "" | split row " "
-  let ranks = $fen.0 | split row "/" | each {|r|
-    $r | split chars | each {|c| if $c =~ '^[1-8]$' { 1..($c | into int) | each { "" } } else { [$c] } } | flatten
-  }
-  let ok = ($ranks | length) == 8 and ($ranks | all {|r| ($r | length) == 8 and ($r | all {|c| $c == "" or $c in $CHESS_GLYPHS }) }) and ($fen.1? | default "w") in [w b]
-  if not $ok { return $"<pre>($src | esc-html)</pre>" }
-  let turn = if ($fen.1? | default "w") == "w" { "White to move" } else { "Black to move" }
-  let squares = $ranks | enumerate | each {|r|
-    let row = $r.item | enumerate | each {|f|
-      let shade = if ($f.index + $r.index) mod 2 == 1 { " dark" } else { "" }
-      let piece = if $f.item == "" { "" } else { $"<i class=\"(if $f.item =~ '[A-Z]' { 'w' } else { 'b' })\" data-p=\"($f.item)\">($CHESS_GLYPHS | get $f.item)\u{FE0E}</i>" }
-      $"<span class=\"sq($shade)\">($piece)</span>"
+def board-html [s: record, --hidden]: nothing -> string {
+  let squares = 0..7 | each {|r|
+    let row = 0..7 | each {|f|
+      let p = $s.board | get ($r * 8 + $f)
+      let piece = if $p == "" { "" } else { $"<i class=\"(if $p in [K Q R B N P] { 'w' } else { 'b' })\" data-p=\"($p)\">($CHESS_GLYPHS | get $p)\u{FE0E}</i>" }
+      $"<span class=\"sq(if ($f + $r) mod 2 == 1 { ' dark' } else { '' })\">($piece)</span>"
     }
-    $"<b>(8 - $r.index)</b>($row | str join '')"
+    $"<b>(8 - $r)</b>($row | str join '')"
   }
   let files = [a b c d e f g h] | each { $"<b>($in)</b>" } | str join ""
-  let caption = $lines | skip 1 | str join " " | if $in == "" or $in =~ '[.!?:]$' { $in } else { $in + "." }
-  $"<figure class=\"chess\"><div class=\"board\" role=\"img\" aria-label=\"($fen.0 | esc-html), ($turn)\">($squares | str join '')<b></b>($files)</div><figcaption>(if $caption == '' { '' } else { ($caption | esc-html) + ' ' })($turn).</figcaption></figure>"
+  let label = $"(chess fen $s | split row ' ' | first), (if $s.turn == 'w' { 'White' } else { 'Black' }) to move"
+  $"<div class=\"board\"(if $hidden { ' hidden' } else { '' }) role=\"img\" aria-label=\"($label | esc-html)\">($squares | str join '')<b></b>($files)</div>"
+}
+def chess-html [src: string]: nothing -> string {
+  let source = $"<pre>($src | esc-html)</pre>"
+  let lines = $src | lines | each { str trim } | where $it != ""
+  let first = chess read ($lines | get 0? | default "")
+  let rest = if $first == null { $lines } else { $lines | skip 1 }
+  let moves = $rest | where $it =~ '^\d+\.'
+  let caption = $rest | where $it !~ '^\d+\.' | str join " " | if $in == "" or $in =~ '[.!?:]$' { $in } else { $in + "." } | esc-html
+  if ($moves | is-empty) {
+    if $first == null { return $source }
+    return $"<figure class=\"chess\">(board-html $first)(if $caption == '' { '' } else { $'<figcaption>($caption)</figcaption>' })</figure>"
+  }
+  let sans = chess sans ($moves | str join " ")
+  let game = chess play ($first | default (chess read $chess.START)) $sans
+  if $game.positions == null or ($sans | is-empty) { return $source }
+  let n = $sans | length
+  let boards = $game.positions | enumerate | each {|e| board-html $e.item --hidden=($e.index != $n) } | str join ""
+  # Each move is a button, numbered as a game is written: 1.e4 e5 2.Nf3, or
+  # 4...Nf6 for a game that starts with black's move.
+  let plies = $sans | enumerate | each {|e|
+    let before = $game.positions | get $e.index
+    let num = if $before.turn == "w" { $"($before.full)." } else if $e.index == 0 { $"($before.full)..." } else { "" }
+    $"<button type=\"button\" data-ply=\"($e.index + 1)\"(if $e.index + 1 == $n { ' aria-current="step"' } else { '' })>($num)($e.item | esc-html)</button>"
+  } | str join " "
+  let step = "<div class=\"step\"><button type=\"button\" class=\"back\">Back</button><button type=\"button\" class=\"fwd\" disabled>Forward</button></div>"
+  $"<chess-moves data-ignore-morph><figure class=\"chess\">($boards)($step)<figcaption>(if $caption == '' { '' } else { $caption + ' ' })<span class=\"moves\"><button type=\"button\" data-ply=\"0\">Start</button> ($plies)</span></figcaption></figure></chess-moves>"
 }
 
 # A clip may hold HTML of its own (--trusted), since only the person and the

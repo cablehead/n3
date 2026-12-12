@@ -404,6 +404,18 @@ figure.chess .sq.dark { background: var(--chess-dark); }
    Android). */
 figure.chess .sq > i { font-style: normal; font-family: "Apple Symbols", sans-serif; color: var(--chess-ink); }
 figure.chess figcaption { font-size: var(--font-size--1); color: var(--neutral-1-dim); }
+/* A game in a chess fence (www/chess.js): one board shown at a time, Back
+   and Forward under it, and the moves in the caption, each a button, the
+   one on the board marked in the page's text colour, inverted. */
+chess-moves { display: contents; }
+figure.chess .board[hidden] { display: none; }
+figure.chess .step { align-self: stretch; display: grid; grid-template-columns: 1fr 1fr; gap: var(--size--2); }
+figure.chess .step button { font: inherit; font-size: var(--font-size--1); padding: var(--size--2) var(--size-0); border: var(--border-width-1) solid var(--neutral-6); border-radius: var(--size--2); background: var(--neutral-2); color: var(--neutral-12); cursor: pointer; }
+figure.chess .step button:disabled { color: var(--neutral-1-dim); border-style: dashed; cursor: default; }
+/* The moves wrap under the caption, each one's text in line with it. */
+figure.chess .moves { display: flex; flex-wrap: wrap; margin-inline-start: calc(var(--size--2) / -2); }
+figure.chess .moves button { font: inherit; color: inherit; background: none; border: 0; padding: 0 calc(var(--size--2) / 2); border-radius: var(--size--2); cursor: pointer; }
+figure.chess .moves button[aria-current] { background: var(--neutral-12); color: var(--neutral-1); }
 .badge.st-info { background: var(--info-7); color: var(--info-7-on); }
 .badge.st-ok { background: var(--ok-7); color: var(--ok-7-on); }
 .badge.st-warn { background: var(--warn-7); color: var(--warn-7-on); }
