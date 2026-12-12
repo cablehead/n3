@@ -12,6 +12,7 @@
 # lasted, as its Last-Event-ID in local/server.log.
 use ../fold.nu
 use ../view.nu
+use ../columns.nu
 
 const TPL = path self templates
 const THREADS = 12
@@ -28,27 +29,17 @@ def hhmm [at: string]: nothing -> string {
   if $at == "" { "" } else { $at | into datetime | date to-timezone local | format date "%H:%M" }
 }
 
-def threads [b: record]: nothing -> list {
-  $b.cards | values | group-by {|c| if $c.re == "" { $c.id | into string } else { $c.re } } | items {|k, cs|
-    let first = $b.cards | get -o $k
-    let tags = $b.tags? | default {} | get -o $k | default []
-    if $first == null or $first.cleared or "cleared" in $tags or "stashed" in $tags { return null }
-    let last = $cs | sort-by id | last
-    let stands = if $last.kind == response and ($last.choices | is-not-empty) and $last.answer == "" { "asks you" } else if $last.status == "in-flight" { "working" } else if $last.kind == request { "sent" } else { "answered" }
-    let name = $b.titles? | default {} | get -o $k | default ($first.text | lines | get 0? | default "" | str substring 0..<80)
-    {id: $k name: $name at: $last.at stands: $stands when: (hhmm $last.at) cover: (cover $first)}
-  } | compact | sort-by at --reverse | first $THREADS
-}
-
-# A thread's cover on the list (n3 #5824): the page the Penstar sent to start
-# it, cropped to its ink. Send files that crop with the request. A blank page
-# sent before then (new-page-N.png) is all ink, so the page crops it as it
-# draws (scan); a marked-up page sent before then is shown whole. A typed
-# thread has none, and shows its name.
-def cover [first: record]: nothing -> any {
-  if ($first.cover? | default "") != "" { return {src: $first.cover scan: false} }
-  let page = $first.images | where {|u| ($u | path basename) =~ '-page-\d+\.png$' } | get 0?
-  if $page == null { null } else { {src: $page scan: (($page | path basename) =~ '^new-page-\d+\.png$')} }
+# The list (n3 #5824): the newest threads and every open document, as
+# covers, the newest change first. A thread's caption says where it stands,
+# and a document's says it is one.
+def covers [b: record]: nothing -> list {
+  columns by-change $b --threads $THREADS | each {|s|
+    let stands = if $s.kind == document { "document" } else {
+      let l = $s.last
+      if $l.kind == response and ($l.choices | is-not-empty) and $l.answer == "" { "asks you" } else if $l.status == "in-flight" { "working" } else if $l.kind == request { "sent" } else { "answered" }
+    }
+    {id: $s.id kind: $s.kind name: $s.name stands: $stands when: (hhmm $s.at) cover: $s.cover}
+  }
 }
 
 def thread-cards [b: record, id: string]: nothing -> list {
@@ -81,10 +72,8 @@ export def shows [b: record, n: any]: nothing -> record {
     let name = $b.titles? | default {} | get -o $t | default ($first.text | lines | get 0? | default "" | str substring 0..<80)
     {read: {kind: thread id: $t name: $name} sections: (thread-cards $b $t)}
   } else {
-    # A cleared or stashed document is left out, as a thread is (n3 #4662).
-    let tags = $b.tags? | default {}
-    let stacks = $b.stacks | values | where {|s| ($s.clips | is-not-empty) and ($tags | get -o $"s($s.id)" | default [] | where $it in [cleared stashed] | is-empty) } | sort-by at --reverse | each {|s| {id: $s.id name: $s.name n: ($s.clips | length)} }
-    {threads: (threads $b) stacks: $stacks}
+    # A cleared or stashed thread or document is left out (n3 #4662).
+    {covers: (covers $b)}
   }
 }
 

@@ -40,6 +40,7 @@
 <script src="/static/send-files.js?v={{ rev }}"></script>
 <script src="/static/conn.js?v={{ rev }}"></script>
 <script src="/static/cards.js?v={{ rev }}"></script>
+<script src="/static/ink-crop.js?v={{ rev }}"></script>
 <script src="/static/chess.js?v={{ rev }}"></script>
 <script>
   (() => {
@@ -68,13 +69,6 @@
     });
   })();
   (() => {
-    // A request in the home's list opens its thread from anywhere on it, but
-    // a link, a button or a player on its card does its own thing (n3 #3886).
-    document.addEventListener('click', (e) => {
-      const t = e.target.closest('#home-list .transclusion');
-      if (!t || e.target.closest('a[href], button, summary, input, video, audio, media-controller') || getSelection().toString()) return;
-      location.href = t.querySelector('.transclusion-head').href;
-    });
     // An old link to a thread (/requests/#t-N) opens that thread here, at its
     // path (n3 #3191), as the server never sees what follows #.
     document.addEventListener('click', (e) => {

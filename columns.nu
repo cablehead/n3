@@ -187,3 +187,60 @@ export def changed [was: record, now: record]: nothing -> list<string> {
   let moved = $now | transpose k v | where {|r| ($was | get -o $r.k) != $r.v } | get k
   $moved | append $gone
 }
+
+# A thread's cover (n3 #5824): the page the Penstar sent to start it, cropped
+# to its ink, which Send files with the request. A blank page sent before
+# Send filed one (new-page-N.png) is all ink, so scan says a page should crop
+# it as it draws; a marked-up page sent before then is shown whole. A typed
+# thread has none.
+export def cover [first: record]: nothing -> any {
+  if ($first.cover? | default "") != "" { return {src: $first.cover scan: false} }
+  let page = $first.images? | default [] | where {|u| ($u | path basename) =~ '-page-\d+\.png$' } | get 0?
+  if $page == null { null } else { {src: $page scan: (($page | path basename) =~ '^new-page-\d+\.png$')} }
+}
+
+def ms-at [at: string]: nothing -> int { try { $at | into datetime | into int | $in // 1000000 } catch { 0 } }
+
+# A thread or a document as the Penstar's list and the iPhone's home show it
+# (n3 #5824, #5964), from fold tasks' thread or from a stack:
+#   kind   thread or document
+#   key    its column: a thread's number, s<n> for a document
+#   id     its number, as its link names it
+#   name   a thread's name, or its first words; a document's name
+#   at ms  when it last changed: a thread with its newest card, a document
+#          with a change to one of its clips (an upkeep rewrite, passed
+#          still, doesn't count)
+#   last   the card or clip that changed it: a thread's newest card, a
+#          document's newest clip (the last in it, if none is dated)
+#   lane   a thread's, as fold tasks gives it; a document has none
+#   cover  a thread's cover, or null
+#   n      a document's clips
+export def thread-entry [b: record, t: record]: nothing -> record {
+  let k = $t.request.id | into string
+  let last = $t.responses | last | default $t.request
+  # a fork's first words are the first written in it
+  let words = [$t.request] | append $t.responses | where kind == request | get text | where {|x| $x | str trim | is-not-empty } | get 0? | default ""
+  let name = $b.titles? | default {} | get -o $k | default ($words | lines | where {|l| $l | str trim | is-not-empty } | get 0? | default "" | str trim | str substring 0..<80)
+  {kind: thread key: $k id: $k name: $name at: $last.at ms: (ms-at $last.at) last: $last lane: $t.lane cover: (cover $t.request) n: 0}
+}
+
+export def doc-entry [b: record, s: record]: nothing -> record {
+  let items = $s.clips | each {|i| $b | fold item $i } | compact
+  let dated = $items | where {|c| ($c.at? | default "") != "" and (ms-at $c.at) <= (ms-at $s.at) }
+  let last = if ($dated | is-empty) { $items | last } else { $dated | sort-by {|c| ms-at $c.at } | last }
+  {kind: document key: $"s($s.id)" id: ($s.id | into string) name: $s.name at: $s.at ms: (ms-at $s.at) last: $last lane: null cover: null n: ($s.clips | length)}
+}
+
+# The open threads and documents, the newest change first (n3 #5824, #5964).
+# A thread is open unless cleared or stashed, and leaves out the Shared stack
+# and a fork nobody has written in; a document is open unless cleared or
+# stashed, and has clips. threads keeps that many of the newest threads,
+# after skip (keys) is left out. Every open document stays: there are few,
+# and each was on the Penstar's list before.
+export def by-change [b: record, --threads: int, --skip: list<string> = []]: nothing -> list {
+  let shut = {|k| let tags = own-tags $b $k; "cleared" in $tags or "stashed" in $tags or $k in $skip }
+  let ts = $b | fold tasks | where {|t| $t.lane != "shared" and not ($t.request.text == "" and ($t.responses | is-empty)) and not (do $shut ($t.request.id | into string)) }
+  | each {|t| thread-entry $b $t } | sort-by ms --reverse | if $threads == null { $in } else { first $threads }
+  let ds = $b.stacks | values | where {|s| ($s.clips | is-not-empty) and not (do $shut $"s($s.id)") } | each {|s| doc-entry $b $s }
+  $ts | append $ds | sort-by ms --reverse
+}

@@ -75,6 +75,7 @@
 <script src="/static/conn.js?v={{ rev }}"></script>
 <script src="/static/cards.js?v={{ rev }}"></script>
 <script src="/static/chess.js?v={{ rev }}"></script>
+<script src="/static/ink-crop.js?v={{ rev }}"></script>
 <script>
   const wide = document.body.hasAttribute('data-fold') ? {matches: false, addEventListener() {}} : window.matchMedia('(min-width: 64rem)');
   const foldBar = () => document.documentElement.classList.toggle('fold', !wide.matches);

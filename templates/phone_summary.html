@@ -1,9 +1,14 @@
-{#- A thread in a line or two, as the phone home lists it (n3 #3886).
-    A summary is {id, title, state, badge, lane, text, ms, ago}. -#}
+{#- A thread or a document in a few lines, as the phone home and its search
+    list them (n3 #3886, #5964): its name, the newest card's or clip's first
+    words, where it stands and when that changed, and a thread's Penstar
+    cover at its right: a page sent before Send filed covers is cropped to
+    its ink as it draws (ink-crop.js). A row is {id, kind, title, state, badge, lane, text,
+    ms, ago, cover}. -#}
 {%- macro summary(s) %}
-<a class="thread-summary" href="/{{ s.id }}" data-lane="{{ s.lane }}">
-<span class="name">{{ s.title }}</span><span class="badge {{ s.badge }}">{{ s.state }}</span>
+<a class="thread-summary{% if s.cover %} has-cover{% endif %}" href="/{{ s.id }}" data-lane="{{ s.lane }}">
+<span class="name">{{ s.title }}</span>
 <span class="text">{{ s.text }}</span>
-{%- if s.ms %}<time class="ago" data-ms="{{ s.ms }}">{{ s.ago }}</time>{% endif %}
+<span class="when"><span class="badge {{ s.badge }}">{{ s.state }}</span>{% if s.ms %}<time class="ago" data-ms="{{ s.ms }}">{{ s.ago }}</time>{% endif %}</span>
+{%- if s.cover and s.cover.scan %}<ink-crop class="cover" src="{{ s.cover.src }}"></ink-crop>{% elif s.cover %}<img class="cover" src="{{ s.cover.src }}" alt="" loading="lazy">{% endif %}
 </a>
 {%- endmacro %}

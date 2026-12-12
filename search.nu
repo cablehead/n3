@@ -42,7 +42,7 @@ export def index [b: record, ids?: list<string>, --table: string = "n3_search"]:
     put $table $d $d $title $st.name
     for i in $st.clips {
       let c = $b.clips | get -o ($i | into string)
-      if $c != null { put $table $d $d $title (.cas $c.hash | into string) }
+      if $c != null { put $table $d $d $title (words $c) }
     }
     let kept = $st.clips | each {|i| {i: $i mark: "@" old: true} }
     let gone = $st.dropped? | default [] | each {|i| {i: $i mark: "!" old: false} }
@@ -51,10 +51,13 @@ export def index [b: record, ids?: list<string>, --table: string = "n3_search"]:
       if $c == null { continue }
       let vs = $c.versions? | default [] | enumerate | last 20
       let vs = if $k.old { $vs | drop 1 } else { $vs }
-      for v in $vs { put $table $d $"($d)($k.mark)($c.id).($v.index + 1)" $title (.cas $v.item.hash | into string) }
+      for v in $vs { put $table $d $"($d)($k.mark)($c.id).($v.index + 1)" $title (words $v.item) }
     }
   }
 }
+# A clip's or a version's words: its own, on /design's made-up boards, where
+# no store holds them, or else from the store.
+def words [c: record]: nothing -> string { if $c.text? != null { $c.text } else { .cas $c.hash | default "" | into string } }
 def put [table: string, doc: string, target: string, title: string, body: string] {
   stor open | query db $"INSERT INTO ($table) VALUES \(?, ?, ?, ?\)" -p [$doc $target $title $body] | ignore
 }

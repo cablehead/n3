@@ -41,19 +41,25 @@
   .stacks button { box-sizing: border-box; width: 100%; margin: 0; border: 0; border-bottom: 1px solid #000; background: #fff; color: #000; font-family: inherit; line-height: inherit; text-align: left; }
   .stacks button:disabled { color: #666; }
   .stacks small { font-size: 16px; white-space: nowrap; }
-  /* Threads are covers, three across and three down, so a page holds nine
-     (n3 #5824). A cover is the page the Penstar sent to start the thread,
+  /* Threads and documents are covers, three across and three down, so a
+     page holds nine (n3 #5824). A cover is the page the Penstar sent to start the thread,
      cropped to its ink, or the thread's name in the serif when it was typed.
      Its name and where it stands sit under it, two lines and one, so every
      row is as tall and the third row ends the page. --w and --h are the
      page's size, which the pager sets. A row is a line, so a page ends on
      any row: Chrome's widows of two otherwise took a third row to the next
      page with a fourth. */
-  .covers { list-style: none; margin: 0; padding: 8px 8px 0; font-size: 0; orphans: 1; widows: 1; --face: min(calc((var(--w) - 16px) / 3 - 16px), calc((var(--h) - 316px) / 3)); }
+  .covers { list-style: none; margin: 0; padding: 8px 8px 0; font-size: 0; orphans: 1; widows: 1; --face: min(calc((var(--w) - 16px) / 3 - 16px), calc((var(--h) - 260px) / 3)); }
   .covers li { display: inline-block; vertical-align: top; box-sizing: border-box; width: calc((var(--w) - 16px) / 3); padding: 8px; break-inside: avoid; }
   .covers a { display: block; text-decoration: none; }
   .covers .face { display: flex; align-items: center; justify-content: center; box-sizing: border-box; height: var(--face); padding: 8px; border: 2px solid #000; border-radius: 4px; overflow: hidden; }
   .covers .face img { width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+  /* A document is a cover too, among the threads by when each last changed
+     (n3 #5824): its name, on a small pile of sheets. The sheets take 12px
+     of the face's height and width, and its bottom margin, which the
+     caption's margin collapses into, gives the 12px back, so its caption
+     lines up with a thread's. */
+  .covers .face.doc { height: calc(var(--face) - 12px); margin: 0 12px 18px 0; box-shadow: 6px 6px 0 -2px #fff, 6px 6px 0 0 #000, 12px 12px 0 -2px #fff, 12px 12px 0 0 #000; }
   .covers .face img[data-scan] { visibility: hidden; }
   .covers .title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow: hidden; font: 600 22px/1.2 Georgia, serif; text-align: center; }
   .covers .cap { display: block; height: 58px; margin-top: 6px; overflow: hidden; }
@@ -265,10 +271,7 @@
 {% else %}
 <main id="pages" class="list" data-kind="list">
   <div id="flow">
-    <h2>Threads</h2>
-    <ul class="covers">{% for t in threads %}<li><a href="/{{ t.id }}?p=Infinity"><span class="face">{% if t.cover %}<img src="{{ t.cover.src }}" alt="" draggable="false"{% if t.cover.scan %} data-scan{% endif %}>{% else %}<span class="title">{{ t.name }}</span>{% endif %}</span><span class="cap"><b>{{ t.name }}</b><small>{{ t.stands }}, {{ t.when }}</small></span></a></li>{% endfor %}</ul>
-    <h2>Stacks</h2>
-    <ul class="stacks">{% for s in stacks %}<li><a href="/{{ s.id }}?p=Infinity"><span>{{ s.name }}</span><small>{{ s.n }} {% if s.n == 1 %}clip{% else %}clips{% endif %}</small></a></li>{% endfor %}</ul>
+    <ul class="covers">{% for t in covers %}<li><a href="/{{ t.id }}?p=Infinity"><span class="face{% if t.kind == "document" %} doc{% endif %}">{% if t.cover %}<img src="{{ t.cover.src }}" alt="" draggable="false"{% if t.cover.scan %} data-scan{% endif %}>{% else %}<span class="title">{{ t.name }}</span>{% endif %}</span><span class="cap"><b>{{ t.name }}</b><small>{{ t.stands }}, {{ t.when }}</small></span></a></li>{% endfor %}</ul>
     <span class="end"></span>
   </div>
 </main>

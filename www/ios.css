@@ -31,12 +31,23 @@
 .phone-search { display: block; margin-block: var(--size--1); }
 .phone-search input { box-sizing: border-box; inline-size: 100%; font: inherit; padding: var(--size--2) var(--size--1); border: var(--border-width-1) solid var(--neutral-4); border-radius: 6px; background: var(--neutral-1); color: var(--neutral-1-on); }
 .phone-label { font-size: var(--font-size--1); font-weight: normal; color: var(--neutral-1-dim); margin: var(--size-1) 0 var(--size--2); }
-.thread-summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: var(--size--2) var(--size--1); padding: var(--size--1) var(--size-0); margin-block-end: var(--size--2); background: var(--neutral-1); color: inherit; text-decoration: none; border-radius: 8px; }
-.thread-summary .name, .transclusion-head .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.thread-summary .text { grid-column: 1 / -1; color: var(--neutral-1-dim); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.thread-summary .ago { grid-column: 1 / -1; font-size: var(--font-size--1); color: var(--neutral-1-dim); }
-.transclusion { margin-block-end: var(--size-0); border: var(--border-width-1) solid var(--neutral-4); border-radius: 8px; overflow: hidden; }
-.transclusion-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--size--1); padding: var(--size--2) var(--size-0); background: var(--neutral-3); color: inherit; text-decoration: none; }
+/* A thread or a document in a few lines (n3 #3886, #5964): its name, the
+   newest card's or clip's first words, and where it stands beside when that
+   changed. A thread's Penstar cover sits at its right, two and a half
+   lines of the row's words tall. */
+/* While a search has results, they stand alone: the home's list, drawn
+   in the same rows, waits under them until the search is cleared. */
+.phone-results:has(> *) + #home-list { display: none; }
+.thread-summary { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--size--2) var(--size--1); padding: var(--size--1) var(--size-0); margin-block-end: var(--size--2); background: var(--neutral-1); color: inherit; text-decoration: none; border-radius: 8px; }
+.thread-summary.has-cover { grid-template-columns: minmax(0, 1fr) auto; }
+.thread-summary :is(.name, .text, .when) { grid-column: 1; }
+.thread-summary .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.thread-summary .text { color: var(--neutral-1-dim); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.thread-summary .when { display: flex; align-items: baseline; gap: var(--size--2); font-size: var(--font-size--1); color: var(--neutral-1-dim); }
+.thread-summary .when .badge { margin: 0; }
+.thread-summary .cover { grid-column: 2; grid-row: 1 / span 3; align-self: start; box-sizing: border-box; inline-size: 2.5lh; block-size: 2.5lh; object-fit: contain; border: var(--border-width-1) solid var(--neutral-4); border-radius: var(--border-radius-1); }
+.thread-summary ink-crop.cover { display: block; overflow: hidden; }
+.thread-summary ink-crop.cover > img { display: block; inline-size: 100%; block-size: 100%; object-fit: contain; }
 
 /* New request and Follow up on an iPhone, in a box over the whole screen (n3
    #4078, #4167). The form inside lays its parts out on the box's own grid. */

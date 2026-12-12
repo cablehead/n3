@@ -30,37 +30,52 @@ def thread-of [b: record, path: string]: nothing -> any {
   if $c == null { null } else if $c.re == "" { $c.id | into string } else { $c.re | into string }
 }
 
-def ms-of [at: string]: nothing -> int { try { $at | into datetime | into int | $in // 1000000 } catch { 0 } }
-
+# A card's or a clip's first words: its first line that isn't a heading,
+# with its tags and pictures taken out, and its links and bold reduced to
+# their words.
 def gist [text: string]: nothing -> string {
-  let first = $text | lines | where {|l| $l | str trim | is-not-empty } | first | default "" | str replace -a '**' '' | str replace -r '^#+\s*' '' | str replace -ra '!?\[([^\]]*)\]\([^)]*\)' '$1' | str trim
+  let ls = $text | str replace -ra '<[^>]+>' ' ' | str replace -ra '!\[[^\]]*\]\([^)]*(\)|$)' '' | lines | each { str trim } | where {|l| $l | is-not-empty }
+  let first = $ls | where {|l| not ($l starts-with "#") } | get 0? | default ($ls | get 0? | default "") | str replace -a '**' '' | str replace -r '^#+\s*' '' | str replace -ra '\[([^\]]*)\]\([^)]*(\)|$)' '$1' | str replace -ra '\s+' ' ' | str trim
   if ($first | str length) > 140 { $"($first | str substring 0..<139)..." } else { $first }
 }
 
-def summary [b: record, t: record]: nothing -> record {
-  let id = $t.request.id | into string
-  let latest = $t.responses | last | default $t.request
-  let state = if ($t.request.cleared? | default false) { "cleared" } else { match $t.lane { "needs" => "asks you" "moving" => "working" "snoozed" => "snoozed" _ => "done" } }
-  let badge = match $t.lane { "needs" => "needs" "moving" => "flight" _ => "closed" }
-  {id: $id title: ($b.titles? | default {} | get -o $id | default (columns first-line $t.request.text)) state: $state badge: $badge lane: $t.lane text: (gist $latest.text) ms: (ms-of $latest.at) ago: (view ago-text (ms-of $latest.at))}
+def item-text [c: record]: nothing -> string { if $c.text? != null { $c.text } else { .cas $c.hash | default "" | into string } }
+
+# A row of the home or of a search (n3 #3886, #5964), from a thread's or a
+# document's entry (columns thread-entry, doc-entry): its name, the newest
+# card's or clip's first words, where it stands and when that changed, and a
+# thread's Penstar cover. gone marks a search's cleared thread.
+def row [s: record, --gone]: nothing -> record {
+  let doc = $s.kind == document
+  let state = if $doc { "document" } else if $gone { "cleared" } else { match $s.lane { "needs" => "asks you" "moving" => "working" "snoozed" => "snoozed" _ => "done" } }
+  let badge = if $doc { "closed" } else { match $s.lane { "needs" => "needs" "moving" => "flight" _ => "closed" } }
+  {id: $s.id kind: $s.kind title: $s.name state: $state badge: $badge lane: ($s.lane | default document) text: (gist (item-text $s.last)) ms: $s.ms ago: (view ago-text $s.ms) cover: $s.cover}
 }
 
-# Pinned threads come first, then the newest requests. Each shows the time of
-# the card it shows, so the order is the times shown.
+# Pinned threads and documents come first, then the newest threads and every
+# open document, the newest change first (n3 #5964). Each shows the time of
+# the change it shows, so the order is the times shown.
 export def list [b: record]: nothing -> string {
-  let open = $b | fold tasks | where {|t| not ($t.request.cleared? | default false) and $t.lane != "shared" and $t.request.text != "" }
-  let pinned = $open | where {|t| "pinned" in (columns own-tags $b ($t.request.id | into string)) } | each {|t| summary $b $t } | sort-by ms --reverse
-  let recent = $open | sort-by {|t| ms-of $t.request.at } --reverse | first $RECENT | each {|t| summary $b $t }
-  let cards = if ($recent | is-empty) { {} } else { $b | view threads --only ($recent | get id) | reduce --fold {} {|t, acc| $acc | insert ($t.request.id | into string) ($t.request | reject -o edit) } }
-  {pinned: $pinned recent: ($recent | each {|s| $s | insert card ($cards | get -o $s.id) } | where card != null)} | .mj $LIST
+  let pins = $b.tags? | default {} | items {|k, v| if "pinned" in $v { $k } } | compact
+  let pinned = columns by-change $b | where key in $pins | each {|s| row $s }
+  let recent = columns by-change $b --threads $RECENT --skip $pins | each {|s| row $s }
+  {pinned: $pinned recent: $recent} | .mj $LIST
 }
 
+# Each thread or document with every word typed, best first: a document's
+# row shows the words found, as a thread's does.
 export def results [b: record, q: string, search: closure]: nothing -> string {
   let tasks = $b | fold tasks | reduce --fold {} {|t, acc| $acc | insert ($t.request.id | into string) $t }
   let hits = if ($q | str trim | is-empty) { [] } else {
-    do $search $q | where {|r| not ($r.target | str starts-with "s") } | each {|r|
-      let t = $tasks | get -o $r.target
-      if $t == null { null } else { summary $b $t | update text (gist $r.snippet) }
+    do $search $q | uniq-by target | each {|r|
+      let e = if ($r.target | str starts-with "s") {
+        let s = $b.stacks | get -o ($r.target | str substring 1..)
+        if $s == null or ($s.clips | is-empty) { null } else { columns doc-entry $b $s }
+      } else {
+        let t = $tasks | get -o $r.target
+        if $t == null { null } else { columns thread-entry $b $t }
+      }
+      if $e == null { null } else { row $e --gone=($r.gone? | default false) | update text (gist $r.snippet) }
     } | compact
   }
   {q: ($q | str trim) hits: $hits} | .mj $RESULTS

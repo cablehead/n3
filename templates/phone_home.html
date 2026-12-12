@@ -3,7 +3,7 @@
     request is the page's own (iphone/templates/index.html). -#}
 <main class="phone-home" id="home">
 <search class="phone-search" data-signals:q__ifmissing="''">
-<input type="search" placeholder="Search threads" aria-label="Search threads" autocapitalize="off" autocorrect="off" spellcheck="false" data-bind:q data-on:input__debounce.250ms="@get('/iphone/search')">
+<input type="search" placeholder="Search threads and documents" aria-label="Search threads and documents" autocapitalize="off" autocorrect="off" spellcheck="false" data-bind:q data-on:input__debounce.250ms="@get('/iphone/search')">
 </search>
 {{ results | safe }}
 {{ list | safe }}

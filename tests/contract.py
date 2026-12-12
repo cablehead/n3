@@ -221,7 +221,7 @@ def share_screenshots(b, port):
     for ua in (PENSTAR_UA, DALVIK_UA):
         req = urllib.request.Request(f"http://127.0.0.1:{port}/", headers={"User-Agent": ua})
         page = urllib.request.urlopen(req, timeout=30).read().decode()
-        assert "ul class=\"stacks\"" in page and '<link rel="manifest" href="/static/manifest.webmanifest">' in page, f"the Penstar's page links no manifest for {ua}"
+        assert "ul class=\"covers\"" in page and '<link rel="manifest" href="/static/manifest.webmanifest">' in page, f"the Penstar's page links no manifest for {ua}"
 
 
 def paisho_ink(b, port):
@@ -280,7 +280,7 @@ def penstar_page(b, port):
     for ua in (PENSTAR_UA, SUPERNOTE_UA):
         ctx = b.new_context(user_agent=ua, viewport={"width": 930, "height": 1240})
         pg = ctx.new_page(); pg.goto(f"http://127.0.0.1:{port}/")
-        assert pg.query_selector(".niri-col") is None and pg.query_selector("ul.stacks") is not None, f"the board went to {ua}"
+        assert pg.query_selector(".niri-col") is None and pg.query_selector("ul.covers") is not None, f"the board went to {ua}"
         pg.wait_for_function("document.getElementById('conn').dataset.state === 'live'", timeout=8000)
         ctx.close()
 
@@ -675,9 +675,9 @@ def iphone_page(b, port):
     # upright, a thread's cards run edge to edge, unframed (n3 #4072)
     edge = pg.evaluate("(() => { const c = document.querySelector('#thread .card.response'), s = getComputedStyle(c), r = c.getBoundingClientRect(); return {border: s.borderLeftWidth, left: Math.round(r.left), right: Math.round(r.right), w: innerWidth}; })()")
     assert edge["border"] == "0px" and edge["left"] == 0 and edge["right"] == edge["w"], f"the iPhone thread's cards aren't edge to edge, unframed: {edge}"
-    # the home (n3 #3886): a search, the pinned threads as summaries, the
-    # newest requests as their first cards; the box for a new request is in
-    # the header (n3 #4078)
+    # the home (n3 #3886, #5964): a search, the pinned threads, then the
+    # newest threads and documents, each a row; the box for a new request is
+    # in the header (n3 #4078)
     pinned = request(port, "a thread pinned on the phone")
     http(port, "/tag", {"target": pinned, "tag": "pinned"})
     newest = request(port, "the newest request, on the phone's home")
@@ -685,11 +685,12 @@ def iphone_page(b, port):
     assert pg.query_selector("#home form.send-box") is None, "the iPhone home still has a box for a new request"
     assert pg.query_selector("#home .phone-search input") is not None, "the iPhone home has no search"
     assert pg.query_selector(f'#home-list a.thread-summary[href="/{pinned}"]') is not None, "the pinned thread isn't on the iPhone home"
-    first = pg.evaluate("document.querySelector('#home-list .transclusion .card')?.textContent || ''")
-    assert "the newest request, on the phone's home" in first, f"the newest request isn't the first card on the iPhone home: {first[:80]!r}"
-    # a tap anywhere on a request's card opens its thread (n3 #3886)
-    pg.click("#home-list .transclusion .card .text")
-    at(pg, f"/{newest}", "tapping a request's card on the iPhone home didn't open its thread")
+    rows = pg.eval_on_selector_all("#home-list a.thread-summary", "(as) => as.map((a) => a.getAttribute('href'))")
+    first = [r for r in rows if r != f"/{pinned}"][0]
+    assert first == f"/{newest}", f"the newest request isn't the first row after the pinned on the iPhone home: {rows[:4]}"
+    # a tap anywhere on a row opens its thread (n3 #3886)
+    pg.click(f'#home-list a.thread-summary[href="/{newest}"] .text')
+    at(pg, f"/{newest}", "tapping a row on the iPhone home didn't open its thread")
     # New request, in the header of any page, opens a box over the whole
     # screen, ready for words; Send files them and opens the thread they
     # made (n3 #4078)
@@ -784,6 +785,74 @@ def iphone_search(b, port):
     assert hits == [f"/{t}"], f"the search listed threads without the word: {hits}"
     text = pg.evaluate(f"document.querySelector('#results a.thread-summary[href=\"/{t}\"]').textContent")
     assert "quokkaflan" in text and pg.query_selector(f'#results a.thread-summary[href="/{t}"] .badge') is not None, f"the summary shows no words or state: {text!r}"
+    ctx.close()
+
+
+def iphone_home_rows(b, port):
+    # the home is one list of rows, threads and documents, the newest change
+    # first, each its name, its newest words, where it stands and when; a
+    # thread started on the Penstar shows its cover; the search finds a
+    # document (n3 #5964)
+    stamp = f"{time.time():.0f}"
+    older = request(port, f"an older thread on the phone {stamp}")
+    up = urllib.request.Request(f"http://127.0.0.1:{port}/upload?name=new-page-1-cover.png", data=mark_png(600, 200, (20, 20, 580, 180)), headers={"content-type": "image/png"})
+    cover = json.loads(urllib.request.urlopen(up, timeout=10).read())["url"]
+    text = f"Wrote a new request on the Penstar, for the phone {stamp}."
+    http(port, "/request", {"input": text, "input_images": cover, "input_cover": cover})
+    inked = until(lambda: next((str(c["id"]) for c in cards(port) if c["text"] == text and not c.get("re")), None), "the inked request wasn't stored")
+    d = document(port, f"Phone home wombatfig {stamp}")
+    respond(port, older, {"text": "**The newest words** on the older thread.", "status": "done"})
+    ctx = b.new_context(user_agent=IPHONE_UA, viewport={"width": 393, "height": 852})
+    pg = ctx.new_page(); pg.goto(f"http://127.0.0.1:{port}/")
+    row = lambda x: f'#home-list a.thread-summary[href="/{x}"]'
+    until(lambda: all(pg.query_selector(row(x)) is not None for x in (older, inked, d)), "the home doesn't list the threads and the document")
+    hrefs = pg.eval_on_selector_all("#home-list a.thread-summary", "(as) => as.map((a) => a.getAttribute('href'))")
+    i = lambda x: hrefs.index(f"/{x}")
+    assert i(older) < i(d) < i(inked), f"the home isn't in order of the newest change: {older} answered last, then {d} made, then {inked}: {hrefs[:6]}"
+    # a row: its name, its newest words, where it stands and when
+    got = pg.evaluate(f"""(() => {{ const a = document.querySelector('{row(older)}');
+      return {{text: a.querySelector('.text').textContent, state: a.querySelector('.when .badge').textContent, ago: a.querySelector('.when .ago').textContent}}; }})()""")
+    assert got["text"].startswith("The newest words on the older thread") and got["state"] == "done" and (got["ago"].endswith("ago") or got["ago"] == "just now"), f"the row doesn't show its newest words, where it stands and when: {got}"
+    doc = pg.evaluate(f"""(() => {{ const a = document.querySelector('{row(d)}');
+      return {{name: a.querySelector('.name').textContent, text: a.querySelector('.text').textContent, state: a.querySelector('.when .badge').textContent}}; }})()""")
+    assert doc["name"] == f"Phone home wombatfig {stamp}" and doc["state"] == "document" and doc["text"].startswith("A line of the clip."), f"the document's row isn't its name, its clip's words and document: {doc}"
+    # the Penstar cover at the right of its thread's row, and none on a typed one
+    assert pg.get_attribute(f"{row(inked)} img.cover", "src") == cover, "the inked thread's row doesn't show its cover"
+    assert pg.query_selector(f"{row(older)} .cover") is None, "a typed thread's row shows a cover"
+    box = pg.evaluate(f"""(() => {{ const a = document.querySelector('{row(inked)}').getBoundingClientRect(), c = document.querySelector('{row(inked)} img.cover').getBoundingClientRect(), n = document.querySelector('{row(inked)} .name').getBoundingClientRect();
+      return [a.right - c.right, c.left - n.right, c.width, c.height]; }})()""")
+    assert 0 <= box[0] < 40 and box[1] >= 0 and 30 < box[2] < 100 and abs(box[2] - box[3]) < 1, f"the cover isn't small at the row's right: {box}"
+    # the search finds the document
+    pg.fill("#home .phone-search input", "wombatfig")
+    until(lambda: pg.query_selector(f'#results a.thread-summary[href="/{d}"]') is not None, "the search didn't find the document")
+    assert pg.inner_text(f'#results a.thread-summary[href="/{d}"] .badge') == "document", "the search's document row doesn't say document"
+    assert not pg.is_visible("#home-list"), "the home's list still shows under the search's results"
+    pg.fill("#home .phone-search input", "")
+    until(lambda: pg.is_visible("#home-list"), "the home's list didn't come back when the search was cleared")
+    ctx.close()
+
+
+def penstar_covers_docs(b, port):
+    # a document is a cover among the threads, by when each last changed, its
+    # name on a pile of sheets and "document" under it (n3 #5824)
+    stamp = f"{time.time():.0f}"
+    before = request(port, f"Penstar thread before the document {stamp}")
+    name = f"Penstar document cover {stamp}"
+    d = document(port, name)
+    after = request(port, f"Penstar thread after the document {stamp}")
+    ctx = b.new_context(user_agent=PENSTAR_UA, viewport={"width": 677, "height": 858}); ctx.add_init_script(PAISHO)
+    pg = ctx.new_page(); pg.goto(f"http://127.0.0.1:{port}/"); pg.wait_for_selector("ul.covers")
+    hrefs = pg.eval_on_selector_all(".covers li a", "(as) => as.map((a) => a.getAttribute('href'))")
+    i = lambda x: hrefs.index(f"/{x}?p=Infinity")
+    assert i(after) < i(d) < i(before), f"the document isn't among the threads by when each last changed: {hrefs[:5]}"
+    a = f'.covers a[href="/{d}?p=Infinity"]'
+    assert pg.query_selector(f"{a} .face.doc") is not None and pg.inner_text(f"{a} .face .title") == name, "the document's cover isn't its name on a pile of sheets"
+    assert pg.inner_text(f"{a} .cap b") == name and pg.inner_text(f"{a} .cap small").startswith("document, "), f"the document's caption isn't its name and document: {pg.inner_text(a + ' .cap')!r}"
+    assert pg.query_selector("ul.stacks") is None, "the list still has rows of documents"
+    # its caption lines up with the threads' in its row
+    tops = pg.evaluate(f"""(() => {{ const li = document.querySelector('{a}').closest('li'), top = li.getBoundingClientRect().top;
+      return [...document.querySelectorAll('.covers li')].filter((x) => Math.abs(x.getBoundingClientRect().top - top) < 1).map((x) => Math.round(x.querySelector('.cap').getBoundingClientRect().top)); }})()""")
+    assert len(tops) > 1 and len(set(tops)) == 1, f"the document's caption isn't in line with its row's: {tops}"
     ctx.close()
 
 
@@ -3436,7 +3505,7 @@ def pages_draw(b, port):
     assert not fails, f"{len(fails)} pages failed to draw, the first: {fails[0]}"
 
 
-CHECKS = {"board.draws": board_draws, "pages.draw": pages_draw, "share.target": share_target, "share.screenshots": share_screenshots, "paisho.ink": paisho_ink, "penstar.fastink": penstar_fastink, "penstar.page": penstar_page, "penstar.count": penstar_count, "penstar.read": penstar_read, "penstar.actions": penstar_actions, "penstar.tables": penstar_tables, "penstar.end": penstar_end, "penstar.new": penstar_new, "penstar.listink": penstar_listink, "penstar.covers": penstar_covers, "penstar.live": penstar_live, "iphone.page": iphone_page, "request.ua": request_ua, "iphone.search": iphone_search, "respond.inflight": respond_inflight, "card.shape": card_shape, "penstar.zoom": penstar_zoom,
+CHECKS = {"board.draws": board_draws, "pages.draw": pages_draw, "share.target": share_target, "share.screenshots": share_screenshots, "paisho.ink": paisho_ink, "penstar.fastink": penstar_fastink, "penstar.page": penstar_page, "penstar.count": penstar_count, "penstar.read": penstar_read, "penstar.actions": penstar_actions, "penstar.tables": penstar_tables, "penstar.end": penstar_end, "penstar.new": penstar_new, "penstar.listink": penstar_listink, "penstar.covers": penstar_covers, "penstar.live": penstar_live, "iphone.page": iphone_page, "request.ua": request_ua, "iphone.search": iphone_search, "iphone.home.rows": iphone_home_rows, "penstar.covers.docs": penstar_covers_docs, "respond.inflight": respond_inflight, "card.shape": card_shape, "penstar.zoom": penstar_zoom,
           "followup.menu": followup_menu, "footer.here": footer_here, "footer.wide": footer_wide, "menu.room": menu_room, "scroll.rules": scroll_rules, "menu.ghost": menu_ghost, "menu.slide": menu_slide, "clear.note": clear_note, "clear.place": clear_place, "clear.fade": clear_fade, "stash.returns": stash_returns, "keys.stash": keys_stash, "tag.filter": tag_filter, "tag.prefix": tag_prefix, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
           "board.idle": board_idle, "board.quiet": board_quiet, "focus.document": focus_document, "focus.inplace": focus_inplace, "focus.still": focus_still, "stack.diff": stack_diff, "tab.focus": tab_focus, "tabs.glide": tabs_glide, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "keys.tag": keys_tag, "add.menu": add_menu, "doc.card": doc_card, "paste.menu": paste_menu, "box.one": box_one, "keys.head": keys_head, "find.fts": find_fts, "find.filter": find_filter, "find.engine": find_engine, "drafts.column": drafts_column, "recent.undo": recent_undo, "engine.inflight": engine_inflight, "find.gone": find_gone, "find.last20": find_last20, "keys.escape": keys_escape, "board.name": board_name, "drop.clip": drop_clip, "bookmark": bookmark, "numbers.made": numbers_made, "rename.doc": rename_doc, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "clip.far": clip_far, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "thread.tab": thread_tab,
           "doc.title": doc_title, "doc.projected": doc_projected, "live.column": live_column, "live.move": live_move, "row.still": row_still, "view.gap": view_gap, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "clip.still": clip_still, "clip.retype": clip_retype, "design.draws": design_draws, "chart.palette": chart_palette, "board.window": board_window, "board.slide": board_slide, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "chess.board": chess_board, "chess.moves": chess_moves, "treemap.zoom": treemap_zoom, "treemap.links": treemap_links, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "card.html": card_html, "table.typed": table_typed, "start.kept": start_kept, "start.stopped": start_stopped, "start.log": start_log, "real.store": real_store, "real.apart": real_apart}

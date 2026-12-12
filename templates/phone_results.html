@@ -3,6 +3,6 @@
 {%- from "phone_summary.html" import summary %}
 <section id="results" class="phone-results">
 {%- if q %}
-{%- for s in hits %}{{ summary(s) }}{% else %}<p class="sv-help">No thread has those words.</p>{% endfor %}
+{%- for s in hits %}{{ summary(s) }}{% else %}<p class="sv-help">No thread or document has those words.</p>{% endfor %}
 {%- endif %}
 </section>
