@@ -3628,6 +3628,65 @@ def term_drop(b, port):
 CHECKS["term.drop"] = term_drop
 
 
+def penstar_tapzones(b, port):
+    # a tap on the left half of a Penstar page turns back, and on the right
+    # half forward, as on an ereader; a link, a diagram and Fast ink keep
+    # their taps, and past either end a tap does nothing (n3 #5888)
+    other = request(port, f"Tap zones link target {time.time()}")
+    t = request(port, f"Penstar tap zones {time.time()}")
+    flow = "```mermaid\nflowchart LR\n  A[\"Tap\"] --> B[\"Turn\"]\n```" if mermaid_drawer() else ""
+    long = " ".join(["Each word of this answer fills the thread past a page."] * 120)
+    respond(port, t, {"text": f"[the other thread](/{other})\n\n{flow}\n\n{long}", "status": "done"})
+    ctx = b.new_context(user_agent=PENSTAR_UA, viewport={"width": 677, "height": 902}); ctx.add_init_script(PAISHO)
+    pg = ctx.new_page(); pg.goto(f"http://127.0.0.1:{port}/{t}")
+    pg.wait_for_function("/^page 1 of [3-9]/.test(document.getElementById('at').textContent)", timeout=8000)
+    box = pg.query_selector("#pages").bounding_box()
+    # a tap low on the page, clear of the link and the diagram at its top
+    left, right, y = box["x"] + box["width"] * 0.2, box["x"] + box["width"] * 0.8, box["y"] + box["height"] * 0.85
+    on = lambda: pg.inner_text("#at")
+    # the redraws a tap makes, counted on the header's page count
+    pg.evaluate("window.redraws = 0; new MutationObserver(() => window.redraws++).observe(document.getElementById('at'), {childList: true, characterData: true, subtree: true})")
+    pg.mouse.click(left, y); pg.wait_for_timeout(300)
+    assert on().startswith("page 1 of ") and pg.evaluate("window.redraws") == 0, f"a tap on the left of the first page did something: {on()}"
+    pg.mouse.click(right, y)
+    until(lambda: on().startswith("page 2 of "), f"a tap on the right didn't turn forward: {on()}", timeout=4)
+    pg.mouse.click(left, y)
+    until(lambda: on().startswith("page 1 of "), f"a tap on the left didn't turn back: {on()}", timeout=4)
+    # a swipe turns one page, its tap turning none
+    pg.mouse.move(right, y); pg.mouse.down(); pg.mouse.move(right - 250, y, steps=5); pg.mouse.up(); pg.wait_for_timeout(300)
+    assert on().startswith("page 2 of "), f"a swipe didn't turn exactly one page: {on()}"
+    # the last page: a tap on the right does nothing
+    count = int(on().split(" of ")[1])
+    for _ in range(count): pg.keyboard.press("ArrowRight")
+    until(lambda: on() == f"page {count} of {count}", f"the keys didn't reach the last page: {on()}", timeout=4)
+    pg.evaluate("window.redraws = 0"); pg.mouse.click(right, y); pg.wait_for_timeout(300)
+    assert on() == f"page {count} of {count}" and pg.evaluate("window.redraws") == 0, f"a tap on the right of the last page did something: {on()}"
+    for _ in range(count): pg.keyboard.press("ArrowLeft")
+    until(lambda: on().startswith("page 1 of "), f"the keys didn't reach the first page: {on()}", timeout=4)
+    # with Fast ink on, a tap is ink
+    pg.click("#fastink"); pg.wait_for_selector("#send", state="visible", timeout=4000)
+    pg.mouse.click(right, y); pg.wait_for_timeout(300)
+    assert on().startswith("page 1 of "), f"a tap with Fast ink on turned the page: {on()}"
+    pg.click("#cancel"); pg.wait_for_selector("#fastink", state="visible", timeout=4000)
+    # a diagram opens over the page, and its tap turns nothing
+    if flow:
+        pg.click("#doc figure.diagram"); until(lambda: pg.query_selector("#pages > .zoomed"), "a tap on the diagram opened nothing", timeout=4)
+        assert on().startswith("page 1 of "), f"a tap on the diagram turned the page: {on()}"
+        pg.mouse.click(right, y); until(lambda: not pg.query_selector("#pages > .zoomed"), "a tap on the open diagram didn't close it", timeout=4)
+        assert on().startswith("page 1 of "), f"a tap closing the diagram turned the page: {on()}"
+    # a link opens what it links to
+    pg.click(f'#doc a[href="/{other}"]')
+    at(pg, f"/{other}", "a tap on a link didn't open it")
+    # on the main page a cover is a link to its thread
+    pg.goto(f"http://127.0.0.1:{port}/"); pg.wait_for_selector("ul.covers")
+    pg.click(f'.covers a[href="/{t}?p=Infinity"]')
+    at(pg, f"/{t}", "a tap on a cover didn't open its thread")
+    ctx.close()
+
+
+CHECKS["penstar.tapzones"] = penstar_tapzones
+
+
 def main():
     promises = json.load(open(os.path.join(N3, "contract.json")))["promises"]
     missing = [p["id"] for p in promises if p["id"] not in CHECKS]

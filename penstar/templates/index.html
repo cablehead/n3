@@ -148,6 +148,18 @@
     box.addEventListener('pointerup', e => { if (start && e.isPrimary) swiped = p.swipe(start.x, start.y, e.clientX, e.clientY); start = null; });
     box.addEventListener('pointercancel', () => { start = null; });
     box.addEventListener('click', e => { if (swiped) { e.preventDefault(); swiped = false; } }, true);
+    // A tap on the left half of the page turns back, and on the right half
+    // forward, as on an ereader; threads open on their last page, so back is
+    // as common as forward (n3 #5888). The zones are unmarked, as an e-ink
+    // redraw costs. A tap on a link, a button, a diagram or a custom element
+    // does its own thing, and past either end a tap does nothing. While
+    // there's ink, the ink script's go turns nothing.
+    const own = 'a[href], button, input, textarea, select, label, summary, [role="button"], [contenteditable], figure.diagram, .zoomed';
+    box.addEventListener('click', e => {
+      if (e.defaultPrevented || e.target.closest(own) || e.composedPath().some(n => n.localName?.includes('-'))) return;
+      const r = box.getBoundingClientRect();
+      p.go(p.page + (e.clientX - r.left < r.width / 2 ? -1 : 1));
+    });
     document.addEventListener('keydown', e => {
       const dir = {ArrowRight: 1, ArrowDown: 1, PageDown: 1, ArrowLeft: -1, ArrowUp: -1, PageUp: -1}[e.key];
       if (dir) { e.preventDefault(); p.go(p.page + dir); }
