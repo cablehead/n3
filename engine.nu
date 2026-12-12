@@ -275,7 +275,10 @@ export def thread [
   let re = $cards | where id == $task | get 0?.re? | default "" | into string
   let root = if $re =~ '^\d+$' { $re | into int } else { $task }
   let thread = $cards | where {|c| $c.id == $root or ($c.re? | default "" | into string) == ($root | into string) } | sort-by id
-  print $"THREAD #($root) \(($thread | length) cards\)"
+  # A cleared thread says so: a Clear files "Clear if settled." on a thread
+  # already cleared, and one brought back since stays on the board (n3 #5845).
+  let cleared = $thread | where id == $root | get 0?.cleared? | default false
+  print $"THREAD #($root) \(($thread | length) cards(if $cleared { ', cleared' } else { '' })\)"
   for c in $thread {
     print $"\n[(if $c.kind == request { 'PERSON' } else { 'ENGINE' }) #($c.id)](if ($c.status? | default '') != '' { $' ($c.status)' } else { '' })"
     if ($c.from? | default null) != null and $c.id == $root { print $"\(forked from (if ($cards | any {|x| $x.id == $c.from }) { 'card' } else { 'clip' }) #($c.from)\)" }

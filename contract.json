@@ -20,7 +20,7 @@
     {"id": "experiment.page", "says": "/experiments/<id> draws experiments/<id>.nu as a page over the board's own columns, and an id with no file is not found"},
     {"id": "keys.wide", "says": "D doubles the width of the column you're on, it stays wide when redrawn, and D again puts it back"},
     {"id": "keys.tag", "says": "T opens the Actions menu at Tag… for the column you are on, as picking Tag… does, and a tag typed there and picked goes on that column; T in a box types a t"},
-    {"id": "clear.settled", "says": "a thread's menu has Clear if settled, which files the follow-up \"Clear if settled.\" on the thread for the engine to answer"},
+    {"id": "clear.settled", "says": "Clear on a thread clears it at once and files the follow-up \"Clear if settled.\" for the engine, whose settled card leaves it cleared; the menu has no separate Clear if settled, and a Bring back, or a clear of a thread already settled, files nothing"},
     {"id": "clear.any", "says": "a thread still waiting on the engine has Clear thread in its menu, and C clears it"},
     {"id": "keys.stash", "says": "S opens a list on a thread or document that isn't stashed, with Stash first and picked, so S then Enter stashes it; on a finished thread the Sleep times follow Stash; the Actions menu shows S beside Stash, and the keys list names S Stash, or sleep\u2026; Shift S stashes it at once, with no list"},
     {"id": "keys.escape", "says": "a list the menu opens at straight from a key (S, T, R and /) or from the filter chip closes on Escape; a list picked in the open menu goes back to the menu's actions on Escape, and Escape again closes it"},

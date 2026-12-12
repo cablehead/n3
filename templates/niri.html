@@ -1098,10 +1098,6 @@
       {name: 'fork', menu: false, run: (c, k) => fetch(`/fork/${k.id.slice(2)}?in=${c.dataset.thread.replace(/^s/, '')}`, {method: 'POST'}).then((r) => r.json()).then(({id}) => drawn(`${id}`, () => follow(pathOf(`${id}`))))},
       {name: 'clear', say: 'Clear', key: 'C', label: (c) => `Clear ${kindOf(c)}`, applies: (c) => c && !tagsOf(c).includes('cleared'), run: (c) => clear(c)},
       {label: (c) => `Bring the ${kindOf(c)} back`, applies: (c) => tagsOf(c).includes('cleared'), run: (c) => untag(c, 'cleared')},
-      // Clear if settled sends the engine a follow-up. If the thread is
-      // settled, the engine posts the settled card and clears it; if not, it
-      // asks about what is still open.
-      {label: 'Clear if settled', applies: (c) => c && kindOf(c) === 'thread' && !tagsOf(c).includes('cleared'), run: (c) => fetch(`/followup/${c.dataset.thread}`, {method: 'POST', headers: {'Content-Type': 'application/json', 'datastar-request': 'true'}, body: JSON.stringify({[`fu${c.dataset.thread}`]: 'Clear if settled.'})})},
       // T opens the menu straight at Tag\u2026 for the column you're on (n3
       // #5540); picked in the open menu, it turns the menu into the list.
       {label: 'Tag\u2026', key: 'T', keep: true, found: true, applies: (c) => !!c, run: () => open('tag')},

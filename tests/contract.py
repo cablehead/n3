@@ -1083,12 +1083,33 @@ def clear_any(b, port):
 
 
 def clear_settled(b, port):
+    asks = lambda t: [c for c in cards(port) if c["text"] == "Clear if settled." and str(c.get("re")) == t]
+    root = lambda t: next(c for c in cards(port) if str(c["id"]) == t)
     t = request(port, "a task to clear once settled")
     respond(port, t, {"text": "Done.", "status": "done"})
     pg = page(b, port, f"#col-{t}")
-    menu_click(pg, "Clear if settled")
-    until(lambda: any(c["text"] == "Clear if settled." and str(c.get("re")) == t for c in cards(port)), "Clear if settled filed no follow-up on the thread")
+    pg.keyboard.press("ControlOrMeta+u"); pg.wait_for_timeout(500)
+    labels = pg.evaluate("[...document.querySelectorAll('#niri-menu .choice')].map((e) => e.textContent.trim())")
+    assert not [l for l in labels if l.startswith("Clear if settled")], f"the menu still has a separate Clear if settled: {labels}"
+    pg.keyboard.press("Escape"); pg.wait_for_timeout(300)
+    pg.keyboard.press("c")
+    until(lambda: asks(t), "C cleared the thread but filed no Clear if settled. for the engine")
+    assert root(t)["cleared"], "the follow-up brought the cleared thread back"
+    assert len(asks(t)) == 1, f"one Clear filed {len(asks(t))} follow-ups"
     pg.close()
+    # the engine's settled card leaves the thread cleared
+    respond(port, t, {"text": "Settled.", "status": "settled"})
+    assert root(t)["cleared"], "the settled card brought the thread back"
+    # a clear of a thread already settled, as the engine makes after settling
+    # one it was asked in words to clear, and a Bring back, file nothing
+    u = request(port, "a task the engine settled")
+    respond(port, u, {"text": "Settled.", "status": "settled"})
+    http(port, f"/clear/{u}", {})
+    until(lambda: root(u)["cleared"], "the clear didn't clear the settled thread")
+    assert not asks(u), "a clear of a settled thread asked the engine to settle it again"
+    http(port, f"/clear/{t}?undo=1", {})
+    until(lambda: not root(t)["cleared"], "Bring back didn't bring the thread back")
+    assert len(asks(t)) == 1, "Bring back filed a follow-up"
 
 
 def clear_doc(b, port):
@@ -2470,9 +2491,13 @@ def find_filter(b, port):
     new = request(port, "wombatcontract gamma")
     http(port, f"/clear/{old}", {})
     until(lambda: next((c for c in cards(port) if str(c["id"]) == old and c.get("cleared")), None), "the first thread didn't clear")
+    # The clear files "Clear if settled." on the first thread (n3 #5845), so
+    # the second gets a card after it, to be the thread changed last.
+    until(lambda: any(str(c.get("re")) == old for c in cards(port)), "the clear filed no follow-up")
+    respond(port, new, {"text": "Done.", "status": "done"})
     hits = lambda f: [h["target"] for h in json.loads(http(port, f"/search?q=wombatcontract&f={f}"))]
     until(lambda: hits("-cleared,-stashed") == [new], f"the usual filter's search didn't list only the open thread: {hits('-cleared,-stashed')}")
-    assert hits("") == [new, old], f"with no filter, the thread changed last didn't come first: {hits('')}"
+    until(lambda: hits("") == [new, old], f"with no filter, the thread changed last didn't come first: {hits('')}")
     pg = page(b, port)
     pg.keyboard.press("/"); pg.wait_for_timeout(300); pg.keyboard.type("wombatcontract")
     until(lambda: pg.evaluate(f"[...document.querySelectorAll('#niri-menu .choice')].some((e) => e.textContent.includes('#{new} '))"), "Find stack didn't list the open thread")

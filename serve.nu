@@ -475,7 +475,17 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
         let out = if ($ev.cols.all? | default false) or ($st.order | is-empty) or ($order | is-empty) { do $whole $v $rows $st.fk } else {
           patches $v.rows $st.order $ids | append [($v.tabs | to datastar-patch-elements) (glance $v | to datastar-patch-elements)] | append (if "brand" in $ids { [(brand-style $rows | to datastar-patch-elements)] } else { [] })
         }
-        {out: $out next: ($st | merge {order: $order full: $v.full near: $v.near})}
+        # A focus that left the row, as a Clear takes it, hands its place to
+        # the column now standing there. A second redraw before the page
+        # reports where it landed, as the Clear's follow-up for the engine
+        # makes, then keeps the same place instead of drawing around the
+        # newest column and emptying the one landed on (n3 #5266, #5845).
+        let at = {|xs| $xs | enumerate | where {|e| $e.item == $st.focus or $e.item == $"s($st.focus)" } | get 0?.index }
+        let focus = if $st.focus == "" or (do $at $order) != null { $st.focus } else {
+          let i = do $at $st.order
+          if $i == null or ($order | is-empty) { $st.focus } else { $order | get ([$i (($order | length) - 1)] | math min) }
+        }
+        {out: $out next: ($st | merge {order: $order full: $v.full near: $v.near focus: $focus})}
       } {order: ($v.rows | get id) full: $v.full near: $v.near focus: $at wide: [] seq: 0 fk: $fk} | prepend [(do $whole $v $first $fk)] | view settled
       } { .bus sub "n3.beat" | each {|e| {beat: ($e.value.n? | default "")} | to datastar-patch-signals } } ...$term
       | prepend ({beat: $"open:($BOOT)"} | to datastar-patch-signals) | to sse
@@ -584,7 +594,23 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
       }
       ok
     }
-    ["POST" "/clear/:id"] => { .append n3.clear --meta {task: ($id | into int) undo: ($req.query.undo? == "1") ua: (ua-of $req) at: (now)} | ignore; ok }
+    # Clear clears a thread at once, and asks the engine to settle it with
+    # the follow-up "Clear if settled." (n3 #5845). The engine appends the
+    # settled card, which leaves the thread cleared, or brings the thread
+    # back with an ask about what is still open. A thread whose last card is
+    # already its settled card has nothing to ask, as when the engine clears
+    # a thread it just settled; Bring back and Undo ask nothing either.
+    ["POST" "/clear/:id"] => {
+      let undo = $req.query.undo? == "1"
+      .append n3.clear --meta {task: ($id | into int) undo: $undo ua: (ua-of $req) at: (now)} | ignore
+      if not $undo {
+        let last = (board).cards | values | where {|c| ($c.id | into string) == $id or $c.re == $id } | sort-by id | last
+        if $last != null and not ($last.kind == response and $last.status == settled) {
+          .append n3.request --meta {text: "Clear if settled." re: ($id | into int) ua: (ua-of $req) at: (now)} | ignore
+        }
+      }
+      ok
+    }
     ["POST" $u] if ($req.path =~ '^/undo/[0-9a-z]+$') => {
       let f = try { .get ($req.path | str substring 6..) } catch { null }
       if $f == null or $f.topic not-in $UNDOABLE { return ("No such change" | metadata set { merge {'http.response': {status: 404}} }) }
