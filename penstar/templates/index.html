@@ -10,7 +10,7 @@
   /* Black on white, with no colour and nothing that moves: the e-ink screen
      redraws each change, so the page changes as little as it can. */
   body { margin: 0; background: #fff; color: #000; font: 20px/1.5 system-ui, sans-serif; }
-  header { display: flex; align-items: center; gap: 16px; padding: 12px 16px; border-bottom: 1px solid #000; background: #fff; }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; padding: 12px 16px; border-bottom: 1px solid #000; background: #fff; }
   header .name { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   header .at { font-size: 16px; white-space: nowrap; font-variant-numeric: tabular-nums; }
   header button, header .button { font: inherit; font-size: 18px; color: #000; background: #fff; border: 2px solid #000; border-radius: 6px; padding: 6px 16px; text-decoration: none; }
@@ -20,6 +20,17 @@
   .conn .dot { width: 10px; height: 10px; border-radius: 50%; border: 2px solid #000; box-sizing: border-box; }
   .conn[data-state="live"] .dot { background: #000; }
   .conn[data-state="down"] { font-weight: 700; }
+  /* The page bar (n3 #5888): a segment for each page across the foot of the
+     header, the page shown filled. It's drawn 8px tall, and a tap anywhere in
+     its 32px, down to the header's line, jumps to the page under it. In the
+     header, Fast ink leaves it be, and while there's ink it hides, as New and
+     Actions do. With too many pages for a segment each, it's one outline
+     with the page shown marked in it. */
+  #bar { flex: 1 0 100%; position: relative; display: flex; align-items: center; gap: 4px; height: 32px; margin-bottom: -12px; }
+  #bar i { flex: 1; height: 8px; box-sizing: border-box; border: 2px solid #000; }
+  #bar i[aria-current] { background: #000; }
+  #bar b { position: absolute; top: 12px; height: 8px; background: #000; }
+  body[data-ink] #bar { visibility: hidden; }
   #flow { height: 100%; column-width: var(--w); column-gap: 0; column-fill: auto; }
   #flow li { break-inside: avoid; }
   #flow > h2 { break-after: avoid; }
@@ -112,6 +123,7 @@
   <span class="at" id="at" role="status"></span>
   {% if acts %}<a class="button" id="back" href="{{ back }}">Back</a>{% else %}{% if not read %}<a class="button" id="new" href="/new">New</a>{% elif read.kind != "new" %}<a class="button" id="actions" href="/{{ read.id }}/actions">Actions</a>{% endif %}<button id="fastink" hidden>Fast ink</button><button id="send" hidden>Send</button><button id="cancel" hidden>Cancel</button><span id="fastink-why" class="at" role="status"></span>{% endif %}
   <span id="conn" class="conn" role="status" aria-live="polite"{% if still %} data-state="live"{% endif %}><span class="dot"></span><span class="word">{% if still %}live{% else %}connecting{% endif %}</span></span>
+  <nav id="bar" aria-label="pages"></nav>
 </header>
 <script>
   // The page's stream sends "changed" when the board changes something the
@@ -128,9 +140,40 @@
     // The page the address asks for holds until the first turn, as a layout
     // before the fonts load counts fewer pages and mustn't lose it.
     let want = Math.max(0, +(new URLSearchParams(location.search).get('p') || 1) - 1);
+    // The page bar (n3 #5888): a segment a page, the page shown filled, drawn
+    // again only when the count or the bar's width changes; a page turned
+    // moves the fill. Segments narrower than 8px would be lost, so then the
+    // bar is one outline, and the page shown a mark at its place in it. A
+    // page with one page draws none, keeping the bar's room, so a thread that
+    // grows a page doesn't move its first.
+    const bar = document.getElementById('bar');
+    let drawn = '';
+    const mark = () => {
+      const n = p.count, w = bar.clientWidth;
+      if (drawn !== `${n} ${w}`) {
+        drawn = `${n} ${w}`;
+        const one = () => document.createElement('i');
+        bar.replaceChildren(...(n < 2 ? [] : (w - 4 * (n - 1)) / n < 8 ? [one(), document.createElement('b')] : Array.from({length: n}, one)));
+      }
+      const b = bar.querySelector('b');
+      if (b) {
+        b.style.width = `max(16px, ${100 / n}%)`;
+        b.style.left = `calc((100% - max(16px, ${100 / n}%)) * ${p.page / (n - 1)})`;
+        b.setAttribute('aria-current', 'page');
+      } else {
+        bar.querySelector('[aria-current]')?.removeAttribute('aria-current');
+        bar.children[p.page]?.setAttribute('aria-current', 'page');
+      }
+    };
+    bar.addEventListener('click', e => {
+      if (p.count < 2) return;
+      const r = bar.getBoundingClientRect();
+      p.go(Math.floor((e.clientX - r.left) / r.width * p.count));
+    });
     p.show = () => {
       flow.style.transform = `translateX(${-p.page * p.W}px)`;
       at.textContent = p.note || `page ${p.page + 1} of ${p.count}`;
+      mark();
       p.shown();
     };
     p.go = n => {

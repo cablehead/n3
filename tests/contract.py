@@ -3695,6 +3695,57 @@ def term_drop(b, port):
 CHECKS["term.drop"] = term_drop
 
 
+def penstar_pagebar(b, port):
+    # across the foot of the Penstar's top bar, a segment for each page, the
+    # page shown filled; a tap on a segment jumps to its page, and to no
+    # other; with too many pages for a segment each, one outline with the page
+    # shown marked; one page draws none; Fast ink leaves the bar be, and while
+    # there's ink it hides and a tap turns nothing (n3 #5888)
+    t = request(port, f"Penstar page bar {time.time()}")
+    respond(port, t, {"text": " ".join(["Each word of this answer fills the thread past a page."] * 160), "status": "done"})
+    one = request(port, f"Penstar page bar, one page {time.time()}")
+    ctx = b.new_context(user_agent=PENSTAR_UA, viewport={"width": 677, "height": 902}); ctx.add_init_script(PAISHO)
+    pg = ctx.new_page(); pg.goto(f"http://127.0.0.1:{port}/{t}?p=1")
+    pg.wait_for_function("/^page 1 of ([4-9]|\\d\\d)/.test(document.getElementById('at').textContent)", timeout=8000)
+    on = lambda: pg.inner_text("#at")
+    n = int(on().split(" of ")[1])
+    segs = lambda: pg.evaluate("[...document.querySelectorAll('#bar i')].map(s => s.hasAttribute('aria-current'))")
+    assert len(segs()) == n, f"the page bar has {len(segs())} segments for {n} pages"
+    assert segs().index(True) == 0 and segs().count(True) == 1, f"on page 1 the bar fills {segs()}"
+    head, bar = pg.query_selector("header").bounding_box(), pg.query_selector("#bar").bounding_box()
+    assert bar["y"] >= head["y"] and bar["y"] + bar["height"] <= head["y"] + head["height"] + 1, f"the page bar {bar} isn't in the top bar {head}"
+    assert bar["height"] >= 30, f"the page bar is {bar['height']}px tall, too short to tap"
+    tap = lambda k: pg.mouse.click(bar["x"] + bar["width"] * (k - 0.5) / n, bar["y"] + bar["height"] - 3)
+    # a tap low on segment k, below its drawn line, jumps there and no further
+    k = n - 1
+    tap(k); until(lambda: on() == f"page {k} of {n}", f"a tap on segment {k} didn't jump to page {k}: {on()}", timeout=4)
+    pg.wait_for_timeout(300)
+    assert on() == f"page {k} of {n}" and segs().index(True) == k - 1, f"after a tap on segment {k}, the header says {on()!r} and the bar fills {segs()}"
+    assert pg.url.endswith(f"?p={k}"), f"the address didn't keep page {k}: {pg.url}"
+    tap(1); until(lambda: on() == f"page 1 of {n}", f"a tap on the first segment didn't jump back: {on()}", timeout=4)
+    # Fast ink leaves the bar be; while it's on the bar hides and turns nothing
+    pg.click("#fastink"); pg.wait_for_selector("#send", state="visible", timeout=4000)
+    spared = pg.evaluate("window.paisho.except")
+    assert spared and spared["y"] + spared["height"] >= bar["y"] + bar["height"] - 1, f"Fast ink spares {spared}, not the page bar {bar}"
+    assert pg.evaluate("getComputedStyle(document.getElementById('bar')).visibility") == "hidden", "the page bar shows with Fast ink on"
+    tap(n); pg.wait_for_timeout(300)
+    assert on() == f"page 1 of {n}", f"a tap on the page bar with Fast ink on turned the page: {on()}"
+    pg.click("#cancel"); pg.wait_for_selector("#fastink", state="visible", timeout=4000)
+    # past a segment 8px wide, one outline with the page shown marked
+    pg.set_viewport_size({"width": 160, "height": 902})
+    pg.wait_for_function("document.querySelector('#bar b')", timeout=4000)
+    whole = pg.evaluate("[document.querySelectorAll('#bar i').length, document.querySelector('#bar b').hasAttribute('aria-current')]")
+    assert whole == [1, True], f"a bar too narrow for its segments draws {whole}"
+    # a page of one page draws no segments
+    pg.set_viewport_size({"width": 677, "height": 902})
+    pg.goto(f"http://127.0.0.1:{port}/{one}"); pg.wait_for_function("document.getElementById('at').textContent === 'page 1 of 1'", timeout=8000)
+    assert pg.evaluate("document.querySelectorAll('#bar > *').length") == 0, "a thread of one page draws page bar segments"
+    ctx.close()
+
+
+CHECKS["penstar.pagebar"] = penstar_pagebar
+
+
 def penstar_tapzones(b, port):
     # a tap on the left half of a Penstar page turns back, and on the right
     # half forward, as on an ereader; a link, a diagram and Fast ink keep
