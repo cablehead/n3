@@ -3787,6 +3787,48 @@ def penstar_noselect(b, port):
 CHECKS["penstar.noselect"] = penstar_noselect
 
 
+def penstar_ask(b, port):
+    # Pai Sho's Ask hands the page the words selected, as a paisho-ask event,
+    # and the page sends them quoted, from where they sit (n3 #5893)
+    assert "ask" in json.loads(http(port, "/static/manifest.webmanifest")).get("paisho_features", []), "the manifest doesn't ask Pai Sho for Ask"
+    t = request(port, f"Penstar ask {time.time()}")
+    k = respond(port, t, {"text": "A first paragraph.\n\nA second paragraph, to ask about.", "status": "done"})
+    one = json.loads(http(port, "/clips", {"text": "## Penstar ask one\n\nA line of the first clip."}))["id"]
+    two = json.loads(http(port, "/clips", {"text": "## Penstar ask two\n\nA line of the second clip."}))["id"]
+    http(port, f"/clips/{two}", {"clip_text": "## Penstar ask two\n\nA line of the second clip, once edited."})
+    s = str(json.loads(http(port, "/stacks", {"name": "Penstar ask doc", "clips": [one, two]}))["id"])
+    ctx = b.new_context(user_agent=PENSTAR_UA, viewport={"width": 677, "height": 902}); ctx.add_init_script(PAISHO)
+    pg = ctx.new_page()
+    # select from the paragraph starting a, at offset i, to the end of the
+    # one starting z, then tap Ask: the event Pai Sho dispatches (its
+    # PageView.kt's HAND); what is still selected after it
+    def ask(a, z, i=0):
+        return pg.evaluate("""([a, z, i]) => { const p = s => [...document.querySelectorAll('#doc p')].find(e => e.textContent.startsWith(s)).firstChild;
+          const r = document.createRange(), x = p(a), y = p(z); r.setStart(x, i); r.setEnd(y, y.length); getSelection().removeAllRanges(); getSelection().addRange(r);
+          dispatchEvent(new CustomEvent('paisho-ask', {detail: {text: String(getSelection())}})); return String(getSelection()); }""", [a, z, i])
+    # on a thread, a follow-up naming the card, each paragraph quoted
+    pg.goto(f"http://127.0.0.1:{port}/{t}?p=Infinity"); pg.wait_for_selector("#fastink", state="visible", timeout=8000)
+    assert ask("A first", "A second", 2) == "", "the selection stays after Ask"
+    want = f"Asked about these words in card #{k} on the Penstar:\n\n> first paragraph.\n>\n> A second paragraph, to ask about."
+    until(lambda: next((c for c in cards(port) if c.get("re") == t and c["text"] == want), None), f"Ask on a thread sent no follow-up: {[c['text'] for c in cards(port) if c.get('re') == t]}", timeout=10)
+    # in a document, a request about the clip, at its version, that joins the document
+    pg.goto(f"http://127.0.0.1:{port}/{s}"); pg.wait_for_selector("#doc")
+    ask("A line of the second", "A line of the second")
+    want = 'Asked about these words in "Penstar ask doc" on the Penstar:\n\n> A line of the second clip, once edited.'
+    c = until(lambda: next((c for c in cards(port) if c["text"] == want and not c.get("re")), None), "Ask in a document sent no request", timeout=10)
+    assert c.get("focus") == f"/{s}/{two}@2" and c.get("about") is True, f"the request isn't about the clip at its version: focus {c.get('focus')!r}, about {c.get('about')!r}"
+    until(lambda: f'id="nc-{c["id"]}"' in http(port, f"/?f=s{s}"), "the asked thread didn't join the document", timeout=15)
+    # with ink about, Ask sends nothing
+    pg.click("#fastink"); pg.wait_for_selector("#send", state="visible", timeout=4000)
+    n = len(cards(port))
+    pg.evaluate("dispatchEvent(new CustomEvent('paisho-ask', {detail: {text: 'words under ink'}}))"); pg.wait_for_timeout(800)
+    assert len(cards(port)) == n, "Ask under Fast ink sent something"
+    ctx.close()
+
+
+CHECKS["penstar.ask"] = penstar_ask
+
+
 def main():
     promises = json.load(open(os.path.join(N3, "contract.json")))["promises"]
     missing = [p["id"] for p in promises if p["id"] not in CHECKS]

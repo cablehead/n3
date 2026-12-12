@@ -4,7 +4,7 @@
   "start_url": "/",
   "display": "standalone",
   "paisho_screenshots": true,
-  "paisho_features": ["ink"],
+  "paisho_features": ["ink", "ask"],
   "share_target": {
     "action": "/share",
     "method": "POST",

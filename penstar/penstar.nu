@@ -72,7 +72,8 @@ export def shows [b: record, n: any]: nothing -> record {
   let t = if $card == null { null } else if $card.re == "" { $n } else { $card.re }
   if $stack != null {
     let clips = $stack.clips | each {|i| $b | fold item $i } | compact | each {|c|
-      {id: $c.id label: "" html: (clip-text $c | view clip-html ($c.type? | default ''))}
+      # v, the clip's version, which Ask names (n3 #5893); a card has one
+      {id: $c.id label: "" html: (clip-text $c | view clip-html ($c.type? | default '')) v: ([($c.versions? | default [] | length) 1] | math max)}
     }
     {read: {kind: stack id: $stack.id name: $stack.name} sections: $clips}
   } else if $t != null {

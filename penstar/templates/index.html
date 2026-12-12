@@ -217,7 +217,7 @@
 {% else %}
 {% if read %}
 <main id="pages" data-kind="{{ read.kind }}" data-id="{{ read.id }}" data-name="{{ read.name }}">
-  <article id="doc">{% for c in sections %}<section class="clip" id="c-{{ c.id }}">{% if c.label %}<p class="who">{{ c.label }}</p>{% endif %}{{ c.html | safe }}</section>{% endfor %}<span class="end"></span></article>
+  <article id="doc">{% for c in sections %}<section class="clip" id="c-{{ c.id }}"{% if c.v %} data-v="{{ c.v }}"{% endif %}>{% if c.label %}<p class="who">{{ c.label }}</p>{% endif %}{{ c.html | safe }}</section>{% endfor %}<span class="end"></span></article>
 </main>
 {% else %}
 <main id="pages" class="list" data-kind="list">
@@ -305,6 +305,30 @@
       const copy = svg.cloneNode(true); copy.removeAttribute('width'); copy.removeAttribute('height');
       zoomed.append(copy); pages.append(zoomed);
       zoomed.addEventListener('click', ev => { if (!ev.defaultPrevented && !inked()) unzoom(); });
+    });
+    // Ask, first in the bar a long press on text brings up in Pai Sho (0.27
+    // and up, as the manifest names ask), hands the page the words selected
+    // (n3 #5893). They go to the board quoted, from where they sit: on a
+    // thread as a follow-up naming their card, in a document as a request
+    // about their clip, which joins the document, and from the list as a
+    // request.
+    addEventListener('paisho-ask', async e => {
+      const words = String(e.detail?.text ?? '').trim().replace(/\n{3,}/g, '\n\n');
+      if (!words || inked()) return;
+      const sel = getSelection(), node = sel?.rangeCount ? sel.getRangeAt(0).startContainer : null;
+      const clip = (node?.nodeType === 1 ? node : node?.parentElement)?.closest('#doc > .clip'), n = clip?.id.slice(2);
+      sel?.removeAllRanges();
+      const {kind, id, name} = pages.dataset, quote = words.split('\n').map(l => `> ${l}`.trimEnd()).join('\n');
+      const [to, body] = kind === 'thread' ? [`/followup/${id}`, {[`fu${id}`]: `Asked about these words in ${n ? `card #${n}` : 'this thread'} on the Penstar:\n\n${quote}`}]
+        : kind === 'stack' ? [`/request?${n ? `focus=${encodeURIComponent(`/${id}/${n}@${clip.dataset.v || 1}`)}&about=1` : `page=${encodeURIComponent(`/stacks/${id}/`)}`}`, {input: `Asked about these words in "${name}" on the Penstar:\n\n${quote}`}]
+        : ['/request', {input: `Asked about these words on the Penstar:\n\n${quote}`}];
+      at.textContent = 'asking';
+      try {
+        const r = await fetch(to, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(body)});
+        if (!r.ok) throw new Error(`request ${r.status}`);
+        pg.note = 'asked';
+      } catch (err) { pg.note = `not asked: ${err.message}`; }
+      pg.show();
     });
     const header = () => { const r = document.querySelector('header').getBoundingClientRect(); return {x: r.left, y: r.top, width: r.width, height: r.height}; };
     fast.addEventListener('click', async () => {
