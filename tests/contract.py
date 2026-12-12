@@ -473,7 +473,7 @@ def penstar_listink(b, port):
     # the list takes Fast ink too, beside New (n3 #5849)
     for i in range(3): request(port, f"Penstar list ink {i}")
     ctx = b.new_context(user_agent=PENSTAR_UA, viewport={"width": 930, "height": 1240}); ctx.add_init_script(PAISHO)
-    pg = ctx.new_page(); pg.goto(f"http://127.0.0.1:{port}/"); pg.wait_for_selector("ul.stacks")
+    pg = ctx.new_page(); pg.goto(f"http://127.0.0.1:{port}/"); pg.wait_for_selector("ul.covers")
     pg.wait_for_selector("#fastink", state="visible", timeout=5000)
     assert pg.is_visible("#new") and not pg.is_visible("#send"), "the list hasn't New with Fast ink beside it"
     pg.click("#fastink")
@@ -488,10 +488,56 @@ def penstar_listink(b, port):
     assert png[:8] == b"\x89PNG\r\n\x1a\n" and c["images"][0].endswith("/list-page-1.png") and len(png) > 20000, f"{c['images'][0]}: {len(png)} bytes"
 
 
+def mark_png(w, h, box):
+    # a white PNG, w by h, black in box (x0, y0, x1, y1), made with the standard library
+    chunk = lambda kind, data: len(data).to_bytes(4, "big") + kind + data + zlib.crc32(kind + data).to_bytes(4, "big")
+    x0, y0, x1, y1 = box
+    rows = b"".join(b"\0" + (bytes([255] * x0 + [0] * (x1 - x0) + [255] * (w - x1)) if y0 <= y < y1 else b"\xff" * w) for y in range(h))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", w.to_bytes(4, "big") + h.to_bytes(4, "big") + bytes([8, 0, 0, 0, 0]))
+            + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+
+
+def penstar_covers(b, port):
+    # the list shows each thread as a cover, nine a page (n3 #5824). Send on
+    # New files the page cropped to its ink as the request's cover.
+    ctx = b.new_context(user_agent=PENSTAR_UA, viewport={"width": 677, "height": 858}, device_scale_factor=2.75); ctx.add_init_script(PAISHO)
+    pg = ctx.new_page(); pg.goto(f"http://127.0.0.1:{port}/new"); pg.wait_for_selector("#doc")
+    seen = max((c["id"] for c in cards(port)), default=0)
+    ink(pg)
+    inked = until(lambda: next((c for c in cards(port) if c["id"] > seen and c["text"] == "Wrote a new request on the Penstar." and (c.get("cover") or "").endswith("/new-page-1-cover.png")), None), "Send on New filed no cover with its request")
+    png = urllib.request.urlopen(f"http://127.0.0.1:{port}{inked['cover']}", timeout=10).read()
+    w, h = int.from_bytes(png[16:20], "big"), int.from_bytes(png[20:24], "big")
+    # the stroke spans 300 by 60 of the page, so its cover is wide, and at most 560 a side
+    assert max(w, h) <= 560 and w > 2 * h, f"the cover is {w} by {h}, not the ink's box"
+    # a blank page sent before Send filed covers is cropped as the list draws
+    up = urllib.request.Request(f"http://127.0.0.1:{port}/upload?name=new-page-1.png", data=mark_png(1000, 1200, (200, 700, 800, 760)), headers={"content-type": "image/png"})
+    old = json.loads(urllib.request.urlopen(up, timeout=10).read())["url"]
+    scanned = request(port, f"An old page from the Penstar {time.time()}", images=old)
+    typed = [request(port, f"Penstar typed thread {i} {time.time()}") for i in range(9)]
+    pg.goto(f"http://127.0.0.1:{port}/"); pg.wait_for_selector("ul.covers")
+    # nine on the first page, each whole on it
+    W, H = pg.evaluate("[document.getElementById('pages').clientWidth, document.getElementById('pages').clientHeight]")
+    boxes = pg.evaluate("[...document.querySelectorAll('.covers li')].map((li) => { const r = li.getBoundingClientRect(), p = document.getElementById('pages').getBoundingClientRect(); return [r.left - p.left, r.right - p.left, r.bottom - p.top]; })")
+    first = [x for x in boxes if x[1] <= W + 1]
+    assert len(first) == 9 and all(x[2] <= H + 1 for x in first), f"the first page of {W} by {H} holds {len(first)} covers: {boxes}"
+    # a typed thread's cover is its name, as named under it (the contract's
+    # namer may have named it since); its link opens it on its last page
+    t = f'.covers a[href="/{typed[-1]}?p=Infinity"]'
+    name = pg.inner_text(f"{t} .cap b")
+    assert name and pg.inner_text(f"{t} .title") == name, f"a typed thread's cover isn't its name, {name!r}"
+    # the cover Send filed, as it is; the old page, cropped to its mark
+    assert pg.get_attribute(f'.covers a[href="/{inked["id"]}?p=Infinity"] .face img', "src") == inked["cover"], "the list doesn't show the cover Send filed"
+    im = f'.covers a[href="/{scanned}?p=Infinity"] .face img'
+    until(lambda: pg.evaluate(f"(() => {{ const i = document.querySelector('{im}'); return i && !i.hasAttribute('data-scan') && i.src.startsWith('blob:') && i.naturalWidth > 0; }})()"), "the old page wasn't cropped as the list drew")
+    nw, nh = pg.evaluate(f"[document.querySelector('{im}').naturalWidth, document.querySelector('{im}').naturalHeight]")
+    assert max(nw, nh) <= 560 and nw > 2 * nh, f"the old page's cover is {nw} by {nh}, not its mark"
+    ctx.close()
+
+
 def penstar_live(b, port):
     t = request(port, "Penstar thread to watch")
     ctx = b.new_context(user_agent=PENSTAR_UA, viewport={"width": 677, "height": 858}, device_scale_factor=2.75); ctx.add_init_script(PAISHO)
-    pg = ctx.new_page(); pg.goto(f"http://127.0.0.1:{port}/"); pg.wait_for_selector("ul.stacks")
+    pg = ctx.new_page(); pg.goto(f"http://127.0.0.1:{port}/"); pg.wait_for_selector("ul.covers")
     # the list draws itself again when a thread arrives
     t2 = request(port, "Penstar thread that arrives")
     pg.wait_for_selector(f'a[href="/{t2}?p=Infinity"]', timeout=10000)
@@ -516,7 +562,7 @@ def penstar_live(b, port):
     pg.wait_for_function("(() => { const m = document.getElementById('at').textContent.match(/^page (\\d+) of (\\d+)$/); return m && m[1] === m[2] && +m[2] > 1; })()", timeout=5000)
     # a thread tapped in the list opens on its last page too, at its newest
     # card (n3 #4488)
-    pg.goto(f"http://127.0.0.1:{port}/"); pg.wait_for_selector("ul.stacks")
+    pg.goto(f"http://127.0.0.1:{port}/"); pg.wait_for_selector("ul.covers")
     pg.click(f'a[href="/{t}?p=Infinity"]'); pg.wait_for_selector("#doc")
     pg.wait_for_function("(() => { const m = document.getElementById('at').textContent.match(/^page (\\d+) of (\\d+)$/); return m && m[1] === m[2] && +m[2] > 1; })()", timeout=5000)
     # with Fast ink on, it says a card arrived and waits; after Send it draws
@@ -3277,7 +3323,7 @@ def pages_draw(b, port):
     assert not fails, f"{len(fails)} pages failed to draw, the first: {fails[0]}"
 
 
-CHECKS = {"board.draws": board_draws, "pages.draw": pages_draw, "share.target": share_target, "share.screenshots": share_screenshots, "paisho.ink": paisho_ink, "penstar.fastink": penstar_fastink, "penstar.page": penstar_page, "penstar.count": penstar_count, "penstar.read": penstar_read, "penstar.actions": penstar_actions, "penstar.tables": penstar_tables, "penstar.end": penstar_end, "penstar.new": penstar_new, "penstar.listink": penstar_listink, "penstar.live": penstar_live, "iphone.page": iphone_page, "request.ua": request_ua, "iphone.search": iphone_search, "respond.inflight": respond_inflight, "card.shape": card_shape, 
+CHECKS = {"board.draws": board_draws, "pages.draw": pages_draw, "share.target": share_target, "share.screenshots": share_screenshots, "paisho.ink": paisho_ink, "penstar.fastink": penstar_fastink, "penstar.page": penstar_page, "penstar.count": penstar_count, "penstar.read": penstar_read, "penstar.actions": penstar_actions, "penstar.tables": penstar_tables, "penstar.end": penstar_end, "penstar.new": penstar_new, "penstar.listink": penstar_listink, "penstar.covers": penstar_covers, "penstar.live": penstar_live, "iphone.page": iphone_page, "request.ua": request_ua, "iphone.search": iphone_search, "respond.inflight": respond_inflight, "card.shape": card_shape, 
           "followup.menu": followup_menu, "footer.here": footer_here, "footer.wide": footer_wide, "menu.room": menu_room, "scroll.rules": scroll_rules, "menu.ghost": menu_ghost, "menu.slide": menu_slide, "clear.note": clear_note, "clear.place": clear_place, "clear.fade": clear_fade, "stash.returns": stash_returns, "keys.stash": keys_stash, "tag.filter": tag_filter, "tag.prefix": tag_prefix, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
           "board.idle": board_idle, "board.quiet": board_quiet, "focus.document": focus_document, "focus.inplace": focus_inplace, "focus.still": focus_still, "stack.diff": stack_diff, "tab.focus": tab_focus, "tabs.glide": tabs_glide, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "keys.tag": keys_tag, "add.menu": add_menu, "doc.card": doc_card, "paste.menu": paste_menu, "box.one": box_one, "keys.head": keys_head, "find.fts": find_fts, "find.filter": find_filter, "find.engine": find_engine, "drafts.column": drafts_column, "recent.undo": recent_undo, "engine.inflight": engine_inflight, "find.gone": find_gone, "find.last20": find_last20, "keys.escape": keys_escape, "board.name": board_name, "drop.clip": drop_clip, "bookmark": bookmark, "numbers.made": numbers_made, "rename.doc": rename_doc, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "clip.far": clip_far, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "thread.tab": thread_tab,
           "doc.title": doc_title, "doc.projected": doc_projected, "live.column": live_column, "live.move": live_move, "row.still": row_still, "view.gap": view_gap, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "clip.still": clip_still, "clip.retype": clip_retype, "design.draws": design_draws, "chart.palette": chart_palette, "board.window": board_window, "board.slide": board_slide, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "chess.board": chess_board, "treemap.zoom": treemap_zoom, "treemap.links": treemap_links, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "card.html": card_html, "table.typed": table_typed, "start.kept": start_kept, "start.stopped": start_stopped, "start.log": start_log, "real.store": real_store, "real.apart": real_apart}

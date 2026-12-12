@@ -36,8 +36,19 @@ def threads [b: record]: nothing -> list {
     let last = $cs | sort-by id | last
     let stands = if $last.kind == response and ($last.choices | is-not-empty) and $last.answer == "" { "asks you" } else if $last.status == "in-flight" { "working" } else if $last.kind == request { "sent" } else { "answered" }
     let name = $b.titles? | default {} | get -o $k | default ($first.text | lines | get 0? | default "" | str substring 0..<80)
-    {id: $k name: $name at: $last.at stands: $stands when: (hhmm $last.at)}
+    {id: $k name: $name at: $last.at stands: $stands when: (hhmm $last.at) cover: (cover $first)}
   } | compact | sort-by at --reverse | first $THREADS
+}
+
+# A thread's cover on the list (n3 #5824): the page the Penstar sent to start
+# it, cropped to its ink. Send files that crop with the request. A blank page
+# sent before then (new-page-N.png) is all ink, so the page crops it as it
+# draws (scan); a marked-up page sent before then is shown whole. A typed
+# thread has none, and shows its name.
+def cover [first: record]: nothing -> any {
+  if ($first.cover? | default "") != "" { return {src: $first.cover scan: false} }
+  let page = $first.images | where {|u| ($u | path basename) =~ '-page-\d+\.png$' } | get 0?
+  if $page == null { null } else { {src: $page scan: (($page | path basename) =~ '^new-page-\d+\.png$')} }
 }
 
 def thread-cards [b: record, id: string]: nothing -> list {

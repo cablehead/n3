@@ -555,7 +555,9 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
       let s = $raw | signals $req
       let text = $s.input? | default "" | str trim
       # about=1, from Follow up in a document's Cmd+U menu, puts the request in the document its focus is in.
-      let f = if $text != "" { .append n3.request --meta {text: $text page: ($req.query.page? | default "") focus: ($req.query.focus? | default "") about: (($req.query.about? | default "") == "1") images: (images $s input) ua: (ua-of $req) at: (now)} } else { null }
+      # input_cover, from the Penstar's Send, is its page cropped to the ink (n3 #5824).
+      let cover = $s.input_cover? | default "" | into string | parse -r '^(?<u>/uploads/\S+)$' | get 0?.u
+      let f = if $text != "" { .append n3.request --meta ({text: $text page: ($req.query.page? | default "") focus: ($req.query.focus? | default "") about: (($req.query.about? | default "") == "1") images: (images $s input) ua: (ua-of $req) at: (now)} | if $cover != null { insert cover $cover } else { $in }) } else { null }
       # input_made is the thread the request made, which the iPhone's box opens (n3 #4078).
       {input: "" input_images: "" input_busy: false input_made: (if $f == null { "" } else { made $f | default "" | into string })} | to datastar-patch-signals | to sse
     }

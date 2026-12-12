@@ -173,6 +173,7 @@ export const CATALOG = [
   {slug: "phone-compose" title: "phone writing box" desc: "a box over the whole screen made for writing, on an iPhone: Close and Send on its top row, any pictures pasted under them, and the words filling the rest. New request, in the header of every page, opens one, which opens the thread it made once sent; Follow up, in a thread's Actions, opens one, which closes on the thread as it sends."}
   {slug: "phone-thread" title: "phone thread" desc: "one thread alone, as the iPhone page shows it: its name, its cards oldest first, and Actions kept at the bottom of the screen, which opens a sheet of what can be done to the thread; or one document alone, its clips drawn as cards, as a link to a clip in it opens it."}
   {slug: "penstar-actions" title: "Penstar actions" desc: "Actions in the Penstar's top bar, on a thread or a document, opening a page of big rows for the pen: Clear and Stash, which put it away and go back to the list, and in a document, Bookmark for the clip at the top of the page shown."}
+  {slug: "penstar-covers" title: "Penstar covers" desc: "the Penstar's list of threads as covers, nine a page: a thread started in ink shows that page cropped to the ink, filed with it by Send, or cropped as the list draws when it was sent before Send filed one; a typed thread shows its name; under each, its name and where it stands."}
   {slug: "penstar-list-ink" title: "Penstar list ink" desc: "Fast ink on the Penstar's list: where Pai Sho offers it, the list's top bar has Fast ink beside New, and the pen marks up the page of the list shown, which Send files as a new request; while it's on, Send and Cancel stand in its place, and New leaves until the ink is sent or cancelled."}
   {slug: "stack-diff" title: "document diff" desc: "two documents compared, clip by clip: in a changed clip, the words taken out struck through and the words put in marked; a clip in only one of them shown whole, put in or taken out."}
   {slug: "tabs" title: "tabs" desc: "one tab per document shown, with its open threads counted, then one per thread in no document, by its name; the tab of the column you're in is marked on the board."}
@@ -511,6 +512,32 @@ export def stories [slug: string]: nothing -> list {
       {label: "a thread already stashed: its row brings it back instead" penstar: {|b| $"/($b + 1)/actions?p=1" } frames: {|b| [
         (req "Which light bulbs fit the hall fixture?" 40)
         {topic: "n3.tag" meta: {target: ($"($b + 1)") tag: stashed on: true}}
+      ] }}
+    ]
+    "penstar-covers" => [
+      {label: "the list's first page: two threads started in ink, the newer with the cover Send filed and the older cropped as the list draws, and seven typed ones, each showing its name" penstar: {|b| "/" } frames: {|b| [
+        (req "Wrote a new request on the Penstar." 3 --images ["/static/design-ink/new-page-2.png"] | upsert meta.cover "/static/design-ink/new-page-2-cover.png")
+        {topic: "n3.title" meta: {task: ($b + 1) name: "Friday dinner booking"}}
+        (resp ($b + 1) "Looking for a table for four on Friday." 2 --status in-flight --steps (step-list ["Find places nearby" "Check Friday"] 1))
+        (req "Wrote a new request on the Penstar." 30 --images ["/static/design-ink/new-page-1.png"])
+        {topic: "n3.title" meta: {task: ($b + 3) name: "Cat-safe houseplants"}}
+        (resp ($b + 3) "**Spider plants, calatheas and Boston ferns are safe for cats.** Lilies are not." 28)
+        (req "Which light bulbs fit the hall fixture?" 40)
+        {topic: "n3.title" meta: {task: ($b + 5) name: "Hall fixture bulbs"}}
+        (resp ($b + 5) "The fixture takes E12 or E14 bulbs. Which should I order?" 38 --choices ["E12" "E14"])
+        (req "What time does the library open on Sunday?" 50)
+        (req "Find a recipe that uses up the leftover rice." 60)
+        (resp ($b + 8) "**Fried rice uses it best.** Day-old rice fries without clumping." 58)
+        (req "When is the next recycling pickup?" 70)
+        (resp ($b + 10) "**Tuesday.** Glass goes out with it this week." 69)
+        (req "Compare the two quotes for the roof repair." 80)
+        {topic: "n3.title" meta: {task: ($b + 12) name: "Roof repair quotes"}}
+        (resp ($b + 12) "**The second quote is cheaper by a fifth,** and covers the flashing too." 78)
+        (req "Remind me how to reset the router." 90)
+        (resp ($b + 14) "Hold the button on its back for ten seconds, until its light blinks." 88)
+        (req "Which trains run to the coast on Saturday?" 100)
+        (resp ($b + 16) "Trains leave at 8:10 and 9:40, and hourly after." 99)
+        (req "Draft a thank-you note for the neighbours." 110)
       ] }}
     ]
     "penstar-list-ink" => [

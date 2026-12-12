@@ -4,14 +4,16 @@
 # that made it, so a write can find its number in the fold after appending
 # (serve.nu's made, n3 #1362).
 #
-#   n3.request  {text, re?, page?, focus?, about?, from?, at}  a new task, or
-#               a follow-up; a new task whose text starts with a word and a
-#               colon ("family: ...") carries that word as a tag (n3 #3310);
+#   n3.request  {text, re?, page?, focus?, about?, from?, cover?, at}  a new
+#               task, or a follow-up; a new task whose text starts with a
+#               word and a colon ("family: ...") carries that word as a tag (n3 #3310);
 #               focus is what had focus when it was sent, as
 #               /<document>/<clip>@<version> or /<document>/<thread>/<card>;
 #               about, that it joins the document its focus is in (a
 #               fork's, or an old Fork's from a document's clip); from: the
-#               card an old task was forked from
+#               card an old task was forked from; cover: the page the
+#               Penstar sent, cropped to its ink, which its list shows for
+#               the thread (n3 #5824)
 #   n3.share    {text, images, at}  a share from another app's share sheet
 #               (POST /share): a card in the Shared stack, a thread of its own
 #               whose first card is marked shared; the engine is never handed
@@ -96,7 +98,7 @@ export def word [text: string]: nothing -> any {
 export def step [f: record]: record -> record {
   let b = $in
   let m = $f.meta? | default {}
-  let new = {|kind, re| {id: ($b.n + 1) frame: ($f.id? | default "") kind: $kind re: ($re | default "" | into string) text: ($m.text? | default "") type: ($m.type? | default "") at: ($m.at? | default "") status: ($m.status? | default "") steps: ($m.steps? | default []) choices: ($m.choices? | default []) answer: "" cleared: false page: ($m.page? | default "") images: ($m.images? | default []) from: ($m.from? | default null) diff: ($m.diff? | default "") focus: ($m.focus? | default "") about: ($m.about? | default false) focus_doc: (focus-doc $b ($m.focus? | default "")) ua: ($m.ua? | default "")} }
+  let new = {|kind, re| {id: ($b.n + 1) frame: ($f.id? | default "") kind: $kind re: ($re | default "" | into string) text: ($m.text? | default "") type: ($m.type? | default "") at: ($m.at? | default "") status: ($m.status? | default "") steps: ($m.steps? | default []) choices: ($m.choices? | default []) answer: "" cleared: false page: ($m.page? | default "") images: ($m.images? | default []) cover: ($m.cover? | default "") from: ($m.from? | default null) diff: ($m.diff? | default "") focus: ($m.focus? | default "") about: ($m.about? | default false) focus_doc: (focus-doc $b ($m.focus? | default "")) ua: ($m.ua? | default "")} }
   match $f.topic {
     # A follow-up to a thread that doesn't exist is ignored, as /design's
     # made-up cards send them (n3 #806). A follow-up or a response sent to a
