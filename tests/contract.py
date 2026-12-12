@@ -1674,11 +1674,22 @@ def scroll_rules(b, port):
 
     def reorder():
         D = f"#nc-s{d} > .stack-clips"
-        request(port, "a thread newer than the document")
-        until(lambda: pg.evaluate(f"!!document.querySelector('{D}')"), "the document wasn't drawn", timeout=10)
-        y = pg.evaluate(f"(() => {{ const l = document.querySelector('{D}'); l.scrollTop = 300; return l.scrollTop; }})()")
-        assert y == 300, f"the document doesn't scroll: it went to {y}"
+        n = request(port, "a thread newer than the document")
+        until(lambda: pg.evaluate(f"!!document.querySelector('#nc-{n}') && !!document.querySelector('{D}')"), "the newer thread and the document weren't drawn", timeout=10)
+        # The page notes your place when the browser sends the scroll event,
+        # a frame after the scroll. A redraw in that frame, as the newer
+        # thread's can be, puts back the place noted before it, so the scroll
+        # is set again until its event notes 300.
+        until(lambda: pg.evaluate("""(sel) => new Promise((ok) => {
+          const l = document.querySelector(sel);
+          if (l.scrollTop === 300) return ok(true);
+          l.addEventListener('scroll', () => requestAnimationFrame(() => ok(l.scrollTop === 300)), {once: true});
+          setTimeout(() => ok(false), 1000);
+          l.scrollTop = 300;
+        })""", D), "the document doesn't hold a scroll of 300", timeout=10)
         pg.wait_for_timeout(300)
+        y = pg.evaluate(f"document.querySelector('{D}').scrollTop")
+        assert abs(y - 300) <= 1, f"before its clip changed, the document's scroll went from 300 to {y}"
         http(port, f"/clips/{clips[-1]}", {"clip_text": "## Clip 7\n\nIt changed.", "quiet": True})
         until(lambda: pg.evaluate(f"document.querySelector('{D}')?.textContent.includes('It changed')"), "the document's clip didn't change", timeout=10)
         until(lambda: pg.evaluate("document.querySelector('#niri-cols > .niri-col:not(.gone)')?.dataset.thread") == f"s{d}", "the document with a changed clip didn't move to the front", timeout=5)
