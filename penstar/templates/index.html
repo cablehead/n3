@@ -89,6 +89,9 @@
      it, edge to edge (n3 #5845). */
   #pages > .zoomed { position: absolute; inset: 0; z-index: 1; background: #fff; }
   #pages > .zoomed > svg { display: block; width: 100%; height: 100%; max-width: none; }
+  /* With Fast ink on, or ink not yet sent, a long press is ink: no text
+     selection and no long-press menu (n3 #5893). */
+  body[data-ink] { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 </style>
 </head>
 <body data-after="{{ after }}">
@@ -243,7 +246,15 @@
     let on = false, kept = null;
     // Actions, or New on the list, leaves while there's ink.
     const acts = document.getElementById('actions'), away = acts || document.getElementById('new');
-    const show = now => { on = now; fast.hidden = !paisho || on || !!kept; send.hidden = cancel.hidden = !(on || kept); if (away) away.hidden = on || !!kept; };
+    // With ink about, a long press is ink, so the page takes no selection and
+    // shows no long-press menu, and a selection made before is let go (n3
+    // #5893).
+    const show = now => {
+      on = now; fast.hidden = !paisho || on || !!kept; send.hidden = cancel.hidden = !(on || kept); if (away) away.hidden = on || !!kept;
+      document.body.toggleAttribute('data-ink', on || !!kept);
+      if (on || kept) getSelection()?.removeAllRanges();
+    };
+    for (const ev of ['contextmenu', 'selectstart']) document.addEventListener(ev, e => { if (on || kept) e.preventDefault(); });
     // Actions opens with the page shown, to come back to, and in a document
     // with the clip at the top of it, for Bookmark (n3 #4662).
     acts?.addEventListener('click', () => {

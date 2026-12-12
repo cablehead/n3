@@ -3687,6 +3687,39 @@ def penstar_tapzones(b, port):
 CHECKS["penstar.tapzones"] = penstar_tapzones
 
 
+def penstar_noselect(b, port):
+    # with Fast ink on, or ink not yet sent, a long press on the Penstar is
+    # ink: the page takes no text selection and shows no long-press menu, and
+    # a selection made before is let go; with it off, both work (n3 #5893)
+    t = request(port, f"Penstar no selection {time.time()}")
+    respond(port, t, {"text": "A paragraph to select and to write over.", "status": "done"})
+    ctx = b.new_context(user_agent=PENSTAR_UA, viewport={"width": 677, "height": 902}); ctx.add_init_script(PAISHO)
+    pg = ctx.new_page(); pg.goto(f"http://127.0.0.1:{port}/{t}")
+    pg.wait_for_selector("#fastink", state="visible", timeout=8000)
+    state = lambda: pg.evaluate("""() => {
+      const p = [...document.querySelectorAll('#doc p')].pop();
+      const held = ev => { const e = new Event(ev, {bubbles: true, cancelable: true}); p.dispatchEvent(e); return e.defaultPrevented; };
+      return {select: getComputedStyle(p).webkitUserSelect || getComputedStyle(p).userSelect, menu: held('contextmenu'), start: held('selectstart'), chosen: String(getSelection())};
+    }""")
+    choose = lambda: pg.evaluate("() => { const p = [...document.querySelectorAll('#doc p')].pop(), r = document.createRange(); r.selectNodeContents(p); getSelection().removeAllRanges(); getSelection().addRange(r); }")
+    off = state()
+    assert off["select"] != "none" and not off["menu"] and not off["start"], f"with Fast ink off, the page refuses selection or the long-press menu: {off}"
+    choose()
+    assert "select and to write" in state()["chosen"], "a selection with Fast ink off didn't take"
+    pg.click("#fastink"); pg.wait_for_selector("#send", state="visible", timeout=4000)
+    inked = state()
+    assert inked["select"] == "none", f"with Fast ink on, the page's text is still selectable: {inked}"
+    assert inked["menu"] and inked["start"], f"with Fast ink on, a long press can still open the menu or start a selection: {inked}"
+    assert inked["chosen"] == "", f"turning Fast ink on kept the selection made before: {inked['chosen']!r}"
+    pg.click("#cancel"); pg.wait_for_selector("#fastink", state="visible", timeout=4000)
+    back = state()
+    assert back["select"] != "none" and not back["menu"] and not back["start"], f"after Cancel, the page still refuses selection or the long-press menu: {back}"
+    ctx.close()
+
+
+CHECKS["penstar.noselect"] = penstar_noselect
+
+
 def main():
     promises = json.load(open(os.path.join(N3, "contract.json")))["promises"]
     missing = [p["id"] for p in promises if p["id"] not in CHECKS]
