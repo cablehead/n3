@@ -1,14 +1,15 @@
 # The stash actor (n3 #531) ends a stash with a condition when the condition
 # is met, with a "stashed off" frame that says why. until is a time in ms,
 # checked on each pulse. after is a thread, and the stash ends when that
-# thread next gets its finished card. A new card in the stashed thread ends
-# its stash too. The actor reads the store from the start to learn the
+# thread next gets its finished card. Anything new in the stashed thread or
+# document ends its stash in the fold (fold.nu's wake, n3 #5852), so that
+# needs no frame here. The actor reads the store from the start to learn the
 # stashes. What ended while it replayed is written once it is live
 # (xs.threshold), so a stash that ended while n3 was down still comes off.
 {
   start: "first"
   pulse: 60000
-  topics: ["n3.tag" "n3.request" "n3.respond"]
+  topics: ["n3.tag" "n3.respond"]
   run: {|frame, state|
     let s = $state | default {live: false holds: {}}
     let m = $frame.meta? | default {}
@@ -22,14 +23,9 @@
     let s = match $frame.topic {
       "xs.threshold" => { $s | update live true }
       "n3.tag" => { if ($m.tag? | default "") != "stashed" { $s } else { do $stash $s ($m.target | into string) ($m.on? | default true) ($m.until? | default "" | into string) ($m.after? | default "" | into string) } }
-      "n3.request" => {
-        let k = $m.re? | default "" | into string
-        if $k != "" and $k in $s.holds { do $end $s $k "a new card" } else { $s }
-      }
       "n3.respond" => {
         let k = $m.task | into string
         let done = ($m.status? | default "") in ["done" "" "settled"] and ($m.choices? | default [] | is-empty)
-        let s = if $k in $s.holds { do $end $s $k "a new card" } else { $s }
         if not $done { $s } else { $s.holds | transpose k h | where {|r| $r.h.after == $k } | reduce --fold $s {|r, acc| do $end $acc $r.k $"#($k) finished" } }
       }
       _ => { $s }

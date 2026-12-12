@@ -22,6 +22,8 @@
 #               its first card holding no words, only from; a clip's has
 #               focus, /<document>/<clip>, and joins that document
 #   n3.respond  {task, text, type?, status?, steps?, choices?, at}
+#               Each frame that adds something new to a thread or document
+#               carries wake: true, and brings it back to the board (wake).
 #   n3.card     {id, text?, status?, steps?}   the engine updates its card
 #   n3.answer   {card, answer}
 #   n3.clear    {task, undo?}
@@ -73,6 +75,48 @@ def card [id]: record -> any { $in.cards | get -o ($id | into string) }
 export def item [id]: record -> any { let b = $in; let k = $id | into string; $b.clips | get -o $k | default ($b.cards | get -o $k) }
 def thread-of [c: record]: nothing -> string { if $c.re == "" { $c.id | into string } else { $c.re } }
 
+# The documents a thread is in, as s<n>.
+export def stacks-of [b: record, q: record, --depth: int = 0]: nothing -> list {
+  # An old request's page counts its document only when it was sent from that
+  # document's own column. From a thread's column it was N, which joins no
+  # document (n3 #1404).
+  let col = $q.page? | default "" | parse -r '[?&]column=(?<c>s?\d+)' | get 0?.c
+  let sn = $q.page? | default "" | parse -r '^/stacks/(?<n>\d+)/' | get 0?.n
+  let page = if $sn != null and ($col == null or $col == $"s($sn)") { $sn } else { null }
+  # A new thread joins the document it was forked from. One started with N
+  # only notes what had focus (n3 #1392).
+  let about = if ($q.about? | default false) and $q.focus_doc? != null { [$q.focus_doc] } else { [] }
+  let own = [$page] | compact | append $about | append ($q.stacks? | default [])
+  let src = if $depth > 3 or $q.from? == null { null } else { $b.cards | get -o ($q.from | into string) }
+  let root = if $src == null { null } else if $src.re == "" { $src } else { $b.cards | get -o $src.re }
+  let inherited = if $root == null { [] } else { stacks-of $b $root --depth ($depth + 1) | each { str replace -r '^s' '' } }
+  let out = $q.out? | default []
+  $own | append $inherited | uniq | where $it not-in $out | each {|s| $"s($s)" }
+}
+
+# Anything new in a thread or document brings it back to the board, stashed
+# or cleared, and a stash with a set end ends early (n3 #5852). The route
+# that writes a frame marks it wake when it is new: a request, a follow-up or
+# an answer, a card from the engine, a clip, or an edit. Finishing a clear
+# isn't new, neither the board's "Clear if settled." nor the settled card
+# that answers it; nor is upkeep, a card's steps ticked (n3.card) or a
+# rewrite marked still. Frames from before the mark change nothing, so the
+# rule holds from when it began, and the board's past stays as it was.
+def woke [m: record]: nothing -> bool { $m.wake? | default false }
+def wake [k: string]: record -> record {
+  let b = $in | upsert tags {|x| $x.tags? | default {} | if ($in | get -o $k) == null { $in } else { update $k { where $it not-in [stashed cleared] } } } | upsert holds {|x| $x.holds? | default {} | reject -o $k }
+  let c = $b | card $k
+  if $c == null or not $c.cleared { $b } else { $b | put ($c | update cleared false) }
+}
+# A thread stashed or cleared with every document it is in stays hidden with
+# them (columns.nu's thread-tags), so those come back too.
+def wake-thread [t: string]: record -> record {
+  let b = $in | wake $t
+  let docs = stacks-of $b ($b | card $t)
+  let hid = [stashed cleared] | any {|g| ($docs | is-not-empty) and ($docs | all {|d| $g in ($b.tags? | default {} | get -o $d | default []) }) }
+  if $hid { $docs | reduce --fold $b {|d, acc| $acc | wake $d } } else { $b }
+}
+
 # A clip's thread joins the stack the clip is put in, however it got there,
 # unless the thread was taken out of it (n3 #1538, #1664).
 def join-sources [k: string, ids: list]: record -> record {
@@ -108,11 +152,13 @@ export def step [f: record]: record -> record {
       if $m.re? == null {
         let w = word ($m.text? | default "")
         let b = $b | update n { $in + 1 } | put (do $new request null)
+        let b = if (woke $m) { $b | wake-thread ($b.n | into string) } else { $b }
         return (if $w == null { $b } else { $b | upsert tags {|x| $x.tags? | default {} | upsert ($b.n | into string) [$w] } })
       }
       let r = $b | card $m.re
       if $r == null { return $b }
-      $b | update n { $in + 1 } | put (do $new request (thread-of $r))
+      let b = $b | update n { $in + 1 } | put (do $new request (thread-of $r))
+      if (woke $m) { $b | wake-thread (thread-of $r) } else { $b }
     }
     "n3.respond" => {
       let r = $b | card $m.task
@@ -123,7 +169,8 @@ export def step [f: record]: record -> record {
       let b = if ($m.status? | default "") == "in-flight" { $b } else {
         $b.cards | values | where {|c| $c.re == ($m.task | into string) and $c.status == "in-flight" } | reduce --fold $b {|c, acc| $acc | put ($c | update status done) }
       }
-      $b | update n { $in + 1 } | put (do $new response $m.task)
+      let b = $b | update n { $in + 1 } | put (do $new response $m.task)
+      if (woke $m) { $b | wake-thread $m.task } else { $b }
     }
     "n3.card" => {
       let c = $b | card $m.id
@@ -137,11 +184,12 @@ export def step [f: record]: record -> record {
       let have = $root != "" and ($b | card $root) != null
       let b = if $have { $b } else { $b | update n { $in + 1 } | put (do $new request null | merge {text: "Shared" shared: true images: []}) | upsert shared ($b.n + 1 | into string) }
       let r = $b | card $b.shared
-      $b | put ($r | update cleared false) | update n { $in + 1 } | put (do $new request $b.shared | update id ($b.n + 1) | insert share true)
+      let b = $b | put ($r | update cleared false) | update n { $in + 1 } | put (do $new request $b.shared | update id ($b.n + 1) | insert share true)
+      if (woke $m) { $b | wake-thread ($b.shared | into string) } else { $b }
     }
     # A fork is a request with no words yet, and nothing for the engine.
     "n3.fork" => { $b | step {topic: "n3.request" id: ($f.id? | default "") meta: ($m | reject -o re text | insert about true)} }
-    "n3.answer" => { let c = $b | card $m.card; if $c == null or $c.answer != "" { return $b }; $b | put ($c | update answer $m.answer | upsert answer_images ($m.images? | default []) | upsert answer_ua ($m.ua? | default "") | upsert answered_at ($m.at? | default $c.at)) }
+    "n3.answer" => { let c = $b | card $m.card; if $c == null or $c.answer != "" { return $b }; $b | put ($c | update answer $m.answer | upsert answer_images ($m.images? | default []) | upsert answer_ua ($m.ua? | default "") | upsert answered_at ($m.at? | default $c.at)) | if (woke $m) { wake-thread (thread-of $c) } else { $in } }
     "n3.clear" => { let c = $b | card $m.task; if $c == null { return $b }; $b | put ($c | update cleared (not ($m.undo? | default false))) }
     "n3.move" => {
       let c = $b | card $m.card
@@ -170,7 +218,7 @@ export def step [f: record]: record -> record {
       let b = $b | update n $id | update clips { upsert ($id | into string) {id: $id frame: ($f.id? | default "") type: ($m.type? | default "Markdown") hash: $f.hash at: ($m.at? | default "") source: ($m.source? | default null) versions: [{hash: $f.hash at: ($m.at? | default "") source: ($m.source? | default null)}]} }
       let s = $b.stacks | get -o ($m.stack? | default "" | into string)
       if $s == null { return $b }
-      $b | put-stack ($s | update clips { append $id } | update at ($m.at? | default $s.at)) | join-sources ($s.id | into string) [$id]
+      $b | put-stack ($s | update clips { append $id } | update at ($m.at? | default $s.at)) | join-sources ($s.id | into string) [$id] | if (woke $m) { wake $"s($s.id)" } else { $in }
     }
     "n3.clip.update" => {
       let k = $m.id | into string
@@ -184,14 +232,18 @@ export def step [f: record]: record -> record {
       # The stacks holding the clip count as changed too, unless the rewrite
       # was upkeep (n3 #4081).
       if ($m.still? | default false) { return $b }
-      $b.stacks | values | where {|s| $c.id in $s.clips } | reduce --fold $b {|s, acc| $acc | put-stack ($s | update at ($m.at? | default $s.at)) }
+      $b.stacks | values | where {|s| $c.id in $s.clips } | reduce --fold $b {|s, acc| $acc | put-stack ($s | update at ($m.at? | default $s.at)) | if (woke $m) { wake $"s($s.id)" } else { $in } }
     }
     "n3.stack" => {
       let name = $m.name? | default "" | str trim
       if $name == "" { return $b }
       let clips = $m.clips? | default [] | each { into int } | where {|i| ($b | item $i) != null }
       let same = $b | named $name
-      if $same != null { return ($b | put-stack ($same | update clips { append $clips | uniq } | update at ($m.at? | default $same.at)) | join-sources ($same.id | into string) ($clips | where $it not-in $same.clips)) }
+      if $same != null {
+        let added = $clips | where $it not-in $same.clips
+        let b = $b | put-stack ($same | update clips { append $clips | uniq } | update at ($m.at? | default $same.at)) | join-sources ($same.id | into string) $added
+        return (if (woke $m) and ($added | is-not-empty) { $b | wake $"s($same.id)" } else { $b })
+      }
       let id = $b.n + 1
       # of: {diff: [a, b]} is a projected document, drawn as two others
       # compared (n3 #2669).
@@ -243,7 +295,9 @@ export def step [f: record]: record -> record {
       # A dropped clip put back is no longer dropped (n3 #1326).
       let was = $b.stacks | get ($m.id | into string) | get clips | each { into int }
       let s = $s | update clips { each { into int } }
-      $b | update names $names | put-stack ($s | upsert dropped ($s.dropped? | default [] | where $it not-in $s.clips)) | join-sources ($s.id | into string) ($s.clips | where $it not-in $was)
+      let added = $s.clips | where $it not-in $was
+      let b = $b | update names $names | put-stack ($s | upsert dropped ($s.dropped? | default [] | where $it not-in $s.clips)) | join-sources ($s.id | into string) $added
+      if (woke $m) and ($added | is-not-empty) { $b | wake $"s($s.id)" } else { $b }
     }
     "n3.stack.drop" => {
       let s = $b.stacks | get -o ($m.id | into string)
@@ -266,8 +320,8 @@ export def step [f: record]: record -> record {
       let k = $m.clip? | default 0 | into int
       if ($b.clips | get -o ($k | into string)) == null { return $b }
       let s = $b | named Bookmarks
-      if $s == null { return ($b | step {topic: "n3.stack" meta: {name: Bookmarks clips: [$k] at: $m.at?}}) }
-      $b | step {topic: "n3.stack.update" meta: {id: $s.id clips: ([$k] | append ($s.clips | each { into int } | where $it != $k)) at: $m.at?}}
+      if $s == null { return ($b | step {topic: "n3.stack" meta: {name: Bookmarks clips: [$k] at: $m.at? wake: (woke $m)}}) }
+      $b | step {topic: "n3.stack.update" meta: {id: $s.id clips: ([$k] | append ($s.clips | each { into int } | where $it != $k)) at: $m.at? wake: (woke $m)}}
     }
     _ => $b
   }

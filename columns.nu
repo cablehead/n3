@@ -107,7 +107,7 @@ export def settled [b: record, f: record]: nothing -> any {
 export def title-ask [b: record, k: string]: nothing -> any {
   let q = $b.cards | get -o $k
   # The Shared stack keeps its name.
-  if $q == null or $q.re != "" or $q.cleared or ($q.shared? | default false) or ((view stacks-of $b $q) | is-not-empty) { return null }
+  if $q == null or $q.re != "" or $q.cleared or ($q.shared? | default false) or ((fold stacks-of $b $q) | is-not-empty) { return null }
   let cs = $b.cards | values | where {|c| ($c.id | into string) == $k or $c.re == $k } | where status != "in-flight" | sort-by id
   let n = $cs | length
   let lines = $cs | enumerate | each {|e|
@@ -164,7 +164,7 @@ export def tags-ask [b: record, k: string]: nothing -> any {
 export def prints [b: record]: nothing -> record {
   let tasks = $b | fold tasks | each {|t|
     let k = $t.request.id | into string
-    let st = view stacks-of $b $t.request
+    let st = fold stacks-of $b $t.request
     # A fork's column shows the stack it came from, up to where it forked, so
     # it changes with that stack.
     let from = (view forked $b $t.request).before

@@ -118,12 +118,12 @@ def at(pg, path, what, timeout=8):
     except Exception: raise AssertionError(what)
 
 
-def request(port, text, page="", images=""):
+def request(port, text, page="", images="", drawn=8):
     http(port, "/request" + (f"?page={urllib.request.quote(page, safe='')}" if page else ""), {"input": text, "input_images": images})
     t = until(lambda: next((str(c["id"]) for c in cards(port) if c["text"] == text and not c.get("re")), None), f"request not stored: {text}")
     # and drawn: /cards.json answers from the fold at once, and the columns
     # actor draws the column a moment later (n3 #2824)
-    until(lambda: f'id="nc-{t}"' in http(port, f"/?f={t}"), f"request not drawn: {text}")
+    until(lambda: f'id="nc-{t}"' in http(port, f"/?f={t}"), f"request not drawn: {text}", timeout=drawn)
     return t
 
 
@@ -1813,14 +1813,59 @@ def keys_stash(b, port):
     pg.close()
 
 
-def stash_returns(b, port):
-    t = request(port, "a task to stash")
-    respond(port, t, {"text": "Done.", "status": "done"})
-    later = int(time.time() * 1000) + 3600_000
-    http(port, "/tag", {"target": t, "tag": "stashed", "until": later, "note": "until later"})
-    until(lambda: not on_board(port, t), "the stashed thread is still on the board")
+def activity_returns(b, port):
+    # Anything new in a stashed or cleared thread or document brings it back
+    # to the board; finishing a clear and upkeep don't (n3 #5852).
+    def gone(col, what): until(lambda: not on_board(port, col), what)
+    def back(col, what): until(lambda: on_board(port, col), what, timeout=15)
+    def stays(col, what):
+        time.sleep(1.5)
+        assert not on_board(port, col), what
+    # a thread stashed until a time: a step ticked leaves it put, and a card
+    # from the engine ends the stash early
+    t = request(port, "a thread stashed until later")
+    k = respond(port, t, {"text": "Working on it.", "status": "in-flight", "steps": [{"label": "One", "done": False}]})
+    http(port, "/tag", {"target": t, "tag": "stashed", "until": int(time.time() * 1000) + 3600_000, "note": "until later"})
+    gone(t, "the stashed thread is still on the board")
+    http(port, f"/cards/{k}", {"steps": [{"label": "One", "done": True}]})
+    stays(t, "ticking a step brought the stashed thread back")
     respond(port, t, {"text": "Something new.", "status": "done"})
-    until(lambda: on_board(port, t), "the thread didn't come back with its new card", timeout=15)
+    back(t, "the stashed thread didn't come back with the engine's new card")
+    # a thread stashed for good comes back with the person's follow-up
+    u = request(port, "a thread stashed for good")
+    respond(port, u, {"text": "Done.", "status": "done"})
+    http(port, "/tag", {"target": u, "tag": "stashed"})
+    gone(u, "the stashed thread is still on the board")
+    http(port, f"/followup/{u}", {f"fu{u}": "one more thing"})
+    back(u, "the stashed thread didn't come back with a follow-up")
+    # a cleared thread: the Clear if settled. the clear files and the settled
+    # card leave it cleared, and an engine's card after them brings it back
+    c = request(port, "a thread cleared, then answered again")
+    respond(port, c, {"text": "Done.", "status": "done"})
+    http(port, f"/clear/{c}", {})
+    until(lambda: any(x["text"] == "Clear if settled." and str(x.get("re")) == c for x in cards(port)), "the clear filed no Clear if settled.")
+    gone(c, "the cleared thread is still on the board")
+    respond(port, c, {"text": "Settled.", "status": "settled"})
+    stays(c, "the settled card brought the cleared thread back")
+    respond(port, c, {"text": "Working on something new.", "status": "in-flight", "steps": [{"label": "New", "done": False}]})
+    back(c, "the cleared thread didn't come back with the engine's in-flight card")
+    # documents: a still rewrite leaves a stashed one put, an edit brings it
+    # back, and a new clip brings back a cleared one
+    clip = lambda text, **kw: json.loads(http(port, "/clips", {"text": text, **kw}))["id"]
+    a = clip("A clip in a document to stash.")
+    s = json.loads(http(port, "/stacks", {"name": f"Activity contract {time.time()}", "clips": [a]}))["id"]
+    d = f"s{s}"
+    until(lambda: on_board(port, d), "the new document isn't on the board")
+    http(port, "/tag", {"target": d, "tag": "stashed"})
+    gone(d, "the stashed document is still on the board")
+    http(port, f"/clips/{a}", {"clip_text": "Redrawn as upkeep.", "quiet": True, "still": True})
+    stays(d, "a still rewrite brought the stashed document back")
+    http(port, f"/clips/{a}", {"clip_text": "Edited for real."})
+    back(d, "the stashed document didn't come back with an edit")
+    http(port, "/tag", {"target": d, "tag": "cleared"})
+    gone(d, "the cleared document is still on the board")
+    clip("A new clip in the cleared document.", stack=s)
+    back(d, "the cleared document didn't come back with a new clip")
 
 
 def tag_filter(b, port):
@@ -3460,8 +3505,9 @@ def real_store(b, port):
         line = r.readline().decode()
         if "niri-col" in line: break
     else: raise AssertionError("the /sse stream sent no columns")
-    # the columns actor is still drawing once it has read the whole store
-    t = request(port, "okapi contract: a new thread on the real store")
+    # the columns actor is still drawing once it has read the whole store;
+    # after a change to fold.nu it reads it all again before it draws (n3 #5852)
+    t = request(port, "okapi contract: a new thread on the real store", drawn=90)
     until(lambda: on_board(port, t), "a new thread on the real store wasn't drawn: is the columns actor still running?")
 
 
@@ -3485,7 +3531,7 @@ def real_apart(b, port):
     mine = os.path.join(LOCAL, "snapshot", first + ".db")
     # The copy's columns actor takes its start before any event after it, so
     # once a thread posted now is drawn, the start is done.
-    t = request(port, "okapi contract: a thread after the copy's start")
+    t = request(port, "okapi contract: a thread after the copy's start", drawn=90)
     until(lambda: on_board(port, t), "a new thread on the real store wasn't drawn", timeout=90)
     # The copy saved its snapshot once it had read the store, over the copy
     # of the live one it started from, or new when there was none. A start
@@ -3546,7 +3592,7 @@ def pages_draw(b, port):
 
 
 CHECKS = {"board.draws": board_draws, "pages.draw": pages_draw, "share.target": share_target, "share.screenshots": share_screenshots, "paisho.ink": paisho_ink, "penstar.fastink": penstar_fastink, "penstar.page": penstar_page, "penstar.count": penstar_count, "penstar.read": penstar_read, "penstar.actions": penstar_actions, "penstar.tables": penstar_tables, "penstar.end": penstar_end, "penstar.new": penstar_new, "penstar.listink": penstar_listink, "penstar.covers": penstar_covers, "penstar.live": penstar_live, "iphone.page": iphone_page, "request.ua": request_ua, "iphone.search": iphone_search, "iphone.home.rows": iphone_home_rows, "penstar.covers.docs": penstar_covers_docs, "respond.inflight": respond_inflight, "card.shape": card_shape, "penstar.zoom": penstar_zoom,
-          "followup.menu": followup_menu, "footer.here": footer_here, "footer.wide": footer_wide, "menu.room": menu_room, "scroll.rules": scroll_rules, "menu.ghost": menu_ghost, "menu.slide": menu_slide, "clear.note": clear_note, "clear.place": clear_place, "clear.fade": clear_fade, "stash.returns": stash_returns, "keys.stash": keys_stash, "tag.filter": tag_filter, "tag.prefix": tag_prefix, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
+          "followup.menu": followup_menu, "footer.here": footer_here, "footer.wide": footer_wide, "menu.room": menu_room, "scroll.rules": scroll_rules, "menu.ghost": menu_ghost, "menu.slide": menu_slide, "clear.note": clear_note, "clear.place": clear_place, "clear.fade": clear_fade, "activity.returns": activity_returns, "keys.stash": keys_stash, "tag.filter": tag_filter, "tag.prefix": tag_prefix, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
           "board.idle": board_idle, "board.quiet": board_quiet, "focus.document": focus_document, "focus.inplace": focus_inplace, "focus.still": focus_still, "stack.diff": stack_diff, "tab.focus": tab_focus, "tabs.glide": tabs_glide, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "keys.tag": keys_tag, "add.menu": add_menu, "doc.card": doc_card, "paste.menu": paste_menu, "box.one": box_one, "keys.head": keys_head, "find.fts": find_fts, "find.filter": find_filter, "find.engine": find_engine, "drafts.column": drafts_column, "recent.undo": recent_undo, "engine.inflight": engine_inflight, "find.gone": find_gone, "find.last20": find_last20, "keys.escape": keys_escape, "board.name": board_name, "drop.clip": drop_clip, "bookmark": bookmark, "numbers.made": numbers_made, "rename.doc": rename_doc, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "clip.far": clip_far, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "thread.tab": thread_tab,
           "doc.title": doc_title, "doc.projected": doc_projected, "live.column": live_column, "live.move": live_move, "row.still": row_still, "view.gap": view_gap, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "clip.still": clip_still, "clip.retype": clip_retype, "design.draws": design_draws, "chart.palette": chart_palette, "board.window": board_window, "board.slide": board_slide, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "chess.board": chess_board, "chess.moves": chess_moves, "chess.phone": chess_phone, "treemap.zoom": treemap_zoom, "treemap.links": treemap_links, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "card.html": card_html, "table.typed": table_typed, "start.kept": start_kept, "start.stopped": start_stopped, "start.log": start_log, "real.store": real_store, "real.apart": real_apart}
 

@@ -564,7 +564,7 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
       # about=1, from Follow up in a document's Cmd+U menu, puts the request in the document its focus is in.
       # input_cover, from the Penstar's Send, is its page cropped to the ink (n3 #5824).
       let cover = $s.input_cover? | default "" | into string | parse -r '^(?<u>/uploads/\S+)$' | get 0?.u
-      let f = if $text != "" { .append n3.request --meta ({text: $text page: ($req.query.page? | default "") focus: ($req.query.focus? | default "") about: (($req.query.about? | default "") == "1") images: (images $s input) ua: (ua-of $req) at: (now)} | if $cover != null { insert cover $cover } else { $in }) } else { null }
+      let f = if $text != "" { .append n3.request --meta ({text: $text page: ($req.query.page? | default "") focus: ($req.query.focus? | default "") about: (($req.query.about? | default "") == "1") images: (images $s input) ua: (ua-of $req) wake: true at: (now)} | if $cover != null { insert cover $cover } else { $in }) } else { null }
       # input_made is the thread the request made, which the iPhone's box opens (n3 #4078).
       {input: "" input_images: "" input_busy: false input_made: (if $f == null { "" } else { made $f | default "" | into string })} | to datastar-patch-signals | to sse
     }
@@ -585,7 +585,7 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
       let from = $s | get -o $"fu($id)_from" | default "" | into string | parse -r '^(?<n>\d+)$' | get 0?.n
       let card = if $from == null { null } else { (board).cards | get -o $from }
       let meta = if $card == null { {text: $text} } else { {text: $"Annotated card #($from)." diff: (text-diff $card.text $text) from: ($from | into int)} }
-      if $text != "" { .append n3.request --meta ($meta | merge {re: ($id | into int) images: (images $s $"fu($id)") ua: (ua-of $req) at: (now)}) | ignore }
+      if $text != "" { .append n3.request --meta ($meta | merge {re: ($id | into int) images: (images $s $"fu($id)") ua: (ua-of $req) wake: true at: (now)}) | ignore }
       # The box is emptied and freed once its text is taken. Text left in it
       # came back with the box after the answer, the pencil counted it
       # unsent, and it could be sent twice (n3 #394). A thread still moving
@@ -599,7 +599,7 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
       let typed = $s | get -o $"ans($id)" | default "" | str trim
       if $c != null and $c.answer == "" {
         let pick = if $i == null { $typed } else if $typed == "" { $c.choices | get $i } else { $"($c.choices | get $i)\n($typed)" }
-        .append n3.answer --meta {card: ($id | into int) answer: $pick images: (images $s $"ans($id)") ua: (ua-of $req) at: (now)} | ignore
+        .append n3.answer --meta {card: ($id | into int) answer: $pick images: (images $s $"ans($id)") ua: (ua-of $req) wake: true at: (now)} | ignore
       }
       ok
     }
@@ -643,7 +643,7 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
       let names = $parts | where filename != "" | get filename | str join ", "
       let text = if $words != "" { $words } else if $names != "" { $"Shared ($names)" } else { "" }
       if $text == "" and ($urls | is-empty) { return ("nothing shared" | metadata set { merge {'http.response': {status: 400}} }) }
-      .append n3.share --meta {text: $text images: $urls at: (now)} | ignore
+      .append n3.share --meta {text: $text images: $urls wake: true at: (now)} | ignore
       {ok: true files: ($urls | length)} | to json
     }
     ["POST" "/upload"] => {
@@ -673,7 +673,8 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
       let b = try { $raw | from json } catch { null }
       let bad = $b | shapes card
       if ($bad | is-not-empty) { return (refused $bad) }
-      let f = .append n3.respond --meta ($b | merge {task: ($id | into int) at: (now)})
+      # A settled card finishes a clear, so it leaves the thread cleared.
+      let f = .append n3.respond --meta ($b | merge {task: ($id | into int) wake: (($b.status? | default "") != "settled") at: (now)})
       {id: (made $f)} | to json
     }
     ["POST" "/tasks/:id"] => {
@@ -697,7 +698,7 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
       let b = $raw | from json
       let text = $b.text? | default ""
       if ($text | str trim | is-empty) { return ("A clip needs text" | metadata set { merge {'http.response': {status: 400}} }) }
-      let f = $text | .append n3.clip --meta {type: ($b.type? | default "Markdown") stack: ($b.stack? | default null) source: ($b.source? | default null) at: (now)}
+      let f = $text | .append n3.clip --meta {type: ($b.type? | default "Markdown") stack: ($b.stack? | default null) source: ($b.source? | default null) wake: true at: (now)}
       {id: (made $f | into string)} | to json
     }
     # An edit of a clip starts a thread in each of the clip's stacks,
@@ -714,12 +715,12 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
       let src = $b | get -o source
       let type = $b | get -o type
       if $type != null and $type not-in [Markdown html] { return ("A clip's type is Markdown or html" | metadata set { merge {'http.response': {status: 400}} }) }
-      $text | .append n3.clip.update --meta ({id: ($id | into int) ua: (ua-of $req) at: (now)} | if $src != null { insert source $src } else { $in } | if $type != null { insert type $type } else { $in } | if ($b.still? | default false) { insert still true } else { $in }) | ignore
+      $text | .append n3.clip.update --meta ({id: ($id | into int) ua: (ua-of $req) at: (now)} | if $src != null { insert source $src } else { $in } | if $type != null { insert type $type } else { $in } | if ($b.still? | default false) { insert still true } else { insert wake true }) | ignore
       if not ($b.quiet? | default false) and $old != $text {
         let ss = (board).stacks | values | where {|s| ($id | into int) in $s.clips }
         let d = text-diff $old $text
         let where = $ss | each {|s| $"\"($s.name)\"" } | str join ", " | if $in == "" { "" } else { $" in ($in)" }
-        let tid = made (.append n3.request --meta {text: $"Edited clip #($id)($where)." diff: $d page: (if ($ss | is-empty) { "" } else { $"/stacks/($ss.0.id)/" }) images: [] ua: (ua-of $req) at: (now)})
+        let tid = made (.append n3.request --meta {text: $"Edited clip #($id)($where)." diff: $d page: (if ($ss | is-empty) { "" } else { $"/stacks/($ss.0.id)/" }) images: [] ua: (ua-of $req) wake: true at: (now)})
         for s in $ss { .append n3.task --meta {task: $tid stack: ($s.id | into string) out: false} | ignore }
       }
       $text | view clip-html ($clip.type? | default '')
@@ -728,7 +729,7 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
       let b = $raw | from json
       let name = $b.name? | default "" | str trim
       if $name == "" { return ("A stack needs a name" | metadata set { merge {'http.response': {status: 400}} }) }
-      .append n3.stack --meta ({name: $name clips: ($b.clips? | default [] | each { into int }) task: ($b.task? | default null) at: (now)} | if $b.of?.diff? != null { insert of {diff: ($b.of.diff | each { into int })} } else { $in }) | ignore
+      .append n3.stack --meta ({name: $name clips: ($b.clips? | default [] | each { into int }) task: ($b.task? | default null) wake: true at: (now)} | if $b.of?.diff? != null { insert of {diff: ($b.of.diff | each { into int })} } else { $in }) | ignore
       let s = (board).stacks | values | where {|s| ($s.name | str downcase) == ($name | str downcase) } | get 0
       {id: ($s.id | into string)} | to json
     }
@@ -740,13 +741,13 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
       if $b.drop? != null {
         .append n3.stack.drop --meta {id: ($id | into int) clip: ($b.drop | into int) ua: (ua-of $req) at: (now)} | ignore
       } else {
-        .append n3.stack.update --meta ($b | select -o name clips | merge {id: ($id | into int) at: (now)}) | ignore
+        .append n3.stack.update --meta ($b | select -o name clips | merge {id: ($id | into int) wake: true at: (now)}) | ignore
       }
       {id: $id} | to json
     }
     ["POST" "/bookmark/:id"] => {
       if ((board).clips | get -o $id) == null { return ("No such clip" | metadata set { merge {'http.response': {status: 404}} }) }
-      .append n3.bookmark --meta {clip: ($id | into int) at: (now)} | ignore
+      .append n3.bookmark --meta {clip: ($id | into int) wake: true at: (now)} | ignore
       ok
     }
     ["POST" "/brand"] => {
@@ -788,7 +789,7 @@ def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_imag
       let c = $b.cards | get -o $id
       if $c == null { return ({} | to json -r) }
       let root = if $c.re == "" { $c } else { $b.cards | get -o $c.re }
-      {thread: ($root.id | into string) card: ($c.id | into string) cleared: $root.cleared stashed: (view stacks-of $b $root | where {|s| "stashed" in (columns own-tags $b $s) })} | to json -r
+      {thread: ($root.id | into string) card: ($c.id | into string) cleared: $root.cleared stashed: (fold stacks-of $b $root | where {|s| "stashed" in (columns own-tags $b $s) })} | to json -r
     }
     # Sleep and Wake send their tag in the address, and the page's menu sends
     # JSON, so both are read (n3 #804).

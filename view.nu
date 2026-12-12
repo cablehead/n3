@@ -168,24 +168,6 @@ def focus-from [c: record]: nothing -> record {
   {page: $c.focus page_label: $c.focus page_href: ($c.focus | str replace -r '@\d+$' '' | str replace -r '^/\d+(/\d+/\d+)$' '$1')}
 }
 
-export def stacks-of [b: record, q: record, --depth: int = 0]: nothing -> list {
-  # An old request's page counts its document only when it was sent from that
-  # document's own column. From a thread's column it was N, which joins no
-  # document (n3 #1404).
-  let col = $q.page? | default "" | parse -r '[?&]column=(?<c>s?\d+)' | get 0?.c
-  let sn = $q.page? | default "" | parse -r '^/stacks/(?<n>\d+)/' | get 0?.n
-  let page = if $sn != null and ($col == null or $col == $"s($sn)") { $sn } else { null }
-  # A new thread joins the document it was forked from. One started with N
-  # only notes what had focus (n3 #1392).
-  let about = if ($q.about? | default false) and $q.focus_doc? != null { [$q.focus_doc] } else { [] }
-  let own = [$page] | compact | append $about | append ($q.stacks? | default [])
-  let src = if $depth > 3 or $q.from? == null { null } else { $b.cards | get -o ($q.from | into string) }
-  let root = if $src == null { null } else if $src.re == "" { $src } else { $b.cards | get -o $src.re }
-  let inherited = if $root == null { [] } else { stacks-of $b $root --depth ($depth + 1) | each { str replace -r '^s' '' } }
-  let out = $q.out? | default []
-  $own | append $inherited | uniq | where $it not-in $out | each {|s| $"s($s)" }
-}
-
 def card-view [c: record, edit?: record]: nothing -> record {
   let ms = ms-of $c.at
   let body = if $c.kind == response { {html: ($c.text | clip-html ($c.type? | default ''))} } else if ($c.diff? | default "") != "" { {html: $"<p>($c.text | esc-html)</p>(diff-html $c.diff)"} } else { {text_html: ($c.text | esc-html)} }
@@ -251,8 +233,8 @@ export def threads [--all, --only: list<string>]: record -> list {
     {
       request: (card-view $t.request $edit | merge ($fork | reject before)) responses: ($t.responses | each {|c| let v = card-view $c $edit; if ($c.choices | is-not-empty) and $c.answer != "" { [$v (answer-view $c)] } else { [$v] } } | flatten)
       before: ($fork.before | each {|c| if $c.kind? == null { clip-card $c } else { card-view $c } })
-      lane: $t.lane asleep: $t.asleep asleep_ask: ($t.asleep and $t.ask_lane == needs) class: "" class_line: "" stacks: (stacks-of $b $t.request) stack: (stacks-of $b $t.request | str join " ")
-      stack_links: (stacks-of $b $t.request | each {|k| let n = $k | str substring 1..; {id: $n name: ($b.stacks | get -o $n | get -o name | default $k)} })
+      lane: $t.lane asleep: $t.asleep asleep_ask: ($t.asleep and $t.ask_lane == needs) class: "" class_line: "" stacks: (fold stacks-of $b $t.request) stack: (fold stacks-of $b $t.request | str join " ")
+      stack_links: (fold stacks-of $b $t.request | each {|k| let n = $k | str substring 1..; {id: $n name: ($b.stacks | get -o $n | get -o name | default $k)} })
       since_ms: $ms
       area: (if $finished or $asking { [(busy-area $"sleep($id)" $"wake($id)") (reset-signals {$"wake($id)_busy": false $"sleep($id)_open": false})] | str join " " } else { "" })
       acts: (if $finished or $asking { {
