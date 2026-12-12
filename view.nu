@@ -46,6 +46,33 @@ def diff-html [d: string]: nothing -> string {
   $"<figure class=\"diff\"><figcaption><span class=\"added\">+($ks | where $it == added | length)</span> <span class=\"removed\">&minus;($ks | where $it == removed | length)</span></figcaption><pre><code>($body)</code></pre></figure>"
 }
 
+# A ```chess fence holds a position as FEN, and a caption on the lines after
+# it. It is drawn as a board of 64 squares, the pieces as the chess glyphs,
+# each with U+FE0E so no browser draws a pawn as an emoji. A fence that isn't
+# a position shows as its source.
+const CHESS_GLYPHS = {K: "♔" Q: "♕" R: "♖" B: "♗" N: "♘" P: "♙" k: "♚" q: "♛" r: "♜" b: "♝" n: "♞" p: "♟"}
+def chess-html [src: string]: nothing -> string {
+  let lines = $src | lines | each { str trim } | where $it != ""
+  let fen = $lines | get 0? | default "" | split row " "
+  let ranks = $fen.0 | split row "/" | each {|r|
+    $r | split chars | each {|c| if $c =~ '^[1-8]$' { 1..($c | into int) | each { "" } } else { [$c] } } | flatten
+  }
+  let ok = ($ranks | length) == 8 and ($ranks | all {|r| ($r | length) == 8 and ($r | all {|c| $c == "" or $c in $CHESS_GLYPHS }) }) and ($fen.1? | default "w") in [w b]
+  if not $ok { return $"<pre>($src | esc-html)</pre>" }
+  let turn = if ($fen.1? | default "w") == "w" { "White to move" } else { "Black to move" }
+  let squares = $ranks | enumerate | each {|r|
+    let row = $r.item | enumerate | each {|f|
+      let shade = if ($f.index + $r.index) mod 2 == 1 { " dark" } else { "" }
+      let piece = if $f.item == "" { "" } else { $"<i class=\"(if $f.item =~ '[A-Z]' { 'w' } else { 'b' })\" data-p=\"($f.item)\">($CHESS_GLYPHS | get $f.item)\u{FE0E}</i>" }
+      $"<span class=\"sq($shade)\">($piece)</span>"
+    }
+    $"<b>(8 - $r.index)</b>($row | str join '')"
+  }
+  let files = [a b c d e f g h] | each { $"<b>($in)</b>" } | str join ""
+  let caption = $lines | skip 1 | str join " " | if $in == "" or $in =~ '[.!?:]$' { $in } else { $in + "." }
+  $"<figure class=\"chess\"><div class=\"board\" role=\"img\" aria-label=\"($fen.0 | esc-html), ($turn)\">($squares | str join '')<b></b>($files)</div><figcaption>(if $caption == '' { '' } else { ($caption | esc-html) + ' ' })($turn).</figcaption></figure>"
+}
+
 # A clip may hold HTML of its own (--trusted), since only the person and the
 # engine write clips (n3 #340).
 def md-html [--trusted]: string -> string {
@@ -54,8 +81,16 @@ def md-html [--trusted]: string -> string {
   # starts with its mark, so a fence in the text it shows can't end it.
   let diffs = $src | parse --regex '(?ms)^```diff\n(?<d>.*?)\n```$' | get d
   let src = $diffs | enumerate | reduce --fold $src {|d, acc| $acc | str replace $"```diff\n($d.item)\n```" $"N3DIFF($d.index)" }
+  # A chess fence inside a longer one (```` or ~~~) is shown as written, so a
+  # card can show how to write one.
+  let kept = $src | parse --regex '(?ms)^(?<f>(````+|~~~+)[^\n]*\n.*?\n\2[ \t]*$)' | get f
+  let src = $kept | enumerate | reduce --fold $src {|k, acc| $acc | str replace $k.item $"N3KEEP($k.index)K" }
+  let boards = $src | parse --regex '(?ms)^```chess\n(?<d>.*?)\n```$' | get d
+  let src = $boards | enumerate | reduce --fold $src {|d, acc| $acc | str replace $"```chess\n($d.item)\n```" $"\n\nN3CHESS($d.index)\n\n" }
+  let src = $kept | enumerate | reduce --fold $src {|k, acc| $acc | str replace $"N3KEEP($k.index)K" $k.item }
   let html = $src | md-mermaid $trusted
   let html = $diffs | enumerate | reduce --fold $html {|d, acc| $acc | str replace $"<p>N3DIFF($d.index)</p>" (diff-html $d.item) }
+  let html = $boards | enumerate | reduce --fold $html {|d, acc| $acc | str replace $"<p>N3CHESS($d.index)</p>" (chess-html $d.item) }
   # A picture whose file is a video plays where it sits, with a link to
   # download it (n3 #1133).
   $html | str replace -a -r '(?:<p>)?<img src="([^"]+\.(?:mp4|webm|mov))"[^>]*>(?:</p>)?' (video-html '$1')

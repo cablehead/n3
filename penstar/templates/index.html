@@ -56,6 +56,17 @@
   #doc .who { font: 700 16px/1.4 system-ui, sans-serif; margin: 0 0 4px; }
   #doc .steps { list-style: none; padding: 0; font-size: 18px; }
   #doc .choices { font-size: 18px; }
+  /* A chess position (view.nu chess-html), black on white: the dark squares
+     a grey far from white, a white piece in its outline, a black one solid.
+     Two sit side by side on a page. */
+  #doc figure.chess { display: inline-block; vertical-align: top; width: min-content; margin: 16px 24px 16px 0; }
+  #doc figure.chess .board { position: relative; display: grid; grid-template-columns: 20px repeat(8, 30px); grid-template-rows: repeat(8, 30px) 20px; font: 24px/1 system-ui, sans-serif; }
+  #doc figure.chess .board::after { content: ""; position: absolute; inset: 0 0 20px 20px; border: 2px solid #000; pointer-events: none; }
+  #doc figure.chess .board > b { place-self: center; font-size: 14px; font-weight: 400; }
+  #doc figure.chess .sq { display: grid; place-items: center; background: #fff; }
+  #doc figure.chess .sq.dark { background: #c4c4c4; }
+  #doc figure.chess .sq > i { font-style: normal; }
+  #doc figure.chess figcaption { font: 16px/1.4 system-ui, sans-serif; margin-top: 4px; }
 </style>
 </head>
 <body data-after="{{ after }}">

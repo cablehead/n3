@@ -139,13 +139,25 @@ flowchart LR
   E[\"the engine\"] -->|\"its cards\"| B
 ```"
 
+const CHESS_SAMPLE = "The Scotch, after 4.Nxd4, and the French Advance, after 3.e5:
+
+```chess
+r1bqkbnr/pppp1ppp/2n5/8/3NP3/8/PPP2PPP/RNBQKB1R b KQkq - 0 4
+After 1.e4 e5 2.Nf3 Nc6 3.d4 exd4 4.Nxd4
+```
+
+```chess
+rnbqkbnr/ppp2ppp/4p3/3pP3/3P4/8/PPP2PPP/RNBQKBNR b KQkq - 0 3
+After 1.e4 e6 2.d4 d5 3.e5
+```"
+
 export const CATALOG = [
   {slug: "moving" title: "moving" desc: "a task the engine is working on: your request, then its in-flight card ticking off steps."}
   {slug: "ask" title: "ask" desc: "a decision only you can make: its choices, the recommended one first; and once picked, your pick."}
   {slug: "finished" title: "finished" desc: "a task with nothing left: the answer, and the task's follow up, clear and sleep; or settled, each tangent closed or open in a linked thread."}
   {slug: "snoozed" title: "snoozed" desc: "a task waiting on something outside (CI, a release, a time), quiet until it moves."}
   {slug: "stashed" title: "stashed" desc: "a thread put away until something ends it: a time (Sleep), or another thread finishing; its column says which."}
-  {slug: "markdown" title: "markdown" desc: "everything a card can say: headings, lists, links, code, a table, a quote and a diagram; a click on a table's header sorts it."}
+  {slug: "markdown" title: "markdown" desc: "everything a card can say: headings, lists, links, code, a table, a quote, a diagram and a chess position; a click on a table's header sorts it."}
   {slug: "pr-card" title: "pr card" desc: "a pull request's document: its status clip, with one badge for its state and its lines added and removed, then a treemap of its new lines by file, each box a link to that file's diff."}
   {slug: "document" title: "document" desc: "a stack: a column of clips, each edited in place, with its tags."}
   {slug: "clear" title: "clear" desc: "Clear on a column: it fades at once, then the server's update removes it and the next column glides into its place. With the live stream down, no update comes, and it pulses where it stood. The footer under the column you're on says what was cleared, with Undo beside Actions, for five seconds."}
@@ -291,6 +303,19 @@ export def stories [slug: string]: nothing -> list {
         (resp ($b + 1) "<p><strong>Maia 1100 against Maia 1900 is furthest from even, at 204 points.</strong> Click Elo to sort by it.</p>\n<table><thead><tr><th data-type=\"string\">first</th><th data-type=\"string\">second</th><th data-type=\"float\">Elo</th></tr></thead><tbody>\n<tr><td>Maia 1400</td><td>Maia 1500</td><td data-value=\"-21.4\">-21</td></tr>\n<tr><td>Stockfish 1400</td><td>Rodent 1400</td><td data-value=\"142.2\">+142</td></tr>\n<tr><td>Maia 1100</td><td>Maia 1900</td><td data-value=\"-204.1\">-204</td></tr>\n</tbody></table>" 6 --type html)
       ] }}
       {label: "a diagram: one the board can draw" html: (lint-code diagram)}
+      {label: "a chess position: a FEN in a chess fence, drawn as a board with its caption and whose move it is; two sit side by side when they fit" frames: {|b| [
+        (req "Show me the Scotch and the French Advance." 8)
+        (resp ($b + 1) $CHESS_SAMPLE 6)
+      ] }}
+      {label: "a chess position on the Penstar: the same board in black and white, the dark squares grey" penstar: {|b| $"/($b + 1)" } frames: {|b| [
+        (req "Show me the Scotch and the French Advance." 8)
+        (resp ($b + 1) $CHESS_SAMPLE 6)
+        {topic: "n3.title" meta: {task: ($b + 1) name: "Two openings"}}
+      ] }}
+      {label: "a chess fence that isn't a position shows as its source, and one inside a longer fence shows as written" frames: {|b| [
+        (req "Draw this one." 5)
+        (resp ($b + 1) "```chess\nrnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP\n```\n\nTo draw a board, write:\n\n````\n```chess\nrnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1\nThe start\n```\n````" 4)
+      ] }}
       {label: "a treemap: what a total is made of, a box for each part, sized by its share" frames: {|b| [
         (req "Where do this change's 1,200 new lines come from?" 8)
         (resp ($b + 1) "**Half of the new lines are tests: the server's new module comes with its own.**\n\n```mermaid\ntreemap-beta\n\"Server\"\n    \"sync.rs\": 310\n    \"store.rs\": 140\n    \"protocol.rs\": 60\n\"Tests\"\n    \"sync_tests.rs\": 420\n    \"store_tests.rs\": 180\n\"App\"\n    \"SyncView.swift\": 70\n\"Docs\"\n    \"README.md\": 20\n```" 6)

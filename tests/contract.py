@@ -3073,6 +3073,44 @@ def visuals_row(b, port):
     assert tm["treemap"] and tm["w"] >= tm["pw"] - 1, f"the treemap doesn't fill the line: {got}"
 
 
+# a chess fence (n3 #5856): a FEN, and a caption under it, drawn as a board of
+# 64 squares with the FEN's pieces on their squares, the dark squares a grey
+# apart from the light, on the board and on the Penstar; two boards sit side
+# by side; a fence that isn't a position shows as its source, and one inside
+# a longer fence as written
+def chess_board(b, port):
+    fens = ["r1bqkbnr/pppp1ppp/2n5/8/3NP3/8/PPP2PPP/RNBQKB1R b KQkq - 0 4", "rnbqkbnr/ppp2ppp/4p3/3pP3/3P4/8/PPP2PPP/RNBQKBNR b KQkq - 0 3"]
+    want = ["".join("." * int(c) if c.isdigit() else c for c in f.split()[0].replace("/", "")) for f in fens]
+    fence = lambda src: "```chess\n" + src + "\n```"
+    t = request(port, "Show me two openings.")
+    respond(port, t, {"text": "Two openings:\n\n" + fence(fens[0] + "\nThe Scotch") + "\n\n" + fence(fens[1] + "\nThe French Advance") + "\n\n" + fence("rnbqkbnr/pppppppp/8") + "\n\n````\n" + fence(fens[0]) + "\n````"})
+    read = """(sel) => [...document.querySelectorAll(sel + ' figure.chess')].map((f) => {
+      const sq = [...f.querySelectorAll('.board > .sq')], r = f.getBoundingClientRect();
+      const bg = (q) => getComputedStyle(q).backgroundColor;
+      return {n: sq.length, pieces: sq.map((q) => q.querySelector('i')?.dataset.p || '.').join(''), dark: sq.filter((q) => q.classList.contains('dark')).length,
+              shades: [bg(sq[0]), bg(sq[1])], a8dark: sq[0].classList.contains('dark'), caption: f.querySelector('figcaption')?.textContent || '',
+              top: Math.round(r.top), left: Math.round(r.left), w: Math.round(r.width)};
+    })"""
+    pg = page(b, port, f"{t}")
+    got = pg.evaluate(read, f"#nc-{t} .text.md")
+    pre = pg.evaluate(f"[...document.querySelectorAll('#nc-{t} .text.md pre')].map((p) => p.textContent)")
+    pg.close()
+    assert len(got) == 2, f"the card doesn't draw two boards: {got}"
+    for g, w in zip(got, want):
+        assert g["n"] == 64 and g["pieces"] == w, f"a board's squares aren't the FEN's: {g['n']} squares, {g['pieces']} for {w}"
+        assert g["dark"] == 32 and not g["a8dark"] and g["shades"][0] != g["shades"][1], f"the dark squares aren't a grey of their own: {g}"
+    assert got[0]["caption"] == "The Scotch. Black to move." and got[1]["caption"] == "The French Advance. Black to move.", f"the captions say {[g['caption'] for g in got]}"
+    assert got[0]["top"] == got[1]["top"] and got[1]["left"] >= got[0]["left"] + got[0]["w"], f"the two boards aren't side by side: {got}"
+    assert "rnbqkbnr/pppppppp/8" in pre, f"a fence that isn't a position doesn't show as its source: {pre}"
+    assert any(p.startswith("```chess\n" + fens[0]) for p in pre), f"a chess fence inside a longer fence isn't shown as written: {pre}"
+    ctx = b.new_context(user_agent=PENSTAR_UA, viewport={"width": 677, "height": 858})
+    pg = ctx.new_page(); pg.goto(f"http://127.0.0.1:{port}/{t}?p=Infinity"); pg.wait_for_selector("#doc figure.chess")
+    pen = pg.evaluate(read, "#doc")
+    ctx.close()
+    assert [(g["n"], g["pieces"]) for g in pen] == [(64, w) for w in want], f"the Penstar's boards aren't the FENs': {[(g['n'], g['pieces']) for g in pen]}"
+    assert all(g["shades"][0] != g["shades"][1] for g in pen), f"the Penstar's dark squares aren't a grey of their own: {pen}"
+
+
 # a timeline (n3 #2885), as an html clip writes it: each dot at its --t
 # share of its row's track, and a name indented by its --d
 def timeline_draws(b, port):
@@ -3242,7 +3280,7 @@ def pages_draw(b, port):
 CHECKS = {"board.draws": board_draws, "pages.draw": pages_draw, "share.target": share_target, "share.screenshots": share_screenshots, "paisho.ink": paisho_ink, "penstar.fastink": penstar_fastink, "penstar.page": penstar_page, "penstar.count": penstar_count, "penstar.read": penstar_read, "penstar.actions": penstar_actions, "penstar.tables": penstar_tables, "penstar.end": penstar_end, "penstar.new": penstar_new, "penstar.listink": penstar_listink, "penstar.live": penstar_live, "iphone.page": iphone_page, "request.ua": request_ua, "iphone.search": iphone_search, "respond.inflight": respond_inflight, "card.shape": card_shape, 
           "followup.menu": followup_menu, "footer.here": footer_here, "footer.wide": footer_wide, "menu.room": menu_room, "scroll.rules": scroll_rules, "menu.ghost": menu_ghost, "menu.slide": menu_slide, "clear.note": clear_note, "clear.place": clear_place, "clear.fade": clear_fade, "stash.returns": stash_returns, "keys.stash": keys_stash, "tag.filter": tag_filter, "tag.prefix": tag_prefix, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
           "board.idle": board_idle, "board.quiet": board_quiet, "focus.document": focus_document, "focus.inplace": focus_inplace, "focus.still": focus_still, "stack.diff": stack_diff, "tab.focus": tab_focus, "tabs.glide": tabs_glide, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "keys.tag": keys_tag, "add.menu": add_menu, "doc.card": doc_card, "paste.menu": paste_menu, "box.one": box_one, "keys.head": keys_head, "find.fts": find_fts, "find.filter": find_filter, "find.engine": find_engine, "drafts.column": drafts_column, "recent.undo": recent_undo, "engine.inflight": engine_inflight, "find.gone": find_gone, "find.last20": find_last20, "keys.escape": keys_escape, "board.name": board_name, "drop.clip": drop_clip, "bookmark": bookmark, "numbers.made": numbers_made, "rename.doc": rename_doc, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "clip.far": clip_far, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "thread.tab": thread_tab,
-          "doc.title": doc_title, "doc.projected": doc_projected, "live.column": live_column, "live.move": live_move, "row.still": row_still, "view.gap": view_gap, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "clip.still": clip_still, "clip.retype": clip_retype, "design.draws": design_draws, "chart.palette": chart_palette, "board.window": board_window, "board.slide": board_slide, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "treemap.zoom": treemap_zoom, "treemap.links": treemap_links, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "card.html": card_html, "table.typed": table_typed, "start.kept": start_kept, "start.stopped": start_stopped, "start.log": start_log, "real.store": real_store, "real.apart": real_apart}
+          "doc.title": doc_title, "doc.projected": doc_projected, "live.column": live_column, "live.move": live_move, "row.still": row_still, "view.gap": view_gap, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "clip.still": clip_still, "clip.retype": clip_retype, "design.draws": design_draws, "chart.palette": chart_palette, "board.window": board_window, "board.slide": board_slide, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "chess.board": chess_board, "treemap.zoom": treemap_zoom, "treemap.links": treemap_links, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "card.html": card_html, "table.typed": table_typed, "start.kept": start_kept, "start.stopped": start_stopped, "start.log": start_log, "real.store": real_store, "real.apart": real_apart}
 
 
 # What a check's pages do, said to the check as it happens: each key
