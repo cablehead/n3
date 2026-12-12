@@ -3188,7 +3188,7 @@ def pages_draw(b, port):
     # the Penstar's page and the iPhone's page, and prints a FAIL line for
     # each that errors (n3 #3064)
     store = os.path.join(WORK, "draw")
-    out = subprocess.run(["http-nu", "eval", "--datastar", "--store", store, os.path.join(N3, "tests", "draw.nu")], capture_output=True, text=True, timeout=600, cwd=N3)
+    out = subprocess.run([HTTP_NU, "eval", "--datastar", "--store", store, os.path.join(N3, "tests", "draw.nu")], capture_output=True, text=True, timeout=600, cwd=N3)
     said = out.stdout + out.stderr
     assert "drew " in said, f"tests/draw.nu didn't finish: {said.strip()[-300:]}"
     fails = [l.split("FAIL ", 1)[1] for l in said.splitlines() if "FAIL " in l]

@@ -45,6 +45,10 @@ export def settings []: nothing -> record {
   # #5693), where this host has it: N3_GHOSTTY, or local/nu_plugin_ghostty,
   # a link to the plugin's build. Empty where there is none.
   let plugin = $local | path join nu_plugin_ghostty
+  # The http-nu the board and the contract run on: N3_HTTP_NU, or
+  # local/http-nu, a link to a build this host keeps for n3 alone, or the
+  # first on PATH (n3 #5662).
+  let http_nu = $local | path join http-nu
   {
     here: $here
     port: $port
@@ -53,6 +57,7 @@ export def settings []: nothing -> record {
     url: ($env.N3_URL? | default $"($scheme)://127.0.0.1:($port)")
     local: $local
     ghostty: ($env.N3_GHOSTTY? | default (if ($plugin | path exists) { $plugin } else { '' }))
+    http_nu: ($env.N3_HTTP_NU? | default (if ($http_nu | path exists) { $http_nu } else { which http-nu | get 0?.path | default http-nu }))
   }
 }
 
@@ -75,7 +80,6 @@ export def start [] {
   mkdir $s.local
   let log = $s.local | path join server.log
   cd $s.here
-  let http_nu = which http-nu | get 0?.path | default http-nu
   let tls = if ($s.tls | is-empty) { [] } else { [--tls $s.tls] }
   let plugin = if ($s.ghostty | is-empty) { [] } else { [--plugin $s.ghostty] }
   # One log, local/server.log, as JSON lines: every request, with its
@@ -83,7 +87,7 @@ export def start [] {
   # adds to it.
   # The board is told this host's local folder, where it keeps its snapshot
   # and client log. A board started without N3_LOCAL keeps no snapshot.
-  let pid = with-env {N3_LOCAL: $s.local} { detach $log $http_nu --datastar --services --log-format jsonl ...$tls ...$plugin --store $s.store $"127.0.0.1:($s.port)" serve.nu }
+  let pid = with-env {N3_LOCAL: $s.local} { detach $log $s.http_nu --datastar --services --log-format jsonl ...$tls ...$plugin --store $s.store $"127.0.0.1:($s.port)" serve.nu }
   $pid | into string | save -f ($s.local | path join server.pid)
   for _ in 1..60 {
     if (answering $s) { print $"n3 on ($s.url), pid ($pid), log ($log)"; return }
@@ -751,8 +755,9 @@ export def contract [] {
   let work = $s.local | path join contract
   mkdir $work
   rm -f ($work | path join skipped.json)
-  # The boards it starts load the terminal's plugin when this host has it.
-  let passed = try { with-env {N3_GHOSTTY: $s.ghostty} { ^$py -I ($s.here | path join tests contract.py) $s.here $work }; true } catch { false }
+  # The boards it starts run on the board's own http-nu, and load the
+  # terminal's plugin when this host has it.
+  let passed = try { with-env {N3_GHOSTTY: $s.ghostty, HTTP_NU: $s.http_nu} { ^$py -I ($s.here | path join tests contract.py) $s.here $work }; true } catch { false }
   # Only the host's own run tells its board: engine update's, or one in the
   # folder the board runs from. A run in a worktree of its own, a fork's
   # test, only prints its skips, so a test never files a task on the live
@@ -813,7 +818,7 @@ export def update [
     error make {msg: $"($behind) commit\(s\) on GitHub conflict with this host's, in: ($files | str join ', '). Nothing changed here."}
   }
   print $"rebased ($mine) commit\(s\) of this host's onto ($behind) from GitHub; checking the contract"
-  let check = do { cd $wt; with-env {N3_REAL_STORE: $s.store, N3_SKIPPED: ($s.local | path join contract-skipped), N3_GHOSTTY: $s.ghostty} { ^nu -c "use engine.nu; engine contract" } } | complete
+  let check = do { cd $wt; with-env {N3_REAL_STORE: $s.store, N3_SKIPPED: ($s.local | path join contract-skipped), N3_GHOSTTY: $s.ghostty, N3_HTTP_NU: $s.http_nu} { ^nu -c "use engine.nu; engine contract" } } | complete
   if $check.exit_code != 0 {
     # The contract's logs are kept before its worktree goes, so the error's
     # "see <log>" still leads to the log (n3 #4268).
