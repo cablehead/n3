@@ -56,6 +56,15 @@ def thread-cards [b: record, id: string]: nothing -> list {
 # A clip's text: its own on /design's made-up board, else from the store.
 def clip-text [c: record]: nothing -> string { if $c.text? != null { $c.text } else { .cas $c.hash | default "" | into string } }
 
+# A clip as its card on a document's overview (n3 #6080): its first line,
+# a heading's marks taken off, and the words after it as plain text, with no
+# code, tables or markup. The page shows as much of them as the card holds.
+def gist [text: string]: nothing -> record {
+  let plain = {|l| $l | str replace -ra '!?\[([^\]]*)\]\([^)]*\)' '$1' | str replace -ra '[*_`]+' '' | str replace -r '^(#+|>|[-*+]|\d+\.)\s+' '' | str replace -a '&amp;' '&' | str replace -a '&lt;' '<' | str replace -a '&gt;' '>' | str replace -a '&quot;' '"' | str replace -a '&nbsp;' ' ' | str trim }
+  let lines = $text | str replace -ra '(?s)```.*?```' '' | str replace -ra '<[^>]*>' ' ' | lines | each { str trim } | where {|l| $l != "" and not ($l | str starts-with "|") }
+  {head: (do $plain ($lines | get 0? | default "")) words: ($lines | skip 1 | where {|l| not ($l =~ '^#+\s') } | each {|l| do $plain $l } | where {|l| $l != "" } | str join " " | str substring 0..<400)}
+}
+
 # tests/draw.nu draws each page with this (n3 #3064).
 export def shows [b: record, n: any]: nothing -> record {
   let stack = if $n == null { null } else { $b.stacks | get -o $n }
@@ -63,8 +72,9 @@ export def shows [b: record, n: any]: nothing -> record {
   let t = if $card == null { null } else if $card.re == "" { $n } else { $card.re }
   if $stack != null {
     let clips = $stack.clips | each {|i| $b | fold item $i } | compact | each {|c|
+      let text = clip-text $c
       # v, the clip's version, which Ask names (n3 #5893); a card has one
-      {id: $c.id label: "" html: (clip-text $c | view clip-html ($c.type? | default '')) v: ([($c.versions? | default [] | length) 1] | math max)}
+      {id: $c.id label: "" html: ($text | view clip-html ($c.type? | default '')) v: ([($c.versions? | default [] | length) 1] | math max) gist: (gist $text)}
     }
     {read: {kind: stack id: $stack.id name: $stack.name} sections: $clips}
   } else if $t != null {

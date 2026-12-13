@@ -334,9 +334,10 @@ def penstar_headings(b, port):
     pg = ctx.new_page(); pg.goto(f"http://127.0.0.1:{port}/{s}?p=1"); pg.wait_for_selector("#doc .clip")
     pg.wait_for_function("document.getElementById('at').textContent.startsWith('page ')", timeout=5000)
     seen = pg.evaluate(where)
-    assert [c["page"] for c in seen] == [0, 0, 1, 2], f"a heading doesn't start a page, or a clip without one doesn't run on: {seen}"
+    # page 0 is the document's overview (n3 #6080), so its clips start on page 1
+    assert [c["page"] for c in seen] == [1, 1, 2, 3], f"a heading doesn't start a page, or a clip without one doesn't run on: {seen}"
     assert seen[1]["rule"] == "solid" and seen[2]["rule"] == "none" and seen[3]["rule"] == "none", f"the rules between clips are wrong: {seen}"
-    assert pg.inner_text("#at").endswith("of 3"), f"the page bar doesn't count the new pages: {pg.inner_text('#at')}"
+    assert pg.inner_text("#at").endswith("of 4"), f"the page bar doesn't count the new pages: {pg.inner_text('#at')}"
     pg.goto(f"http://127.0.0.1:{port}/{t}?p=1"); pg.wait_for_selector("#doc .clip")
     seen = pg.evaluate(where)
     assert all(c["page"] == 0 for c in seen), f"a thread's card with a heading starts a new page: {seen}"
@@ -4058,6 +4059,48 @@ def penstar_pagebar(b, port):
 
 
 CHECKS["penstar.pagebar"] = penstar_pagebar
+
+
+def penstar_overview(b, port):
+    # a document's first page on the Penstar is its overview: a card for each
+    # clip, its first line, its first words and the page it starts on; a tap
+    # turns there, and with ink about turns nothing (n3 #6080)
+    long = " ".join(["Each sentence of this clip fills the document past a page."] * 30)
+    clips = [json.loads(http(port, "/clips", {"text": f"## Overview clip {i}\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\nThe **words** of clip {i}. {long}"}))["id"] for i in range(5)]
+    s = str(json.loads(http(port, "/stacks", {"name": f"Penstar overview {time.time()}", "clips": clips}))["id"])
+    t = request(port, f"Penstar overview thread {time.time()}")
+    ctx = b.new_context(user_agent=PENSTAR_UA, viewport={"width": 677, "height": 902}); ctx.add_init_script(PAISHO)
+    pg = ctx.new_page(); pg.goto(f"http://127.0.0.1:{port}/{s}")
+    pg.wait_for_function("/^page 1 of \\d+$/.test(document.getElementById('at').textContent) && !!document.querySelector('.overview small')?.textContent", timeout=8000)
+    on = lambda: pg.inner_text("#at")
+    n = int(on().split(" of ")[1])
+    here = "e => { const p = document.getElementById('pages').getBoundingClientRect(); const r = e.getClientRects()[0]; return !!r && r.left >= p.left - 1 && r.left < p.right - 1; }"
+    seen = pg.evaluate(f"""() => {{ const here = {here};
+      return {{cards: [...document.querySelectorAll('.overview a')].map(a => [a.querySelector('b').textContent, a.querySelector('span').textContent, a.querySelector('small').textContent, here(a)]),
+               clips: [...document.querySelectorAll('#doc > .clip')].filter(here).length}}; }}""")
+    assert [c[0] for c in seen["cards"]] == [f"Overview clip {i}" for i in range(5)], f"the overview's cards: {[c[0] for c in seen['cards']]}"
+    for i, c in enumerate(seen["cards"]):
+        assert c[1].startswith(f"The words of clip {i}. Each sentence"), f"card {i} shows {c[1][:60]!r}, not its first words without the table or markup"
+    assert all(c[3] for c in seen["cards"]) and seen["clips"] == 0, f"page 1 isn't the overview alone: cards on it {[c[3] for c in seen['cards']]}, clips on it {seen['clips']}"
+    starts = [int(c[2].removeprefix("page ")) for c in seen["cards"]]
+    assert starts == sorted(starts) and starts[0] == 2 and len(set(starts)) == 5 and starts[-1] <= n, f"the cards name pages {starts} of {n}"
+    for i in (3, 1):
+        pg.click(f".overview li:nth-child({i + 1}) a")
+        until(lambda: on() == f"page {starts[i]} of {n}", f"a tap on card {i} didn't turn to page {starts[i]}: {on()}", timeout=4)
+        assert pg.evaluate(f"({here})(document.getElementById('c-{clips[i]}'))"), f"page {starts[i]} doesn't show where clip {i} starts"
+        assert pg.url.endswith(f"?p={starts[i]}"), f"the address didn't keep page {starts[i]}: {pg.url}"
+        pg.goto(f"http://127.0.0.1:{port}/{s}"); pg.wait_for_function("!!document.querySelector('.overview small')?.textContent", timeout=8000)
+    # with ink about, a tap on a card is ink, and turns nothing
+    pg.click("#fastink"); pg.wait_for_selector("#send", state="visible", timeout=4000)
+    pg.click(".overview li:nth-child(5) a"); pg.wait_for_timeout(400)
+    assert on() == f"page 1 of {n}", f"a tap on a card with Fast ink on turned the page: {on()}"
+    pg.click("#cancel"); pg.wait_for_selector("#fastink", state="visible", timeout=4000)
+    pg.goto(f"http://127.0.0.1:{port}/{t}"); pg.wait_for_selector("#doc")
+    assert pg.query_selector(".overview") is None, "a thread on the Penstar has an overview"
+    ctx.close()
+
+
+CHECKS["penstar.overview"] = penstar_overview
 
 
 def penstar_noselect(b, port):

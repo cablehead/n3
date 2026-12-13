@@ -79,6 +79,18 @@
      day in a plan, starts a new page, and its heading is the rule (n3
      #6280). A clip without one runs on under the clip before. */
   #pages[data-kind="stack"] #doc > .clip + .clip:has(> :is(h1, h2, h3):first-child) { break-before: column; border-top: 0; margin-top: 0; padding-top: 0; }
+  /* A document's first page is its overview (n3 #6080): its name, then a
+     card for each clip, two across and four down, each its first line, as
+     many of its words as the card holds, and the page it starts on. The
+     clips start on the next page. */
+  #doc .overview { break-after: column; }
+  #doc .overview h1 { margin: 0 0 12px; font: 700 28px/1.2 Georgia, serif; }
+  #doc .overview ol { list-style: none; margin: 0 -6px; padding: 0; font-size: 0; orphans: 1; widows: 1; }
+  #doc .overview li { display: inline-block; vertical-align: top; box-sizing: border-box; width: 50%; padding: 6px; break-inside: avoid; }
+  #doc .overview a { display: flex; flex-direction: column; box-sizing: border-box; height: calc((var(--h) - 112px) / 4 - 12px); padding: 12px 14px 8px; border: 2px solid #000; border-radius: 6px; text-decoration: none; }
+  #doc .overview b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; flex: none; font: 700 19px/1.25 system-ui, sans-serif; }
+  #doc .overview span { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; flex: none; margin-top: 6px; font: 16px/22px Georgia, serif; }
+  #doc .overview small { flex: none; align-self: flex-end; margin-top: auto; font: 15px/20px system-ui, sans-serif; }
   #doc h1, #doc h2, #doc h3 { font-family: system-ui, sans-serif; line-height: 1.25; break-after: avoid; }
   #doc img, #doc svg, #doc video { max-width: 100%; max-height: calc(var(--h) - 64px); height: auto; }
   /* A picture sent with a card is a third of the page tall, so it stays on
@@ -265,7 +277,7 @@
 {% else %}
 {% if read %}
 <main id="pages" data-kind="{{ read.kind }}" data-id="{{ read.id }}" data-name="{{ read.name }}">
-  <article id="doc">{% for c in sections %}<section class="clip" id="c-{{ c.id }}"{% if c.v %} data-v="{{ c.v }}"{% endif %}>{% if c.label %}<p class="who">{{ c.label }}</p>{% endif %}{{ c.html | safe }}</section>{% endfor %}<span class="end"></span></article>
+  <article id="doc">{% if read.kind == "stack" %}<nav class="overview" aria-label="its clips"><h1>{{ read.name }}</h1><ol>{% for c in sections %}<li><a href="#c-{{ c.id }}" data-clip="{{ c.id }}"><b>{{ c.gist.head }}</b><span>{{ c.gist.words }}</span><small></small></a></li>{% endfor %}</ol></nav>{% endif %}{% for c in sections %}<section class="clip" id="c-{{ c.id }}"{% if c.v %} data-v="{{ c.v }}"{% endif %}>{% if c.label %}<p class="who">{{ c.label }}</p>{% endif %}{{ c.html | safe }}</section>{% endfor %}<span class="end"></span></article>
 </main>
 {% else %}
 <main id="pages" class="list" data-kind="list">
@@ -507,6 +519,21 @@
         });
       };
       if (im.complete && im.naturalWidth) crop(); else im.addEventListener('load', crop, {once: true});
+    });
+    // A document's overview (n3 #6080): each card names the page its clip
+    // starts on and shows as many lines of its words as it holds, worked out
+    // again whenever the page is sized; a tap turns to that page.
+    const cards = [...doc.querySelectorAll('.overview a')];
+    const start = a => { const d = doc.getBoundingClientRect().left; return Math.floor(((document.getElementById(`c-${a.dataset.clip}`).getClientRects()[0]?.left ?? d) - d) / pg.W); };
+    pg.sized = () => cards.forEach(a => {
+      a.querySelector('small').textContent = `page ${start(a) + 1}`;
+      const cs = getComputedStyle(a), room = a.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - a.querySelector('b').offsetHeight - a.querySelector('small').offsetHeight - 6;
+      a.querySelector('span').style.webkitLineClamp = Math.max(1, Math.floor(room / 22));
+    });
+    doc.addEventListener('click', e => {
+      const a = e.target.closest('.overview a');
+      if (!a || e.defaultPrevented) return;
+      e.preventDefault(); pg.go(start(a));
     });
     pg.layout();
   })();

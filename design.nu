@@ -205,6 +205,7 @@ export const CATALOG = [
   {slug: "penstar-diagram" title: "Penstar diagram" desc: "a diagram in a card on the Penstar draws in the text column, its words small; a tap shows it alone over the page, as large as the page holds it, edge to edge, and a second tap or a turn of the page puts it back."}
   {slug: "penstar-pagebar" title: "Penstar page bar" desc: "across the foot of the Penstar's top bar, a segment for each page, the page shown filled; a tap on a segment jumps to its page. With too many pages for a segment each, the bar is one outline with the page shown marked in it. A page with one page draws no segments."}
   {slug: "penstar-headings" title: "Penstar headings" desc: "a document on the Penstar in pages: each clip after the first that opens with a heading, such as a part of the day in a plan, starts a new page with its heading at the top; a clip that opens without one runs on after the clip before, under a rule. A thread's cards run on as before."}
+  {slug: "penstar-overview" title: "Penstar overview" desc: "a document's first page on the Penstar: its name, then a card for each clip, two across and four down, each its first line, as many of its words as the card holds, and the page it starts on; a tap on a card turns to that page. The clips start on the next page."}
   {slug: "penstar-list-ink" title: "Penstar list ink" desc: "Fast ink on the Penstar's list: where Pai Sho offers it, the list's top bar has Fast ink beside New, and the pen marks up the page of the list shown, which Send files as a new request; while it's on, Send and Cancel stand in its place, and New leaves until the ink is sent or cancelled."}
   {slug: "stack-diff" title: "document diff" desc: "two documents compared, clip by clip: in a changed clip, the words taken out struck through and the words put in marked; a clip in only one of them shown whole, put in or taken out."}
   {slug: "tabs" title: "tabs" desc: "one tab per document shown, with its open threads counted, then one per thread in no document, by its name; the tab of the column you're in is marked on the board."}
@@ -262,6 +263,19 @@ def plan [b: int]: nothing -> list {
     {topic: "n3.clip" meta: {type: "Markdown" text: "## Sunday\n\n- pancakes\n- call the grandparents" at: (ago 10)}}
     {topic: "n3.stack" meta: {name: "The weekend" clips: [($b + 1) ($b + 2) ($b + 3) ($b + 4)] at: (ago 5)}}
   ]
+}
+# A document of five clips, each a heading and a few paragraphs, for the
+# Penstar's overview; one starts with a table, which its card leaves out.
+def moving [b: int]: nothing -> list {
+  let clips = [
+    "## Boxes\n\nForty boxes from the hardware store, the small ones for books so they stay light enough to lift. Each is labelled on two sides with its room, so the movers can read it in a stack.\n\nThe kitchen goes last but one: plates stand on their edges, wrapped in the towels, which saves buying paper. A box of what's needed the first night travels in the car, with the kettle, the sheets and a light bulb.\n\nWhat isn't coming goes to the charity shop on Thursday, which takes furniture if it's booked a week ahead."
+    "## The van\n\nBooked for Saturday from 8 to 2, with two movers. The street needs a parking permit, which the city sends in five working days, so it goes in this week.\n\nThe piano needs a third mover and straps, which the company brings if told by Wednesday. The sofa comes apart at the arms, so the stairs aren't a problem.\n\nThe van takes cash or a card on the day, and a tip for the movers is usual if they finish early."
+    "## Power, water and the internet\n\nPower and water move on Friday. The internet installer comes on Monday morning, so the router stays packed in the last box.\n\nMeter readings at both houses go in on the day, with a photo of each, which settles any argument about the last bill. The boiler at the new house is serviced on the Tuesday after."
+    "## Address changes\n\n| who | done |\n|---|---|\n| the bank | yes |\n| the doctor | no |\n\nThe post office forwards mail for a year once its form is in, which covers anyone missed here.\n\nThe school needs the new address in writing, and the car's papers change online in a few minutes."
+    "## Keys\n\nThe landlord takes the old keys at 3 on Saturday, after the walk-through. The new keys are with the agent until the deposit clears.\n\nA spare set goes to the neighbours, who water the plants when the house is empty."
+  ]
+  $clips | enumerate | each {|e| {topic: "n3.clip" meta: {type: "Markdown" text: $e.item at: (ago (300 - $e.index))}} }
+  | append {topic: "n3.stack" meta: {name: "Moving house" clips: (1..5 | each {|i| $b + $i }) at: (ago 100)}}
 }
 def step-list [labels: list, done: int]: nothing -> list { $labels | enumerate | each {|e| {label: $e.item done: ($e.index < $done)} } }
 
@@ -664,8 +678,12 @@ export def stories [slug: string]: nothing -> list {
       ] }}
     ]
     "penstar-headings" => [
-      {label: "a plan's first page: its first part, and a note with no heading run on under a rule; the next part waits for a page of its own" penstar: {|b| $"/($b + 5)" } page: 1 frames: {|b| plan $b }}
-      {label: "its second page: the next part starts at the top, its heading where the rule would be" penstar: {|b| $"/($b + 5)" } page: 2 frames: {|b| plan $b }}
+      {label: "a plan's first page after its overview: its first part, and a note with no heading run on under a rule; the next part waits for a page of its own" penstar: {|b| $"/($b + 5)" } page: 2 frames: {|b| plan $b }}
+      {label: "the page after: the next part starts at the top, its heading where the rule would be" penstar: {|b| $"/($b + 5)" } page: 3 frames: {|b| plan $b }}
+    ]
+    "penstar-overview" => [
+      {label: "a document opened on its first page: its overview, a card for each of its five clips" penstar: {|b| $"/($b + 6)" } frames: {|b| moving $b }}
+      {label: "the fourth card tapped: the page its clip starts on" penstar: {|b| $"/($b + 6)" } tap: ".overview li:nth-child(4) a" frames: {|b| moving $b }}
     ]
     "penstar-list-ink" => [
       {label: "the list on the Penstar, where Pai Sho offers Fast ink: Fast ink beside New" penstar: {|b| "/" } ink: false frames: {|b| [
