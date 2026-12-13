@@ -75,6 +75,10 @@
 <style id="doc-css">
   #doc { box-sizing: border-box; height: 100%; padding: 32px 48px; column-width: calc(var(--w) - 96px); column-gap: 96px; column-fill: auto; font: 21px/1.55 Georgia, serif; color: #000; background: #fff; }
   #doc .clip + .clip { border-top: 1px solid #000; margin-top: 24px; padding-top: 8px; }
+  /* In a document, a clip that opens with a heading, such as a part of the
+     day in a plan, starts a new page, and its heading is the rule (n3
+     #6280). A clip without one runs on under the clip before. */
+  #pages[data-kind="stack"] #doc > .clip + .clip:has(> :is(h1, h2, h3):first-child) { break-before: column; border-top: 0; margin-top: 0; padding-top: 0; }
   #doc h1, #doc h2, #doc h3 { font-family: system-ui, sans-serif; line-height: 1.25; break-after: avoid; }
   #doc img, #doc svg, #doc video { max-width: 100%; max-height: calc(var(--h) - 64px); height: auto; }
   /* A picture sent with a card is a third of the page tall, so it stays on

@@ -315,6 +315,33 @@ def penstar_tables(b, port):
     ctx.close()
 
 
+def penstar_headings(b, port):
+    # In a document on the Penstar, each clip after the first that opens
+    # with a heading starts a new page, with no rule above it; a clip that
+    # opens without one runs on under the clip before; a thread's cards run
+    # on as before (n3 #6280).
+    texts = ["## Saturday morning\n\n- swim bag\n- towel", "Pack a snack for after the pool.",
+             "## Saturday afternoon\n\n- lunch\n- the park", "## Sunday\n\n- pancakes"]
+    ids = [int(json.loads(http(port, "/clips", {"text": t}))["id"]) for t in texts]
+    s = json.loads(http(port, "/stacks", {"name": "Penstar headings", "clips": ids}))["id"]
+    t = request(port, "Penstar thread with headings")
+    respond(port, t, {"text": "## One\n\nA short card.", "status": "done"})
+    respond(port, t, {"text": "## Two\n\nAnother short card.", "status": "done"})
+    ctx = b.new_context(user_agent=PENSTAR_UA, viewport={"width": 677, "height": 858})
+    where = """() => { const P = document.getElementById('pages').getBoundingClientRect();
+      return [...document.querySelectorAll('#doc > .clip')].map(c => { const r = c.getClientRects()[0];
+        return {page: Math.floor((r.left - P.left + 1) / P.width), rule: getComputedStyle(c).borderTopStyle}; }); }"""
+    pg = ctx.new_page(); pg.goto(f"http://127.0.0.1:{port}/{s}?p=1"); pg.wait_for_selector("#doc .clip")
+    pg.wait_for_function("document.getElementById('at').textContent.startsWith('page ')", timeout=5000)
+    seen = pg.evaluate(where)
+    assert [c["page"] for c in seen] == [0, 0, 1, 2], f"a heading doesn't start a page, or a clip without one doesn't run on: {seen}"
+    assert seen[1]["rule"] == "solid" and seen[2]["rule"] == "none" and seen[3]["rule"] == "none", f"the rules between clips are wrong: {seen}"
+    assert pg.inner_text("#at").endswith("of 3"), f"the page bar doesn't count the new pages: {pg.inner_text('#at')}"
+    pg.goto(f"http://127.0.0.1:{port}/{t}?p=1"); pg.wait_for_selector("#doc .clip")
+    seen = pg.evaluate(where)
+    assert all(c["page"] == 0 for c in seen), f"a thread's card with a heading starts a new page: {seen}"
+    ctx.close()
+
 def penstar_end(b, port):
     # a JSON block early in a thread: its highlighter marks each closing
     # quote with the class "end", which the pager took for the thread's
@@ -3658,7 +3685,7 @@ def pages_draw(b, port):
     assert not fails, f"{len(fails)} pages failed to draw, the first: {fails[0]}"
 
 
-CHECKS = {"board.draws": board_draws, "pages.draw": pages_draw, "share.target": share_target, "share.screenshots": share_screenshots, "paisho.ink": paisho_ink, "penstar.fastink": penstar_fastink, "penstar.page": penstar_page, "penstar.count": penstar_count, "penstar.read": penstar_read, "penstar.actions": penstar_actions, "penstar.tables": penstar_tables, "penstar.end": penstar_end, "penstar.new": penstar_new, "penstar.listink": penstar_listink, "penstar.covers": penstar_covers, "penstar.live": penstar_live, "iphone.page": iphone_page, "request.ua": request_ua, "iphone.search": iphone_search, "iphone.home.rows": iphone_home_rows, "penstar.covers.docs": penstar_covers_docs, "respond.inflight": respond_inflight, "card.shape": card_shape, "penstar.zoom": penstar_zoom,
+CHECKS = {"board.draws": board_draws, "pages.draw": pages_draw, "share.target": share_target, "share.screenshots": share_screenshots, "paisho.ink": paisho_ink, "penstar.fastink": penstar_fastink, "penstar.page": penstar_page, "penstar.count": penstar_count, "penstar.read": penstar_read, "penstar.actions": penstar_actions, "penstar.tables": penstar_tables, "penstar.headings": penstar_headings, "penstar.end": penstar_end, "penstar.new": penstar_new, "penstar.listink": penstar_listink, "penstar.covers": penstar_covers, "penstar.live": penstar_live, "iphone.page": iphone_page, "request.ua": request_ua, "iphone.search": iphone_search, "iphone.home.rows": iphone_home_rows, "penstar.covers.docs": penstar_covers_docs, "respond.inflight": respond_inflight, "card.shape": card_shape, "penstar.zoom": penstar_zoom,
           "followup.menu": followup_menu, "footer.here": footer_here, "footer.wide": footer_wide, "menu.room": menu_room, "scroll.rules": scroll_rules, "menu.ghost": menu_ghost, "menu.slide": menu_slide, "clear.note": clear_note, "clear.place": clear_place, "clear.fade": clear_fade, "activity.returns": activity_returns, "keys.stash": keys_stash, "tag.filter": tag_filter, "tag.prefix": tag_prefix, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
           "board.idle": board_idle, "board.quiet": board_quiet, "focus.document": focus_document, "focus.inplace": focus_inplace, "focus.still": focus_still, "stack.diff": stack_diff, "tab.focus": tab_focus, "tabs.glide": tabs_glide, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "keys.tag": keys_tag, "add.menu": add_menu, "doc.card": doc_card, "paste.menu": paste_menu, "box.one": box_one, "keys.head": keys_head, "find.fts": find_fts, "find.filter": find_filter, "find.engine": find_engine, "drafts.column": drafts_column, "recent.undo": recent_undo, "engine.inflight": engine_inflight, "find.gone": find_gone, "find.last20": find_last20, "keys.escape": keys_escape, "board.name": board_name, "drop.clip": drop_clip, "bookmark": bookmark, "numbers.made": numbers_made, "rename.doc": rename_doc, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "clip.far": clip_far, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "thread.tab": thread_tab,
           "doc.title": doc_title, "doc.projected": doc_projected, "live.column": live_column, "live.move": live_move, "row.still": row_still, "view.gap": view_gap, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "clip.still": clip_still, "clip.retype": clip_retype, "design.draws": design_draws, "chart.palette": chart_palette, "board.window": board_window, "board.slide": board_slide, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "chess.board": chess_board, "chess.moves": chess_moves, "chess.phone": chess_phone, "chess.notes": chess_notes, "treemap.zoom": treemap_zoom, "treemap.links": treemap_links, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "card.html": card_html, "table.typed": table_typed, "start.kept": start_kept, "start.stopped": start_stopped, "start.log": start_log, "real.store": real_store, "real.apart": real_apart}

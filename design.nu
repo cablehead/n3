@@ -204,6 +204,7 @@ export const CATALOG = [
   {slug: "penstar-covers" title: "Penstar covers" desc: "the Penstar's list of threads and documents as covers, nine a page, the newest change first: a thread started in ink shows that page cropped to the ink, filed with it by Send, or cropped as the list draws when it was sent before Send filed one; a typed thread shows its name; a document shows its name on a small pile of sheets; under each, its name and where it stands, or that it is a document, and when it last changed."}
   {slug: "penstar-diagram" title: "Penstar diagram" desc: "a diagram in a card on the Penstar draws in the text column, its words small; a tap shows it alone over the page, as large as the page holds it, edge to edge, and a second tap or a turn of the page puts it back."}
   {slug: "penstar-pagebar" title: "Penstar page bar" desc: "across the foot of the Penstar's top bar, a segment for each page, the page shown filled; a tap on a segment jumps to its page. With too many pages for a segment each, the bar is one outline with the page shown marked in it. A page with one page draws no segments."}
+  {slug: "penstar-headings" title: "Penstar headings" desc: "a document on the Penstar in pages: each clip after the first that opens with a heading, such as a part of the day in a plan, starts a new page with its heading at the top; a clip that opens without one runs on after the clip before, under a rule. A thread's cards run on as before."}
   {slug: "penstar-list-ink" title: "Penstar list ink" desc: "Fast ink on the Penstar's list: where Pai Sho offers it, the list's top bar has Fast ink beside New, and the pen marks up the page of the list shown, which Send files as a new request; while it's on, Send and Cancel stand in its place, and New leaves until the ink is sent or cancelled."}
   {slug: "stack-diff" title: "document diff" desc: "two documents compared, clip by clip: in a changed clip, the words taken out struck through and the words put in marked; a clip in only one of them shown whole, put in or taken out."}
   {slug: "tabs" title: "tabs" desc: "one tab per document shown, with its open threads counted, then one per thread in no document, by its name; the tab of the column you're in is marked on the board."}
@@ -252,6 +253,15 @@ def garden [b: int, months: int]: nothing -> list {
     {topic: "n3.clip" meta: {type: "Markdown" text: $"## ($name)\n\n($beds)" at: (ago (300 - $m))}}
   }
   $clips | append {topic: "n3.stack" meta: {name: "Garden notes" clips: (1..$months | each {|i| $b + $i }) at: (ago 100)}}
+}
+def plan [b: int]: nothing -> list {
+  [
+    {topic: "n3.clip" meta: {type: "Markdown" text: "## Saturday morning\n\n- swim bag\n- towel\n- goggles\n- the library books, due back" at: (ago 40)}}
+    {topic: "n3.clip" meta: {type: "Markdown" text: "Pack a snack for after the pool: fruit, crackers, and water." at: (ago 30)}}
+    {topic: "n3.clip" meta: {type: "Markdown" text: "## Saturday afternoon\n\n| when | what |\n|---|---|\n| 1 pm | lunch |\n| 2 pm | the park |\n| 4 pm | home |" at: (ago 20)}}
+    {topic: "n3.clip" meta: {type: "Markdown" text: "## Sunday\n\n- pancakes\n- call the grandparents" at: (ago 10)}}
+    {topic: "n3.stack" meta: {name: "The weekend" clips: [($b + 1) ($b + 2) ($b + 3) ($b + 4)] at: (ago 5)}}
+  ]
 }
 def step-list [labels: list, done: int]: nothing -> list { $labels | enumerate | each {|e| {label: $e.item done: ($e.index < $done)} } }
 
@@ -652,6 +662,10 @@ export def stories [slug: string]: nothing -> list {
         (resp ($b + 1) "**The hall fixture takes an E12 bulb, up to 40 W.** A 4 W LED candle bulb gives the same light." 35)
         {topic: "n3.title" meta: {task: ($b + 1) name: "Hall fixture bulbs"}}
       ] }}
+    ]
+    "penstar-headings" => [
+      {label: "a plan's first page: its first part, and a note with no heading run on under a rule; the next part waits for a page of its own" penstar: {|b| $"/($b + 5)" } page: 1 frames: {|b| plan $b }}
+      {label: "its second page: the next part starts at the top, its heading where the rule would be" penstar: {|b| $"/($b + 5)" } page: 2 frames: {|b| plan $b }}
     ]
     "penstar-list-ink" => [
       {label: "the list on the Penstar, where Pai Sho offers Fast ink: Fast ink beside New" penstar: {|b| "/" } ink: false frames: {|b| [
