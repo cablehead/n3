@@ -385,7 +385,7 @@ def phrase-cells []: string -> list<record<n: int, cell: string>> {
 def card-breaks []: string -> list<string> {
   let text = $in
   if ($text | str trim | is-empty) { return ["empty: a card needs text"] }
-  [($text | lint-prose) ($text | lint-tables) ($text | diagrams | each {|d| $d | lint-diagram } | flatten) ($text | lint-pr)] | flatten
+  [($text | lint-prose) ($text | lint-tables) ($text | diagrams | each {|d| $d | lint-diagram } | flatten) ($text | lint-pr) ($text | lint-moves)] | flatten
 }
 
 # prose: whole sentences that say the thing, in plain ASCII
@@ -443,6 +443,20 @@ def lint-pr []: string -> list<string> {
       [$"pr: line ($l.index + 1): ($state)'s badge is <span class=\"badge ($want.class)\">($want.say)</span>, not one of class ($badges.0.c) saying \"($badges.0.t)\""]
     } else { [] }
   } | flatten
+}
+
+# a link to a move, [7.Bxe4](#7.Bxe4): it names a move of one of the card's
+# games, which the board steps to (view.nu move-links, n3 #6202). The games
+# are read by a nu of their own, as engine update would shadow the update
+# chess.nu uses.
+def lint-moves []: string -> list<string> {
+  let text = $in
+  let links = $text | lines | enumerate | each {|l| $l.item | parse --regex '\]\(#(?<t>\d+\.[^)\s]*)\)' | each {|m| {n: ($l.index + 1) t: $m.t} } } | flatten
+  if ($links | is-empty) { return [] }
+  let read = $"use ($here | path join chess.nu); $in | from json | each {|d| chess fence $d | get -o names | default [] } | flatten | to json"
+  let names = $text | parse --regex '(?ms)^```chess\n(?<d>.*?)\n```$' | get d | to json | ^$nu.current-exe --no-config-file --stdin -c $read | from json
+  $links | where {|k| (($k.t | url decode | str replace -a -r '\s+' '' | str replace -r '[+#!?]+$' '') not-in $names) }
+  | each {|k| $"move-link: line ($k.n): #($k.t) names no move of a game in this card, so the link goes nowhere" }
 }
 
 def diagrams []: string -> list<record<n: int, src: string>> {

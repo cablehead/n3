@@ -3385,6 +3385,73 @@ def chess_phone(b, port):
     assert abs(game["w"] - pos["w"]) <= 1, f"on the board a game isn't the size of a position: {game['w']:.0f} and {pos['w']:.0f}"
 
 
+# a game's comments, and links to its moves (n3 #6202): a comment in braces
+# after a move shows under the board while that move's position does, after
+# the move's name, and the move is underlined in the list; every comment has
+# one place, so Back and Forward stay put. A link in the card's text naming a
+# move ([3...d5](#3...d5)) steps the nearest game above it that has the move,
+# or else the nearest below, brings its board into view and shows its
+# comment, on the board, the iPhone and the Penstar, where it turns to the
+# board's page, and while Fast ink is on is ink; a link naming no move is
+# left as it was.
+def chess_notes(b, port):
+    petrov = "1.e4 e5 2.Nf3 Nf6 {The Petrov.} 3.Nc3 d5 {Rare, about 1 game in 20.} 4.exd5 Nxd5"
+    filler = "\n\n".join(f"Paragraph {k}, so the card runs on past its first game." for k in range(14))
+    t = request(port, "Show me a game with comments.")
+    respond(port, t, {"text": f"Before the games, [3...d5](#3...d5) is a link to the first.\n\n```chess\n{petrov}\nThe Petrov\n```\n\n{filler}\n\n```chess\n1.e4 e5 2.Nf3 Nc6 3.Bb5 a6\nThe Spanish\n```\n\n"
+                                "| move | why |\n|---|---|\n| [2...Nf6](#2...Nf6) | the opening |\n| [3...d5](#3...d5) | out of book |\n| [1.e4](#1.e4) | the second game |\n| [9.Qh5](#9.Qh5) | no such move |", "status": "done"})
+    read = """(g) => { const bd = g.querySelector('.board:not([hidden])'), r = bd.getBoundingClientRect(), mid = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return {i: [...g.querySelectorAll('.board')].indexOf(bd), on: [...g.querySelectorAll('.notes > p')].filter((p) => getComputedStyle(p).visibility === 'visible').map((p) => p.textContent),
+              current: [...g.querySelectorAll('[aria-current]')].map((m) => m.textContent), noted: [...g.querySelectorAll('[data-noted]')].map((m) => m.textContent),
+              step: Math.round(g.querySelector('.step').getBoundingClientRect().top - r.bottom), seen: !!mid && bd.contains(mid), hash: location.hash,
+              at: [Math.round(r.top), Math.round(r.bottom), innerHeight], over: mid ? (mid.id || mid.className || mid.nodeName) : null}; }"""
+    def walk(pg, games, links, where, seen=True):
+        g0, g1 = games.nth(0), games.nth(1)
+        r = g0.evaluate(read)
+        assert r["i"] == 8 and r["on"] == ["4...Nxd5"] and r["noted"] == ["Nf6", "d5"], f"{where}: the game doesn't open on its last move, named under the board, with its commented moves marked: {r}"
+        step = r["step"]
+        assert [links.nth(k).get_attribute("data-game") for k in range(4)] == ["0", "0", "0", "1"] and links.nth(4).get_attribute("data-move-ply") is None, \
+            f"{where}: the links don't each name the nearest game with their move: {[links.nth(k).get_attribute('data-game') for k in range(5)]}"
+        for k, game, i, note, move in [(2, g0, 6, "3...d5 Rare, about 1 game in 20.", "d5"), (3, g1, 1, "", "1.e4"), (1, g0, 4, "2...Nf6 The Petrov.", "Nf6"), (0, g0, 6, "3...d5 Rare, about 1 game in 20.", "d5")]:
+            links.nth(k).click()
+            try: r = until(lambda: (lambda r: r if r["i"] == i and (r["seen"] or not seen) else None)(game.evaluate(read)), "")
+            except AssertionError: r = game.evaluate(read)
+            assert r["i"] == i and r["current"] == [move] and r["hash"] == "", f"{where}: link {k} didn't step its game to {move}: {r}"
+            assert r["seen"] or not seen, f"{where}: link {k} didn't bring the board into view: {r}"
+            if note: assert r["on"] == [note] and r["step"] == step, f"{where}: link {k} didn't show its comment in its place: {r}, Back and Forward were {step} under the board"
+        assert g1.evaluate(read)["i"] == 1, f"{where}: a link stepped the wrong game"
+        g0.locator(".back").click()
+        r = g0.evaluate(read)
+        assert r["i"] == 5 and r["on"] == ["3.Nc3"] and r["step"] == step, f"{where}: Back after a link doesn't show the move before, named, with Back and Forward in place: {r}"
+    pg = page(b, port, f"{t}")
+    errors = []; pg.on("pageerror", lambda e: errors.append(str(e)))
+    walk(pg, pg.locator(f"#nc-{t} chess-moves"), pg.locator(f"#nc-{t} a[href^='#']"), "the board")
+    pg.close()
+    assert not errors, errors
+    ctx = b.new_context(user_agent=IPHONE_UA, viewport={"width": 393, "height": 852})
+    pg = ctx.new_page(); pg.goto(f"http://127.0.0.1:{port}/{t}"); pg.wait_for_selector("#thread chess-moves"); pg.wait_for_timeout(500)
+    walk(pg, pg.locator("#thread chess-moves"), pg.locator("#thread a[href^='#']"), "the iPhone")
+    ctx.close()
+    ctx = b.new_context(user_agent=PENSTAR_UA, viewport={"width": 677, "height": 858}); ctx.add_init_script(PAISHO)
+    pg = ctx.new_page(); pg.goto(f"http://127.0.0.1:{port}/{t}"); pg.wait_for_selector("#doc chess-moves"); pg.wait_for_timeout(500)
+    at = lambda: pg.inner_text("#at")
+    games, links = pg.locator("#doc chess-moves"), pg.locator("#doc a[href^='#']")
+    assert at().startswith("page 1 of ") and not at().endswith(" 1"), f"the card isn't in pages on the Penstar: {at()}"
+    last = int(at().split(" of ")[1])
+    for _ in range(last): pg.keyboard.press("PageDown")
+    assert at() == f"page {last} of {last}", f"the page keys didn't turn to the last page: {at()}"
+    links.nth(2).click()
+    until(lambda: at() == "page 1 of " + str(last), f"a link to a move didn't turn to its board's page: {at()}")
+    r = games.nth(0).evaluate(read)
+    assert r["i"] == 6 and r["on"] == ["3...d5 Rare, about 1 game in 20."] and r["seen"], f"the Penstar: the link didn't step the game and show it: {r}"
+    games.nth(0).locator("[data-ply='8']").click()
+    for _ in range(last): pg.keyboard.press("PageDown")
+    pg.click("#fastink"); pg.wait_for_selector("#send", state="visible", timeout=4000)
+    links.nth(2).click()
+    assert games.nth(0).evaluate(read)["i"] == 8 and at() == f"page {last} of {last}", "the Penstar: a tap on a link while Fast ink is on wasn't ink"
+    ctx.close()
+
+
 # a chess fence (n3 #5856): a FEN, and a caption under it, drawn as a board of
 # 64 squares with the FEN's pieces on their squares, the dark squares a grey
 # apart from the light, on the board and on the Penstar; two boards sit side
@@ -3594,7 +3661,7 @@ def pages_draw(b, port):
 CHECKS = {"board.draws": board_draws, "pages.draw": pages_draw, "share.target": share_target, "share.screenshots": share_screenshots, "paisho.ink": paisho_ink, "penstar.fastink": penstar_fastink, "penstar.page": penstar_page, "penstar.count": penstar_count, "penstar.read": penstar_read, "penstar.actions": penstar_actions, "penstar.tables": penstar_tables, "penstar.end": penstar_end, "penstar.new": penstar_new, "penstar.listink": penstar_listink, "penstar.covers": penstar_covers, "penstar.live": penstar_live, "iphone.page": iphone_page, "request.ua": request_ua, "iphone.search": iphone_search, "iphone.home.rows": iphone_home_rows, "penstar.covers.docs": penstar_covers_docs, "respond.inflight": respond_inflight, "card.shape": card_shape, "penstar.zoom": penstar_zoom,
           "followup.menu": followup_menu, "footer.here": footer_here, "footer.wide": footer_wide, "menu.room": menu_room, "scroll.rules": scroll_rules, "menu.ghost": menu_ghost, "menu.slide": menu_slide, "clear.note": clear_note, "clear.place": clear_place, "clear.fade": clear_fade, "activity.returns": activity_returns, "keys.stash": keys_stash, "tag.filter": tag_filter, "tag.prefix": tag_prefix, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
           "board.idle": board_idle, "board.quiet": board_quiet, "focus.document": focus_document, "focus.inplace": focus_inplace, "focus.still": focus_still, "stack.diff": stack_diff, "tab.focus": tab_focus, "tabs.glide": tabs_glide, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "keys.tag": keys_tag, "add.menu": add_menu, "doc.card": doc_card, "paste.menu": paste_menu, "box.one": box_one, "keys.head": keys_head, "find.fts": find_fts, "find.filter": find_filter, "find.engine": find_engine, "drafts.column": drafts_column, "recent.undo": recent_undo, "engine.inflight": engine_inflight, "find.gone": find_gone, "find.last20": find_last20, "keys.escape": keys_escape, "board.name": board_name, "drop.clip": drop_clip, "bookmark": bookmark, "numbers.made": numbers_made, "rename.doc": rename_doc, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "clip.far": clip_far, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "thread.tab": thread_tab,
-          "doc.title": doc_title, "doc.projected": doc_projected, "live.column": live_column, "live.move": live_move, "row.still": row_still, "view.gap": view_gap, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "clip.still": clip_still, "clip.retype": clip_retype, "design.draws": design_draws, "chart.palette": chart_palette, "board.window": board_window, "board.slide": board_slide, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "chess.board": chess_board, "chess.moves": chess_moves, "chess.phone": chess_phone, "treemap.zoom": treemap_zoom, "treemap.links": treemap_links, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "card.html": card_html, "table.typed": table_typed, "start.kept": start_kept, "start.stopped": start_stopped, "start.log": start_log, "real.store": real_store, "real.apart": real_apart}
+          "doc.title": doc_title, "doc.projected": doc_projected, "live.column": live_column, "live.move": live_move, "row.still": row_still, "view.gap": view_gap, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "clip.still": clip_still, "clip.retype": clip_retype, "design.draws": design_draws, "chart.palette": chart_palette, "board.window": board_window, "board.slide": board_slide, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "chess.board": chess_board, "chess.moves": chess_moves, "chess.phone": chess_phone, "chess.notes": chess_notes, "treemap.zoom": treemap_zoom, "treemap.links": treemap_links, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "card.html": card_html, "table.typed": table_typed, "start.kept": start_kept, "start.stopped": start_stopped, "start.log": start_log, "real.store": real_store, "real.apart": real_apart}
 
 
 # What a check's pages do, said to the check as it happens: each key

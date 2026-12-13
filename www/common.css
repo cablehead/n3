@@ -416,6 +416,14 @@ figure.chess .step button:disabled { color: var(--neutral-1-dim); border-style: 
 figure.chess .moves { display: flex; flex-wrap: wrap; margin-inline-start: calc(var(--size--2) / -2); }
 figure.chess .moves button { font: inherit; color: inherit; background: none; border: 0; padding: 0 calc(var(--size--2) / 2); border-radius: var(--size--2); cursor: pointer; }
 figure.chess .moves button[aria-current] { background: var(--neutral-12); color: var(--neutral-1); }
+/* A game with comments (n3 #6202) names the move shown under its board,
+   with its comment if it has one. Every position's line shares one cell, so
+   the place keeps the tallest one's height and stepping never moves Back
+   and Forward. A move with a comment is underlined, dotted, in the list. */
+figure.chess .notes { display: grid; }
+figure.chess .notes > p { grid-area: 1 / 1; margin: 0; font-size: var(--font-size--1); visibility: hidden; }
+figure.chess .notes > p[data-shown] { visibility: visible; }
+figure.chess .moves button[data-noted] { text-decoration: underline dotted; text-underline-offset: var(--border-width-2); }
 .badge.st-info { background: var(--info-7); color: var(--info-7-on); }
 .badge.st-ok { background: var(--ok-7); color: var(--ok-7-on); }
 .badge.st-warn { background: var(--warn-7); color: var(--warn-7-on); }

@@ -92,7 +92,7 @@
   #doc .who { font: 700 16px/1.4 system-ui, sans-serif; margin: 0 0 4px; }
   #doc .steps { list-style: none; padding: 0; font-size: 18px; }
   #doc .choices { font-size: 18px; }
-  /* A chess position (view.nu chess-html), black on white: the dark squares
+  /* A chess position (view.nu chess-game), black on white: the dark squares
      a grey far from white, a white piece in its outline, a black one solid.
      Two sit side by side on a page. */
   #doc figure.chess { display: inline-block; vertical-align: top; width: min-content; margin: 16px 24px 16px 0; }
@@ -120,6 +120,13 @@
   #doc figure.chess .moves { display: flex; flex-wrap: wrap; margin-left: -6px; }
   #doc figure.chess .moves button { font: inherit; color: #000; background: #fff; border: 0; padding: 2px 6px; }
   #doc figure.chess .moves button[aria-current] { color: #fff; background: #000; }
+  /* The move shown and its comment, in one place under the board that
+     keeps the tallest one's height (n3 #6202); a move with a comment is
+     underlined, dotted. */
+  #doc figure.chess .notes { display: grid; margin-top: 8px; font: 17px/1.4 system-ui, sans-serif; }
+  #doc figure.chess .notes > p { grid-area: 1 / 1; margin: 0; visibility: hidden; }
+  #doc figure.chess .notes > p[data-shown] { visibility: visible; }
+  #doc figure.chess .moves button[data-noted] { text-decoration: underline dotted; text-underline-offset: 3px; }
 </style>
 </head>
 <body data-after="{{ after }}">
@@ -339,6 +346,13 @@
       const copy = svg.cloneNode(true); copy.removeAttribute('width'); copy.removeAttribute('height');
       zoomed.append(copy); pages.append(zoomed);
       zoomed.addEventListener('click', ev => { if (!ev.defaultPrevented && !inked()) unzoom(); });
+    });
+    // A link to a move of a game (www/chess.js) steps the game, and here
+    // turns to the page its board is on, as the flow doesn't scroll (n3
+    // #6202).
+    doc.addEventListener('n3-reveal', e => {
+      e.preventDefault();
+      pg.go(Math.floor((e.target.getBoundingClientRect().left - doc.getBoundingClientRect().left) / pg.W));
     });
     // Ask, first in the bar a long press on text brings up in Pai Sho (0.27
     // and up, as the manifest names ask), hands the page the words selected

@@ -157,6 +157,23 @@ const CHESS_GAME = "The Scotch, move by move:
 1.e4 e5 2.Nf3 Nc6 3.d4 exd4 4.Nxd4
 ```"
 
+const CHESS_NOTES = "Petrov's Defence, with a comment on each move that mattered:
+
+```chess
+1.e4 e5 2.Nf3 Nf6 {Petrov's Defence: Black answers the attack on e5 with one on e4.} 3.Nc3 d5 {A rare reply between club players, about 1 game in 20.} 4.exd5 Nxd5
+```
+
+| move | why |
+|---|---|
+| [2...Nf6](#2...Nf6) | the opening |
+| [3...d5](#3...d5) | out of book |"
+
+# A story's link to a move clicked, the nth in its card, once chess.js has
+# defined the game's element.
+def chess-link [n: int]: nothing -> string {
+  "<script>(() => { const s = document.currentScript.closest('.story'); customElements.whenDefined('chess-moves').then(() => s.querySelectorAll('a[data-move-ply]')[N].click()); })();</script>" | str replace "N" ($n | into string)
+}
+
 # A story's game stepped to position i once chess.js has defined its element.
 def chess-at [i: int]: nothing -> string {
   "<script>(() => { const s = document.currentScript.closest('.story'); customElements.whenDefined('chess-moves').then(() => s.querySelector('chess-moves').show(I)); })();</script>" | str replace "I" ($i | into string)
@@ -168,7 +185,7 @@ export const CATALOG = [
   {slug: "finished" title: "finished" desc: "a task with nothing left: the answer, and the task's follow up, clear and sleep; or settled, each tangent closed or open in a linked thread."}
   {slug: "snoozed" title: "snoozed" desc: "a task waiting on something outside (CI, a release, a time), quiet until it moves."}
   {slug: "stashed" title: "stashed" desc: "a thread put away until something ends it: a time (Sleep), or another thread finishing; its column says which."}
-  {slug: "markdown" title: "markdown" desc: "everything a card can say: headings, lists, links, code, a table, a quote, a diagram, a chess position and a game you step through; a click on a table's header sorts it."}
+  {slug: "markdown" title: "markdown" desc: "everything a card can say: headings, lists, links, code, a table, a quote, a diagram, a chess position, and a game you step through, with comments on its moves and links to them; a click on a table's header sorts it."}
   {slug: "pr-card" title: "pr card" desc: "a pull request's document: its status clip, with one badge for its state and its lines added and removed, then a treemap of its new lines by file, each box a link to that file's diff."}
   {slug: "document" title: "document" desc: "a stack: a column of clips, each edited in place, with its tags."}
   {slug: "clear" title: "clear" desc: "Clear on a column: it fades at once, then the server's update removes it and the next column glides into its place. With the live stream down, no update comes, and it pulses where it stood. The footer under the column you're on says what was cleared, with Undo beside Actions, for five seconds."}
@@ -362,6 +379,24 @@ export def stories [slug: string]: nothing -> list {
         (req "Show me the Scotch move by move." 8)
         (resp ($b + 1) $CHESS_GAME 6)
         {topic: "n3.title" meta: {task: ($b + 1) name: "The Scotch"}}
+      ] }}
+      {label: "a game with comments: a move with one is underlined, dotted, in the list, and its comment shows under the board while its position does; a move named in the card's text is a link to that point in the game" frames: {|b| [
+        (req "Show me the Petrov with comments." 8)
+        (resp ($b + 1) $CHESS_NOTES 6)
+      ] }}
+      {label: "the same game after a tap on 3...d5 in the table: the game steps to it and shows its comment, in the place every comment shares, so Back and Forward stay put" after: (chess-link 1) frames: {|b| [
+        (req "Show me the Petrov with comments." 8)
+        (resp ($b + 1) $CHESS_NOTES 6)
+      ] }}
+      {label: "a game with comments on the Penstar: a tap on a move in the text turns to the page its board is on" penstar: {|b| $"/($b + 1)" } frames: {|b| [
+        (req "Show me the Petrov with comments." 8)
+        (resp ($b + 1) $CHESS_NOTES 6)
+        {topic: "n3.title" meta: {task: ($b + 1) name: "The Petrov"}}
+      ] }}
+      {label: "a game with comments on the iPhone" phone: {|b| $b + 1} frames: {|b| [
+        (req "Show me the Petrov with comments." 8)
+        (resp ($b + 1) $CHESS_NOTES 6)
+        {topic: "n3.title" meta: {task: ($b + 1) name: "The Petrov"}}
       ] }}
       {label: "a game with a move that can't be played shows the fence as its source" frames: {|b| [
         (req "Draw this game." 5)

@@ -47,14 +47,15 @@ def diff-html [d: string]: nothing -> string {
   $"<figure class=\"diff\"><figcaption><span class=\"added\">+($ks | where $it == added | length)</span> <span class=\"removed\">&minus;($ks | where $it == removed | length)</span></figcaption><pre><code>($body)</code></pre></figure>"
 }
 
-# A ```chess fence (n3 #5856) draws a board. Its first line may be a
-# position as FEN. A line that starts with a move number is moves, in SAN,
-# played from that position or from the start; any other line is the
-# caption. A fence of moves draws every position of the game, the last one
-# shown, and its Back, Forward and moves step through them (www/chess.js).
-# The pieces are the chess glyphs, each with U+FE0E so no browser draws a
-# pawn as an emoji. A fence that isn't a position, or holds a move that
-# can't be played, shows as its source.
+# A ```chess fence (n3 #5856) draws a board, read by chess fence: a
+# position, or a game played from it or from the start. A game draws every
+# position, the last one shown, and its Back, Forward and moves step through
+# them (www/chess.js). A comment in braces after a move, as PGN writes one,
+# shows under the board while that move's position does, after the move's
+# name, and its move is marked in the list (n3 #6202). The pieces are the
+# chess glyphs, each with U+FE0E so no browser draws a pawn as an emoji. A
+# fence that isn't a position, or holds a move that can't be played, shows
+# as its source.
 const CHESS_GLYPHS = {K: "♔" Q: "♕" R: "♖" B: "♗" N: "♘" P: "♙" k: "♚" q: "♛" r: "♜" b: "♝" n: "♞" p: "♟"}
 def board-html [s: record, --hidden]: nothing -> string {
   let squares = 0..7 | each {|r|
@@ -69,31 +70,63 @@ def board-html [s: record, --hidden]: nothing -> string {
   let label = $"(chess fen $s | split row ' ' | first), (if $s.turn == 'w' { 'White' } else { 'Black' }) to move"
   $"<div class=\"board\"(if $hidden { ' hidden' } else { '' }) role=\"img\" aria-label=\"($label | esc-html)\">($squares | str join '')<b></b>($files)</div>"
 }
-def chess-html [src: string]: nothing -> string {
-  let source = $"<pre>($src | esc-html)</pre>"
-  let lines = $src | lines | each { str trim } | where $it != ""
-  let first = chess read ($lines | get 0? | default "")
-  let rest = if $first == null { $lines } else { $lines | skip 1 }
-  let moves = $rest | where $it =~ '^\d+\.'
-  let caption = $rest | where $it !~ '^\d+\.' | str join " " | if $in == "" or $in =~ '[.!?:]$' { $in } else { $in + "." } | esc-html
-  if ($moves | is-empty) {
-    if $first == null { return $source }
-    return $"<figure class=\"chess\">(board-html $first)(if $caption == '' { '' } else { $'<figcaption>($caption)</figcaption>' })</figure>"
+# A fence drawn, with the name of each of its moves (chess move-name), the
+# first move's first, for the links in its card to find (md-html). `game` is
+# its index among the card's fences.
+def chess-game [src: string, game: int]: nothing -> record<html: string, names: list<string>> {
+  let f = chess fence $src
+  if $f == null { return {html: $"<pre>($src | esc-html)</pre>" names: []} }
+  let caption = $f.caption | if $in == "" or $in =~ '[.!?:]$' { $in } else { $in + "." } | esc-html
+  if ($f.sans | is-empty) {
+    return {html: $"<figure class=\"chess\">(board-html $f.positions.0)(if $caption == '' { '' } else { $'<figcaption>($caption)</figcaption>' })</figure>" names: []}
   }
-  let sans = chess sans ($moves | str join " ")
-  let game = chess play ($first | default (chess read $chess.START)) $sans
-  if $game.positions == null or ($sans | is-empty) { return $source }
+  let sans = $f.sans
   let n = $sans | length
-  let boards = $game.positions | enumerate | each {|e| board-html $e.item --hidden=($e.index != $n) } | str join ""
+  let notes = $f.notes
+  let noted = $notes | get ply
+  let boards = $f.positions | enumerate | each {|e| board-html $e.item --hidden=($e.index != $n) } | str join ""
   # Each move is a button, numbered as a game is written: 1.e4 e5 2.Nf3, or
   # 4...Nf6 for a game that starts with black's move.
   let plies = $sans | enumerate | each {|e|
-    let before = $game.positions | get $e.index
+    let before = $f.positions | get $e.index
     let num = if $before.turn == "w" { $"($before.full)." } else if $e.index == 0 { $"($before.full)..." } else { "" }
-    $"<button type=\"button\" data-ply=\"($e.index + 1)\"(if $e.index + 1 == $n { ' aria-current="step"' } else { '' })>($num)($e.item | esc-html)</button>"
+    $"<button type=\"button\" data-ply=\"($e.index + 1)\"(if ($e.index + 1) in $noted { ' data-noted' } else { '' })(if $e.index + 1 == $n { ' aria-current="step"' } else { '' })>($num)($e.item | esc-html)</button>"
   } | str join " "
+  # A game with comments names the move shown under its board, with that
+  # move's comment if it has one. Every position's line sits in one place,
+  # which keeps the tallest one's height, so stepping through never moves
+  # Back and Forward, or a Penstar page's flow.
+  let said = if ($notes | is-empty) { "" } else {
+    let ps = 0..$n | each {|i|
+      let name = if $i == 0 { "Start" } else {
+        let before = $f.positions | get ($i - 1)
+        $"($before.full)(if $before.turn == 'w' { '.' } else { '...' })($sans | get ($i - 1))"
+      }
+      let c = $notes | where ply == $i | get 0?.text
+      $"<p data-note-ply=\"($i)\"(if $i == $n { ' data-shown' } else { '' })><b>($name | esc-html)</b>(if $c == null { '' } else { ' ' + ($c | esc-html) })</p>"
+    } | str join ""
+    $"<div class=\"notes\" aria-live=\"polite\">($ps)</div>"
+  }
   let step = "<div class=\"step\"><button type=\"button\" class=\"back\">Back</button><button type=\"button\" class=\"fwd\" disabled>Forward</button></div>"
-  $"<chess-moves data-ignore-morph><figure class=\"chess\">($boards)($step)<figcaption>(if $caption == '' { '' } else { $caption + ' ' })<span class=\"moves\"><button type=\"button\" data-ply=\"0\">Start</button> ($plies)</span></figcaption></figure></chess-moves>"
+  let start = $"<button type=\"button\" data-ply=\"0\"(if 0 in $noted { ' data-noted' } else { '' })>Start</button>"
+  {html: $"<chess-moves data-game=\"($game)\" data-ignore-morph><figure class=\"chess\">($boards)($said)($step)<figcaption>(if $caption == '' { '' } else { $caption + ' ' })<span class=\"moves\">($start) ($plies)</span></figcaption></figure></chess-moves>" names: $f.names}
+}
+
+# A link in a card's text whose target names a move, [7.Bxe4](#7.Bxe4) or
+# [23...Kb7](#23...Kb7), steps a game of the same card to it (www/chess.js):
+# the nearest game above the link with that move, or else the nearest below.
+# It is marked with the game and the move's ply; a link naming no move of
+# the card's games stays as written. `parts` is the card's HTML cut at its
+# fences, so part i comes before game i (n3 #6202).
+def move-links [parts: list<string>, games: list<record>]: nothing -> list<string> {
+  $parts | enumerate | each {|p|
+    let order = ($games | enumerate | where index < $p.index | get index | reverse) ++ ($games | enumerate | where index >= $p.index | get index)
+    $p.item | parse --regex 'href="#(?<t>\d+\.[^"]*)"' | get t | uniq | reduce --fold $p.item {|t, html|
+      let name = chess name-of ($t | url decode)
+      let hit = $order | each {|g| {g: $g ply: (($games | get $g).names | enumerate | where item == $name | get 0?.index)} } | where ply != null | get 0?
+      if $hit == null { $html } else { $html | str replace -a $'href="#($t)"' $'href="#($t)" data-game="($hit.g)" data-move-ply="($hit.ply + 1)"' }
+    }
+  }
 }
 
 # A clip may hold HTML of its own (--trusted), since only the person and the
@@ -113,7 +146,13 @@ def md-html [--trusted]: string -> string {
   let src = $kept | enumerate | reduce --fold $src {|k, acc| $acc | str replace $"N3KEEP($k.index)K" $k.item }
   let html = $src | md-mermaid $trusted
   let html = $diffs | enumerate | reduce --fold $html {|d, acc| $acc | str replace $"<p>N3DIFF($d.index)</p>" (diff-html $d.item) }
-  let html = $boards | enumerate | reduce --fold $html {|d, acc| $acc | str replace $"<p>N3CHESS($d.index)</p>" (chess-html $d.item) }
+  let games = $boards | enumerate | each {|d| chess-game $d.item $d.index }
+  let cut = $html | split row -r '<p>N3CHESS\d+</p>'
+  let html = if ($games | is-empty) { $html } else if ($cut | length) != ($games | length) + 1 {
+    $games | enumerate | reduce --fold $html {|g, acc| $acc | str replace $"<p>N3CHESS($g.index)</p>" $g.item.html }
+  } else {
+    move-links $cut $games | enumerate | each {|p| $p.item + ($games | get -o $p.index | get -o html | default "") } | str join ""
+  }
   # A picture whose file is a video plays where it sits, with a link to
   # download it (n3 #1133).
   $html | str replace -a -r '(?:<p>)?<img src="([^"]+\.(?:mp4|webm|mov))"[^>]*>(?:</p>)?' (video-html '$1')

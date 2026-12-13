@@ -1,4 +1,4 @@
-# Chess positions for a card's chess fence (view.nu chess-html, n3 #5856): a
+# Chess positions for a card's chess fence (view.nu chess-game, n3 #5856): a
 # FEN read into a position, and moves in SAN played on it, each checked as a
 # legal move. A board is 64 squares, a8 first and h1 last, each "" or a piece
 # as FEN writes it: K Q R B N P for white, k q r b n p for black.
@@ -184,6 +184,43 @@ export def sans [text: string]: nothing -> list<string> {
   | split row -r '\s+' | where {|w| $w != "" and $w not-in ["1-0" "0-1" "1/2-1/2" "*"] }
 }
 
+# The comments in a move list, PGN's, in braces, each with the ply it
+# follows: 1 for a comment after the first move, 0 for one before any move
+# (n3 #6202). Two comments after one move are one, in turn. A ply counts the
+# words `sans` keeps.
+export def notes [text: string]: nothing -> list<record<ply: int, text: string>> {
+  $text | parse --regex '(?<c>\{[^}]*\})|(?<w>[^\s{}]+)'
+  | reduce --fold {ply: 0, out: []} {|t, acc|
+    if $t.c != null {
+      let said = $t.c | str substring 1..<(($t.c | str length) - 1) | str trim | str replace -a -r '\s+' ' '
+      if $said == "" { return $acc }
+      let last = $acc.out | last
+      if $last != null and $last.ply == $acc.ply {
+        $acc | update out ($acc.out | drop | append {ply: $acc.ply, text: $"($last.text) ($said)"})
+      } else {
+        $acc | update out ($acc.out | append {ply: $acc.ply, text: $said})
+      }
+    } else {
+      let w = $t.w | str replace -a -r '\$\d+' '' | str replace -r '^\d+\.(\.\.)?' ''
+      if $w == "" or $w in ["1-0" "0-1" "1/2-1/2" "*"] { $acc } else { $acc | update ply ($acc.ply + 1) }
+    }
+  }
+  | get out
+}
+
+# A move's name as a game is written, 7.Bxe4 for white's and 7...Nxe4 for
+# black's, without its check, mate or ! and ? marks, so a link can name a
+# move however it was written (n3 #6202).
+export def move-name [before: record, san: string]: nothing -> string {
+  $"($before.full)(if $before.turn == 'w' { '.' } else { '...' })($san | str replace -r '[+#!?]+$' '')"
+}
+
+# A name written for a move, as move-name writes it: spaces dropped, its
+# marks dropped, 7. Bxe4+ and 7.Bxe4 alike.
+export def name-of [written: string]: nothing -> string {
+  $written | str replace -a -r '\s+' '' | str replace -r '[+#!?]+$' ''
+}
+
 # Every position of a game, the start first; or, when a move can't be
 # played, no positions and the move that couldn't.
 export def play [start: record, moves: list<string>]: nothing -> record {
@@ -196,4 +233,28 @@ export def play [start: record, moves: list<string>]: nothing -> record {
     $out = ($out | append $s)
   }
   {positions: $out failed: null}
+}
+
+# A card's chess fence read (n3 #5856, #6202): its first line may be a
+# position as FEN, and a line that starts with a move number or a comment is
+# moves; any other line is the caption. A fence with no moves is a position,
+# the one game state in `positions`. Each move has its SAN, its name as a
+# link names it (move-name), and the game state after it; a comment has the
+# ply it follows. Null when the fence is neither a position nor a game whose
+# every move can be played.
+export def fence [src: string]: nothing -> any {
+  let lines = $src | lines | each { str trim } | where $it != ""
+  let first = read ($lines | get 0? | default "")
+  let rest = if $first == null { $lines } else { $lines | skip 1 }
+  let moves = $rest | where $it =~ '^(\d+\.|\{)'
+  let caption = $rest | where $it !~ '^(\d+\.|\{)' | str join " "
+  if ($moves | is-empty) {
+    return (if $first == null { null } else { {positions: [$first] sans: [] names: [] notes: [] caption: $caption} })
+  }
+  let text = $moves | str join " "
+  let sans = sans $text
+  let game = play ($first | default (read $START)) $sans
+  if $game.positions == null or ($sans | is-empty) { return null }
+  let names = $sans | enumerate | each {|e| move-name ($game.positions | get $e.index) $e.item }
+  {positions: $game.positions sans: $sans names: $names notes: (notes $text) caption: $caption}
 }
