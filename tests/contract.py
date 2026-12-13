@@ -3763,6 +3763,55 @@ def pr_document(b, port):
 CHECKS["pr.document"] = pr_document
 
 
+# a stand-in for Haiku, which flags only the planted home address
+FAKE_CLAUDE = r"""#!/usr/bin/env python3
+import sys
+print("flag: a wombat's home address" if "Wombat Lane" in sys.stdin.read() else "clean")
+"""
+
+
+def engine_vet(b, port):
+    # engine vet reads what a push would add before it reaches GitHub (n3
+    # #1783, #6128): each check catches its own plant, in a repository of
+    # its own, a picture once looked at goes through, and a clean push
+    # passes. The plants are made as the check runs, so this file holds none.
+    words = "the person typed this line on the board, word for word"
+    request(port, words)
+    d = os.path.join(WORK, f"vet-{port}"); repo, local, bin_ = (os.path.join(d, x) for x in ("repo", "local", "bin"))
+    for x in (repo, local, bin_): os.makedirs(x, exist_ok=True)
+    open(os.path.join(local, "deny.txt"), "w").write("# names that never go out\nquillfeather\n")
+    claude = os.path.join(bin_, "claude"); open(claude, "w").write(FAKE_CLAUDE); os.chmod(claude, 0o755)
+    git = lambda *a: subprocess.run(["git", "-C", repo, "-c", "user.email=n3@example.com", "-c", "user.name=n3", *a], check=True, capture_output=True, text=True)
+    put = lambda name, body: open(os.path.join(repo, name), "wb" if isinstance(body, bytes) else "w").write(body)
+    git("init", "-q", "-b", "main")
+    put(".gitignore", "vapid.json\n"); put("README.md", "a repository\n")
+    git("add", "."); git("commit", "-q", "-m", "a start"); git("tag", "start")
+    put("vapid.json", "{}\n")
+    put("license.nu", "let l = \"" + "Ab.Cdefgh." + "k" * 210 + "." + "q" * 44 + "\"\n")
+    put("notes.md", "Ask Quillfeather first.\n")
+    put("said.md", words + "\n")
+    put("shot.png", bytes.fromhex("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8cfc0f01f0005000201a2dd2e1c0000000049454e44ae426082"))
+    put("deploy.sh", "export GH=" + "gh" + "p_" + "Zq7Lm2Xv9Rt4Kw8Np3Bs6Hd1Fy5Jc0Ga7Ue2" + "\n")
+    put("home.md", "Wombat lives at 9 Wombat Lane.\n")
+    git("add", "-f", "."); git("commit", "-q", "-m", "one plant for each check")
+    env = {**os.environ, "N3_URL": f"http://127.0.0.1:{port}", "N3_LOCAL": local, "PATH": bin_ + os.pathsep + os.environ["PATH"]}
+    def vet(args):
+        r = subprocess.run(["nu", "-I", N3, "-c", f"use engine.nu; try {{ engine vet {args} }} catch {{|e| print $e.msg; exit 1 }}"], cwd=repo, capture_output=True, text=True, env=env, timeout=180)
+        return r.returncode, r.stdout + r.stderr
+    code, out = vet("start..HEAD")
+    assert code != 0, f"engine vet passed a push holding a plant for each check: {out[-800:]}"
+    for c in ("vapid.json  stays here", "license.nu:1  Stardust", "notes.md:1  deny list: quillfeather", "said.md:1  your words", "shot.png  picture or video", "deploy.sh:1  secret", "Haiku: flag: a wombat's home address"):
+        assert c in out, f"engine vet didn't say {c!r}: {out[-1500:]}"
+    code, out = vet("start..HEAD --looked [shot.png]")
+    assert "picture or video" not in out, f"engine vet stopped a picture named with --looked: {out[-800:]}"
+    git("checkout", "-q", "-b", "clean", "start"); put("README.md", "a repository, and a line more\n")
+    git("commit", "-q", "-am", "a clean change")
+    code, out = vet("start..clean")
+    assert code == 0 and "clean" in out, f"engine vet stopped a clean push: {out[-800:]}"
+
+
+CHECKS["engine.vet"] = engine_vet
+
 def inventory_touched(touched, whole):
     # Every item of the board's inventory (tests/inventory.py) is touched by
     # some check, or is on contract.json's list of what no check touches yet.

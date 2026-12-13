@@ -787,14 +787,194 @@ def told [s: record, work: string] {
   }
 }
 
+# What a push would add, checked before it reaches GitHub, where n3 is public
+# (n3 #1783, #6128): every line, file and commit message the range adds, in
+# the repository it runs in. Each break names its commit, where it is, the
+# check that caught it and what it caught, with a secret masked. engine
+# update runs it on exactly the commits it is about to push.
+export def vet [
+  range: string = "origin/main..HEAD"  # the commits a push would add
+  --looked: list<string> = []  # pictures and video you have looked at, by path or file name
+] {
+  let s = settings
+  let t0 = date now
+  let commits = ^git log --reverse --no-merges --format=%h $range | lines
+  if ($commits | is-empty) { print "vet: the push adds no commits"; return }
+  let added = vet-added $range
+  let files = vet-files $range
+  let messages = $commits | each {|c| ^git log -1 --format=%B $c | lines | enumerate | each {|l| {commit: $c at: $"message:($l.index + 1)" text: $l.item} } } | flatten
+  let texts = $added | append $messages
+  let breaks = [
+    (vet-paths $files)
+    (vet-stardust $files $texts)
+    (vet-deny $s $texts)
+    (vet-board $s $texts)
+    (vet-media $files $looked)
+    (vet-secrets $range $texts)
+    (vet-judge $range)
+  ] | flatten
+  let took = (date now) - $t0 | format duration sec
+  if ($breaks | is-empty) {
+    print $"vet: ($commits | length) commit\(s\), ($added | length) added lines, ($files | length) files: clean, in ($took)"
+    return
+  }
+  let list = $breaks | each {|b| $"  ($b.commit) ($b.at)  ($b.check): ($b.hit)" } | str join "\n"
+  error make {msg: $"the vet found ($breaks | length) break\(s\) in what the push would add:\n($list)"}
+}
+
+# Every line the range adds, as {commit, at: "file:line", text}. Unified
+# diffs with no context put each hunk's added lines in order from its +start.
+def vet-added [range: string]: nothing -> list {
+  ^git log -p -U0 --no-color --no-ext-diff --no-renames --reverse --no-merges --format=%x00%h $range
+  | split row (char nul) | skip 1 | each {|c|
+    let commit = $c | lines | first
+    $c | split row "\ndiff --git " | skip 1 | each {|f|
+      let hunks = $f | split row "\n@@ "
+      # A deleted file has no "+++ b/" line, and a binary file no hunks.
+      let file = $hunks.0 | lines | where {|l| $l | str starts-with "+++ b/" } | get 0? | default "" | str substring 6..
+      if $file == "" { return [] }
+      $hunks | skip 1 | each {|h|
+        let ls = $h | lines
+        let start = $ls.0 | parse -r '\+(\d+)' | get 0?.capture0 | default "0" | into int
+        $ls | skip 1 | where {|l| $l | str starts-with "+" } | enumerate | each {|l| {commit: $commit at: $"($file):($start + $l.index)" text: ($l.item | str substring 1..)} }
+      } | flatten
+    } | flatten
+  } | flatten
+}
+
+# Every file the range adds or changes, and whether git counts it binary.
+def vet-files [range: string]: nothing -> list {
+  ^git log --numstat --no-renames --reverse --no-merges --diff-filter=ACMRT --format=%x00%h $range
+  | split row (char nul) | skip 1 | each {|c|
+    let ls = $c | lines | where {|l| $l != "" }
+    $ls | skip 1 | each {|l| let p = $l | split row "\t"; {commit: $ls.0 path: ($p | skip 2 | str join "\t") binary: ($p.0 == "-")} }
+  } | flatten
+}
+
+# What stays on this host: its own folder, takes, the store, and anything
+# .gitignore covers that was added by force.
+def vet-paths [files: list]: nothing -> list {
+  if ($files | is-empty) { return [] }
+  let ignored = $files.path | uniq | str join "\n" | ^git check-ignore --no-index --stdin | complete | get stdout | lines
+  $files | where {|f| (["local/" "takes/" "store/"] | any {|k| $f.path | str starts-with $k }) or $f.path in $ignored }
+  | each {|f| {commit: $f.commit at: $f.path check: "stays here" hit: "a path kept on this host"} }
+}
+
+# Stardust is licensed: its files never go out, nor the token it runs with.
+# The token this host holds is matched by its own text too, so a token of a
+# shape not seen before is still caught.
+def vet-stardust [files: list, texts: list]: nothing -> list {
+  let found = $files | where {|f| $f.path | str lowercase | str contains stardust }
+  | each {|f| {commit: $f.commit at: $f.path check: "Stardust" hit: "a Stardust file"} }
+  let held = $nu.home-dir | path join .config stardust license
+  let own = $env.STARDUST_LICENSE? | default (if ($held | path exists) { open --raw $held | str trim } else { "" })
+  let parts = $own | split row "." | where {|x| ($x | str length) >= 40 }
+  let shape = '[A-Za-z0-9_-]{2}\.[A-Za-z0-9_-]{6}\.[A-Za-z0-9_-]{200,}\.[A-Za-z0-9_-]{40,}|STARDUST_[A-Z_]*LICENSE\s*[=:]\s*["'']?[A-Za-z0-9_.-]{20,}'
+  $found | append ($texts | where {|t| ($t.text =~ $shape) or ($parts | any {|x| $t.text | str contains $x }) }
+  | each {|t| {commit: $t.commit at: $t.at check: "Stardust" hit: "a Stardust license token"} })
+}
+
+# The deny list is this host's own: names and places that must never go out,
+# matched in any case.
+def vet-deny [s: record, texts: list]: nothing -> list {
+  let f = $s.local | path join deny.txt
+  let words = if ($f | path exists) { open --raw $f | lines | str trim | where {|l| $l != "" and not ($l | str starts-with "#") } | str lowercase } else { [] }
+  if ($words | is-empty) { print $"vet: the deny list \(($f)\) is empty, so no names were checked against it"; return [] }
+  $texts | each {|t|
+    let low = $t.text | str lowercase
+    $words | where {|w| $low | str contains $w } | each {|w| {commit: $t.commit at: $t.at check: "deny list" hit: $w} }
+  } | flatten
+}
+
+# The person's own words from the board: what they typed in requests,
+# follow-ups and answers, and what they added when editing a clip. A line
+# long enough to be theirs alone, found whole in what a push adds, is their
+# words going public.
+def vet-board [s: record, texts: list]: nothing -> list {
+  let cards = try { http get --insecure $"($s.url)/cards.json" } catch { null }
+  if $cards == null { print $"vet: the board at ($s.url) didn't answer, so your words from it weren't checked"; return [] }
+  let flat = {|t| $t | str replace -a -r '\s+' ' ' | str trim }
+  let typed = $cards | each {|c|
+    let edits = $c.diff? | default "" | into string | lines | where {|l| ($l | str starts-with "+") and not ($l | str starts-with "+++") } | each {|l| $l | str substring 1.. }
+    [(if $c.kind == request { $c.text? | default "" } else { "" }) ($c.answer? | default "" | into string)] | each {|t| $t | lines } | flatten | append $edits
+  } | flatten | each {|l| do $flat $l } | where {|l| ($l | str length -g) >= 40 } | uniq
+  let pushed = $texts | each {|t| do $flat $t.text }
+  let all = $pushed | str join "\n"
+  $typed | where {|w| $all | str contains $w } | each {|w|
+    let t = $texts | zip $pushed | where {|p| $p.1 | str contains $w } | first | get 0
+    {commit: $t.commit at: $t.at check: "your words" hit: $"\"($w | str substring -g 0..39)…\""}
+  }
+}
+
+const MEDIA = [png jpg jpeg gif webp heic heif bmp tif tiff svg pdf mp4 mov m4v webm avi mkv mp3 m4a wav aac]
+
+# A picture or a video can show anything, so each waits until someone has
+# looked at it, as does any other file git counts binary.
+def vet-media [files: list, looked: list<string>]: nothing -> list {
+  $files | where {|f| $f.binary or (($f.path | path parse | get extension | str lowercase) in $MEDIA) }
+  | where {|f| $f.path not-in $looked and ($f.path | path basename) not-in $looked }
+  | each {|f| {commit: $f.commit at: $f.path check: "picture or video" hit: "not looked at yet: once you have, engine update --looked [<path>]"} }
+}
+
+# The shapes of keys and tokens: GitHub, OpenAI-style, Slack, AWS, private
+# keys and Discord bot tokens.
+const SECRETS = 'gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{60,}|\bsk-[A-Za-z0-9_-]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----|\b[MNO][A-Za-z0-9_-]{23,25}\.[A-Za-z0-9_-]{6}\.[A-Za-z0-9_-]{27,38}\b'
+
+# Keys and tokens, by gitleaks where this host has it, and always by their
+# shapes, which catch what it misses and stand in on a host without it. Only
+# a secret's first four characters are shown.
+def vet-secrets [range: string, texts: list]: nothing -> list {
+  let mask = {|x| $"($x | str substring 0..3)… \(($x | str length) characters\)" }
+  let gl = which gitleaks | get 0?.path | default ($nu.home-dir | path join bin gitleaks)
+  let leaks = if ($gl | path exists) {
+    let r = ^$gl git $"--log-opts=($range)" --redact --no-banner --report-format json --report-path - --exit-code 0 . | complete
+    if $r.exit_code != 0 { error make {msg: $"gitleaks failed: ($r.stderr | str trim | lines | last 2 | str join ' ')"} }
+    $r.stdout | from json | default [] | each {|l| {commit: ($l.Commit | str substring 0..6) at: $"($l.File):($l.StartLine)" check: "secret" hit: $"gitleaks ($l.RuleID)"} }
+  } else { print "vet: gitleaks isn't installed here, so secrets were checked only by their shapes"; [] }
+  let seen = $leaks | each {|l| $"($l.commit) ($l.at)" }
+  let own = $texts | where {|t| $t.text =~ $SECRETS } | where {|t| $"($t.commit) ($t.at)" not-in $seen }
+  | each {|t| {commit: $t.commit at: $t.at check: "secret" hit: (do $mask ($t.text | parse -r $"\(?<k>($SECRETS)\)" | get 0.k))} }
+  $leaks | append $own
+}
+
+# Haiku reads what goes out as a person would, for what no pattern names: a
+# name, a family detail, a private place. Its doubt stops the push. When it
+# can't be asked, the vet says so and goes on.
+def vet-judge [range: string]: nothing -> list {
+  let claude = which claude | get 0?.path
+  if $claude == null { print "vet: there's no claude CLI here, so Haiku didn't read the push"; return [] }
+  # Only what the push adds: the removed lines are already public.
+  let full = ^git log -p -U0 --no-color --no-ext-diff --reverse --no-merges --format="commit %h%n%B" $range | lines | where {|l| not (($l | str starts-with "-") and not ($l | str starts-with "---")) } | str join "\n"
+  # One call reads at most 200,000 characters, and says how much it read.
+  let body = if ($full | str length) > 200000 {
+    print $"vet: Haiku read the first 200,000 of the push's ($full | str length) characters"
+    $full | str substring 0..199999
+  } else { $full }
+  let ask = $"These commits are about to be pushed to a public GitHub repository, an open-source tool. Their messages and added lines follow.
+
+Look for anything personal or secret: a real person's name, family or health details, a home, school or workplace, an address, a phone number, an email address \(example.com ones are made up and fine\), a private machine's name or address, someone's private message copied in, or a key, token or password. Made-up examples, test data, and the tool's own words about itself are fine.
+
+Reply with one line: clean, if there is nothing, or flag: followed by the commit, the file and what you found, in a few words. A long push may be cut short; judge only what you can read, and never flag it for being cut.
+
+($body)"
+  let r = do { cd $nu.temp-dir; $ask | ^$claude -p --model haiku --no-session-persistence --tools "" --strict-mcp-config --setting-sources "" --disable-slash-commands --system-prompt "You check what is about to be published. Reply with only what is asked." } | complete
+  if $r.exit_code != 0 { print $"vet: Haiku couldn't be asked \(($r.stderr | str trim | lines | last 1 | str join '')\), so it didn't read the push"; return [] }
+  let say = $r.stdout | str trim
+  if ($say | str lowercase | str starts-with "clean") { return [] }
+  # Its reason may quote what it found, so a secret in it is masked.
+  [{commit: "" at: "" check: "Haiku" hit: ($say | lines | first | str replace -a -r $SECRETS "[a secret]")}]
+}
+
 # Lands a change, this host's own or the others' (n3 #917, #1190). This host's
 # commits, and a branch's when given, are rebased onto GitHub's main on the
 # branch reconcile, in a worktree of its own (local/reconcile). The contract
-# runs there against a copy of the live store. Only when every promise passes
-# does main move to it, get pushed, and the board reload. A conflict or a
-# failed promise leaves main and the board as they were.
+# runs there against a copy of the live store. Only when every promise passes,
+# and engine vet finds nothing in what the push adds, does main move to it,
+# get pushed, and the board reload. A conflict, a failed promise or a break
+# the vet found leaves main and the board as they were.
 export def update [
   branch?: string  # a branch of this host's change, made off main in a worktree
+  --looked: list<string> = []  # pictures and video in it you have looked at, for engine vet
 ] {
   let s = settings
   cd $s.here
@@ -804,7 +984,7 @@ export def update [
   let behind = ^git rev-list --count HEAD..origin/main | into int
   let ahead = ^git rev-list --count origin/main..HEAD | into int
   if $behind == 0 and $branch == null {
-    if $ahead > 0 { ^git push -q origin HEAD:main }
+    if $ahead > 0 { vet origin/main..HEAD --looked $looked; ^git push -q origin HEAD:main }
     print $"up to date with GitHub; pushed ($ahead) commit\(s\) of this host's"
     return
   }
@@ -837,6 +1017,13 @@ export def update [
     let failed = if ($failed | is-empty) { $check.stderr | lines | last 1 | str join "" } else { $failed }
     let failed = $failed | str replace -a ($wt | path join local contract) $kept
     error make {msg: $"a promise failed on the reconciled code, so nothing changed here:\n($failed)"}
+  }
+  # The vet reads exactly the commits the push would add, last, so a break
+  # stops it with main and the board as they were.
+  let vetted = try { vet origin/main..reconcile --looked $looked; null } catch {|e| $e.msg }
+  if $vetted != null {
+    ^git worktree remove --force $wt
+    error make {msg: $"($vetted)\nNothing changed here."}
   }
   # main takes the verified branch. main was checked clean above, so --keep
   # loses nothing.
