@@ -9,7 +9,9 @@
 # picked, else stack; pick is "" to run at once, list to pick a row of
 # `picks`, words to type (say names what typed words do, value fills the
 # box), box for the device's own writing box, and edit for the card's own
-# editor. home says the target leaves the list once it's done.
+# editor. home says the target leaves the list once it's done. Each label is
+# written after `label:`, as a string, a $"…" template or an if of them, and
+# each say after `say:`, which is how tests/inventory.py reads the rows.
 use fold.nu
 use columns.nu
 
@@ -51,7 +53,6 @@ export def list [b: record, target: string, item: any = null]: nothing -> list {
   if $p == null { return [] }
   let doc = $p.kind == document
   let k = $p.item
-  let row = {|name, label, pick| {name: $name label: $label of: stack pick: $pick} }
   let items = if $k == null { [] } else {
     [
       (if $doc or $p.marks { {name: edit label: (if $doc { "Edit" } else { "Annotate" }) of: item pick: edit} })
@@ -70,20 +71,20 @@ export def list [b: record, target: string, item: any = null]: nothing -> list {
   let stashed = "stashed" in $p.tags
   let stack = [
     # An open ask takes your words as a note on a choice instead.
-    (if $p.lane != needs { do $row followup "Follow up" box })
-    (do $row move "Move to…" list)
-    (do $row add "Add to…" list)
+    (if $p.lane != needs { {name: followup label: "Follow up" of: stack pick: box} })
+    {name: move label: "Move to…" of: stack pick: list}
+    {name: add label: "Add to…" of: stack pick: list}
     # A thread leaves a document it is in; a document is in none, and its
     # clips leave it by Drop clip.
     ...($p.stacks | each {|s| {name: takeout label: $"Take out of ($b.stacks | get -o $s | get -o name | default $'document ($s)')" of: stack pick: "" to: $s} })
     ({name: rename label: "Rename…" of: stack pick: words value: $p.name say: "Rename to “%”"})
     ({name: tag label: "Tag…" of: stack pick: list say: "Tag “%”"})
-    (if $stashed { do $row unstash (if $p.asleep and not $doc { "Wake" } else { $"Unstash ($p.kind)" }) "" } else { do $row stash $"Stash ($p.kind)" "" | insert home true })
+    (if $stashed { {name: unstash label: (if $p.asleep and not $doc { "Wake" } else { $"Unstash ($p.kind)" }) of: stack pick: ""} } else { {name: stash label: $"Stash ($p.kind)" of: stack pick: "" home: true} })
     # Sleep is a stash with an end (n3 #531), for a thread that isn't being
     # worked on: it wakes at a time, or when another thread finishes.
-    (if not ($doc or $stashed or $cleared or $p.lane == moving) { do $row sleep "Sleep…" list | insert home true })
-    (if $cleared { do $row back $"Bring the ($p.kind) back" "" } else { do $row clear $"Clear ($p.kind)" "" | insert home true })
-    (do $row recent "Recent…" list)
+    (if not ($doc or $stashed or $cleared or $p.lane == moving) { {name: sleep label: "Sleep…" of: stack pick: list home: true} })
+    (if $cleared { {name: back label: $"Bring the ($p.kind) back" of: stack pick: ""} } else { {name: clear label: $"Clear ($p.kind)" of: stack pick: "" home: true} })
+    {name: recent label: "Recent…" of: stack pick: list}
   ] | compact
   $items | append $stack
 }
@@ -118,7 +119,7 @@ export def picks [b: record, name: string, target: string, item: any = null, --r
       # A thread the engine is working on, or cleared, has no times: it
       # wakes when the engine answers.
       if $doc or $p.lane == moving { return $now }
-      let times = [[sleep label]; [morning "Sleep until morning"] [monday "Sleep until Monday"] [hours "Sleep for 2 hours"]]
+      let times = [{sleep: morning label: "Sleep until morning"} {sleep: monday label: "Sleep until Monday"} {sleep: hours label: "Sleep for 2 hours"}]
       let after = $b | fold tasks | where {|t| $t.lane in [moving needs] and ($t.request.id | into string) != $p.id and not $t.request.cleared } | each {|t| let e = columns thread-entry $b $t; {label: $"Until #($e.id) finishes: ($e.name | cut)" after: $e.id} }
       $now | append $times | append $after
     }

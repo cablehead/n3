@@ -2982,6 +2982,10 @@ def acts_same(b, port):
         menu_click(pg, "Bookmark")
     sent.value.response()
     until(lambda: int(r) in next((d for d in json.loads(http(port, "/stacks.json")) if d["name"] == "Bookmarks"), {"clips": []})["clips"], "Bookmark on a thread's card didn't put it in Bookmarks")
+    # Annotate opens the picked card's editor, ready for words
+    menu_click(pg, "Annotate")
+    until(lambda: pg.evaluate(f"(() => {{ const f = document.querySelector('#c-{r} form'); return !!f && !f.hidden && document.activeElement === f.querySelector('textarea'); }})()"), "Annotate didn't open the card's editor")
+    pg.keyboard.press("Escape")
     pg.close()
     # the iPhone's sheet draws the same list
     ctx = b.new_context(user_agent=IPHONE_UA, viewport={"width": 390, "height": 844})
@@ -2992,6 +2996,19 @@ def acts_same(b, port):
         rows = ph.eval_on_selector_all("#acts n3-acts button", "(bs) => bs.map((b) => b.textContent)")
         assert rows == l + ["Cancel"], f"the iPhone's sheet at /{k} isn't the server's list: {rows} {l}"
     ctx.close()
+    # Sleep… on the board lists the times, and a time puts the thread to
+    # sleep; Wake, in Actions on it under the stashed filter, brings it back
+    z = request(port, "a thread put to sleep from the menu")
+    respond(port, z, {"text": "Done.", "status": "done"})
+    pg = page(b, port, f"#col-{z}")
+    menu_click(pg, "Sleep")
+    until(lambda: pg.evaluate("(s) => { const r = [...document.querySelectorAll('#niri-menu .choice')].find((e) => e.textContent.trim().startsWith(s)); if (r) r.click(); return !!r; }", "Sleep for 2 hours"), "Sleep\u2026 didn't list Sleep for 2 hours")
+    until(lambda: not on_board(port, z) and on_board(port, z, "stashed"), "Sleep for 2 hours didn't put the thread to sleep")
+    pg.close()
+    pg = page(b, port, f"?f=stashed#col-{z}")
+    menu_click(pg, "Wake")
+    until(lambda: on_board(port, z), "Wake didn't bring the thread back")
+    pg.close()
 
 
 def acts_iphone(b, port):
@@ -3036,6 +3053,14 @@ def acts_iphone(b, port):
     # Drop clip takes it out
     sheet(f"#c-{y} .acts-act"); tap("Drop clip")
     until(lambda: int(y) not in next(d for d in json.loads(http(port, "/stacks.json")) if str(d["id"]) == s)["clips"], "Drop clip on the iPhone didn't drop the clip")
+    # Follow up in a document starts a thread in it
+    words = f"a follow-up in a document on a phone {time.time()}"
+    pg.goto(f"http://127.0.0.1:{port}/{s}")
+    sheet(); tap("Follow up")
+    until(lambda: pg.evaluate(f"document.getElementById('follow-s{s}')?.open"), "Follow up didn't open its box in the document")
+    pg.fill(f"#follow-s{s} textarea", words); pg.click(f"#follow-s{s} form button[type=submit]")
+    fu = until(lambda: next((c for c in cards(port) if c["text"] == words), None), "the follow-up in the document wasn't sent")
+    assert fu.get("focus", "").startswith(f"/{s}") and fu.get("about"), f"the follow-up didn't start a thread in the document: {fu}"
     # a new request sent from the document says it was sent from there
     text = f"a request sent from a document on a phone {time.time()}"
     pg.goto(f"http://127.0.0.1:{port}/{s}")
@@ -3975,10 +4000,9 @@ TOUCH_JS = r"""(() => {
     let g = b.previousElementSibling; while (g && !g.classList.contains('menu-head')) g = g.previousElementSibling;
     const text = l ? l.firstChild?.textContent : [...b.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('');
     const label = (text || '').trim();
-    // whether the row is an ask's choice, or one of the thread's own buttons
+    // whether the row is an ask's choice
     const choice = [...document.querySelectorAll('.card .choices > .choice[data-v]')].some((c) => label === c.dataset.v || label.startsWith(c.dataset.v + ' + \u201c'));
-    const button = [...document.querySelectorAll('.sv-thread-acts button.act')].some((x) => x.textContent.trim().replace(/^./, (y) => y.toUpperCase()) === label);
-    say('row', {label, choice, button, head: p && !p.hidden ? p.textContent.trim() : '', group: g ? g.textContent.trim() : '', typed: (m.querySelector('input:not([type=hidden])')?.value || '').trim()});
+    say('row', {label, choice, head: p && !p.hidden ? p.textContent.trim() : '', group: g ? g.textContent.trim() : '', typed: (m.querySelector('input:not([type=hidden])')?.value || '').trim()});
   };
   addEventListener('keydown', (e) => {
     // keys only count on the board's own page, which has the menu

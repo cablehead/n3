@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Everything on the board, read from its code (n3 #5208): each kind of
 request the server answers, each kind of event the store keeps, each engine
-command, each row of the Actions menu and each key the ? list shows. Each
+command, each row of the Actions menu (the page's own, and the server's
+list of actions on a stack, acts.nu) and each key the ? list shows. Each
 list is read from the code itself, so it is complete by construction, and
 each item can say whether a request, frame, command, row or key it is
 handed is one of its own.
@@ -122,14 +123,95 @@ DYNAMIC = {
     "proof.edit": ("Proofread: take the proofread words", lambda r: r["group"].startswith("Proofread") and r["label"] != "Keep mine"),
     "ch.dataset.v +": ("An ask's choice, from the list under its question", lambda r: r.get("choice") and (not r["typed"] or r["label"].endswith("\u201d"))),
     "ch.dataset.v": ("An ask's choice, found by what you typed", lambda r: r.get("choice") and bool(r["typed"]) and " + \u201c" not in r["label"]),
-    "'Sleep ' +": ("Sleep for a time", lambda r: r["head"].startswith("Sleep #") and not r["label"].startswith("Until #")),
     "r.what": ("Recent: a change to undo", lambda r: r["head"].startswith("Recent")),
     "name(x)": ("Find stack: a column, before you type", lambda r: r["head"] == "Find stack" and not r["typed"]),
     "(h.gone": ("Find stack: a stack its words found", lambda r: r["head"] == "Find stack" and bool(r["typed"])),
     "`${m} +": ("Squash merge a PR, with what you typed", lambda r: r["label"].startswith("Squash merge") and " + \u201c" in r["label"]),
     "m": ("Squash merge a PR", lambda r: r["label"].startswith("Squash merge") and " + \u201c" not in r["label"]),
-    "b.textContent.trim().replace": ("One of the thread's own buttons, such as Wake", lambda r: r.get("button")),
 }
+
+
+# The menu draws the server's rows (acts.nu) with these, and the inventory
+# reads those rows from acts.nu itself (acts_rows).
+SERVER = ("r.label", "p.label", "r.say.replace(")
+
+
+def _nu_head(x):
+    # the Nushell expression at the head of x: a string, a $"…" template, or
+    # a parenthesised if, up to its own closing paren, strings skipped whole
+    depth, j = 0, 0
+    while j < len(x):
+        c = x[j]
+        if c == '"':
+            j += 1
+            while j < len(x) and x[j] != '"': j += 2 if x[j] == "\\" else 1
+            if not depth: return x[:j + 1]
+        elif c == "(": depth += 1
+        elif c == ")":
+            depth -= 1
+            if not depth: return x[:j + 1]
+        elif not depth and c != "$": return x[:j]
+        j += 1
+    return x
+
+
+def _nu_strings(x):
+    # each string in a Nushell expression, "…" or $"…": a list of ("text",
+    # words) and ("part", code) pieces, a $"…" part being the code in its
+    # parens, which may hold parens and strings of its own, none of them a
+    # label
+    out, i = [], 0
+    while i < len(x):
+        tpl = x.startswith('$"', i)
+        if not (tpl or x[i] == '"'): i += 1; continue
+        j, pieces, cur = i + (2 if tpl else 1), [], ""
+        while j < len(x) and x[j] != '"':
+            if x[j] == "\\": cur += x[j:j + 2]; j += 2; continue
+            if tpl and x[j] == "(":
+                pieces.append(("text", cur)); cur, depth, j = "", 1, j + 1
+                while j < len(x) and depth:
+                    c = x[j]
+                    if c in "\"'":
+                        k = x.index(c, j + 1); cur += x[j:k + 1]; j = k + 1; continue
+                    depth += c == "("; depth -= c == ")"
+                    if depth: cur += c
+                    j += 1
+                pieces.append(("part", cur)); cur = ""; continue
+            cur += x[j]; j += 1
+        pieces.append(("text", cur))
+        out.append(pieces); i = j + 1
+    return out
+
+
+def acts_rows(n3):
+    # the rows of the server's list (acts.nu) the menu draws: each label,
+    # and each say, the row your typed words make; a label made as it is
+    # drawn reads as … for each part it makes, or thread or document for
+    # the stack's kind
+    rows = {}
+    for i, l in enumerate(_read(n3, "acts.nu")):
+        if "pick: box" in l: continue  # the menu's own box, not a row
+        for m in re.finditer(r"\b(label|say): ", l):
+            x, where = l[m.end():], f"acts.nu:{i + 1}"
+            if x.startswith("$r.what"):
+                its = [_item("row", DYNAMIC["r.what"][0], where, dynamic="r.what")]
+            else:
+                its = []
+                for pieces in _nu_strings(_nu_head(x)):
+                    text = [p for k, p in pieces if k == "text"]
+                    if m[1] == "say": text = [s for p in text for s in p.split("%")]
+                    if len(text) == 1:
+                        its.append(_item("row", text[0], where, label=text[0])); continue
+                    kind = all(p.strip() == "$p.kind" for k, p in pieces if k == "part") and m[1] == "label"
+                    its.append(_item("row", ("thread or document" if kind else "…").join(text), where,
+                                     re="^" + ("(thread|document)" if kind else ".+").join(re.escape(s) for s in text) + "$"))
+                if not its: raise ValueError(f"{where}: a {m[1]} the inventory can't read")
+            for it in its:
+                if it["name"] in rows: rows[it["name"]]["where"] += f", {i + 1}"
+                else: rows[it["name"]] = it
+    # a row read the more surely first: words before a pattern, and a
+    # pattern with more words of its own before one with fewer
+    return sorted(rows.values(), key=lambda it: (0, 0) if "label" in it else (1, -len(it["re"])) if "re" in it else (2, 0))
 
 
 def _js(s):
@@ -167,7 +249,7 @@ def rows_and_keys(n3):
         acts = a0 < i < a1
         for m in re.finditer(r"\blabel: ", l):
             x, where = _expr(l, m.end()), f"templates/niri.html:{i + 1}"
-            if x.startswith("labelOf("): continue
+            if x.startswith("labelOf(") or x.startswith(SERVER): continue
             # an action that is only a key isn't in the menu
             if acts and "menu: false" in l[l.rfind("{", 0, m.start()):].split("run:")[0]: continue
             t = re.fullmatch(r"(?:\(c\) => )?`((?:[^`\\]|\\.)*)`", x)
@@ -190,6 +272,10 @@ def rows_and_keys(n3):
             lab = re.search(r"label: (?:\(c\) => )?['`]((?:[^'`\\]|\\.)*)['`]", l)
             say = re.sub(r"\$\{kindOf\(c\)\}", "thread or document", _js(lab[1])) if lab else "?"
             keys.append(_item("key", f"{_js(k[1])}: {say}", f"templates/niri.html:{i + 1}", key=_js(k[1])))
+    # and the server's rows, which the menu draws as they come
+    for it in acts_rows(n3):
+        if it["name"] in rows: rows[it["name"]]["where"] += f", {it['where']}"
+        else: rows[it["name"]] = it
     return list(rows.values()), keys
 
 
