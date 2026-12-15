@@ -30,6 +30,18 @@ nu -c "use engine.nu; engine start"
 
 An LLM harness running as the engine follows [ENGINE.md](ENGINE.md). It waits for incoming events with `nu -c "use engine.nu; engine wait"`. It posts replies with `engine answer`.
 
+### Remote eval
+
+Started with `N3_EVAL=1`, n3 runs the Nushell posted to `/eval` and answers with its value, so it can be the only server on a machine that is reached over a private network. `POST /eval` takes the script as its body. `POST /eval?c=<script>` takes the script in the address and hands it the body as its input, so a file's content arrives without being escaped into a script.
+
+```
+N3_EVAL=1 nu -c "use engine.nu; engine start"
+curl -X POST https://127.0.0.1:3093/eval --data-binary '40 + 2'
+curl -X POST 'https://127.0.0.1:3093/eval?c=save%20-f%20/tmp/note.txt' --data-binary @note.txt
+```
+
+The script runs with the board's own rights, so anyone who can reach the port can run anything as the board's user. Turn it on only where reaching the port already means that much trust. Without `N3_EVAL=1`, `/eval` answers 404.
+
 ### Screen recording
 
 The record button runs `N3Rec.app`, a small macOS recorder whose Swift source lives in `tools/n3-rec`. Each take records the main display at its full size and up to 60 frames a second, as HEVC, into `takes/<when>/screen.mp4`. Every key, pointer move, click and scroll goes into `takes/<when>/events.jsonl`, timed from the first frame. macOS asks you to allow the recorder Screen Recording and Input Monitoring the first time it runs.

@@ -397,9 +397,22 @@ def old-place [req: record]: nothing -> any {
 
 def images [s: record, sig: string]: nothing -> list { $s | get -o $"($sig)_images" | default "" | split row " " | where {|u| ($u | str starts-with "/uploads/") or ($u | str starts-with "/takes/") } }
 
+# POST /eval runs the Nushell it is sent and answers with its value, so n3
+# can be a machine's whole front door (n3 #5800). POST /eval takes the script
+# as its body; POST /eval?c=<script> takes the script in the query and hands
+# it the body as its input, so content arrives without being escaped into a
+# script. It runs with the board's own rights, so it is off unless N3_EVAL=1,
+# for a host where reaching the port already means that much trust. Off, it
+# is the board's 404.
+let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
+
 {|req|
   let body = $in
   let raw = try { $body | default "" | if ($in | describe) == binary { decode utf-8 } else { into string } } catch { "" }
+  if $EVAL_ON and $req.method == "POST" and $req.path == "/eval" {
+    let c = $req.query | get -o c | default ""
+    return (if ($c | is-empty) { .run $raw } else { $raw | .run $c })
+  }
   let id = $req.path | parse -r '^/[a-z]+/(?<id>\d+)$' | get 0?.id
   let to = if $req.method == "GET" { old-place $req } else { null }
   if $to != null { return (null | metadata set { merge {'http.response': {status: 302 headers: {location: $to}}} }) }

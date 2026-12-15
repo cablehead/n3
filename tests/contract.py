@@ -52,7 +52,7 @@ def free_port():
 
 # A board on a port of its own, free unless given: a board started again
 # keeps its port. launch returns at once, so boards start side by side.
-def launch(store, log, port=None):
+def launch(store, log, port=None, env=None):
     port = port or free_port()
     # a copy an earlier run left on the port would answer in this one's place,
     # and every check would fail against its old code (n3 #4074, #4139)
@@ -62,7 +62,9 @@ def launch(store, log, port=None):
     plugin = ["--plugin", os.environ["N3_GHOSTTY"]] if os.environ.get("N3_GHOSTTY") else []
     p = subprocess.Popen([HTTP_NU, "--datastar", "--services", "--log-format", "jsonl", *plugin, "--store", store, f"127.0.0.1:{port}", "serve.nu"],
                          cwd=N3, stdout=open(log, "w"), stderr=subprocess.STDOUT,
-                         env={**os.environ, "N3_LOCAL": LOCAL, "N3_TERMINAL": "nu --no-config-file --no-history", "N3_NAMER": os.path.join(N3, "tests", "namer.sh"), "N3_REC": os.path.join(N3, "tests", "rec.sh"), "N3_HAIKU": os.path.join(N3, "tests", "haiku.sh"), **({"N3_MERMAID": mermaid_drawer()} if mermaid_drawer() else {})})
+                         env={**os.environ, "N3_LOCAL": LOCAL, "N3_TERMINAL": "nu --no-config-file --no-history", "N3_NAMER": os.path.join(N3, "tests", "namer.sh"), "N3_REC": os.path.join(N3, "tests", "rec.sh"), "N3_HAIKU": os.path.join(N3, "tests", "haiku.sh"), **({"N3_MERMAID": mermaid_drawer()} if mermaid_drawer() else {}),
+                              # a board as it comes, even on a host whose own board runs with /eval on
+                              "N3_EVAL": "", **(env or {})})
     p.port, p.log, STORES[port] = port, log, store
     LOGS[log] = (port, getattr(NOW, "check", None))
     return p
@@ -79,8 +81,8 @@ def ready(p):
     p.kill(); raise RuntimeError(f"n3 on {p.port} didn't answer; see {p.log}")
 
 
-def start(store, log, port=None):
-    return ready(launch(store, log, port))
+def start(store, log, port=None, env=None):
+    return ready(launch(store, log, port, env))
 
 
 def http(port, path, body=None):
@@ -1471,6 +1473,33 @@ def start_log(b, port):
     finally:
         pid = ours()
         if pid: os.kill(int(pid), signal.SIGTERM)
+
+
+def eval_route(b, port):
+    # POST /eval runs the Nushell it is sent and answers its value, so the
+    # board can be a machine's whole door, only where N3_EVAL=1 turns it on
+    # (n3 #5800). The board this check is given runs as it comes.
+    def sent(k, path, body):
+        try:
+            r = urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{k}{path}", data=body.encode(), method="POST"), timeout=30)
+            return r.status, r.read().decode()
+        except urllib.error.HTTPError as e:
+            return e.code, e.read().decode()
+    code, out = sent(port, "/eval", "40 + 2")
+    assert code == 404, f"/eval answered {code} on a board as it comes, not 404: {out[:200]!r}"
+    store, log = os.path.join(WORK, "eval"), os.path.join(WORK, "eval.log")
+    shutil.rmtree(store, ignore_errors=True)
+    p = start(store, log, env={"N3_EVAL": "1"}); k = p.port
+    try:
+        assert sent(k, "/eval", "40 + 2") == (200, "42"), f"/eval with N3_EVAL=1 didn't run 40 + 2: {sent(k, '/eval', '40 + 2')}"
+        # ?c= takes the script from the address, and the body is its input
+        got = sent(k, "/eval?" + urllib.parse.urlencode({"c": "str upcase"}), "hello")
+        assert got == (200, "HELLO"), f"/eval?c= didn't hand the body to the script: {got}"
+        # a command's output and exit code come back as the script returns them
+        code, out = sent(k, "/eval", "^sh -c 'echo hi; exit 3' | complete")
+        assert code == 200 and json.loads(out) == {"stdout": "hi\n", "stderr": "", "exit_code": 3}, f"/eval didn't answer a command's output and exit code: {code} {out!r}"
+    finally:
+        p.terminate(); p.wait()
 
 
 def start_stopped(b, port):
@@ -3764,7 +3793,7 @@ def pages_draw(b, port):
     assert not fails, f"{len(fails)} pages failed to draw, the first: {fails[0]}"
 
 
-CHECKS = {"board.draws": board_draws, "pages.draw": pages_draw, "share.target": share_target, "share.screenshots": share_screenshots, "paisho.ink": paisho_ink, "penstar.fastink": penstar_fastink, "penstar.page": penstar_page, "penstar.count": penstar_count, "penstar.read": penstar_read, "penstar.actions": penstar_actions, "penstar.tables": penstar_tables, "penstar.headings": penstar_headings, "penstar.end": penstar_end, "penstar.new": penstar_new, "penstar.listink": penstar_listink, "penstar.covers": penstar_covers, "penstar.live": penstar_live, "iphone.page": iphone_page, "request.ua": request_ua, "iphone.search": iphone_search, "iphone.home.rows": iphone_home_rows, "penstar.covers.docs": penstar_covers_docs, "respond.inflight": respond_inflight, "card.shape": card_shape, "penstar.zoom": penstar_zoom, "penstar.turn": penstar_turn,
+CHECKS = {"eval.route": eval_route, "board.draws": board_draws, "pages.draw": pages_draw, "share.target": share_target, "share.screenshots": share_screenshots, "paisho.ink": paisho_ink, "penstar.fastink": penstar_fastink, "penstar.page": penstar_page, "penstar.count": penstar_count, "penstar.read": penstar_read, "penstar.actions": penstar_actions, "penstar.tables": penstar_tables, "penstar.headings": penstar_headings, "penstar.end": penstar_end, "penstar.new": penstar_new, "penstar.listink": penstar_listink, "penstar.covers": penstar_covers, "penstar.live": penstar_live, "iphone.page": iphone_page, "request.ua": request_ua, "iphone.search": iphone_search, "iphone.home.rows": iphone_home_rows, "penstar.covers.docs": penstar_covers_docs, "respond.inflight": respond_inflight, "card.shape": card_shape, "penstar.zoom": penstar_zoom, "penstar.turn": penstar_turn,
           "followup.menu": followup_menu, "footer.here": footer_here, "footer.wide": footer_wide, "menu.room": menu_room, "scroll.rules": scroll_rules, "menu.ghost": menu_ghost, "menu.slide": menu_slide, "clear.note": clear_note, "clear.place": clear_place, "clear.fade": clear_fade, "activity.returns": activity_returns, "keys.stash": keys_stash, "tag.filter": tag_filter, "tag.prefix": tag_prefix, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
           "board.idle": board_idle, "board.quiet": board_quiet, "focus.document": focus_document, "focus.inplace": focus_inplace, "focus.still": focus_still, "stack.diff": stack_diff, "tab.focus": tab_focus, "tabs.glide": tabs_glide, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "keys.tag": keys_tag, "add.menu": add_menu, "doc.card": doc_card, "paste.menu": paste_menu, "box.one": box_one, "keys.head": keys_head, "find.fts": find_fts, "find.filter": find_filter, "find.engine": find_engine, "drafts.column": drafts_column, "recent.undo": recent_undo, "engine.inflight": engine_inflight, "find.gone": find_gone, "find.last20": find_last20, "keys.escape": keys_escape, "board.name": board_name, "drop.clip": drop_clip, "bookmark": bookmark, "numbers.made": numbers_made, "rename.doc": rename_doc, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "clip.far": clip_far, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "thread.tab": thread_tab,
           "doc.title": doc_title, "doc.projected": doc_projected, "live.column": live_column, "live.move": live_move, "row.still": row_still, "view.gap": view_gap, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "clip.still": clip_still, "clip.retype": clip_retype, "design.draws": design_draws, "chart.palette": chart_palette, "board.window": board_window, "board.slide": board_slide, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "chess.board": chess_board, "chess.moves": chess_moves, "chess.phone": chess_phone, "chess.notes": chess_notes, "treemap.zoom": treemap_zoom, "treemap.links": treemap_links, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "card.html": card_html, "table.typed": table_typed, "start.kept": start_kept, "start.stopped": start_stopped, "start.log": start_log, "real.store": real_store, "real.apart": real_apart}

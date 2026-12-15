@@ -30,6 +30,8 @@
 #             log (./local, beside this file)
 #   N3_PYTHON a Python with Playwright and its WebKit, for engine contract
 #             (~/.local/share/webkit-test/bin/python when it exists)
+#   N3_EVAL   1 to have the board run the Nushell posted to /eval (README,
+#             Remote eval); off unless set
 
 const here = path self .
 
