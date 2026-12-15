@@ -2196,7 +2196,11 @@ def tab_focus(b, port):
     # a thread in no document has a tab of its own: Shift-click shows it alone (n3 #2677)
     o, z = request(port, "a thread to focus alone"), request(port, "a thread focus hides")
     tab = f'#stack-tabs .stack-tab[data-id="{o}"]'
+    # both tabs first: tabs are newest first, so the second thread's tab
+    # arriving between the wait and the click moved this one under the
+    # pointer, and a loaded machine timed the check out (n3 #5800)
     pg.wait_for_selector(tab, timeout=15000)
+    pg.wait_for_selector(f'#stack-tabs .stack-tab[data-id="{z}"]', timeout=15000)
     pg.click(tab, modifiers=["Shift"])
     terms = lambda u: urllib.parse.unquote(urllib.parse.urlparse(u).query).removeprefix("f=").split(",")
     pg.wait_for_url(lambda u: o in terms(u), timeout=15000)
