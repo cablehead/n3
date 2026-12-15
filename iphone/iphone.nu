@@ -52,14 +52,20 @@ def row [s: record, --gone]: nothing -> record {
   {id: $s.id kind: $s.kind title: $s.name state: $state badge: $badge lane: ($s.lane | default document) text: (gist (item-text $s.last)) ms: $s.ms ago: (view ago-text $s.ms) cover: $s.cover}
 }
 
-# Pinned threads and documents come first, then the newest threads and every
-# open document, the newest change first (n3 #5964). Each shows the time of
-# the change it shows, so the order is the times shown.
+# Pinned threads and documents come first (n3 #5964). Then every thread that
+# asks you, then one box naming each thread being worked on, a line each, so
+# a wall of working rows doesn't bury the asks (n3 #6018). Then the newest
+# other threads and every open document. Each part is the newest change
+# first, and each row shows the time of the change it shows.
 export def list [b: record]: nothing -> string {
   let pins = $b.tags? | default {} | items {|k, v| if "pinned" in $v { $k } } | compact
   let pinned = columns by-change $b | where key in $pins | each {|s| row $s }
-  let recent = columns by-change $b --threads $RECENT --skip $pins | each {|s| row $s }
-  {pinned: $pinned recent: $recent} | .mj $LIST
+  let open = columns by-change $b --skip $pins
+  let lane = {|l| $open | where kind == thread and lane == $l | each {|s| row $s } }
+  let rest = $open | where kind == document or lane not-in [needs moving]
+  let newest = $rest | where kind == thread | first $RECENT | get key
+  let rest = $rest | where {|s| $s.kind == document or $s.key in $newest } | each {|s| row $s }
+  {pinned: $pinned asks: (do $lane needs) working: (do $lane moving) rest: $rest} | .mj $LIST
 }
 
 # Each thread or document with every word typed, best first: a document's

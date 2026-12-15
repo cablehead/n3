@@ -44,7 +44,7 @@
 /* While a search has results, they stand alone: the home's list, drawn
    in the same rows, waits under them until the search is cleared. */
 .phone-results:has(> *) + #home-list { display: none; }
-.thread-summary { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--size--2) var(--size--1); padding: var(--size--1) var(--size-0); margin-block-end: var(--size--2); background: var(--neutral-1); color: inherit; text-decoration: none; border-radius: 8px; }
+.thread-summary, .phone-working { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--size--2) var(--size--1); padding: var(--size--1) var(--size-0); margin-block-end: var(--size--2); background: var(--neutral-1); color: inherit; text-decoration: none; border-radius: 8px; }
 .thread-summary.has-cover { grid-template-columns: minmax(0, 1fr) auto; }
 .thread-summary :is(.name, .text, .when) { grid-column: 1; }
 .thread-summary .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -60,6 +60,12 @@
 .thread-summary .cover { grid-column: 2; grid-row: 1 / span 3; align-self: start; box-sizing: border-box; inline-size: 2.5lh; block-size: 2.5lh; object-fit: contain; border: var(--border-width-1) solid var(--neutral-4); border-radius: var(--border-radius-1); }
 .thread-summary ink-crop.cover { display: block; overflow: hidden; }
 .thread-summary ink-crop.cover > img { display: block; inline-size: 100%; block-size: 100%; object-fit: contain; }
+/* The threads being worked on, in one box drawn as a row is (n3 #6018): a
+   line each, its name and when it changed, so they don't bury the asks. */
+.phone-working > .phone-label { margin: 0; }
+.phone-working > a { display: flex; align-items: baseline; gap: var(--size--1); color: inherit; text-decoration: none; }
+.phone-working > a .name { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.phone-working > a .ago { font-size: var(--font-size--1); color: var(--neutral-1-dim); }
 
 /* New request and Follow up on an iPhone, in a box over the whole screen (n3
    #4078, #4167). The form inside lays its parts out on the box's own grid. */

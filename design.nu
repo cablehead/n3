@@ -197,7 +197,7 @@ export const CATALOG = [
   {slug: "fork" title: "fork" desc: "a new thread forked from a card or a clip: the stack it came from, up to that card or clip, shown above what is written in it."}
   {slug: "attachments" title: "attachments" desc: "pictures and files sent with a request: a picture drawn, a file as a plate to download."}
   {slug: "send-box" title: "send box" desc: "the box you write in: a new request, a follow-up, a note on an ask."}
-  {slug: "phone-home" title: "phone home" desc: "what an iPhone opens to: a search over threads and documents, then the threads and documents you pinned, then the newest threads and every open document, the newest change first. Each is a row: its name, the first words of its newest card or clip, where it stands and when that changed, and, for a thread started on the Penstar, its cover at the right."}
+  {slug: "phone-home" title: "phone home" desc: "what an iPhone opens to: a search over threads and documents, then the threads and documents you pinned, then every thread that asks you, then one box naming each thread I'm working on, a line each, then the newest other threads and every open document, each part the newest change first. Each is a row: its name, the first words of its newest card or clip, where it stands and when that changed, and, for a thread started on the Penstar, its cover at the right. A line in the box is a thread's name and when it changed."}
   {slug: "phone-compose" title: "phone writing box" desc: "a box over the whole screen made for writing, on an iPhone: Close and Send on its top row, any pictures pasted under them, and the words filling the rest. New request, in the header of every page, opens one, which opens the thread it made once sent; Follow up, in a thread's Actions, opens one, which closes on the thread as it sends."}
   {slug: "phone-thread" title: "phone thread" desc: "one thread alone, as the iPhone page shows it: its name, its cards oldest first, and Actions kept at the bottom of the screen, which opens a sheet of what can be done to the thread; or one document alone, its clips drawn as cards, as a link to a clip in it opens it."}
   {slug: "penstar-actions" title: "Penstar actions" desc: "Actions in the Penstar's top bar, on a thread or a document, opening a page of big rows for the pen: Clear and Stash, which put it away and go back to the list, and in a document, Bookmark for the clip at the top of the page shown."}
@@ -704,7 +704,7 @@ export def stories [slug: string]: nothing -> list {
       {label: "Follow up, as a thread's Actions open it: the same box, named for what it sends" compose: follow frames: {|b| []}}
     ]
     "phone-home" => [
-      {label: "the home: a pinned thread, then threads and a document, the newest change first, each its name, its newest words, where it stands and when; a document's row is in stellar's secondary blue, its document label a step darker, so it stands apart from the threads; a thread started on the Penstar shows its cover, and a page sent before Send filed covers is cropped to its ink as it draws" home: {} frames: {|b| [
+      {label: "the home: a pinned thread, then the thread that asks you, then one box naming the two threads I'm working on, a line each with its name and when it changed, then the other threads and a document, the newest change first, each its name, its newest words, where it stands and when; a document's row is in stellar's secondary blue, its document label a step darker, so it stands apart from the threads; a thread started on the Penstar shows its cover, and a page sent before Send filed covers is cropped to its ink as it draws" home: {} frames: {|b| [
         (req "Make the iPhone open to a home page I can search from." 300)
         (resp ($b + 1) "Building the home: a box for a new request, a search, and the newest requests." 290 --status in-flight --steps (step-list ["Draw it on /design" "Put it on the iPhone"] 1))
         {topic: "n3.title" meta: {task: ($b + 1) name: "iPhone home"}}
@@ -716,7 +716,7 @@ export def stories [slug: string]: nothing -> list {
         (resp ($b + 5) "**Which Pi should run the frame?** The Zero 2 W is enough for one photo a minute." 10 --status "" --choices ["Zero 2 W" "Pi 5"])
         {topic: "n3.title" meta: {task: ($b + 5) name: "Photo frame Pi"}}
         (req "Wrote a new request on the Penstar." 40 --images ["/static/design-ink/new-page-2.png"] | upsert meta.cover "/static/design-ink/new-page-2-cover.png")
-        (resp ($b + 7) "Looking for a table for four on Friday." 38 --status in-flight --steps (step-list ["Find places nearby" "Check Friday"] 1))
+        (resp ($b + 7) "**A table for four is booked at Lucia's for Friday at 7.**" 38)
         {topic: "n3.title" meta: {task: ($b + 7) name: "Friday dinner booking"}}
         {topic: "n3.clip" meta: {type: "Markdown" text: "## Dates and numbers\n\nDanish writes 1.234,5 where English writes 1,234.5, and dates differ the same way." at: (ago 20)}}
         {topic: "n3.clip" meta: {type: "Markdown" text: "## Keys\n\nA message's key is either its text in the base language or a name. gettext keys by the text; Fluent by a name." at: (ago 18)}}
@@ -724,6 +724,11 @@ export def stories [slug: string]: nothing -> list {
         (req "Wrote a new request on the Penstar." 52 --images ["/static/design-ink/new-page-1.png"])
         {topic: "n3.title" meta: {task: ($b + 12) name: "Cat-safe houseplants"}}
         (resp ($b + 12) "**Spider plants, calatheas and Boston ferns are safe for cats.** Lilies are not." 50)
+        (req "Back up the photos to the NAS every night." 8)
+        (resp ($b + 14) "Setting up the nightly backup." 6 --status in-flight --steps (step-list ["Mount the NAS" "Schedule the copy"] 1))
+        {topic: "n3.title" meta: {task: ($b + 14) name: "Nightly photo backup"}}
+        (req "Why is the garage door sensor offline?" 2)
+        {topic: "n3.title" meta: {task: ($b + 16) name: "Garage door sensor"}}
       ] }}
       {label: "searched for \"tab\": each thread and document with the word, with the words around it" home: {q: "tab"} frames: {|b| [
         (req "Why does the tab strip jump when I press l?" 30)

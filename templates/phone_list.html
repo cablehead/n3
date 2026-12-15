@@ -1,6 +1,9 @@
-{#- The phone home's list (n3 #3886, #5964). Rendered with pinned and
-    recent, rows (iphone.nu): the pinned threads and documents, then the
-    newest threads and every open document, the newest change first. -#}
+{#- The phone home's list (n3 #3886, #5964, #6018). Rendered with pinned,
+    asks, working and rest, rows (iphone.nu): the pinned threads and
+    documents; then every thread that asks you; then one box naming each
+    thread being worked on, a line each, its name and when it changed; then
+    the newest other threads and every open document. Each part is the
+    newest change first. -#}
 {%- from "phone_summary.html" import summary %}
 <div id="home-list">
 {%- if pinned %}
@@ -8,5 +11,15 @@
 {%- for s in pinned %}{{ summary(s) }}{% endfor %}
 <h2 class="phone-label">Recent</h2>
 {%- endif %}
-{%- for s in recent %}{{ summary(s) }}{% else %}<p class="sv-help">No open threads.</p>{% endfor %}
+{%- for s in asks %}{{ summary(s) }}{% endfor %}
+{%- if working %}
+<section class="phone-working" aria-label="Working">
+<span class="phone-label">I'm working on {{ working | length }}</span>
+{%- for s in working %}
+<a href="/{{ s.id }}" data-lane="{{ s.lane }}"><span class="name">{{ s.title }}</span>{% if s.ms %}<time class="ago" data-ms="{{ s.ms }}">{{ s.ago }}</time>{% endif %}</a>
+{%- endfor %}
+</section>
+{%- endif %}
+{%- for s in rest %}{{ summary(s) }}{% endfor %}
+{%- if not (asks or working or rest) %}<p class="sv-help">No open threads.</p>{% endif %}
 </div>
