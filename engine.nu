@@ -47,6 +47,11 @@ export def settings []: nothing -> record {
   # #5693), where this host has it: N3_GHOSTTY, or local/nu_plugin_ghostty,
   # a link to the plugin's build. Empty where there is none.
   let plugin = $local | path join nu_plugin_ghostty
+  # nu-plugin-server, which keeps the terminal plugin running across a
+  # reload, so the terminal and its shell outlive the board (n3 #5764), where
+  # this host has it: N3_PLUGIN_SERVER, or local/nu-plugin-server, a link to
+  # its build, or the first on PATH. Empty where there is none.
+  let server = $local | path join nu-plugin-server
   # The http-nu the board and the contract run on: N3_HTTP_NU, or
   # local/http-nu, a link to a build this host keeps for n3 alone, or the
   # first on PATH (n3 #5662).
@@ -59,6 +64,7 @@ export def settings []: nothing -> record {
     url: ($env.N3_URL? | default $"($scheme)://127.0.0.1:($port)")
     local: $local
     ghostty: ($env.N3_GHOSTTY? | default (if ($plugin | path exists) { $plugin } else { '' }))
+    plugin_server: ($env.N3_PLUGIN_SERVER? | default (if ($server | path exists) { $server } else { which nu-plugin-server | get 0?.path | default '' }))
     http_nu: ($env.N3_HTTP_NU? | default (if ($http_nu | path exists) { $http_nu } else { which http-nu | get 0?.path | default http-nu }))
   }
 }
@@ -83,7 +89,7 @@ export def start [] {
   let log = $s.local | path join server.log
   cd $s.here
   let tls = if ($s.tls | is-empty) { [] } else { [--tls $s.tls] }
-  let plugin = if ($s.ghostty | is-empty) { [] } else { [--plugin $s.ghostty] }
+  let plugin = if ($s.ghostty | is-empty) { [] } else { [--plugin (terminal-plugin $s)] }
   # One log, local/server.log, as JSON lines: every request, with its
   # headers, so the user agent tells your devices apart (n3 #4163). A start
   # adds to it.
@@ -92,7 +98,7 @@ export def start [] {
   let pid = with-env {N3_LOCAL: $s.local} { detach $log $s.http_nu --datastar --services --log-format jsonl ...$tls ...$plugin --store $s.store $"127.0.0.1:($s.port)" serve.nu }
   $pid | into string | save -f ($s.local | path join server.pid)
   for _ in 1..60 {
-    if (answering $s) { print $"n3 on ($s.url), pid ($pid), log ($log)"; return }
+    if (answering $s) { list-terminal $s; print $"n3 on ($s.url), pid ($pid), log ($log)"; return }
     if not (alive $pid) { break }
     sleep 250ms
   }
@@ -101,6 +107,52 @@ export def start [] {
 }
 
 export def reload [] { stop; start }
+
+# The terminal plugin as the board loads it. Where this host has
+# nu-plugin-server, a script in local/plugins runs the plugin through it: the
+# first board starts a server that holds the plugin, and the terminals and
+# their shells, so a reload or a stop of the board leaves them running, and
+# the next board finds them (n3 #5764). The socket is local/terminal.sock, so
+# each board, with a local folder of its own, has terminals of its own. A
+# rebuilt plugin, or a rebuilt server, replaces the running server at the
+# next start, ending its terminals. Elsewhere, the plugin itself, whose
+# terminals end with the board.
+def terminal-plugin [s: record]: nothing -> string {
+  if ($s.plugin_server | is-empty) { return $s.ghostty }
+  let dir = $s.local | path join plugins
+  mkdir $dir
+  # the script's name is the plugin's: nu takes a plugin's name from its file
+  let script = $dir | path join nu_plugin_ghostty
+  let q = {|p| $"'($p | str replace -a "'" "'\\''")'" }
+  let text = ([
+    "#!/bin/sh"
+    "# Written by engine start: the terminal plugin through nu-plugin-server (n3 #5764)."
+    $"export NU_PLUGIN_SERVER_SOCKET=(do $q ($s.local | path join terminal.sock))"
+    $"exec (do $q $s.plugin_server) (do $q $s.ghostty) \"$@\""
+  ] | str join "\n") + "\n"
+  if not ($script | path exists) or (open --raw $script) != $text {
+    $text | save -f $script
+    ^chmod +x $script
+  }
+  $script
+}
+
+# The terminal's server, once the board has started it, goes on the engine's
+# list, so engine procs shows it and engine stop <pid> ends it, with its
+# terminals. engine stop without a pid stops only the board.
+def list-terminal [s: record] {
+  if ($s.plugin_server | is-empty) or ($s.ghostty | is-empty) { return }
+  let pidfile = $s.local | path join terminal.sock.pid
+  if not ($pidfile | path exists) { return }
+  let pid = open --raw $pidfile | str trim | into int
+  let dir = procs-dir $s
+  let file = $dir | path join $"($pid).json"
+  if ($file | path exists) { return }
+  let line = command-of $pid
+  if $line == null { return }
+  mkdir $dir
+  {pid: $pid, cmd: $line, task: "board", why: "the board's terminal: nu-plugin-server holding nu_plugin_ghostty", started: (date now | date to-timezone UTC | format date "%Y-%m-%dT%H:%M:%SZ")} | to json | save -f $file
+}
 
 export def stop [
   pid?: int  # a process engine procs lists; without one, the board
@@ -776,7 +828,7 @@ export def contract [] {
   rm -f ($work | path join skipped.json)
   # The boards it starts run on the board's own http-nu, and load the
   # terminal's plugin when this host has it.
-  let passed = try { with-env {N3_GHOSTTY: $s.ghostty, HTTP_NU: $s.http_nu} { ^$py -I ($s.here | path join tests contract.py) $s.here $work }; true } catch { false }
+  let passed = try { with-env {N3_GHOSTTY: $s.ghostty, N3_PLUGIN_SERVER: $s.plugin_server, HTTP_NU: $s.http_nu} { ^$py -I ($s.here | path join tests contract.py) $s.here $work }; true } catch { false }
   # Only the host's own run tells its board: engine update's, or one in the
   # folder the board runs from. A run in a worktree of its own, a fork's
   # test, only prints its skips, so a test never files a task on the live
@@ -795,7 +847,7 @@ def told [s: record, work: string] {
   let kept = $env.N3_SKIPPED? | default ($s.local | path join contract-skipped)
   let old = if ($kept | path exists) { open --raw $kept | lines } else { [] }
   for k in (open $f | where {|k| $k.id not-in $old }) {
-    let text = $"The contract skips ($k.id) on this host: it needs ($k.lacks | each {|n| {gpu: "a GPU", ghostty: "nu_plugin_ghostty"} | get -o $n | default $n } | str join ' and '), which this host lacks. A host with it still checks the promise."
+    let text = $"The contract skips ($k.id) on this host: it needs ($k.lacks | each {|n| {gpu: "a GPU", ghostty: "nu_plugin_ghostty", plugin-server: "nu-plugin-server"} | get -o $n | default $n } | str join ' and '), which this host lacks. A host with it still checks the promise."
     try {
       http post --insecure --content-type application/json $"($s.url)/request" {input: $text} | ignore
       $"($k.id)\n" | save --append $kept
@@ -1017,7 +1069,7 @@ export def update [
     error make {msg: $"($behind) commit\(s\) on GitHub conflict with this host's, in: ($files | str join ', '). Nothing changed here."}
   }
   print $"rebased ($mine) commit\(s\) of this host's onto ($behind) from GitHub; checking the contract"
-  let check = do { cd $wt; with-env {N3_REAL_STORE: $s.store, N3_SKIPPED: ($s.local | path join contract-skipped), N3_GHOSTTY: $s.ghostty, N3_HTTP_NU: $s.http_nu} { ^nu -c "use engine.nu; engine contract" } } | complete
+  let check = do { cd $wt; with-env {N3_REAL_STORE: $s.store, N3_SKIPPED: ($s.local | path join contract-skipped), N3_GHOSTTY: $s.ghostty, N3_PLUGIN_SERVER: $s.plugin_server, N3_HTTP_NU: $s.http_nu} { ^nu -c "use engine.nu; engine contract" } } | complete
   if $check.exit_code != 0 {
     # The contract's logs are kept before its worktree goes, so the error's
     # "see <log>" still leads to the log (n3 #4268).

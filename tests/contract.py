@@ -52,14 +52,14 @@ def free_port():
 
 # A board on a port of its own, free unless given: a board started again
 # keeps its port. launch returns at once, so boards start side by side.
-def launch(store, log, port=None, env=None):
+def launch(store, log, port=None, env=None, plugin=None):
     port = port or free_port()
     # a copy an earlier run left on the port would answer in this one's place,
     # and every check would fail against its old code (n3 #4074, #4139)
     held = subprocess.run(["lsof", "-nP", f"-iTCP:{port}", "-sTCP:LISTEN", "-t"], capture_output=True, text=True).stdout.split()
     if held: raise RuntimeError(f"port {port} is already held, by pid {', '.join(held)}: a copy an earlier run left?")
     # the drop-down terminal's plugin, where this host has it (engine.nu's settings)
-    plugin = ["--plugin", os.environ["N3_GHOSTTY"]] if os.environ.get("N3_GHOSTTY") else []
+    plugin = ["--plugin", plugin] if plugin else ["--plugin", os.environ["N3_GHOSTTY"]] if os.environ.get("N3_GHOSTTY") else []
     p = subprocess.Popen([HTTP_NU, "--datastar", "--services", "--log-format", "jsonl", *plugin, "--store", store, f"127.0.0.1:{port}", "serve.nu"],
                          cwd=N3, stdout=open(log, "w"), stderr=subprocess.STDOUT,
                          env={**os.environ, "N3_LOCAL": LOCAL, "N3_TERMINAL": "nu --no-config-file --no-history", "N3_NAMER": os.path.join(N3, "tests", "namer.sh"), "N3_REC": os.path.join(N3, "tests", "rec.sh"), "N3_HAIKU": os.path.join(N3, "tests", "haiku.sh"), **({"N3_MERMAID": mermaid_drawer()} if mermaid_drawer() else {}),
@@ -81,8 +81,8 @@ def ready(p):
     p.kill(); raise RuntimeError(f"n3 on {p.port} didn't answer; see {p.log}")
 
 
-def start(store, log, port=None, env=None):
-    return ready(launch(store, log, port, env))
+def start(store, log, port=None, env=None, plugin=None):
+    return ready(launch(store, log, port, env, plugin))
 
 
 def http(port, path, body=None):
@@ -4294,6 +4294,52 @@ def term_drop(b, port):
 CHECKS["term.drop"] = term_drop
 
 
+def term_kept(b, port):
+    # through nu-plugin-server, the terminal and what runs in it outlive a
+    # restart of the board, and the next board finds the same terminal (n3
+    # #5764): a board of its own, whose plugin is a script like the one engine
+    # start writes, on a socket of its own
+    server, plugin = os.environ["N3_PLUGIN_SERVER"], os.environ["N3_GHOSTTY"]
+    sock = f"/tmp/n3k-{os.getpid()}.sock"
+    bin_ = os.path.join(WORK, "kept-bin"); os.makedirs(bin_, exist_ok=True)
+    script = os.path.join(bin_, "nu_plugin_ghostty")
+    with open(script, "w") as f:
+        f.write(f"#!/bin/sh\nexport NU_PLUGIN_SERVER_SOCKET='{sock}'\nexec '{server}' '{plugin}' \"$@\"\n")
+    os.chmod(script, 0o755)
+    store = os.path.join(WORK, "kept")
+    shutil.rmtree(store, ignore_errors=True)
+    secs = 6000 + os.getpid() % 3000
+    running = lambda: subprocess.run(["pgrep", "-f", f"sleep {secs}$"], capture_output=True).returncode == 0
+    p = start(store, os.path.join(WORK, "kept-1.log"), plugin=script); k = p.port
+    try:
+        first = json.loads(http(k, "/term/open", {}))
+        assert first["fresh"], "a new board's terminal wasn't new"
+        until(lambda: "Nushell" in json.loads(http(k, "/term/win?top=0&h=500")).get("html", ""), "the terminal never showed nu's banner", timeout=15)
+        http(k, "/term/input", {"t": "text", "s": f"^sleep {secs}\r"})
+        until(running, "the command typed in the terminal never started", timeout=10)
+        # the board restarts, as engine reload restarts it
+        p.terminate(); p.wait()
+        p = start(store, os.path.join(WORK, "kept-2.log"), port=k, plugin=script)
+        again = json.loads(http(k, "/term/open", {}))
+        assert again["term"] == first["term"] and not again["fresh"], f"after the restart the board opened a new terminal: {again.get('term')}, fresh {again.get('fresh')}"
+        assert running(), "the command started in the terminal ended with the board"
+        # the rows as text: the terminal colours a command and its arguments apart
+        text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", json.loads(http(k, "/term/win?top=0&h=500")).get("html", "")))
+        assert f"sleep {secs}" in text, f"the terminal after the restart doesn't show what was typed before it: {text[-300:]!r}"
+        # and it still takes what is typed: Ctrl-C ends the command
+        http(k, "/term/input", {"t": "text", "s": "\u0003"})
+        until(lambda: not running(), "Ctrl-C typed after the restart didn't reach the command", timeout=10)
+    finally:
+        p.terminate(); p.wait()
+        subprocess.run([server, plugin, "--stop"], env={**os.environ, "NU_PLUGIN_SERVER_SOCKET": sock}, capture_output=True)
+        for ext in ("", ".pid", ".id", ".lock", ".log"):
+            try: os.remove(sock + ext)
+            except FileNotFoundError: pass
+
+
+CHECKS["term.kept"] = term_kept
+
+
 def penstar_pagebar(b, port):
     # across the foot of the Penstar's top bar, a segment for each page, the
     # page shown filled; a tap on a segment jumps to its page, and to no
@@ -4490,7 +4536,8 @@ def main():
     # go to WORK/skipped.json, which engine contract tells the host's board
     # of, once (n3 #5705).
     has = {"gpu": sys.platform == "darwin" or bool(glob.glob("/dev/dri/renderD*")),
-           "ghostty": bool(os.environ.get("N3_GHOSTTY"))}
+           "ghostty": bool(os.environ.get("N3_GHOSTTY")),
+           "plugin-server": bool(os.environ.get("N3_PLUGIN_SERVER"))}
     skipped = [dict(p, lacks=[n for n in p.get("needs", []) if not has.get(n)]) for p in promises]
     skipped = [p for p in skipped if p["lacks"]]
     promises = [p for p in promises if p["id"] not in {s["id"] for s in skipped}]

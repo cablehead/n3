@@ -13,9 +13,11 @@
 export def on []: nothing -> bool { scope commands | where name == "ghostty spawn" | is-not-empty }
 
 # The handle of the terminal opened last, its program running or not. It is
-# kept in the store, as a page's request can't keep it, and the plugin's
-# handles start again at 1 when the board restarts, so a handle the store
-# kept from before then names no terminal.
+# kept in the store, as a page's request can't keep it. Where the board loads
+# the plugin through nu-plugin-server (engine.nu terminal-plugin), the plugin
+# outlives the board and the handle still names its terminal after a restart.
+# Otherwise the plugin's handles start again at 1 when the board restarts, so
+# a handle the store kept from before then names no terminal.
 def last-handle []: nothing -> any { .cat -T term.handle | last | get meta?.h? }
 
 def info [h: any]: nothing -> any { if $h == null { null } else { try { $h | ghostty info } catch { null } } }
