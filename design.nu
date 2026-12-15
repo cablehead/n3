@@ -202,7 +202,7 @@ export const CATALOG = [
   {slug: "phone-thread" title: "phone thread" desc: "one thread alone, as the iPhone page shows it: its name, its cards oldest first, and Actions kept at the bottom of the screen, which opens a sheet of what can be done to the thread; or one document alone, its clips drawn as cards, as a link to a clip in it opens it."}
   {slug: "penstar-actions" title: "Penstar actions" desc: "Actions in the Penstar's top bar, on a thread or a document, opening a page of big rows for the pen: Clear and Stash, which put it away and go back to the list, and in a document, Bookmark for the clip at the top of the page shown."}
   {slug: "penstar-covers" title: "Penstar covers" desc: "the Penstar's list of threads and documents as covers, nine a page, the newest change first: a thread started in ink shows that page cropped to the ink, filed with it by Send, or cropped as the list draws when it was sent before Send filed one; a typed thread shows its name; a document shows its name on a small pile of sheets; under each, its name and where it stands, or that it is a document, and when it last changed."}
-  {slug: "penstar-diagram" title: "Penstar diagram" desc: "a diagram in a card on the Penstar draws in the text column, its words small; a tap shows it alone over the page, as large as the page holds it, edge to edge, and a second tap or a turn of the page puts it back."}
+  {slug: "penstar-diagram" title: "Penstar diagram" desc: "a diagram in a card on the Penstar draws in the text column, its words small; a tap shows it alone over the page, as large as the page holds it, edge to edge, and a second tap or a turn of the page puts it back; a wide one, which a quarter turn draws at least a fifth bigger, turns clockwise over the whole screen instead, read with the Penstar turned to the left."}
   {slug: "penstar-pagebar" title: "Penstar page bar" desc: "across the foot of the Penstar's top bar, a segment for each page, the page shown filled; a tap on a segment jumps to its page. With too many pages for a segment each, the bar is one outline with the page shown marked in it. A page with one page draws no segments."}
   {slug: "penstar-headings" title: "Penstar headings" desc: "a document on the Penstar in pages: each clip after the first that opens with a heading, such as a part of the day in a plan, starts a new page with its heading at the top; a clip that opens without one runs on after the clip before, under a rule. A thread's cards run on as before."}
   {slug: "penstar-overview" title: "Penstar overview" desc: "a document's first page on the Penstar: its name, then a card for each clip, two across and four down, each its first line, as many of its words as the card holds, and the page it starts on; a clip that is only a table shows the table's words. The four rows share what the name leaves of the page, so a long name keeps them on it. A tap on a card turns to that page. The clips start on the next page."}
@@ -662,10 +662,15 @@ export def stories [slug: string]: nothing -> list {
         (resp ($b + 1) "**A parcel goes back to the depot when nobody is home.**\n\n```mermaid\nflowchart LR\n  A[\"Order placed\"] --> B[\"Packed\"] --> C[\"Out for delivery\"] --> D{\"Anyone home?\"}\n  D -- yes --> E[\"Delivered\"]\n  D -- no --> F[\"Back to the depot\"]\n```\n\nA second try comes the next day." 35)
         {topic: "n3.title" meta: {task: ($b + 1) name: "Missed parcel"}}
       ] }}
-      {label: "the diagram tapped: alone over the page, as large as the page holds it, until a second tap or a turn of the page" penstar: {|b| $"/($b + 1)" } tap: "figure.diagram" frames: {|b| [
+      {label: "the diagram tapped: it is wide, so it turns a quarter turn clockwise, alone over the whole screen, as large as the screen holds it, until a second tap or a turn of the page" penstar: {|b| $"/($b + 1)" } tap: "figure.diagram" frames: {|b| [
         (req "Where does a parcel go when nobody is home?" 40)
         (resp ($b + 1) "**A parcel goes back to the depot when nobody is home.**\n\n```mermaid\nflowchart LR\n  A[\"Order placed\"] --> B[\"Packed\"] --> C[\"Out for delivery\"] --> D{\"Anyone home?\"}\n  D -- yes --> E[\"Delivered\"]\n  D -- no --> F[\"Back to the depot\"]\n```\n\nA second try comes the next day." 35)
         {topic: "n3.title" meta: {task: ($b + 1) name: "Missed parcel"}}
+      ] }}
+      {label: "a tall diagram tapped: it draws bigger upright, so it stays the right way up" penstar: {|b| $"/($b + 1)" } tap: "figure.diagram" frames: {|b| [
+        (req "What happens to a parcel, step by step?" 40)
+        (resp ($b + 1) "**A parcel goes through five steps.**\n\n```mermaid\nflowchart TD\n  A[\"Order placed\"] --> B[\"Packed\"] --> C[\"Out for delivery\"] --> D{\"Anyone home?\"}\n  D -- yes --> E[\"Delivered\"]\n  D -- no --> F[\"Back to the depot\"]\n```\n\nA second try comes the next day." 35)
+        {topic: "n3.title" meta: {task: ($b + 1) name: "Parcel steps"}}
       ] }}
     ]
     "penstar-pagebar" => [

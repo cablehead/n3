@@ -125,6 +125,10 @@
      it, edge to edge (n3 #5845). */
   #pages > .zoomed { position: absolute; inset: 0; z-index: 1; background: #fff; }
   #pages > .zoomed > svg { display: block; width: 100%; height: 100%; max-width: none; }
+  /* A wide one turns a quarter turn clockwise over the whole screen, its
+     long side down it, read with the Penstar turned to the left (n3 #5845). */
+  #pages > .zoomed.turned { position: fixed; }
+  #pages > .zoomed.turned > svg { position: absolute; left: 50%; top: 50%; width: 100vh; height: 100vw; transform: translate(-50%, -50%) rotate(90deg); }
   /* With Fast ink on, or ink not yet sent, a long press is ink: no text
      selection and no long-press menu (n3 #5893). */
   body[data-ink] { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
@@ -355,6 +359,18 @@
     // starts on it still turns the page, and with ink about, a tap is ink.
     let zoomed = null;
     const unzoom = () => { zoomed?.remove(); zoomed = null; };
+    // It turns a quarter turn, over the whole screen, when that draws it at
+    // least a fifth bigger than upright over the page: on the Penstar, when
+    // it is at least 1.2 times as wide as it is tall. Turned clockwise, a
+    // swipe to the reader's left still turns forward. When the screen itself
+    // turns, it is weighed again (n3 #5845).
+    const fit = () => {
+      const vb = zoomed?.querySelector(':scope > svg').viewBox.baseVal;
+      if (!vb?.width) return;
+      const p = pages.getBoundingClientRect(), upright = Math.min(p.width / vb.width, p.height / vb.height);
+      zoomed.classList.toggle('turned', Math.min(innerHeight / vb.width, innerWidth / vb.height) >= upright * 1.2);
+    };
+    addEventListener('resize', fit);
     const turned = pg.go; pg.go = n => { if (!inked()) { unzoom(); turned(n); } };
     doc.addEventListener('click', e => {
       const svg = e.target.closest('figure.diagram')?.querySelector(':scope > svg');
@@ -362,7 +378,7 @@
       zoomed = document.createElement('div'); zoomed.className = 'zoomed';
       zoomed.setAttribute('role', 'dialog'); zoomed.setAttribute('aria-label', 'diagram');
       const copy = svg.cloneNode(true); copy.removeAttribute('width'); copy.removeAttribute('height');
-      zoomed.append(copy); pages.append(zoomed);
+      zoomed.append(copy); pages.append(zoomed); fit();
       zoomed.addEventListener('click', ev => { if (!ev.defaultPrevented && !inked()) unzoom(); });
     });
     // A link to a move of a game (www/chess.js) steps the game, and here

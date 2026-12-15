@@ -568,7 +568,9 @@ def penstar_zoom(b, port):
     if mermaid_drawer() is None: return  # diagrams are drawn only where n3-mermaid is built
     t = request(port, "Penstar diagram to tap")
     long = " ".join(["Each word of this answer fills the thread past a page."] * 60)
-    flow = "```mermaid\nflowchart LR\n  A[\"Placed\"] --> B[\"Packed\"] --> C[\"Out\"] --> D{\"Home?\"}\n  D -- yes --> E[\"Delivered\"]\n  D -- no --> F[\"Depot\"]\n```"
+    # a tall diagram, drawn bigger upright, short enough for the first page;
+    # a wide one turns (penstar.turn)
+    flow = "```mermaid\nflowchart TD\n  A[\"Packed\"] --> B{\"Home?\"}\n  B -- yes --> C[\"Delivered\"]\n  B -- no --> D[\"Depot\"]\n```"
     respond(port, t, {"text": f"The flow:\n\n{flow}\n\n{long}", "status": "done"})
     ctx = b.new_context(user_agent=PENSTAR_UA, viewport={"width": 677, "height": 902}); ctx.add_init_script(PAISHO)
     pg = ctx.new_page(); pg.goto(f"http://127.0.0.1:{port}/{t}"); pg.wait_for_selector("#doc figure.diagram svg")
@@ -579,9 +581,11 @@ def penstar_zoom(b, port):
       return {scale: Math.min(r.width / vb.width, r.height / vb.height), w: vb.width, h: vb.height, box: [r.left - p.left, r.top - p.top, r.width, r.height], page: [p.width, p.height]}; }""", sel)
     zoomed = lambda: pg.query_selector("#pages > .zoomed") is not None
     before = look("#doc figure.diagram > svg")
+    assert before["box"][0] >= 0 and before["box"][0] + before["box"][2] <= before["page"][0], f"the diagram isn't on the first page: {before}"
     pg.click("#doc figure.diagram")
     until(zoomed, "a tap on the diagram opened nothing", timeout=4)
     z = look("#pages > .zoomed > svg")
+    assert not pg.query_selector("#pages > .zoomed.turned"), f"a tall diagram tapped open turned: {before} then {z}"
     assert z["box"] == [0, 0, *z["page"]], f"the diagram tapped open doesn't cover the page: {z}"
     assert z["scale"] > before["scale"] * 1.05, f"the diagram tapped open isn't bigger: {before['scale']:.3f} then {z['scale']:.3f}"
     fits = min(z["page"][0] / z["w"], z["page"][1] / z["h"])
@@ -605,6 +609,45 @@ def penstar_zoom(b, port):
     pg.click("#doc figure.diagram"); pg.wait_for_timeout(300)
     assert not zoomed(), "a tap with Fast ink on opened the diagram"
     pg.click("#cancel")
+    ctx.close()
+
+
+def penstar_turn(b, port):
+    # on the Penstar, a wide diagram tapped open turns a quarter turn
+    # clockwise over the whole screen, as large as the screen holds it; a
+    # second tap puts it back; when the screen turns on its side, it stands
+    # upright (n3 #5845)
+    if mermaid_drawer() is None: return  # diagrams are drawn only where n3-mermaid is built
+    t = request(port, "Penstar wide diagram to tap")
+    flow = "```mermaid\nflowchart LR\n  A[\"Placed\"] --> B[\"Packed\"] --> C[\"Out\"] --> D{\"Home?\"}\n  D -- yes --> E[\"Delivered\"]\n  D -- no --> F[\"Depot\"]\n```"
+    respond(port, t, {"text": f"The flow:\n\n{flow}", "status": "done"})
+    ctx = b.new_context(user_agent=PENSTAR_UA, viewport={"width": 677, "height": 858}); ctx.add_init_script(PAISHO)
+    pg = ctx.new_page(); pg.goto(f"http://127.0.0.1:{port}/{t}"); pg.wait_for_selector("#doc figure.diagram svg")
+    # the diagram open: whether it turned, the turn, the box it fills on the
+    # screen, and the scale it is drawn at, upright and turned as it could be
+    look = lambda: pg.evaluate("""() => { const z = document.querySelector('#pages > .zoomed'); if (!z) return null;
+      const s = z.querySelector(':scope > svg'), r = s.getBoundingClientRect(), vb = s.viewBox.baseVal, p = document.getElementById('pages').getBoundingClientRect(), m = new DOMMatrix(getComputedStyle(s).transform);
+      const turned = z.classList.contains('turned');
+      return {turned, turn: [m.a, m.b, m.c, m.d].map(Math.round), box: [r.left, r.top, r.width, r.height].map(Math.round), screen: [innerWidth, innerHeight], page: [p.left, p.top, p.width, p.height].map(Math.round),
+        scale: turned ? Math.min(r.width / vb.height, r.height / vb.width) : Math.min(r.width / vb.width, r.height / vb.height),
+        upright: Math.min(p.width / vb.width, p.height / vb.height), sideways: Math.min(innerHeight / vb.width, innerWidth / vb.height)}; }""")
+    pg.click("#doc figure.diagram")
+    z = until(look, "a tap on the wide diagram opened nothing", timeout=4)
+    assert z["sideways"] >= 1.2 * z["upright"], f"the test's diagram isn't wide enough to turn: {z}"
+    assert z["turned"], f"the wide diagram tapped open didn't turn: {z}"
+    # clockwise: the diagram's left to right runs down the screen
+    assert z["turn"] == [0, 1, -1, 0], f"the wide diagram isn't turned a quarter turn clockwise: {z}"
+    assert z["box"] == [0, 0, *z["screen"]], f"the turned diagram doesn't cover the whole screen: {z}"
+    assert abs(z["scale"] - z["sideways"]) < 0.01, f"the turned diagram isn't as large as the screen holds it: {z}"
+    pg.click("#pages > .zoomed")
+    until(lambda: look() is None, "a second tap didn't put the turned diagram back", timeout=4)
+    # the screen itself turned on its side: the diagram stands upright, over the page
+    pg.click("#doc figure.diagram"); until(look, "a tap on the wide diagram opened nothing", timeout=4)
+    pg.set_viewport_size({"width": 858, "height": 677})
+    z = until(lambda: (z := look()) and not z["turned"] and z, f"the diagram stayed turned when the screen turned: {look()}", timeout=4)
+    assert z["box"] == z["page"] and abs(z["scale"] - z["upright"]) < 0.01, f"the diagram isn't upright over the page with the screen turned: {z}"
+    pg.set_viewport_size({"width": 677, "height": 858})
+    until(lambda: (z := look()) and z["turned"], f"the diagram didn't turn again when the screen turned back: {look()}", timeout=4)
     ctx.close()
 
 
@@ -3721,7 +3764,7 @@ def pages_draw(b, port):
     assert not fails, f"{len(fails)} pages failed to draw, the first: {fails[0]}"
 
 
-CHECKS = {"board.draws": board_draws, "pages.draw": pages_draw, "share.target": share_target, "share.screenshots": share_screenshots, "paisho.ink": paisho_ink, "penstar.fastink": penstar_fastink, "penstar.page": penstar_page, "penstar.count": penstar_count, "penstar.read": penstar_read, "penstar.actions": penstar_actions, "penstar.tables": penstar_tables, "penstar.headings": penstar_headings, "penstar.end": penstar_end, "penstar.new": penstar_new, "penstar.listink": penstar_listink, "penstar.covers": penstar_covers, "penstar.live": penstar_live, "iphone.page": iphone_page, "request.ua": request_ua, "iphone.search": iphone_search, "iphone.home.rows": iphone_home_rows, "penstar.covers.docs": penstar_covers_docs, "respond.inflight": respond_inflight, "card.shape": card_shape, "penstar.zoom": penstar_zoom,
+CHECKS = {"board.draws": board_draws, "pages.draw": pages_draw, "share.target": share_target, "share.screenshots": share_screenshots, "paisho.ink": paisho_ink, "penstar.fastink": penstar_fastink, "penstar.page": penstar_page, "penstar.count": penstar_count, "penstar.read": penstar_read, "penstar.actions": penstar_actions, "penstar.tables": penstar_tables, "penstar.headings": penstar_headings, "penstar.end": penstar_end, "penstar.new": penstar_new, "penstar.listink": penstar_listink, "penstar.covers": penstar_covers, "penstar.live": penstar_live, "iphone.page": iphone_page, "request.ua": request_ua, "iphone.search": iphone_search, "iphone.home.rows": iphone_home_rows, "penstar.covers.docs": penstar_covers_docs, "respond.inflight": respond_inflight, "card.shape": card_shape, "penstar.zoom": penstar_zoom, "penstar.turn": penstar_turn,
           "followup.menu": followup_menu, "footer.here": footer_here, "footer.wide": footer_wide, "menu.room": menu_room, "scroll.rules": scroll_rules, "menu.ghost": menu_ghost, "menu.slide": menu_slide, "clear.note": clear_note, "clear.place": clear_place, "clear.fade": clear_fade, "activity.returns": activity_returns, "keys.stash": keys_stash, "tag.filter": tag_filter, "tag.prefix": tag_prefix, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
           "board.idle": board_idle, "board.quiet": board_quiet, "focus.document": focus_document, "focus.inplace": focus_inplace, "focus.still": focus_still, "stack.diff": stack_diff, "tab.focus": tab_focus, "tabs.glide": tabs_glide, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "keys.tag": keys_tag, "add.menu": add_menu, "doc.card": doc_card, "paste.menu": paste_menu, "box.one": box_one, "keys.head": keys_head, "find.fts": find_fts, "find.filter": find_filter, "find.engine": find_engine, "drafts.column": drafts_column, "recent.undo": recent_undo, "engine.inflight": engine_inflight, "find.gone": find_gone, "find.last20": find_last20, "keys.escape": keys_escape, "board.name": board_name, "drop.clip": drop_clip, "bookmark": bookmark, "numbers.made": numbers_made, "rename.doc": rename_doc, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "clip.far": clip_far, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "thread.tab": thread_tab,
           "doc.title": doc_title, "doc.projected": doc_projected, "live.column": live_column, "live.move": live_move, "row.still": row_still, "view.gap": view_gap, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "clip.still": clip_still, "clip.retype": clip_retype, "design.draws": design_draws, "chart.palette": chart_palette, "board.window": board_window, "board.slide": board_slide, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "chess.board": chess_board, "chess.moves": chess_moves, "chess.phone": chess_phone, "chess.notes": chess_notes, "treemap.zoom": treemap_zoom, "treemap.links": treemap_links, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "card.html": card_html, "table.typed": table_typed, "start.kept": start_kept, "start.stopped": start_stopped, "start.log": start_log, "real.store": real_store, "real.apart": real_apart}
