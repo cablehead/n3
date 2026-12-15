@@ -82,12 +82,14 @@
   /* A document's first page is its overview (n3 #6080): its name, then a
      card for each clip, two across and four down, each its first line, as
      many of its words as the card holds, and the page it starts on. The
-     clips start on the next page. */
+     clips start on the next page. The four rows share what the name leaves
+     of the page (--card), which the page works out as it's sized, so a name
+     of two lines keeps the last row on it. */
   #doc .overview { break-after: column; }
   #doc .overview h1 { margin: 0 0 12px; font: 700 28px/1.2 Georgia, serif; }
   #doc .overview ol { list-style: none; margin: 0 -6px; padding: 0; font-size: 0; orphans: 1; widows: 1; }
   #doc .overview li { display: inline-block; vertical-align: top; box-sizing: border-box; width: 50%; padding: 6px; break-inside: avoid; }
-  #doc .overview a { display: flex; flex-direction: column; box-sizing: border-box; height: calc((var(--h) - 112px) / 4 - 12px); padding: 12px 14px 8px; border: 2px solid #000; border-radius: 6px; text-decoration: none; }
+  #doc .overview a { display: flex; flex-direction: column; box-sizing: border-box; height: var(--card); padding: 12px 14px 8px; border: 2px solid #000; border-radius: 6px; text-decoration: none; }
   #doc .overview b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; flex: none; font: 700 19px/1.25 system-ui, sans-serif; }
   #doc .overview span { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; flex: none; margin-top: 6px; font: 16px/22px Georgia, serif; }
   #doc .overview small { flex: none; align-self: flex-end; margin-top: auto; font: 15px/20px system-ui, sans-serif; }
@@ -525,11 +527,19 @@
     // again whenever the page is sized; a tap turns to that page.
     const cards = [...doc.querySelectorAll('.overview a')];
     const start = a => { const d = doc.getBoundingClientRect().left; return Math.floor(((document.getElementById(`c-${a.dataset.clip}`).getClientRects()[0]?.left ?? d) - d) / pg.W); };
-    pg.sized = () => cards.forEach(a => {
-      a.querySelector('small').textContent = `page ${start(a) + 1}`;
-      const cs = getComputedStyle(a), room = a.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - a.querySelector('b').offsetHeight - a.querySelector('small').offsetHeight - 6;
-      a.querySelector('span').style.webkitLineClamp = Math.max(1, Math.floor(room / 22));
-    });
+    const nav = doc.querySelector('.overview');
+    pg.sized = () => {
+      if (nav) {
+        const d = getComputedStyle(doc), h = nav.querySelector('h1');
+        const free = pg.H - parseFloat(d.paddingTop) - parseFloat(d.paddingBottom) - h.offsetHeight - parseFloat(getComputedStyle(h).marginBottom) - 2;
+        nav.style.setProperty('--card', `${free / 4 - 12}px`);
+      }
+      cards.forEach(a => {
+        a.querySelector('small').textContent = `page ${start(a) + 1}`;
+        const cs = getComputedStyle(a), room = a.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - a.querySelector('b').offsetHeight - a.querySelector('small').offsetHeight - 6;
+        a.querySelector('span').style.webkitLineClamp = Math.max(1, Math.floor(room / 22));
+      });
+    };
     doc.addEventListener('click', e => {
       const a = e.target.closest('.overview a');
       if (!a || e.defaultPrevented) return;

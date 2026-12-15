@@ -4064,10 +4064,13 @@ CHECKS["penstar.pagebar"] = penstar_pagebar
 def penstar_overview(b, port):
     # a document's first page on the Penstar is its overview: a card for each
     # clip, its first line, its first words and the page it starts on; a tap
-    # turns there, and with ink about turns nothing (n3 #6080)
+    # turns there, and with ink about turns nothing (n3 #6080). Eight cards,
+    # four rows, fit under a name of two lines, and a clip that is only a
+    # table shows the table's words.
     long = " ".join(["Each sentence of this clip fills the document past a page."] * 30)
-    clips = [json.loads(http(port, "/clips", {"text": f"## Overview clip {i}\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\nThe **words** of clip {i}. {long}"}))["id"] for i in range(5)]
-    s = str(json.loads(http(port, "/stacks", {"name": f"Penstar overview {time.time()}", "clips": clips}))["id"])
+    clips = [json.loads(http(port, "/clips", {"text": f"## Overview clip {i}\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\nThe **words** of clip {i}. {long}"}))["id"] for i in range(7)]
+    clips.append(json.loads(http(port, "/clips", {"text": "| program | rating |\n|---|---|\n| Maia 1500 | 1631 |\n| Rodent 800 | 1636 |"}))["id"])
+    s = str(json.loads(http(port, "/stacks", {"name": f"Penstar overview of a document whose name runs on to a second line {time.time()}", "clips": clips}))["id"])
     t = request(port, f"Penstar overview thread {time.time()}")
     ctx = b.new_context(user_agent=PENSTAR_UA, viewport={"width": 677, "height": 902}); ctx.add_init_script(PAISHO)
     pg = ctx.new_page(); pg.goto(f"http://127.0.0.1:{port}/{s}")
@@ -4078,12 +4081,13 @@ def penstar_overview(b, port):
     seen = pg.evaluate(f"""() => {{ const here = {here};
       return {{cards: [...document.querySelectorAll('.overview a')].map(a => [a.querySelector('b').textContent, a.querySelector('span').textContent, a.querySelector('small').textContent, here(a)]),
                clips: [...document.querySelectorAll('#doc > .clip')].filter(here).length}}; }}""")
-    assert [c[0] for c in seen["cards"]] == [f"Overview clip {i}" for i in range(5)], f"the overview's cards: {[c[0] for c in seen['cards']]}"
-    for i, c in enumerate(seen["cards"]):
+    assert [c[0] for c in seen["cards"]] == [f"Overview clip {i}" for i in range(7)] + ["program, rating"], f"the overview's cards: {[c[0] for c in seen['cards']]}"
+    for i, c in enumerate(seen["cards"][:7]):
         assert c[1].startswith(f"The words of clip {i}. Each sentence"), f"card {i} shows {c[1][:60]!r}, not its first words without the table or markup"
+    assert seen["cards"][7][1] == "Maia 1500 1631; Rodent 800 1636", f"the card of a clip that is only a table shows {seen['cards'][7][1]!r}"
     assert all(c[3] for c in seen["cards"]) and seen["clips"] == 0, f"page 1 isn't the overview alone: cards on it {[c[3] for c in seen['cards']]}, clips on it {seen['clips']}"
     starts = [int(c[2].removeprefix("page ")) for c in seen["cards"]]
-    assert starts == sorted(starts) and starts[0] == 2 and len(set(starts)) == 5 and starts[-1] <= n, f"the cards name pages {starts} of {n}"
+    assert starts == sorted(starts) and starts[0] == 2 and len(set(starts[:7])) == 7 and starts[-1] <= n, f"the cards name pages {starts} of {n}"
     for i in (3, 1):
         pg.click(f".overview li:nth-child({i + 1}) a")
         until(lambda: on() == f"page {starts[i]} of {n}", f"a tap on card {i} didn't turn to page {starts[i]}: {on()}", timeout=4)

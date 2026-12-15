@@ -58,11 +58,18 @@ def clip-text [c: record]: nothing -> string { if $c.text? != null { $c.text } e
 
 # A clip as its card on a document's overview (n3 #6080): its first line,
 # a heading's marks taken off, and the words after it as plain text, with no
-# code, tables or markup. The page shows as much of them as the card holds.
+# code, tables or markup. A clip that is only a table shows the table's: its
+# header row for the first line, then its rows. The page shows as much of
+# them as the card holds.
 def gist [text: string]: nothing -> record {
   let plain = {|l| $l | str replace -ra '!?\[([^\]]*)\]\([^)]*\)' '$1' | str replace -ra '[*_`]+' '' | str replace -r '^(#+|>|[-*+]|\d+\.)\s+' '' | str replace -a '&amp;' '&' | str replace -a '&lt;' '<' | str replace -a '&gt;' '>' | str replace -a '&quot;' '"' | str replace -a '&nbsp;' ' ' | str trim }
-  let lines = $text | str replace -ra '(?s)```.*?```' '' | str replace -ra '<[^>]*>' ' ' | lines | each { str trim } | where {|l| $l != "" and not ($l | str starts-with "|") }
-  {head: (do $plain ($lines | get 0? | default "")) words: ($lines | skip 1 | where {|l| not ($l =~ '^#+\s') } | each {|l| do $plain $l } | where {|l| $l != "" } | str join " " | str substring 0..<400)}
+  let all = $text | str replace -ra '(?s)```.*?```' '' | str replace -ra '<[^>]*>' ' ' | lines | each { str trim } | where {|l| $l != "" }
+  let lines = $all | where {|l| not ($l | str starts-with "|") }
+  if ($lines | is-empty) {
+    let rows = $all | where {|l| not ($l =~ '^\|[\s:|-]+$') } | each {|l| $l | str trim -c '|' | split row '|' | each {|c| do $plain $c } | where {|c| $c != "" } }
+    return {head: ($rows | get 0? | default [] | str join ", ") words: ($rows | skip 1 | each { str join " " } | str join "; " | str substring 0..<400)}
+  }
+  {head: (do $plain ($lines | get 0)) words: ($lines | skip 1 | where {|l| not ($l =~ '^#+\s') } | each {|l| do $plain $l } | where {|l| $l != "" } | str join " " | str substring 0..<400)}
 }
 
 # tests/draw.nu draws each page with this (n3 #3064).
