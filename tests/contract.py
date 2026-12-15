@@ -1178,7 +1178,7 @@ def clear_fade(b, port):
     ts = [request(port, f"a thread beside one to clear and watch {k}") for k in range(3)]
     pg = page(b, port, f"#col-{ts[1]}")
     held = []
-    pg.route("**/clear/**", lambda r: held.append(r))
+    pg.route("**/acts/clear", lambda r: held.append(r))
     pg.evaluate("""() => { new MutationObserver(() => { const g = document.querySelector('.niri-col.gone'), h = document.querySelector('.niri-col.here');
       if (g && h && !window.GA) window.GA = {ghost: g.getAnimations(), here: h.getAnimations(), id: h.dataset.thread}; }).observe(document.getElementById('niri-cols'), {childList: true}); }""")
     pg.keyboard.press("c")
@@ -1220,7 +1220,7 @@ def clear_note(b, port):
     for i in range(7): request(port, f"a newer thread, {i + 1} of 7, ahead of the cleared one")
     pg = page(b, port, f"#col-{t}")
     held = []
-    pg.route("**/clear/**", lambda r: held.append(r))
+    pg.route("**/acts/clear", lambda r: held.append(r))
     beside = """(n) => { const h = document.querySelector('#niri-foot .nf-here'), m = h.querySelector('.nf-menu'), k = m.getBoundingClientRect(), btn = n.querySelector('button'), br = btn?.getBoundingClientRect();
       return {shown: !n.hidden && n.isConnected, beside: n.parentElement === h && n.nextElementSibling === m && !!br?.width && br.right <= k.left && Math.abs(br.top + br.bottom - k.top - k.bottom) < 4,
         hit: !!br?.width && document.elementFromPoint(br.left + br.width / 2, br.top + br.height / 2) === btn}; }"""
@@ -1232,7 +1232,7 @@ def clear_note(b, port):
     assert held, "the Clear never reached the server"
     at = pg.evaluate(f"() => ({{...({beside})(document.querySelector('.undo-note')), ...({FOOT_TRACK})()}})")
     assert at["shown"] and at["beside"] and at["hit"] and at["here"] == t and abs(at["right"]) <= 1.5, f"Undo isn't beside Actions under the column you cleared, taking a click, before the server answered: {at}"
-    held[0].continue_(); pg.unroute("**/clear/**")
+    held[0].continue_(); pg.unroute("**/acts/clear")
     until(lambda: not pg.evaluate(f"!!document.getElementById('nc-{t}')"), "the thread is still on the board")
     assert on_board(port, t, "cleared"), "the cleared filter doesn't show it"
     until(lambda: pg.evaluate("document.querySelector('.niri-col.here')?.dataset.thread") == u, "the board didn't land on the column beside the cleared one")
@@ -1396,13 +1396,13 @@ def clear_doc(b, port):
     pg.keyboard.press("c")
     until(lambda: pg.evaluate("document.querySelector('.niri-col.here')?.dataset.thread") == f"s{s}", "clearing the thread didn't land on its document")
     pg.close()
-    # the same from the thread's own Clear button
+    # the same from Clear thread in the Actions menu
     u = request(port, "another thread in the document, to clear")
     http(port, f"/tasks/{u}", {"stack": int(s)})
     respond(port, u, {"text": "Done.", "status": "done"})
     pg = page(b, port, f"#col-{u}")
-    pg.evaluate(f"[...document.querySelectorAll('#nc-{u} .sv-thread-acts button.act')].find((x) => x.textContent.trim().toLowerCase() === 'clear').click()")
-    until(lambda: pg.evaluate("document.querySelector('.niri-col.here')?.dataset.thread") == f"s{s}", "the thread's Clear button didn't land on its document")
+    menu_click(pg, "Clear thread")
+    until(lambda: pg.evaluate("document.querySelector('.niri-col.here')?.dataset.thread") == f"s{s}", "Clear thread in the menu didn't land on its document")
     pg.close()
 
 
@@ -2915,10 +2915,11 @@ def drop_clip(b, port):
     s = str(json.loads(http(port, "/stacks", {"name": "Drop a clip", "clips": [int(keep), int(drop)]}))["id"])
     pg = page(b, port, f"?f=s{s}#col-s{s}")
     pg.click(f"#c-{drop} .card-head .who"); pg.wait_for_timeout(300)
-    # it writes only which clip it took out (n3 #3770)
-    with pg.expect_request(lambda r: r.method == "POST" and "/stacks/" in r.url) as sent:
+    # it writes only which clip it took out (n3 #3770), as the action every
+    # device posts (n3 #5757)
+    with pg.expect_request(lambda r: r.method == "POST" and "/acts/" in r.url) as sent:
         menu_click(pg, "Drop clip")
-    assert sent.value.url.endswith(f"/stacks/{s}") and json.loads(sent.value.post_data) == {"drop": int(drop)}, f"Drop clip wrote {sent.value.url} {sent.value.post_data}, not the one clip"
+    assert sent.value.url.endswith("/acts/drop") and json.loads(sent.value.post_data) == {"target": f"s{s}", "item": str(drop)}, f"Drop clip wrote {sent.value.url} {sent.value.post_data}, not the one clip"
     until(lambda: pg.evaluate(f"!document.getElementById('c-{drop}')"), "Drop clip didn't take the clip out of the document")
     assert pg.evaluate(f"!!document.getElementById('c-{keep}')"), "Drop clip took the other clip too"
     pg.close()
@@ -2928,6 +2929,69 @@ def drop_clip(b, port):
     st = until(lambda: next((x for x in json.loads(http(port, "/stacks.json")) if str(x["id"]) == s and int(keep) not in x["clips"]), None), "a drop didn't take the clip out")
     assert int(late) in st["clips"], "a drop took out a clip that joined the document after it"
 
+
+
+def acts_of(port, target, item=""):
+    # the server's one list of actions on a stack, and on a card or clip in it
+    return json.loads(http(port, f"/acts.json?target={target}&item={item}"))
+
+
+def menu_labels(pg):
+    # the open board menu's rows, without the keys drawn beside them
+    return pg.evaluate("[...document.querySelectorAll('#niri-menu .choice')].map((e) => { const x = e.cloneNode(true); x.querySelectorAll('kbd').forEach((k) => k.remove()); return x.textContent.trim(); })")
+
+
+def acts_same(b, port):
+    # Every action on a stack is one list the server keeps (acts.nu), and
+    # each device draws it (n3 #5757). The Penstar's page is to read it too:
+    # when it does, its rows join the board's and the iPhone's here.
+    name = f"A document whose actions every device lists {time.time()}"
+    t = request(port, "a thread whose actions every device lists")
+    r = respond(port, t, {"text": "A finished answer.", "status": "done"})
+    s = document(port, name, clips=2, task=t)
+    x, y = next(d for d in json.loads(http(port, "/stacks.json")) if str(d["id"]) == s)["clips"]
+    stack = lambda l: [a["label"] for a in l if a["of"] == "stack"]
+    own = lambda l: [a["label"] for a in l if a["of"] == "item"]
+    th, dc = stack(acts_of(port, t)), stack(acts_of(port, f"s{s}"))
+    assert f"Take out of {name}" in th and not any(a.startswith("Take out of") for a in dc), f"Take out of is a thread's in a document, and a document's in none: {th} {dc}"
+    plain = lambda l, kind: [a.replace(kind, "KIND") for a in l if not a.startswith("Take out of") and a != "Sleep…"]
+    assert plain(th, "thread") == plain(dc, "document"), f"a thread and a document don't have the same actions: {th} {dc}"
+    assert own(acts_of(port, t, r)) == ["Annotate", "Fork", "Move to…", "Add to…", "Bookmark"], f"a card's own actions: {own(acts_of(port, t, r))}"
+    assert own(acts_of(port, t, t)) == ["Annotate", "Fork", "Bookmark"], f"a thread's first card moves with its thread: {own(acts_of(port, t, t))}"
+    assert own(acts_of(port, f"s{s}", x)) == ["Edit", "Fork", "Move to…", "Add to…", "Bookmark", "Drop clip"], f"a clip's own actions: {own(acts_of(port, f's{s}', x))}"
+    w = request(port, "a thread the engine is working on")
+    respond(port, w, {"text": "Working.", "status": "in-flight"})
+    assert "Annotate" not in own(acts_of(port, w, w)), "a card is annotated while the engine works on its thread"
+    # the board's menu draws the list: Follow up is its box, and Recent its own
+    pg = page(b, port, f"#col-{t}")
+    pg.click(f"#c-{t} .card-head .who"); pg.wait_for_timeout(200); pg.keyboard.press("k")
+    until(lambda: pg.query_selector(f"#nc-{t} > .stack-head.picked"), "K from the first card didn't pick the thread whole")
+    pg.keyboard.press("ControlOrMeta+u")
+    want = [a for a in th if a not in ("Follow up", "Recent…")]
+    until(lambda: all(a in menu_labels(pg) for a in want), f"the board's menu doesn't hold the thread's actions: {want}")
+    got = [a for a in menu_labels(pg) if a in want]
+    assert got == want, f"the board's menu draws the thread's actions out of order: {got}"
+    pg.keyboard.press("Escape"); pg.wait_for_timeout(300)
+    # Rename and Bookmark on a thread, as on a document
+    menu_click(pg, "Rename")
+    until(lambda: pg.evaluate("document.querySelector('#niri-menu input:not([type=hidden])').value") != "", "Rename on a thread didn't put its name in the box")
+    pg.keyboard.press("ControlOrMeta+a"); pg.keyboard.type("A thread renamed from the menu"); pg.wait_for_timeout(200); pg.keyboard.press("Enter")
+    until(lambda: "A thread renamed from the menu" in http(port, "/"), "Rename on a thread didn't rename it")
+    pg.click(f"#c-{r} .card-head .who"); pg.wait_for_timeout(300)
+    with pg.expect_request(lambda q: q.method == "POST" and q.url.endswith("/acts/bookmark")) as sent:
+        menu_click(pg, "Bookmark")
+    sent.value.response()
+    until(lambda: int(r) in next((d for d in json.loads(http(port, "/stacks.json")) if d["name"] == "Bookmarks"), {"clips": []})["clips"], "Bookmark on a thread's card didn't put it in Bookmarks")
+    pg.close()
+    # the iPhone's sheet draws the same list
+    ctx = b.new_context(user_agent=IPHONE_UA, viewport={"width": 390, "height": 844})
+    ph = ctx.new_page()
+    for k, l in ((t, stack(acts_of(port, t))), (s, dc)):
+        ph.goto(f"http://127.0.0.1:{port}/{k}"); ph.click(".lone-acts [data-acts]")
+        until(lambda: len(ph.eval_on_selector_all("#acts n3-acts button", "(bs) => bs.map((b) => b.textContent)")) > 2, f"Actions didn't open on the iPhone at /{k}")
+        rows = ph.eval_on_selector_all("#acts n3-acts button", "(bs) => bs.map((b) => b.textContent)")
+        assert rows == l + ["Cancel"], f"the iPhone's sheet at /{k} isn't the server's list: {rows} {l}"
+    ctx.close()
 
 
 def acts_iphone(b, port):
@@ -3002,6 +3066,23 @@ def acts_iphone(b, port):
     ctx.close()
 
 
+def clear_doc_settled(b, port):
+    # Clear on a document asks the engine to settle it, as on a thread, and
+    # the request it files doesn't bring it back (n3 #5757).
+    s = document(port, f"A document cleared and settled {time.time()}")
+    pg = page(b, port, f"#col-s{s}")
+    pg.keyboard.press("c")
+    until(lambda: not on_board(port, f"s{s}"), "C didn't clear the document")
+    q = until(lambda: next((c for c in cards(port) if c["text"] == "Clear if settled." and c.get("focus") == f"/{s}"), None), "Clear on a document filed no Clear if settled.")
+    assert q.get("cleared"), "the Clear if settled. thread isn't cleared with its document"
+    pg.wait_for_timeout(1500)
+    assert not on_board(port, f"s{s}") and on_board(port, f"s{s}", "cleared"), "the document came back, or isn't under cleared"
+    pg.close()
+    pg = page(b, port, f"?f=cleared#col-s{s}")
+    menu_click(pg, "Bring the document back")
+    until(lambda: on_board(port, f"s{s}"), "Bring the document back didn't put it back")
+    pg.close()
+
 
 def bookmark(b, port):
     a = json.loads(http(port, "/clips", {"text": "## A clip to come back to"}))["id"]
@@ -3010,9 +3091,9 @@ def bookmark(b, port):
     marks = lambda: next((x for x in json.loads(http(port, "/stacks.json")) if x["name"] == "Bookmarks"), None)
     pg = page(b, port, f"?f=s{s}#col-s{s}")
     pg.click(f"#c-{a} .card-head .who"); pg.wait_for_timeout(300)
-    with pg.expect_request(lambda r: r.method == "POST" and "/bookmark/" in r.url) as sent:
+    with pg.expect_request(lambda r: r.method == "POST" and "/acts/" in r.url) as sent:
         menu_click(pg, "Bookmark")
-    assert sent.value.url.endswith(f"/bookmark/{a}"), f"Bookmark wrote {sent.value.url}, not the picked clip"
+    assert sent.value.url.endswith("/acts/bookmark") and json.loads(sent.value.post_data).get("item") == str(a), f"Bookmark wrote {sent.value.url} {sent.value.post_data}, not the picked clip"
     # the post is answered before the page closes, as a close while it was
     # under way cancelled it on a slow host (n3 #5705)
     sent.value.response()
@@ -4359,7 +4440,9 @@ def penstar_ask(b, port):
 
 
 CHECKS["penstar.ask"] = penstar_ask
+CHECKS["acts.same"] = acts_same
 CHECKS["acts.iphone"] = acts_iphone
+CHECKS["clear.doc.settled"] = clear_doc_settled
 
 
 def main():

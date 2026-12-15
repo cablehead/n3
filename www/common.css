@@ -193,8 +193,6 @@ main :is(p, li, dd, dt, blockquote, h1, h2, h3, h4) { max-width: 99ch; }
 .card.old-version > .text .ver-changes { margin-top: var(--size-0); }
 .card.old-version > .text .ver-changes summary { cursor: pointer; color: var(--neutral-1-dim); font-size: var(--font-size--1); }
 /* A thread's own buttons, in a row under its last card. */
-.sv-thread-acts > .foot-acts { margin: 6px 0 0; }
-.sv-thread-acts > p > .act + .act { margin-left: var(--size-0); }
 
 .head-right { display: inline-flex; gap: 10px; align-items: baseline; }
 .thread { scroll-margin-top: var(--size-2); }

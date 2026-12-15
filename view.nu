@@ -20,14 +20,6 @@ export def busy-area [...sigs: string]: nothing -> string {
   let any = $sigs | each {|s| $"$($s)_busy" } | str join " || "
   $"($defs) data-class:busy=\"($any)\""
 }
-def reset-signals [values: record]: nothing -> string {
-  let pairs = $values | transpose k v | each {|r| $"($r.k): ($r.v | to json -r | str replace -a '"' "'")" } | str join ", "
-  $"data-signals=\"{($pairs)}\""
-}
-def act [label: string, --on: string, --show: string, --prevent]: nothing -> string {
-  let show_attr = if $show == null { "" } else { $" data-show=\"($show)\"" }
-  $"<button type=\"button\" class=\"act\"($show_attr) data-on:click(if $prevent { '__prevent' } else { '' })=\"($on)\">($label)</button>"
-}
 def ms-of [at: string]: nothing -> int { try { $at | into datetime | into int | $in // 1000000 } catch { 0 } }
 export def ago-text [ms: int]: nothing -> string {
   let s = [0 ((((date now | into int) // 1000000) - $ms) // 1000)] | math max
@@ -259,29 +251,18 @@ export def threads [--all, --only: list<string>]: record -> list {
     let fork = forked $b $t.request
     let finished = $t.lane in [finished snoozed] and not ($t.asleep and $t.ask_lane == needs)
     let asking = $t.ask_lane == needs
-    # A follow-up can be sent while a card is in flight, and waits for the
-    # engine (n3 #1404).
-    let moving = $t.lane == "moving"
     let edit = if $finished or $asking { {url: $"/followup/($id)" sig: $"fu($id)"} } else { null }
     let latest = $t.responses | last | default $t.request
     # An answer is the thread's newest moment too, so the column comes to the
     # front when you answer, as with a follow-up (n3 #1482).
     let answered = $t.responses | where {|c| ($c.choices | is-not-empty) and $c.answer != "" } | get -o answered_at | compact | each {|a| ms-of $a }
     let ms = [(ms-of $latest.at)] | append $answered | math max
-    let at = {|k, label| act $label --show $"$sleep($id)_open && !$sleep($id)_busy" --on $"$sleep($id)_busy = true; @post\('/tag?target=($id)&tag=stashed&' + window.n3Sleep.query\('($k)'\)\)" --prevent }
     {
       request: (card-view $t.request $edit | merge ($fork | reject before)) responses: ($t.responses | each {|c| let v = card-view $c $edit; if ($c.choices | is-not-empty) and $c.answer != "" { [$v (answer-view $c)] } else { [$v] } } | flatten)
       before: ($fork.before | each {|c| if $c.kind? == null { clip-card $c } else { card-view $c } })
       lane: $t.lane asleep: $t.asleep asleep_ask: ($t.asleep and $t.ask_lane == needs) class: "" class_line: "" stacks: (fold stacks-of $b $t.request) stack: (fold stacks-of $b $t.request | str join " ")
       stack_links: (fold stacks-of $b $t.request | each {|k| let n = $k | str substring 1..; {id: $n name: ($b.stacks | get -o $n | get -o name | default $k)} })
       since_ms: $ms
-      area: (if $finished or $asking { [(busy-area $"sleep($id)" $"wake($id)") (reset-signals {$"wake($id)_busy": false $"sleep($id)_open": false})] | str join " " } else { "" })
-      acts: (if $finished or $asking { {
-        # It names its action, and the page's one list of actions runs it (n3
-        # #1167).
-        foot_clear: "<button type=\"button\" class=\"act\" data-action=\"clear\">clear</button>"
-        foot_sleep: (if $t.asleep { act "wake" --show $"!$wake($id)_busy" --on $"$wake($id)_busy = true; @post\('/tag?target=($id)&tag=stashed&on=false'\)" --prevent } else { [(act "sleep" --on $"$sleep($id)_open = !$sleep($id)_open" --prevent) (do $at morning "until morning") (do $at monday "until Monday") (do $at hours "for 2 hours")] | str join "" })
-      } } else { {} })
     }
   }
 }
