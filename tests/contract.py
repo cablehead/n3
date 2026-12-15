@@ -2930,6 +2930,79 @@ def drop_clip(b, port):
 
 
 
+def acts_iphone(b, port):
+    # On the iPhone a document, a card and a clip have the board's actions
+    # (n3 #5757).
+    ctx = b.new_context(user_agent=IPHONE_UA, viewport={"width": 390, "height": 844})
+    pg = ctx.new_page()
+    rows = lambda: pg.eval_on_selector_all("#acts n3-acts button, #acts .acts-head", "(bs) => bs.map((b) => b.textContent)")
+    def sheet(sel=".lone-acts [data-acts]"):
+        pg.click(sel); until(lambda: pg.evaluate("document.getElementById('acts').open") and len(rows()) > 1, f"{sel} didn't open the sheet")
+    def tap(label):
+        until(lambda: label in rows(), f"the sheet has no {label!r}: {rows()}")
+        pg.click(f"#acts button:text-is('{label}')")
+    name = f"A document tended on a phone {time.time()}"
+    s = document(port, name, clips=2)
+    x, y = next(d for d in json.loads(http(port, "/stacks.json")) if str(d["id"]) == s)["clips"]
+    pg.goto(f"http://127.0.0.1:{port}/{s}")
+    # Tag: a box narrows the tags, or makes a new one; Recent undoes it, and
+    # stays on its list
+    sheet(); tap("Tag…"); pg.fill("#acts input", "phonetag"); tap("Tag “phonetag”")
+    until(lambda: on_board(port, f"s{s}", "phonetag"), "Tag on the iPhone didn't tag the document")
+    sheet(); tap("Recent…")
+    until(lambda: any("phonetag" in r for r in rows()), f"Recent doesn't list the tag: {rows()}")
+    pg.click("#acts button:has-text('phonetag')")
+    until(lambda: not on_board(port, f"s{s}", "phonetag"), "a pick in Recent didn't undo the tag")
+    assert pg.evaluate("document.getElementById('acts').open") and rows()[0] == "Recent", f"Recent didn't stay open on its list: {rows()}"
+    pg.click("#acts button:text-is('Back')"); pg.click("#acts button:text-is('Cancel')")
+    # Rename takes the new name in a box
+    sheet(); tap("Rename…")
+    assert pg.input_value("#acts input") == name, "Rename didn't hold the document's name"
+    pg.fill("#acts input", name + " renamed"); pg.click("#acts form button")
+    until(lambda: next(d for d in json.loads(http(port, "/stacks.json")) if str(d["id"]) == s)["name"] == name + " renamed", "Rename on the iPhone didn't rename the document")
+    # a clip's own actions; Edit opens its editor, with its versions' arrows
+    http(port, f"/clips/{x}", {"clip_text": "## A clip with two versions"})
+    pg.goto(f"http://127.0.0.1:{port}/{s}")
+    sheet(f"#c-{x} .acts-act")
+    assert rows() == ["Edit", "Fork", "Move to…", "Add to…", "Bookmark", "Drop clip", "Cancel"], f"a clip's sheet: {rows()}"
+    tap("Edit")
+    until(lambda: pg.evaluate(f"(() => {{ const f = document.querySelector('#c-{x} form'); return !!f && !f.hidden && document.activeElement === f.querySelector('textarea'); }})()"), "Edit didn't open the clip's editor, ready for words")
+    assert pg.query_selector(f"#c-{x} .ver-step") is not None, "the iPhone's clip has no arrows for its versions"
+    pg.keyboard.press("Escape")
+    # Drop clip takes it out
+    sheet(f"#c-{y} .acts-act"); tap("Drop clip")
+    until(lambda: int(y) not in next(d for d in json.loads(http(port, "/stacks.json")) if str(d["id"]) == s)["clips"], "Drop clip on the iPhone didn't drop the clip")
+    # a new request sent from the document says it was sent from there
+    text = f"a request sent from a document on a phone {time.time()}"
+    pg.goto(f"http://127.0.0.1:{port}/{s}")
+    pg.click("#compose-open"); pg.fill("#compose textarea", text); pg.click("#compose form button[type=submit]")
+    sent = until(lambda: next((c for c in cards(port) if c["text"] == text), None), "the request from the document wasn't sent")
+    assert sent.get("focus", "").startswith(f"/{s}"), f"the request doesn't say it was sent from the document: {sent.get('focus')!r}"
+    # a card's own: Fork opens the new thread
+    t = request(port, "a thread forked on a phone")
+    r = respond(port, t, {"text": "A card to fork.", "status": "done"})
+    pg.goto(f"http://127.0.0.1:{port}/{t}")
+    sheet(f"#c-{r} .acts-act")
+    assert rows() == ["Annotate", "Fork", "Move to…", "Add to…", "Bookmark", "Cancel"], f"a card's sheet: {rows()}"
+    tap("Fork")
+    f = until(lambda: next((str(c["id"]) for c in cards(port) if str(c.get("from") or "") == r), None), "Fork on the iPhone made no thread")
+    at(pg, f"/{f}", "Fork didn't open the new thread")
+    # Move to lists the threads to pick from
+    a = request(port, "a thread moved on a phone")
+    pg.goto(f"http://127.0.0.1:{port}/{a}")
+    sheet(); tap("Move to…")
+    tap(until(lambda: next((l for l in rows() if l.startswith(f"Move to #{t}:")), None), f"Move to doesn't list #{t}: {rows()}"))
+    until(lambda: str(next(c for c in cards(port) if str(c["id"]) == a).get("re")) == t, "Move to on the iPhone didn't move the thread")
+    # a choice picked on an ask answers it
+    q = request(port, "a thread that asks on a phone")
+    k = respond(port, q, {"text": "Which one?", "choices": ["This one", "That one"]})
+    pg.goto(f"http://127.0.0.1:{port}/{q}")
+    pg.click(f"#c-{k} .choice[data-v='This one']")
+    until(lambda: (next(c for c in cards(port) if str(c["id"]) == k).get("answer") or "").startswith("This one"), "a choice picked on the iPhone didn't answer the ask")
+    ctx.close()
+
+
+
 def bookmark(b, port):
     a = json.loads(http(port, "/clips", {"text": "## A clip to come back to"}))["id"]
     c = json.loads(http(port, "/clips", {"text": "## Another clip to come back to"}))["id"]
@@ -4286,6 +4359,7 @@ def penstar_ask(b, port):
 
 
 CHECKS["penstar.ask"] = penstar_ask
+CHECKS["acts.iphone"] = acts_iphone
 
 
 def main():

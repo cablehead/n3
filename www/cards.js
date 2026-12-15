@@ -106,3 +106,160 @@ window.n3Sleep = {
   },
   query(kind) { const {until, note} = this.body(kind); return 'until=' + until + '&note=' + encodeURIComponent(note); },
 };
+
+// A card's flip, copy, editor and versions, on every page that draws cards
+// (n3 #5757): the iPhone's cards edit, annotate and step through versions
+// as the board's do.
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('.flip-act'); if (!b) return;
+  const card = b.closest('.card'); const back = card?.querySelector(':scope > .text.back'); if (!back) return;
+  const front = [...card.querySelectorAll(':scope > .text')].find((t) => t !== back);
+  const showBack = back.hidden;
+  back.hidden = !showBack; if (front) front.hidden = showBack;
+  b.textContent = showBack ? 'front' : 'flip';
+});
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('.copy-act'); if (!b) return;
+  const done = (word) => { b.textContent = word; setTimeout(() => { b.textContent = 'copy'; }, 1200); };
+  navigator.clipboard?.writeText(b.dataset.raw).then(() => done('copied'), () => done('copy failed')) ?? done('copy failed');
+});
+// Edit a clip, or annotate a card (n2 #1569, n3 #1390). The editor sits
+// in the card's own empty form (cards.html), which a live update leaves
+// alone.
+(() => {
+  const key = /Mac|iPhone|iPad/.test(navigator.platform) ? 'Cmd' : 'Ctrl';
+  let pointer = null, pointerAt = 0, keyAt = 0;
+  const track = (e) => { pointer = e.target.closest?.('.card') || null; pointerAt = performance.now(); };
+  document.addEventListener('mouseover', track, {passive: true});
+  document.addEventListener('mousedown', track, {passive: true});
+  document.documentElement.addEventListener('mouseleave', () => { pointer = null; });
+  const editable = (c) => c?.isConnected && c.querySelector(':scope > form[data-ignore-morph]') ? c : null;
+  const current = () => editable(document.activeElement?.closest?.('.card')) || (pointerAt > keyAt && editable(pointer)) || window.n3PickedCard?.() || null;
+  // The cursor goes to the end of the source line holding the words just
+  // before the click. They are matched with the Markdown's marks and runs
+  // of space set aside.
+  const caret = (card, raw) => {
+    const s = getSelection(), text = card.querySelector(':scope > .text');
+    if (!s?.rangeCount || !text?.contains(s.anchorNode)) return raw.length;
+    const block = (s.anchorNode.nodeType === 1 ? s.anchorNode : s.anchorNode.parentElement).closest('p, li, td, th, pre, h1, h2, h3, h4, h5, h6, blockquote, .text');
+    const r = document.createRange(); r.selectNodeContents(block); r.setEnd(s.anchorNode, s.anchorOffset);
+    const flat = (t) => t.replace(/[*_`]/g, '').replace(/\s+/g, ' ');
+    let plain = '', at = [];
+    for (let i = 0; i < raw.length; i++) {
+      const ch = raw[i];
+      if ('*_`'.includes(ch)) continue;
+      if (/\s/.test(ch)) { if (plain.endsWith(' ')) continue; plain += ' '; } else plain += ch;
+      at.push(i);
+    }
+    const lineEnd = (i) => { const end = raw.indexOf('\n', i); return end < 0 ? raw.length : end; };
+    const head = plain.indexOf(flat(block.textContent).trim().slice(0, 16)), start = Math.max(0, head);
+    const before = flat(r.toString()).trimStart();
+    for (const n of [32, 16, 8]) {
+      const bit = before.slice(-n).trimStart(); if (bit.length < 8) continue;
+      const k = plain.indexOf(bit, start); if (k >= 0) return lineEnd(at[k + bit.length - 1] + 1);
+    }
+    if (head >= 0) return lineEnd(at[Math.min(at.length - 1, head + before.length)]);
+    return raw.length;
+  };
+  const open = (card) => {
+    const form = card.querySelector(':scope > form[data-ignore-morph]'), b = card.querySelector('[data-edit-url]');
+    if (!form || !b) return false;
+    if (!form.hidden) { form.querySelector('textarea')?.focus(); return true; }
+    const raw = card.querySelector('.copy-act')?.dataset.raw ?? '';
+    const at = caret(card, raw);
+    Object.assign(form.dataset, {url: b.dataset.editUrl, sig: b.dataset.editSig, mode: b.dataset.editMode ?? '', card: card.id.replace(/^c-/, ''), raw});
+    const save = form.dataset.mode === 'save';
+    const ta = document.createElement('textarea');
+    ta.value = raw; ta.rows = Math.min(30, raw.split('\n').length + 2);
+    ta.setAttribute('aria-label', save ? 'this clip\'s text: ' + key + '+Enter saves it' : 'this card\'s text: mark it up, then ' + key + '+Enter sends your annotation');
+    const p = document.createElement('p');
+    p.innerHTML = save ? `<kbd>${key}+Enter</kbd> saves the clip; <kbd>Esc</kbd> puts it back.<button type="submit" class="act">save</button><button type="button" class="act">cancel</button>` : `<kbd>${key}+Enter</kbd> sends your annotation, kept beside this card; <kbd>Esc</kbd> puts the card back.<button type="submit" class="act">send</button><button type="button" class="act">cancel</button>`;
+    p.querySelector('button[type=button]').addEventListener('click', () => close(form));
+    form.replaceChildren(ta, p, document.createElement('output'));
+    form.onsubmit = (e) => { e.preventDefault(); send(form); };
+    form.hidden = false;
+    while (ta.scrollHeight > ta.clientHeight && ta.rows < 30) ta.rows += 1;
+    ta.focus({preventScroll: true}); ta.setSelectionRange(at, at);
+    const line = raw.slice(0, at).split('\n').length;
+    ta.scrollTop = Math.max(0, (line - 3) * ta.scrollHeight / Math.max(1, raw.split('\n').length));
+    form.scrollIntoView({block: 'nearest'});
+    return true;
+  };
+  const close = (form) => {
+    form.hidden = true; form.classList.remove('busy'); form.replaceChildren();
+    (document.getElementById('sv') || form.closest('.card')?.querySelector('[data-edit-url]'))?.focus({preventScroll: true});
+  };
+  const send = (form) => {
+    const ta = form.querySelector('textarea'), out = form.querySelector('output');
+    if (!ta || form.classList.contains('busy')) return;
+    out.removeAttribute('data-error');
+    if (ta.value.trim() === form.dataset.raw.trim()) { out.textContent = form.dataset.mode === 'save' ? 'Nothing changed yet.' : 'Nothing changed yet: mark it up, then send.'; return; }
+    out.textContent = '';
+    form.classList.add('busy'); ta.readOnly = true;
+    const sig = form.dataset.sig;
+    fetch(form.dataset.url, {method: 'POST', headers: {'Content-Type': 'application/json', 'Datastar-Request': 'true'}, body: JSON.stringify({[sig]: ta.value, [sig + '_from']: form.dataset.card})})
+      .then(async (r) => {
+        if (!r.ok) throw new Error((await r.text()) || String(r.status));
+        if (form.dataset.mode === 'save') { const card = form.closest('.card'); card.querySelector(':scope > .text').innerHTML = await r.text(); const c = card.querySelector('.copy-act'); if (c) c.dataset.raw = ta.value; }
+        close(form);
+      })
+      .catch((err) => { form.classList.remove('busy'); ta.readOnly = false; out.dataset.error = ''; out.textContent = 'Not sent: ' + err.message; });
+  };
+  document.addEventListener('click', (e) => { const b = e.target.closest('[data-edit-url]'); if (b) { e.preventDefault(); open(b.closest('.card')); } });
+  // A clip's versions (n3 #1108). Which version each clip shows is kept
+  // here by its card's id, because the board redraws a column whenever it
+  // changes. After a redraw, the older version is put back.
+  const verAt = new Map(), verGet = new Map(), verAll = new Map();
+  const verLabel = (card, n) => { const v = card.querySelector(':scope > .card-head .ver'); if (v && v.dataset.verN !== String(n)) { v.dataset.verN = String(n); v.querySelector('b').textContent = n; } };
+  const verShow = (card) => {
+    const v = card?.querySelector(':scope > .card-head .ver'), text = card?.querySelector(':scope > .text'); if (!v || !text) return;
+    const n = verAt.get(card.id); if (n == null) return;
+    verLabel(card, n); card.classList.add('old-version');
+    const r = verAll.get(card.id)?.[n - 1]; if (!r) return;
+    if (text.dataset.ver !== String(n)) { text.innerHTML = r.note + r.html + r.changes; text.dataset.ver = String(n); }
+  };
+  window.n3StepVersion = async (card, d) => {
+    const v = card?.querySelector(':scope > .card-head .ver'); if (!v) return;
+    const of = +v.dataset.verOf, was = verAt.get(card.id) ?? of, n = Math.min(of, Math.max(1, was + d));
+    if (n === was) return;
+    if (!verGet.has(card.id)) verGet.set(card.id, fetch(v.dataset.verUrl).then((x) => x.json()).then((all) => { verAll.set(card.id, all); return all; }).catch(() => { verGet.delete(card.id); return null; }));
+    if (n === of) {
+      verAt.delete(card.id); card.classList.remove('old-version'); verLabel(card, of);
+      const text = card.querySelector(':scope > .text'), now = (await verGet.get(card.id))?.[of - 1];
+      if (text && now && !verAt.has(card.id)) { text.innerHTML = now.html; delete text.dataset.ver; }
+      return;
+    }
+    verAt.set(card.id, n); verShow(card);
+    await verGet.get(card.id);
+    verShow(document.getElementById(card.id));
+  };
+  // A search hit for words since removed opens the version that had them.
+  window.n3ShowVersion = (card, n) => { const v = card?.querySelector(':scope > .card-head .ver'); if (v) window.n3StepVersion(card, n - (verAt.get(card.id) ?? +v.dataset.verOf)); };
+  new MutationObserver(() => { for (const id of verAt.keys()) { const c = document.getElementById(id); if (c && c.querySelector(':scope > .card-head .ver')?.dataset.verN !== String(verAt.get(id))) verShow(c); } }).observe(document.body, {subtree: true, childList: true, attributes: true, attributeFilter: ['data-ver-n']});
+  document.addEventListener('click', (e) => { const b = e.target.closest('.ver-step'); if (b) { e.preventDefault(); window.n3StepVersion(b.closest('.card'), +b.dataset.d); } });
+  // In the capture phase, before the page's own keys send Ctrl+Enter to a thread.
+  document.addEventListener('keydown', (e) => {
+    const go = e.key === 'Enter' && (e.metaKey || e.ctrlKey);
+    if (!go && !['Meta', 'Control', 'Shift', 'Alt'].includes(e.key)) keyAt = performance.now();
+    const form = e.target.closest?.('.card > form[data-ignore-morph]');
+    if (form) {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(form); }
+      else if (go) { e.preventDefault(); e.stopPropagation(); send(form); }
+      return;
+    }
+    if (!go || e.target.closest?.('input, textarea, select, [contenteditable]')) return;
+    const card = current();
+    if (card && open(card)) { e.preventDefault(); e.stopPropagation(); }
+  }, true);
+})();
+
+// Fork (n3 #3222) makes a new thread holding the card's or clip's stack up
+// to it, and goes there: on the board once its column is drawn (n3Went), on
+// the iPhone to its page. A clip forked in a document joins that document.
+document.addEventListener('click', (e) => {
+  const b = e.target.closest?.('.fork-act'), k = b?.closest('.card'); if (!k) return;
+  e.preventDefault();
+  const at = (b.closest('[data-target]')?.dataset.target || b.closest('.niri-col')?.dataset.thread || '').replace(/^s/, '');
+  fetch(`/fork/${k.id.slice(2)}?in=${at}`, {method: 'POST'}).then((r) => r.json())
+    .then(({id}) => (window.n3Went || ((n) => { location.href = `/${n}`; }))(`${id}`));
+});

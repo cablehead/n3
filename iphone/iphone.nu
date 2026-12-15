@@ -140,10 +140,10 @@ def ask-box []: record -> record {
   $c | merge {area: (view busy-area $"ans($c.id)") reply_box: (view send-box $"ans($c.id)" $"/answer/($c.id)" "Add a note, or say something else")}
 }
 
-# A phone has no editor to annotate a card or edit a clip in, so its cards
-# carry no edit.
+# Each card and clip has actions of its own (acts), as a card picked on the
+# board does.
 export def draw [b: record, id: any, --sheet, --item: string = "", --pick: string = ""]: nothing -> string {
-  let mark = {|c| $c | reject -o edit | ask-box }
+  let mark = {|c| $c | insert acts true | ask-box }
   if ($id | default "" | into string | str starts-with "s") {
     let s = $b | view stacks --only [($id | str substring 1..)] {|c| do $mark $c } | get 0?
     return ({title: $s.name label: $"document #($id | str substring 1..)" cards: $s.clips foot: (acts-foot $b $id --sheet=$sheet --item $item --pick $pick) attrs: $'data-doc="($id)" data-target="($id)"'} | .mj $THREAD)

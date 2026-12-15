@@ -939,6 +939,9 @@
       fetch('/tag', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({target: `s${id}`, tag: 'stashed', on: false})});
     };
     window.n3Actions = () => (menuEl.hidden ? open() : close());
+    // A fork goes to its new column once it's drawn, a step Back undoes
+    // (cards.js).
+    window.n3Went = (id) => drawn(id, () => follow(pathOf(id)));
     // base.html's unsent-text pencil opens a column with its text in the
     // menu.
     window.n3MenuWith = (id, t) => { go(id); open(); if (t != null) put(mIn, t); };
@@ -1093,9 +1096,6 @@
       // has it.
       {label: (c) => `Stash ${kindOf(c)}`, applies: (c) => c && !tagsOf(c).includes('stashed'), run: (c) => tag(c, 'stashed', true)},
       {label: (c) => `Unstash ${kindOf(c)}`, applies: (c) => tagsOf(c).includes('stashed'), run: (c) => untag(c, 'stashed')},
-      // Fork (n3 #3222) makes a new thread holding the card's or clip's stack
-      // up to it, and goes there once it's drawn.
-      {name: 'fork', menu: false, run: (c, k) => fetch(`/fork/${k.id.slice(2)}?in=${c.dataset.thread.replace(/^s/, '')}`, {method: 'POST'}).then((r) => r.json()).then(({id}) => drawn(`${id}`, () => follow(pathOf(`${id}`))))},
       {name: 'clear', say: 'Clear', key: 'C', label: (c) => `Clear ${kindOf(c)}`, applies: (c) => c && !tagsOf(c).includes('cleared'), run: (c) => clear(c)},
       {label: (c) => `Bring the ${kindOf(c)} back`, applies: (c) => tagsOf(c).includes('cleared'), run: (c) => untag(c, 'cleared')},
       // T opens the menu straight at Tag\u2026 for the column you're on (n3
