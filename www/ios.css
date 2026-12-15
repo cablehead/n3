@@ -51,6 +51,12 @@
 .thread-summary .text { color: var(--neutral-1-dim); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .thread-summary .when { display: flex; align-items: baseline; gap: var(--size--2); font-size: var(--font-size--1); color: var(--neutral-1-dim); }
 .thread-summary .when .badge { margin: 0; }
+/* A document's row is stellar's secondary role, so it stands apart from the
+   threads' neutral rows (n3 #6009): step 2 behind it with that step's -on for
+   its name and -dim for its words, and step 3 behind its document label. */
+.thread-summary[data-lane="document"] { background: var(--secondary-2); color: var(--secondary-2-on); }
+.thread-summary[data-lane="document"] :is(.text, .when) { color: var(--secondary-2-dim); }
+.thread-summary[data-lane="document"] .when .badge { background: var(--secondary-3); color: var(--secondary-3-on); }
 .thread-summary .cover { grid-column: 2; grid-row: 1 / span 3; align-self: start; box-sizing: border-box; inline-size: 2.5lh; block-size: 2.5lh; object-fit: contain; border: var(--border-width-1) solid var(--neutral-4); border-radius: var(--border-radius-1); }
 .thread-summary ink-crop.cover { display: block; overflow: hidden; }
 .thread-summary ink-crop.cover > img { display: block; inline-size: 100%; block-size: 100%; object-fit: contain; }

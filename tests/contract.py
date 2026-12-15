@@ -843,6 +843,17 @@ def iphone_home_rows(b, port):
     doc = pg.evaluate(f"""(() => {{ const a = document.querySelector('{row(d)}');
       return {{name: a.querySelector('.name').textContent, text: a.querySelector('.text').textContent, state: a.querySelector('.when .badge').textContent}}; }})()""")
     assert doc["name"] == f"Phone home wombatfig {stamp}" and doc["state"] == "document" and doc["text"].startswith("A line of the clip."), f"the document's row isn't its name, its clip's words and document: {doc}"
+    # a document's row is stellar's secondary role and a thread's stays
+    # neutral-1 (n3 #6009): each colour against the token drawn on a probe
+    paint = pg.evaluate(f"""(() => {{
+      const token = (v) => {{ const p = document.createElement('i'); p.style.color = `var(${{v}})`; document.body.append(p); const c = getComputedStyle(p).color; p.remove(); return c; }};
+      const bg = (sel) => getComputedStyle(document.querySelector(sel)).backgroundColor, fg = (sel) => getComputedStyle(document.querySelector(sel)).color;
+      return {{
+        doc: [bg('{row(d)}'), fg('{row(d)} .name'), bg('{row(d)} .badge'), fg('{row(d)} .badge')],
+        want: [token('--secondary-2'), token('--secondary-2-on'), token('--secondary-3'), token('--secondary-3-on')],
+        thread: bg('{row(older)}'), neutral: token('--neutral-1') }}; }})()""")
+    assert paint["doc"] == paint["want"], f"the document's row isn't secondary-2 with secondary-2-on, its label secondary-3: {paint}"
+    assert paint["thread"] == paint["neutral"], f"a thread's row isn't neutral-1: {paint}"
     # the Penstar cover at the right of its thread's row, and none on a typed one
     assert pg.get_attribute(f"{row(inked)} img.cover", "src") == cover, "the inked thread's row doesn't show its cover"
     assert pg.query_selector(f"{row(older)} .cover") is None, "a typed thread's row shows a cover"

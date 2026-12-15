@@ -684,7 +684,7 @@ export def stories [slug: string]: nothing -> list {
       {label: "Follow up, as a thread's Actions open it: the same box, named for what it sends" compose: follow frames: {|b| []}}
     ]
     "phone-home" => [
-      {label: "the home: a pinned thread, then threads and a document, the newest change first, each its name, its newest words, where it stands and when; a thread started on the Penstar shows its cover, and a page sent before Send filed covers is cropped to its ink as it draws" home: {} frames: {|b| [
+      {label: "the home: a pinned thread, then threads and a document, the newest change first, each its name, its newest words, where it stands and when; a document's row is in stellar's secondary blue, its document label a step darker, so it stands apart from the threads; a thread started on the Penstar shows its cover, and a page sent before Send filed covers is cropped to its ink as it draws" home: {} frames: {|b| [
         (req "Make the iPhone open to a home page I can search from." 300)
         (resp ($b + 1) "Building the home: a box for a new request, a search, and the newest requests." 290 --status in-flight --steps (step-list ["Draw it on /design" "Put it on the iPhone"] 1))
         {topic: "n3.title" meta: {task: ($b + 1) name: "iPhone home"}}
