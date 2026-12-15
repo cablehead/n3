@@ -712,7 +712,7 @@ def iphone_page(b, port):
     # one thread alone (n3 #2475): its cards, oldest first, and Actions at its foot (n3 #4167)
     texts = pg.eval_on_selector_all("#thread .card", "(cs) => cs.map((c) => c.textContent)")
     assert len(texts) == 2 and "a thread to read on a phone" in texts[0] and "An answer to read on a phone" in texts[1], f"the iPhone page doesn't show the thread: {texts}"
-    assert pg.query_selector("#thread .lone-acts [data-opens]") is not None, "the iPhone thread has no Actions at its foot"
+    assert pg.query_selector("#thread .lone-acts [data-acts]") is not None, "the iPhone thread has no Actions at its foot"
     # a card added to the thread reaches the page on its stream (n3 #3886)
     respond(port, t, {"text": "**A second answer, sent while the page is open.**", "status": "done"})
     until(lambda: "A second answer, sent while the page is open" in (pg.evaluate("document.getElementById('thread')?.textContent") or ""), "a new card didn't reach the iPhone page without a reload")
@@ -725,15 +725,15 @@ def iphone_page(b, port):
     # in flight, so nothing but the follow-up's own answer frees its box (n3 #4074)
     respond(port, t, {"text": "Working on it, from the phone's test.", "status": "in-flight"})
     until(lambda: pg.evaluate("document.getElementById('thread')?.dataset.lane") == "moving", "the iPhone thread didn't redraw as moving")
-    # Actions opens a sheet of what can be done to it, Follow up alone while
-    # it moves; Follow up gives way to a box over the whole screen, ready
-    # for words (n3 #4167)
+    # Actions opens a sheet of what can be done to it, the board's own list
+    # (n3 #5757), with no Sleep while it moves; Follow up gives way to a box
+    # over the whole screen, ready for words (n3 #4167)
     pg.click("#thread .lone-acts button")
-    until(lambda: pg.evaluate(f"document.getElementById('acts-{t}')?.open"), "Actions didn't open the thread's sheet on the iPhone")
-    rows = pg.eval_on_selector_all(f"#acts-{t} button", "(bs) => bs.map((b) => b.textContent)")
-    assert rows == ["Follow up", "Cancel"], f"a moving thread's sheet should hold Follow up and Cancel: {rows}"
-    pg.click(f"#acts-{t} [data-opens]")
-    box = pg.evaluate(f"(() => {{ const d = document.getElementById('follow-{t}'), r = d.getBoundingClientRect(); return {{open: d.open, sheet: document.getElementById('acts-{t}').open, top: Math.round(r.top), h: Math.round(r.height), ih: innerHeight, focus: document.activeElement?.tagName}}; }})()")
+    until(lambda: pg.evaluate("document.getElementById('acts')?.open && document.querySelectorAll('#acts n3-acts button').length > 2"), "Actions didn't open the thread's sheet on the iPhone")
+    rows = pg.eval_on_selector_all("#acts n3-acts button", "(bs) => bs.map((b) => b.textContent)")
+    assert rows[0] == "Follow up" and rows[-1] == "Cancel" and "Clear thread" in rows and "Sleep\u2026" not in rows, f"a moving thread's sheet should hold Follow up first, Clear, no Sleep, and Cancel: {rows}"
+    pg.click("#acts n3-acts button:first-child")
+    box = pg.evaluate(f"(() => {{ const d = document.getElementById('follow-{t}'), r = d.getBoundingClientRect(); return {{open: d.open, sheet: document.getElementById('acts').open, top: Math.round(r.top), h: Math.round(r.height), ih: innerHeight, focus: document.activeElement?.tagName}}; }})()")
     assert box["open"] and not box["sheet"] and box["top"] == 0 and box["h"] == box["ih"] and box["focus"] == "TEXTAREA", f"Follow up didn't open its box over the whole screen, ready for words: {box}"
     # a picture pasted into the box to follow up goes with the words (n3 #3886)
     pg.evaluate("""() => { const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='), c => c.charCodeAt(0)); const dt = new DataTransfer(); dt.items.add(new File([png], 'image.png', {type: 'image/png'})); document.querySelector('dialog[id^=follow-] textarea').dispatchEvent(new ClipboardEvent('paste', {clipboardData: dt, bubbles: true, cancelable: true})); }""")
@@ -805,18 +805,24 @@ def iphone_page(b, port):
     assert pg.evaluate("location.pathname") == f"/{t}", "Back left the thread instead of closing the picture"
     pg.click("#thread .card img"); until(lambda: pg.query_selector(".zoom") is not None, "the picture didn't open again")
     pg.click(".zoom", position={"x": 20, "y": 400}); until(lambda: pg.query_selector(".zoom") is None, "a tap didn't close the picture")
+    # the sheet holds the board's own actions (n3 #5757)
+    sheet = lambda: pg.eval_on_selector_all("#acts n3-acts button", "(bs) => bs.map((b) => b.textContent)")
     pg.click("#thread .lone-acts button")
-    rows = pg.eval_on_selector_all(f"#acts-{t} button", "(bs) => bs.map((b) => b.textContent)")
-    assert rows == ["Follow up", "Sleep until morning", "Sleep until Monday", "Sleep for 2 hours", "Clear", "Cancel"], f"a finished thread's sheet holds the wrong actions: {rows}"
-    pg.click(f"#acts-{t} button:text-is('Cancel')"); until(lambda: not pg.evaluate(f"document.getElementById('acts-{t}').open"), "Cancel didn't close the sheet")
-    pg.click("#thread .lone-acts button"); pg.click(f"#acts-{t} button:text-is('Clear')")
+    until(lambda: len(sheet()) > 2, "Actions didn't open the finished thread's sheet")
+    rows = sheet()
+    want = ["Follow up", "Move to\u2026", "Add to\u2026", "Rename\u2026", "Tag\u2026", "Stash thread", "Sleep\u2026", "Clear thread", "Recent\u2026", "Cancel"]
+    assert rows == want, f"a finished thread's sheet holds the wrong actions: {rows}"
+    pg.click("#acts button:text-is('Cancel')"); until(lambda: not pg.evaluate("document.getElementById('acts').open"), "Cancel didn't close the sheet")
+    pg.click("#thread .lone-acts button"); until(lambda: len(sheet()) > 2, "Actions didn't open again"); pg.click("#acts button:text-is('Clear thread')")
     at(pg, "/", "Clear didn't go home on the iPhone")
     until(lambda: next((c for c in cards(port) if str(c["id"]) == t and c.get("cleared")), None), "Clear on the iPhone didn't clear the thread")
     # Sleep puts a thread away too, and goes home
     z = request(port, "a thread to put to sleep on a phone")
     respond(port, z, {"text": "**Done, and put to sleep.**", "status": "done"})
     pg.goto(f"http://127.0.0.1:{port}/{z}")
-    pg.click("#thread .lone-acts button"); pg.click(f"#acts-{z} button:text-is('Sleep for 2 hours')")
+    pg.click("#thread .lone-acts button"); until(lambda: len(sheet()) > 2, "Actions didn't open the sheet to sleep")
+    pg.click("#acts button:text-is('Sleep\u2026')"); until(lambda: "Sleep for 2 hours" in sheet(), "Sleep\u2026 didn't list its times")
+    pg.click("#acts button:text-is('Sleep for 2 hours')")
     at(pg, "/", "Sleep didn't go home on the iPhone")
     until(lambda: not on_board(port, z) and on_board(port, z, "stashed"), "Sleep on the iPhone didn't put the thread away")
     ctx.close()

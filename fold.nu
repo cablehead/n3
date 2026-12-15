@@ -315,10 +315,11 @@ export def step [f: record]: record -> record {
       $b | put-stack ($s | update clips ($clips | where $it != $k) | upsert dropped ($s.dropped? | default [] | append $k | uniq) | upsert places ($s.places? | default {} | upsert ($k | into string) $i) | update at ($m.at? | default $s.at))
     }
     # A bookmark puts the clip itself, not a copy, at the top of the Bookmarks
-    # document (n3 #4134).
+    # document (n3 #4134). A thread's card goes in as itself too, as Add to
+    # puts one in a document (n3 #5123, #5757).
     "n3.bookmark" => {
       let k = $m.clip? | default 0 | into int
-      if ($b.clips | get -o ($k | into string)) == null { return $b }
+      if ($b | item $k) == null { return $b }
       let s = $b | named Bookmarks
       if $s == null { return ($b | step {topic: "n3.stack" meta: {name: Bookmarks clips: [$k] at: $m.at? wake: (woke $m)}}) }
       $b | step {topic: "n3.stack.update" meta: {id: $s.id clips: ([$k] | append ($s.clips | each { into int } | where $it != $k)) at: $m.at? wake: (woke $m)}}

@@ -7,6 +7,7 @@ use http-nu/datastar *
 use ../fold.nu
 use ../view.nu
 use ../columns.nu
+use ../acts.nu
 
 const TPL = path self templates
 const THREAD = path self ../templates/thread.html
@@ -98,26 +99,36 @@ def box [id: string, name: string, sig: string, url: string, attrs: list<string>
   $"<dialog id=\"($id)\" class=\"phone-compose\" aria-label=\"($name)\" ($a)><header><button type=\"button\" data-close>Close</button><b>($name)</b></header>(view send-box $sig $url $name --area)</dialog>"
 }
 
-export def compose [--open]: nothing -> string {
+# New request sends where you were, a thread or a document, as the board's
+# does (n3 #5757).
+export def compose [--open, --at: string = ""]: nothing -> string {
   let go = "$input_made && (el.close(), location.href = '/' + $input_made)"
-  box compose "New request" input /request ["data-signals:input_made__ifmissing=\"''\"" $"data-effect=\"($go)\""] --open=$open
+  let url = if $at in ["" "/"] { "/request" } else { $"/request?focus=($at | url encode)" }
+  box compose "New request" input $url ["data-signals:input_made__ifmissing=\"''\"" $"data-effect=\"($go)\""] --open=$open
 }
 
-export def follow [id: string, --open]: nothing -> string {
-  box $"follow-($id)" "Follow up" $"fu($id)" $"/followup/($id)" ["data-sent-closes"] --open=$open
+# Follow up on a thread, or in a document, where it starts a thread (n3
+# #5757). k is the thread's id, or s<id> for a document.
+export def follow [k: string, --open]: nothing -> string {
+  box $"follow-($k)" "Follow up" $"fu($k)" $"/followup/($k)" ["data-sent-closes"] --open=$open
 }
 
-# A thread's sheet of actions (n3 #4167). --open draws it open, for /design.
-export def acts [t: record, --open]: nothing -> string {
-  let id = $t.request.id
-  let b = {|label, attrs| $"<button type=\"button\" ($attrs)>($label)</button>" }
-  let follow = if $t.lane in [finished snoozed moving] { do $b "Follow up" $'data-opens="follow-($id)"' }
-  let sleep = if $t.lane in [moving cleared] { null } else if $t.asleep { do $b "Wake" $'data-post="/tag?target=($id)&tag=stashed&on=false"' } else {
-    [[k label]; [morning "until morning"] [monday "until Monday"] [hours "for 2 hours"]] | each {|s| do $b $"Sleep ($s.label)" $'data-post="/tag?target=($id)&tag=stashed&" data-sleep="($s.k)" data-home' }
+# Actions at the foot of a thread or a document, opening the sheet of every
+# action on it (acts.nu, www/acts.js). --sheet draws the sheet open, with
+# its rows, for /design: the stack's, or with --item the card's or clip's,
+# and with --pick the rows that action picks from, or its box for words.
+export def acts-foot [b: record, k: string, --sheet, --item: string = "", --pick: string = ""]: nothing -> string {
+  let attr = {|x| $x | to json -r | str replace -a "&" "&amp;" | str replace -a '"' "&quot;" }
+  let open = if not $sheet { "" } else {
+    let rows = acts list $b $k $item | where of == (if $item == "" { "stack" } else { "item" })
+    let el = if $pick == "" { $'<n3-acts target="($k)" item="($item)" rows="(do $attr $rows)"></n3-acts>' } else {
+      let row = $rows | where name == $pick | first
+      let more = if $row.pick == words { 'words=""' } else { $'picks="(do $attr (acts picks $b $pick $k $item))"' }
+      $'<n3-acts target="($k)" item="($item)" rows="(do $attr [$row])" ($more)></n3-acts>'
+    }
+    $'<dialog class="phone-sheet" aria-label="Actions" open>($el)</dialog>'
   }
-  let clear = if $t.lane == cleared { do $b "Bring back" $'data-post="/clear/($id)?undo=1"' } else if $t.lane != moving { do $b "Clear" $'data-post="/clear/($id)" data-home' }
-  let rows = [$follow $sleep $clear] | flatten | compact | str join ""
-  $'<div class="lone-acts"><button type="button" data-opens="acts-($id)">Actions</button></div><dialog id="acts-($id)" class="phone-sheet" aria-label="Actions" data-preserve-attr="open"(if $open { " open" } else { "" })>($rows)<button type="button" data-close>Cancel</button></dialog>'
+  $'<div class="lone-acts"><button type="button" data-acts="($k)">Actions</button></div>($open)'
 }
 
 # An open ask on the iPhone has a box for a note, sent alone or with the
@@ -131,17 +142,19 @@ def ask-box []: record -> record {
 
 # A phone has no editor to annotate a card or edit a clip in, so its cards
 # carry no edit.
-export def draw [b: record, id: any, --sheet]: nothing -> string {
+export def draw [b: record, id: any, --sheet, --item: string = "", --pick: string = ""]: nothing -> string {
+  let mark = {|c| $c | reject -o edit | ask-box }
   if ($id | default "" | into string | str starts-with "s") {
-    let s = $b | view stacks --only [($id | str substring 1..)] {|c| $c | reject -o edit | ask-box } | get 0?
-    return ({title: $s.name label: $"document #($id)" cards: $s.clips attrs: $'data-doc="($id)"'} | .mj $THREAD)
+    let s = $b | view stacks --only [($id | str substring 1..)] {|c| do $mark $c } | get 0?
+    return ({title: $s.name label: $"document #($id | str substring 1..)" cards: $s.clips foot: (acts-foot $b $id --sheet=$sheet --item $item --pick $pick) attrs: $'data-doc="($id)" data-target="($id)"'} | .mj $THREAD)
   }
   let t = if $id == null { null } else { $b | view threads --all --only [($id | into string)] | get 0? }
   if $t == null { return '<main class="thread lone-thread" id="thread"><p class="sv-help">No open threads.</p></main>' }
-  let t = $t | update request { reject -o edit } | update responses { each { reject -o edit | ask-box } } | update before { each { reject -o edit | ask-box } }
+  # The cards before a fork are another stack's, drawn as they were.
+  let t = $t | update request { do $mark $in } | update responses { each { do $mark $in } } | update before { each { reject -o edit | ask-box } }
   let title = $b.titles? | default {} | get -o ($id | into string) | default (columns first-line $t.request.text)
-  {title: $title label: $"#($id)" cards: ($t.before | append $t.request | append $t.responses) foot: (acts $t --open=$sheet)
-   attrs: $'data-thread="($t.request.id)" data-lane="($t.lane)" ($t.area)'} | .mj $THREAD
+  {title: $title label: $"#($id)" cards: ($t.before | append $t.request | append $t.responses) foot: (acts-foot $b ($id | into string) --sheet=$sheet --item $item --pick $pick)
+   attrs: $'data-thread="($t.request.id)" data-target="($t.request.id)" data-lane="($t.lane)"'} | .mj $THREAD
 }
 
 export def route [req: record, rows: closure, rev: string, search: closure]: nothing -> any {
@@ -152,7 +165,7 @@ export def route [req: record, rows: closure, rev: string, search: closure]: not
       let brand = do $rows | where kind == brand | get 0?.html | default ""
       let body = if $id == null { home $b $search } else { draw $b $id }
       {thread: $body sse: $"/iphone/sse?at=($id | default '')" datastar: $DATASTAR_JS_PATH rev: $rev brand_css: $brand home: ($id == null)
-       compose: (compose) follow: (if $id != null and not ($id | str starts-with "s") { follow $id } else { "" })} | .mj ($TPL | path join index.html)
+       compose: (compose --at $req.path) follow: (if $id != null { follow ($id | into string) } else { "" })} | .mj ($TPL | path join index.html)
     }
     _ => null
   }

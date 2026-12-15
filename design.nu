@@ -199,7 +199,8 @@ export const CATALOG = [
   {slug: "send-box" title: "send box" desc: "the box you write in: a new request, a follow-up, a note on an ask."}
   {slug: "phone-home" title: "phone home" desc: "what an iPhone opens to: a search over threads and documents, then the threads and documents you pinned, then every thread that asks you, then one box naming each thread I'm working on, a line each, then the newest other threads and every open document, each part the newest change first. Each is a row: its name, the first words of its newest card or clip, where it stands and when that changed, and, for a thread started on the Penstar, its cover at the right. A line in the box is a thread's name and when it changed."}
   {slug: "phone-compose" title: "phone writing box" desc: "a box over the whole screen made for writing, on an iPhone: Close and Send on its top row, any pictures pasted under them, and the words filling the rest. New request, in the header of every page, opens one, which opens the thread it made once sent; Follow up, in a thread's Actions, opens one, which closes on the thread as it sends."}
-  {slug: "phone-thread" title: "phone thread" desc: "one thread alone, as the iPhone page shows it: its name, its cards oldest first, and Actions kept at the bottom of the screen, which opens a sheet of what can be done to the thread; or one document alone, its clips drawn as cards, as a link to a clip in it opens it."}
+  {slug: "phone-thread" title: "phone thread" desc: "one thread alone, as the iPhone page shows it: its name, its cards oldest first, and Actions kept at the bottom of the screen, which opens a sheet of what can be done to the thread; or one document alone, its clips drawn as cards, as a link to a clip in it opens it, with the same Actions under them."}
+  {slug: "actions" title: "actions" desc: "every action on a thread or a document, and on a card or clip in it, from one list the server keeps for every device: the board's Actions menu and the iPhone's Actions sheet draw the same rows, and post what is picked to the same address. A thread and a document have the same actions, but for Take out of, which only a thread in a document has. Move to, Add to and Tag list the rows to pick from, and Rename takes the new name."}
   {slug: "penstar-actions" title: "Penstar actions" desc: "Actions in the Penstar's top bar, on a thread or a document, opening a page of big rows for the pen: Clear and Stash, which put it away and go back to the list, and in a document, Bookmark for the clip at the top of the page shown."}
   {slug: "penstar-covers" title: "Penstar covers" desc: "the Penstar's list of threads and documents as covers, nine a page, the newest change first: a thread started in ink shows that page cropped to the ink, filed with it by Send, or cropped as the list draws when it was sent before Send filed one; a typed thread shows its name; a document shows its name on a small pile of sheets; under each, its name and where it stands, or that it is a document, and when it last changed."}
   {slug: "penstar-diagram" title: "Penstar diagram" desc: "a diagram in a card on the Penstar draws in the text column, its words small; a tap shows it alone over the page, as large as the page holds it, edge to edge, and a second tap or a turn of the page puts it back; a wide one, which a quarter turn draws at least a fifth bigger, turns clockwise over the whole screen instead, read with the Penstar turned to the left."}
@@ -213,6 +214,26 @@ export const CATALOG = [
   {slug: "settings" title: "settings" desc: "settings: one card per section, each setting named on the left with its control on the right, two cards to a row when there's room."}
   {slug: "terminal" title: "terminal" desc: "the drop-down terminal: Ctrl and the backquote slide it over the top of the board, and away. It runs while it's away, and every page shows the same one."}
 ]
+
+# A made-up board for the actions' stories: a finished thread, its title
+# and a tag, in a document of two clips; a thread being worked on; and a
+# second document.
+def acts-board [b: int]: nothing -> list {
+  [
+    (req "Why does the tab strip jump when I press l?" 30)
+    (resp ($b + 1) "**The strip scrolls the new tab into view before it has its width.** It now waits a frame, so the tab lands where it stays." 25)
+    {topic: "n3.title" meta: {task: ($b + 1) name: "Tab strip jump"}}
+    (req "Back up the photos to the NAS every night." 8)
+    (resp ($b + 3) "Setting up the nightly backup." 6 --status in-flight --steps (step-list ["Mount the NAS" "Schedule the copy"] 1))
+    {topic: "n3.clip" meta: {type: "Markdown" text: "## Keys\n\nl opens a new tab; h goes back to the last one." at: (ago 20)}}
+    {topic: "n3.clip" meta: {type: "Markdown" text: "## Tabs\n\nA tab waits a frame before it scrolls into view." at: (ago 18)}}
+    {topic: "n3.stack" meta: {name: "Board keys" clips: [($b + 5) ($b + 6)] task: ($b + 1) at: (ago 18)}}
+    {topic: "n3.clip" meta: {type: "Markdown" text: "## Dates\n\nDanish writes 1.234,5." at: (ago 40)}}
+    {topic: "n3.stack" meta: {name: "http-nu internationalisation" clips: [($b + 8)] at: (ago 40)}}
+    {topic: "n3.tag" meta: {target: ($"($b + 1)") tag: ui on: true}}
+    {topic: "n3.tag" meta: {target: ($"($b + 3)") tag: home on: true}}
+  ]
+}
 
 # The drop-down terminal, its rows as nu_plugin_ghostty draws them (one div,
 # each run of colour an inline div naming the palette), and the first colours
@@ -751,16 +772,25 @@ export def stories [slug: string]: nothing -> list {
         (resp ($b + 1) "**The strip scrolls the new tab into view before it has its width.** It now waits a frame, so the tab lands where it stays." 25)
         {topic: "n3.title" meta: {task: ($b + 1) name: "Tab strip jump"}}
       ] }}
-      {label: "its Actions open, a sheet from the bottom of the screen: Follow up, Sleep's three times, Clear, and Cancel" phone: {|b| $b + 1} sheet: true frames: {|b| [
+      {label: "its Actions open, a sheet from the bottom of the screen with every action on the thread, as on the board (actions)" phone: {|b| $b + 1} sheet: true frames: {|b| [
         (req "Why does the tab strip jump when I press l?" 30)
         (resp ($b + 1) "**The strip scrolls the new tab into view before it has its width.** It now waits a frame, so the tab lands where it stays." 25)
         {topic: "n3.title" meta: {task: ($b + 1) name: "Tab strip jump"}}
       ] }}
-      {label: "a document at a phone's width, as a link to a clip in it opens it: its name, and its clips drawn as cards" phone: {|b| $"s($b + 3)" } frames: {|b| [
+      {label: "a document at a phone's width, as a link to a clip in it opens it: its name, its clips drawn as cards, each with actions of its own, and Actions under them" phone: {|b| $"s($b + 3)" } frames: {|b| [
         {topic: "n3.clip" meta: {type: "Markdown" text: "## Dates and numbers\n\nDanish writes 1.234,5 where English writes 1,234.5, and dates differ the same way." at: (ago 20)}}
         {topic: "n3.clip" meta: {type: "Markdown" text: "## Keys\n\nA message's key is either its text in the base language or a name. gettext keys by the text; Fluent by a name." at: (ago 20)}}
         {topic: "n3.stack" meta: {name: "http-nu internationalisation" clips: [($b + 1) ($b + 2)] at: (ago 20)}}
       ] }}
+    ]
+    "actions" => [
+      {label: "a thread's actions, on the iPhone from Actions at its foot: Follow up, Move to, Add to, Take out of the document it is in, Rename, Tag, Stash, Sleep, Clear, and Recent to undo a change" phone: {|b| $b + 1} sheet: true frames: {|b| acts-board $b }}
+      {label: "a document's: the same, but for Take out of, as a document is in no other" phone: {|b| $"s($b + 7)" } sheet: true frames: {|b| acts-board $b }}
+      {label: "a card's own, from actions on the card: Annotate, Fork, Move it to another thread, Add it to a document, Bookmark. A thread's first card moves with its thread, by the thread's own Move to" phone: {|b| $b + 1} item: {|b| $b + 2} sheet: true frames: {|b| acts-board $b }}
+      {label: "a clip's own: the same, with Edit for Annotate, and Drop clip, which takes it out of its document" phone: {|b| $"s($b + 7)" } item: {|b| $b + 5} sheet: true frames: {|b| acts-board $b }}
+      {label: "Move to on a thread: the threads to move it to, newest first" phone: {|b| $b + 1} sheet: true pick: move frames: {|b| acts-board $b }}
+      {label: "Tag on a thread: its own tags to take off, then the board's others, and a box that narrows them, or makes a new one" phone: {|b| $b + 1} sheet: true pick: tag frames: {|b| acts-board $b }}
+      {label: "Rename on a thread: a box holding its name, and Save" phone: {|b| $b + 1} sheet: true pick: rename frames: {|b| acts-board $b }}
     ]
     "attachments" => [
       {label: "a request with a picture and a file" frames: {|b| [

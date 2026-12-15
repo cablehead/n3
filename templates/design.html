@@ -16,6 +16,9 @@
   /* The phone's full-screen box, held to the frame (n3 #4078). */
   .phone-frame:has(> .phone-compose, .phone-sheet[open]) { position: relative; block-size: 36rem; }
   .phone-frame :is(.phone-compose, .phone-sheet)[open] { position: absolute; }
+  /* A sheet of actions, in a frame as tall as the iPhone's screen. */
+  .phone-frame:has(.phone-sheet[open]) { block-size: 52rem; }
+  .phone-frame .phone-sheet[open] { max-block-size: 80%; }
   .design-main { display: grid; grid-template-columns: minmax(12rem, 18rem) minmax(0, 1fr); gap: var(--size-2); align-items: start; padding: var(--size-1); }
   .design-nav { position: sticky; top: var(--size-1); display: flex; flex-direction: column; gap: 2px; }
   .design-nav a { display: block; padding: var(--size--2) var(--size--1); border-radius: 6px; color: var(--neutral-1-on); text-decoration: none; }
@@ -66,6 +69,7 @@
 </div>
 {% endblock %}
 {% block scripts %}
+<script src="/static/acts.js?v={{ rev }}"></script>
 <script>
   // Ctrl-N, Ctrl-P: the next or previous component in the catalog
   (() => {

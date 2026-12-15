@@ -27,15 +27,23 @@
 .phone-sheet[open] {
   position: fixed; inset: auto 0 0; inline-size: 100%; max-inline-size: none; margin: 0; box-sizing: border-box;
   display: grid; gap: var(--size--1); padding-block: var(--size-0) calc(env(safe-area-inset-bottom) + var(--size-0));
+  max-block-size: 80dvh; overflow-y: auto;
   border: 0; border-block-start: var(--border-width-1) solid var(--neutral-4); background: var(--neutral-2); color: inherit;
 }
 .phone-sheet::backdrop { background: color-mix(in oklab, var(--neutral-1) 60%, transparent); }
-.phone-sheet > button { font-size: var(--font-size-1); padding: var(--size--1) var(--size-0); }
-.phone-sheet > [data-close] { margin-block-start: var(--size--1); font-weight: 600; }
+/* Its rows are the list every device draws (n3 #5757, www/acts.js): a head
+   naming the list, rows to tap, each with a note where it has one, a box to
+   find a row or type words in, and Cancel or Back last. */
+.phone-sheet :is(n3-acts, .acts-rows) { display: contents; }
+.phone-sheet button { font-size: var(--font-size-1); padding: var(--size--1) var(--size-0); }
+.phone-sheet button span { font-size: var(--font-size--1); color: var(--neutral-1-dim); }
+.phone-sheet :is([data-close], n3-acts > button:last-child) { margin-block-start: var(--size--1); font-weight: 600; }
+.phone-sheet .acts-head { margin: 0; font-size: var(--font-size--1); color: var(--neutral-1-dim); }
+.phone-sheet form { display: grid; grid-template-columns: 1fr auto; gap: var(--size--1); }
 
 /* What an iPhone opens to (n3 #3886). */
 .phone-search { display: block; margin-block: var(--size--1); }
-.phone-search input { box-sizing: border-box; inline-size: 100%; font: inherit; padding: var(--size--2) var(--size--1); border: var(--border-width-1) solid var(--neutral-4); border-radius: 6px; background: var(--neutral-1); color: var(--neutral-1-on); }
+.phone-search input, .phone-sheet input { box-sizing: border-box; inline-size: 100%; font: inherit; padding: var(--size--2) var(--size--1); border: var(--border-width-1) solid var(--neutral-4); border-radius: 6px; background: var(--neutral-1); color: var(--neutral-1-on); }
 .phone-label { font-size: var(--font-size--1); font-weight: normal; color: var(--neutral-1-dim); margin: var(--size-1) 0 var(--size--2); }
 /* A thread or a document in a few lines (n3 #3886, #5964): its name, the
    newest card's or clip's first words, and where it stands beside when that

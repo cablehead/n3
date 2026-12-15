@@ -98,10 +98,11 @@ window.n3Sleep = {
     if (t <= now) t.setDate(t.getDate() + 1);
     return t;
   },
-  query(kind) {
+  body(kind) {
     const t = this.at(kind);
     const day = t.toLocaleDateString(undefined, {weekday: 'short'});
     const time = t.toLocaleTimeString(undefined, {hour: 'numeric', minute: '2-digit'});
-    return 'until=' + t.getTime() + '&note=' + encodeURIComponent(`until ${day} ${time}`);
+    return {until: t.getTime(), note: `until ${day} ${time}`};
   },
+  query(kind) { const {until, note} = this.body(kind); return 'until=' + until + '&note=' + encodeURIComponent(note); },
 };
