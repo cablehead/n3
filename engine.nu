@@ -1404,6 +1404,10 @@ export def update [
   ^git reset -q --keep reconcile
   ^git worktree remove --force $wt
   ^git push -q origin HEAD:main
-  reload
+  # The board reloads through a new nu, which loads engine.nu as main now
+  # has it: this one still runs the engine.nu it loaded before main moved,
+  # and its start would run the board as the old code did (n3 #6990, where
+  # it ran without the --datastar-rocket the new pages need).
+  ^$nu.current-exe -c "use engine.nu; engine reload"
   print $"landed: main is (^git rev-parse --short HEAD | str trim), pushed, and the board reloaded"
 }
