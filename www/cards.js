@@ -86,27 +86,6 @@ document.addEventListener('keydown', (e) => {
   if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('.choice[data-answer]')) { e.preventDefault(); e.target.click(); }
 });
 
-// Sleep's three times (n2 #7445, #12494) are worked out from this browser's
-// clock, and the server stores the instant and these words for it, in your
-// time.
-window.n3Sleep = {
-  at(kind) {
-    const now = new Date(), t = new Date(now);
-    if (kind === 'hours') return new Date(now.getTime() + 2 * 3600 * 1000);
-    t.setHours(9, 0, 0, 0);
-    if (kind === 'monday') { do { t.setDate(t.getDate() + 1); } while (t.getDay() !== 1); return t; }
-    if (t <= now) t.setDate(t.getDate() + 1);
-    return t;
-  },
-  body(kind) {
-    const t = this.at(kind);
-    const day = t.toLocaleDateString(undefined, {weekday: 'short'});
-    const time = t.toLocaleTimeString(undefined, {hour: 'numeric', minute: '2-digit'});
-    return {until: t.getTime(), note: `until ${day} ${time}`};
-  },
-  query(kind) { const {until, note} = this.body(kind); return 'until=' + until + '&note=' + encodeURIComponent(note); },
-};
-
 // A card's flip, copy, editor and versions, on every page that draws cards
 // (n3 #5757): the iPhone's cards edit, annotate and step through versions
 // as the board's do.

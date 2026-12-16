@@ -75,7 +75,7 @@ def text-diff [a: string, b: string]: nothing -> string {
 # It goes in their addresses, so a browser fetches them again after a change.
 # /sse sends the stylesheet links too, so an open page takes up a new
 # stylesheet when it reconnects (n3 #1454).
-let CSS_REV = [common.css web.css ios.css send-files.js conn.js cards.js chess.js ink-crop.js] | each {|f| open --raw ($DIR | path join www $f) } | str join | hash md5 | str substring 0..<8
+let CSS_REV = [common.css web.css ios.css send-files.js conn.js cards.js sleep.js chess.js ink-crop.js] | each {|f| open --raw ($DIR | path join www $f) } | str join | hash md5 | str substring 0..<8
 def css-link []: nothing -> string { $'<link id="common-css" rel="stylesheet" href="/static/common.css?v=($CSS_REV)"><link id="web-css" rel="stylesheet" href="/static/web.css?v=($CSS_REV)">' }
 let BOOT = random chars --length 8
 def filter-of [q: any]: nothing -> list {
@@ -420,7 +420,7 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
   # The Penstar and the iPhone have pages of their own (penstar/, iphone/).
   # A request they have no route for falls through to the board's routes.
   if (penstar is-penstar $req) {
-    let r = penstar route $req
+    let r = penstar route $req {|b| recent $b 30 }
     if $r != null { return $r }
   }
   if (iphone is-iphone $req) {
@@ -758,11 +758,6 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
         .append n3.stack.update --meta ($b | select -o name clips | merge {id: ($id | into int) wake: true at: (now)}) | ignore
       }
       {id: $id} | to json
-    }
-    ["POST" "/bookmark/:id"] => {
-      if ((board) | fold item $id) == null { return ("No such card or clip" | metadata set { merge {'http.response': {status: 404}} }) }
-      .append n3.bookmark --meta {clip: ($id | into int) wake: true at: (now)} | ignore
-      ok
     }
     ["POST" "/brand"] => {
       let b = try { $raw | from json } catch { null }

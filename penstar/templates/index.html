@@ -41,6 +41,12 @@
   .stacks button { box-sizing: border-box; width: 100%; margin: 0; border: 0; border-bottom: 1px solid #000; background: #fff; color: #000; font-family: inherit; line-height: inherit; text-align: left; }
   .stacks button:disabled { color: #666; }
   .stacks small { font-size: 16px; white-space: nowrap; }
+  /* A row that takes words (Rename, a new tag) is a box and its button,
+     as tall as a row (n3 #5757). */
+  form.words { display: flex; gap: 16px; padding: 16px; border-bottom: 1px solid #000; }
+  form.words input { flex: 1; min-width: 0; font: inherit; font-size: 24px; color: #000; background: #fff; border: 2px solid #000; border-radius: 6px; padding: 4px 12px; }
+  form.words button { font: inherit; font-size: 20px; color: #000; background: #fff; border: 2px solid #000; border-radius: 6px; padding: 4px 20px; }
+  #flow > .none { margin: 0; padding: 16px; font-size: 24px; }
   /* Threads and documents are covers, three across and three down, so a
      page holds nine (n3 #5824). A cover is the page the Penstar sent to start the thread,
      cropped to its ink, or the thread's name in the serif when it was typed.
@@ -240,8 +246,9 @@
     box.addEventListener('pointerup', e => { if (start && e.isPrimary) swiped = p.swipe(start.x, start.y, e.clientX, e.clientY); start = null; });
     box.addEventListener('pointercancel', () => { start = null; });
     box.addEventListener('click', e => { if (swiped) { e.preventDefault(); swiped = false; } }, true);
+    // A key typed in a box moves its caret, not the page.
     document.addEventListener('keydown', e => {
-      const dir = {ArrowRight: 1, ArrowDown: 1, PageDown: 1, ArrowLeft: -1, ArrowUp: -1, PageUp: -1}[e.key];
+      const dir = e.target.closest?.('input, textarea') ? 0 : {ArrowRight: 1, ArrowDown: 1, PageDown: 1, ArrowLeft: -1, ArrowUp: -1, PageUp: -1}[e.key];
       if (dir) { e.preventDefault(); p.go(p.page + dir); }
     });
     window.addEventListener('resize', p.layout);
@@ -250,32 +257,44 @@
   }
 </script>
 {% if acts %}
-<main id="pages" class="list">
+<main id="pages" class="list" data-target="{{ acts.target }}" data-item="{{ acts.item }}">
   <div id="flow">
-    <h2>Actions</h2>
-    <ul class="stacks">{% for a in acts %}<li><button type="button" data-posts="{{ a.posts }}" data-then="{{ a.then }}"><span>{{ a.label }}</span>{% if a.note %}<small>{{ a.note }}</small>{% endif %}</button></li>{% endfor %}</ul>
+    {% for g in acts.groups %}<h2>{{ g.head }}</h2>{% if g.box %}<form class="words" data-act="{{ g.box.act }}" data-of="{{ g.box.of }}" data-then="{{ g.box.then }}" data-value="{{ g.box.value }}"><input type="text" value="{{ g.box.value }}" placeholder="{{ g.box.hint }}" aria-label="{{ g.head }}" autocomplete="off"><button type="submit">{{ g.box.go }}</button></form>{% endif %}{% if g.rows %}<ul class="stacks">{% for a in g.rows %}<li>{% if a.href %}<a href="{{ a.href }}"><span>{{ a.label }}</span></a>{% else %}<button type="button" data-act="{{ a.act }}" data-of="{{ a.of }}" data-body="{{ a.body }}" data-then="{{ a.then }}"{% if a.sleep %} data-sleep="{{ a.sleep }}"{% endif %}{% if a.off %} disabled{% endif %}><span>{{ a.label }}</span>{% if a.note %}<small>{{ a.note }}</small>{% endif %}</button>{% endif %}</li>{% endfor %}</ul>{% elif not g.box %}<p class="none">Nothing to pick.</p>{% endif %}{% endfor %}
     <span class="end"></span>
   </div>
 </main>
+<script src="/static/sleep.js"></script>
 <script>
-  // The Actions page (n3 #4662). A row posts what the board's Actions menu
-  // posts, in order, then goes on: to the list after Clear or Stash, or back
-  // to the page it came from. One that fails says so in the header.
+  // The Actions page (n3 #4662, #5757). A row posts to /acts/<name>, the
+  // server's one list of actions (acts.nu), then goes on: to the thread a
+  // Fork or a Move made, to the list after a row that puts the stack away,
+  // or back to the page it came from. Recent stays on its list, read again,
+  // to undo another. One that fails says so in the header.
   (() => {
     const pg = pager(document.getElementById('pages'), document.getElementById('flow'));
-    const rows = [...document.querySelectorAll('#flow button')];
-    rows.forEach(b => b.addEventListener('click', async () => {
-      rows.forEach(r => { r.disabled = true; });
+    const {target, item} = document.getElementById('pages').dataset;
+    const all = [...document.querySelectorAll('#flow :is(button, input)')], was = all.map(x => x.disabled);
+    const run = async (act, of, extra, then) => {
+      all.forEach(x => { x.disabled = true; });
       try {
-        for (const {to, body} of JSON.parse(b.dataset.posts)) {
-          const r = await fetch(to, body == null ? {method: 'POST'} : {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(body)});
-          if (!r.ok) throw new Error(`${to.split('/')[1]} ${r.status}`);
-        }
-        location.replace(b.dataset.then);
+        const r = await fetch(`/acts/${act}`, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({target, ...(of === 'item' ? {item} : {}), ...extra})});
+        const out = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(out.error || `${act} ${r.status}`);
+        location.replace(act === 'recent' ? location.href : out.go ? `/${out.go.replace(/^s/, '')}` : then);
       } catch (e) {
         pg.note = `not done: ${e.message}`; pg.show();
-        rows.forEach(r => { r.disabled = false; });
+        all.forEach((x, i) => { x.disabled = was[i]; });
       }
+    };
+    document.querySelectorAll('#flow button[data-act]').forEach(b => b.addEventListener('click', () => {
+      run(b.dataset.act, b.dataset.of, {...JSON.parse(b.dataset.body), ...(b.dataset.sleep ? window.n3Sleep.body(b.dataset.sleep) : {})}, b.dataset.then);
+    }));
+    // A box's words, or a new tag: the same words, or none, change nothing
+    // and go back.
+    document.querySelectorAll('#flow form.words').forEach(f => f.addEventListener('submit', e => {
+      e.preventDefault();
+      const t = f.querySelector('input').value.trim();
+      if (t && t !== f.dataset.value) run(f.dataset.act, f.dataset.of, {words: t}, f.dataset.then); else location.replace(f.dataset.then);
     }));
     pg.layout();
   })();
@@ -329,11 +348,11 @@
       if (on || kept) getSelection()?.removeAllRanges();
     };
     for (const ev of ['contextmenu', 'selectstart']) document.addEventListener(ev, e => { if (on || kept) e.preventDefault(); });
-    // Actions opens with the page shown, to come back to, and in a document
-    // with the clip at the top of it, for Bookmark (n3 #4662).
+    // Actions opens with the page shown, to come back to, and the card or
+    // clip at the top of it, whose own rows it holds (n3 #4662, #5757).
     acts?.addEventListener('click', () => {
       const box = pages.getBoundingClientRect();
-      const top = pages.dataset.kind === 'stack' && [...doc.querySelectorAll(':scope > .clip')].find(c => [...c.getClientRects()].some(r => r.left >= box.left - 1 && r.left < box.right - 1));
+      const top = [...doc.querySelectorAll(':scope > .clip')].find(c => [...c.getClientRects()].some(r => r.left >= box.left - 1 && r.left < box.right - 1));
       const q = new URLSearchParams({p: pg.page + 1});
       if (top) q.set('c', top.id.slice(2));
       acts.href = `/${pages.dataset.id}/actions?${q}`;

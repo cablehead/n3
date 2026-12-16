@@ -200,8 +200,8 @@ export const CATALOG = [
   {slug: "phone-home" title: "phone home" desc: "what an iPhone opens to: a search over threads and documents, then the threads and documents you pinned, then every thread that asks you, then one box naming each thread I'm working on, a line each, then the newest other threads and every open document, each part the newest change first. Each is a row: its name, the first words of its newest card or clip, where it stands and when that changed, and, for a thread started on the Penstar, its cover at the right. A line in the box is a thread's name and when it changed."}
   {slug: "phone-compose" title: "phone writing box" desc: "a box over the whole screen made for writing, on an iPhone: Close and Send on its top row, any pictures pasted under them, and the words filling the rest. New request, in the header of every page, opens one, which opens the thread it made once sent; Follow up, in a thread's Actions, opens one, which closes on the thread as it sends."}
   {slug: "phone-thread" title: "phone thread" desc: "one thread alone, as the iPhone page shows it: its name, its cards oldest first, and Actions kept at the bottom of the screen, which opens a sheet of what can be done to the thread; or one document alone, its clips drawn as cards, as a link to a clip in it opens it, with the same Actions under them."}
-  {slug: "actions" title: "actions" desc: "every action on a thread or a document, and on a card or clip in it, from one list the server keeps for every device: the board's Actions menu and the iPhone's Actions sheet draw the same rows, and post what is picked to the same address. A thread and a document have the same actions, but for Take out of, which only a thread in a document has. Move to, Add to and Tag list the rows to pick from, and Rename takes the new name."}
-  {slug: "penstar-actions" title: "Penstar actions" desc: "Actions in the Penstar's top bar, on a thread or a document, opening a page of big rows for the pen: Clear and Stash, which put it away and go back to the list, and in a document, Bookmark for the clip at the top of the page shown."}
+  {slug: "actions" title: "actions" desc: "every action on a thread or a document, and on a card or clip in it, from one list the server keeps for every device: the board's Actions menu, the iPhone's Actions sheet and the Penstar's Actions page draw the same rows, and post what is picked to the same address. A thread and a document have the same actions, but for Take out of, which only a thread in a document has. Move to, Add to and Tag list the rows to pick from, and Rename takes the new name."}
+  {slug: "penstar-actions" title: "Penstar actions" desc: "Actions in the Penstar's top bar, on a thread or a document, opening a page of big rows for the pen, from the list the server keeps for every device (actions): the thread's or document's rows, then the rows of the card or clip at the top of the page shown. Follow up, and Annotate or Edit, are left out, as the Penstar does those in ink on the page itself. A row that puts the stack away says it leaves the list. A row with rows to pick from opens a page of them, and Rename a box holding the name."}
   {slug: "penstar-covers" title: "Penstar covers" desc: "the Penstar's list of threads and documents as covers, nine a page, the newest change first: a thread started in ink shows that page cropped to the ink, filed with it by Send, or cropped as the list draws when it was sent before Send filed one; a typed thread shows its name; a document shows its name on a small pile of sheets; under each, its name and where it stands, or that it is a document, and when it last changed."}
   {slug: "penstar-diagram" title: "Penstar diagram" desc: "a diagram in a card on the Penstar draws in the text column, its words small; a tap shows it alone over the page, as large as the page holds it, edge to edge, and a second tap or a turn of the page puts it back; a wide one, which a quarter turn draws at least a fifth bigger, turns clockwise over the whole screen instead, read with the Penstar turned to the left."}
   {slug: "penstar-pagebar" title: "Penstar page bar" desc: "across the foot of the Penstar's top bar, a segment for each page, the page shown filled; a tap on a segment jumps to its page. With too many pages for a segment each, the bar is one outline with the page shown marked in it. A page with one page draws no segments."}
@@ -631,15 +631,35 @@ export def stories [slug: string]: nothing -> list {
         (resp ($b + 1) "**The hall fixture takes an E12 bulb, up to 40 W.** A 4 W LED candle bulb gives the same light." 35)
         {topic: "n3.title" meta: {task: ($b + 1) name: "Hall fixture bulbs"}}
       ] }}
-      {label: "its Actions page: Clear and Stash, each a row for the pen, and Back to the page it came from" penstar: {|b| $"/($b + 1)/actions?p=1" } frames: {|b| [
+      {label: "its Actions page: the thread's rows, then the rows of the card at the top of the page shown, named in its heading; Stash and Clear say it leaves the list; Back goes back to the page it came from" penstar: {|b| $"/($b + 1)/actions?p=2&c=($b + 2)" } frames: {|b| [
         (req "Which light bulbs fit the hall fixture?" 40)
         (resp ($b + 1) "**The hall fixture takes an E12 bulb, up to 40 W.** A 4 W LED candle bulb gives the same light." 35)
         {topic: "n3.title" meta: {task: ($b + 1) name: "Hall fixture bulbs"}}
       ] }}
-      {label: "a document's Actions page: Clear, Stash, and Bookmark for the clip at the top of the page shown, named under it" penstar: {|b| $"/($b + 3)/actions?p=1&c=($b + 1)" } frames: {|b| [
+      {label: "a document's Actions page: its rows, then the rows of the clip at the top of the page shown, with Drop clip, which takes it out of the document" penstar: {|b| $"/($b + 3)/actions?p=1&c=($b + 1)" } frames: {|b| [
         {topic: "n3.clip" meta: {type: "Markdown" text: "## Bulbs\n\nThe hall fixture takes E12 bulbs, up to 40 W." at: (ago 20)}}
         {topic: "n3.clip" meta: {type: "Markdown" text: "## Batteries\n\nThe smoke alarms take 9V." at: (ago 19)}}
         {topic: "n3.stack" meta: {name: "House notes" clips: [($b + 1) ($b + 2)] at: (ago 19)}}
+      ] }}
+      {label: "Move to… on the thread: a page of the threads to move it to, newest first, a row each" penstar: {|b| $"/($b + 1)/actions?p=1&a=move&of=stack" } frames: {|b| [
+        (req "Which light bulbs fit the hall fixture?" 40)
+        (resp ($b + 1) "**The hall fixture takes an E12 bulb, up to 40 W.** A 4 W LED candle bulb gives the same light." 35)
+        {topic: "n3.title" meta: {task: ($b + 1) name: "Hall fixture bulbs"}}
+        (req "When is the recycling picked up?" 30)
+        (req "Plan the garden beds for spring" 20)
+      ] }}
+      {label: "Sleep… on the thread: the times to put it to sleep, and the threads it can wait on" penstar: {|b| $"/($b + 1)/actions?p=1&a=sleep&of=stack" } frames: {|b| [
+        (req "Which light bulbs fit the hall fixture?" 40)
+        (resp ($b + 1) "**The hall fixture takes an E12 bulb, up to 40 W.** A 4 W LED candle bulb gives the same light." 35)
+        {topic: "n3.title" meta: {task: ($b + 1) name: "Hall fixture bulbs"}}
+        (req "When is the recycling picked up?" 30)
+        (req "Plan the garden beds for spring" 20)
+        (resp ($b + 5) "Drawing the beds." 15 --status in-flight)
+      ] }}
+      {label: "Rename… on the thread: a box holding its name, and Save" penstar: {|b| $"/($b + 1)/actions?p=1&a=rename&of=stack" } frames: {|b| [
+        (req "Which light bulbs fit the hall fixture?" 40)
+        (resp ($b + 1) "**The hall fixture takes an E12 bulb, up to 40 W.** A 4 W LED candle bulb gives the same light." 35)
+        {topic: "n3.title" meta: {task: ($b + 1) name: "Hall fixture bulbs"}}
       ] }}
       {label: "a thread already stashed: its row brings it back instead" penstar: {|b| $"/($b + 1)/actions?p=1" } frames: {|b| [
         (req "Which light bulbs fit the hall fixture?" 40)

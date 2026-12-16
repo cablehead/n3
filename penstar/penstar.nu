@@ -13,6 +13,7 @@
 use ../fold.nu
 use ../view.nu
 use ../columns.nu
+use ../acts.nu
 
 const TPL = path self templates
 const THREADS = 12
@@ -94,48 +95,63 @@ export def shows [b: record, n: any]: nothing -> record {
   }
 }
 
-# The Actions page (n3 #4662): what can be done to the thread or document
-# open, each a row as big as a row of the list, for the pen. A row posts what
-# the board's Actions menu posts, then goes to its then: the list after Clear
-# and Stash, which put the thread or document away, or back to the page it
-# came from (back). Bookmark is the board's, for a clip in a document: the
-# clip at the top of the page shown (c), as a thread's cards aren't clips.
-export def actions [b: record, n: string, c: any = null, p: any = null]: nothing -> any {
+# The Actions page (n3 #4662, #5757): what can be done to the thread or
+# document open, from the server's one list of actions (acts.nu), each a row
+# as big as a row of the list, for the pen. The stack's rows come first, as
+# Actions sits by its name, then the rows of the card or clip at the top of
+# the page shown (c). Follow up, and Annotate or Edit, are left out: on the
+# Penstar you write those in ink on the page itself, and Send. A row with
+# rows to pick from, or words to type, opens a page of them (a, of); a pick
+# that undoes a change (Recent) needs the board's list of changes, recent.
+# A row posts to /acts/<name>, then goes to its then: the list after a row
+# that puts the stack away (home), else the page it came from (back).
+export def actions [b: record, n: string, q: record, recent?: closure]: nothing -> any {
   let stack = $b.stacks | get -o $n
   let card = $b.cards | get -o $n
   if $stack == null and $card == null { return null }
-  let back = $"/($n)(if $p == null { '' } else { $'?p=($p)' })"
   let k = if $stack != null { $"s($stack.id)" } else if $card.re == "" { $n } else { $card.re }
-  let tags = $b.tags? | default {} | get -o $k | default []
-  let tag = {|g, on| {to: "/tag" body: {target: $k tag: $g on: $on}} }
-  if $stack != null {
-    let clip = if $c != null and ($c | into string) in ($stack.clips | each { into string }) { $b.clips | get -o ($c | into string) } else { null }
-    let head = if $clip == null { "" } else { clip-text $clip | lines | where {|l| $l | str trim | is-not-empty } | get 0? | default "" | str replace -r '^#+\s*' '' | str substring 0..<60 }
-    let acts = [
-      (if "cleared" in $tags { {label: "Bring the document back" note: "" posts: [(do $tag cleared false)] then: $back} } else { {label: "Clear document" note: "done with it: it leaves the list" posts: [(do $tag cleared true)] then: "/"} })
-      (if "stashed" in $tags { {label: "Unstash document" note: "" posts: [(do $tag stashed false)] then: $back} } else { {label: "Stash document" note: "to come back to: it leaves the list" posts: [(do $tag stashed true)] then: "/"} })
-      (if $clip != null { {label: "Bookmark clip" note: $head posts: [{to: $"/bookmark/($clip.id)" body: null}] then: $back} })
+  let p = $q.p? | default "" | into string
+  let back = $"/($n)(if $p == '' { '' } else { $'?p=($p)' })"
+  let c = $q.c? | default "" | into string | if $in != "" and (acts place $b $k $in) != null { $in } else { "" }
+  let at = acts place $b $k (if $c == "" { null } else { $c })
+  let all = acts list $b $k (if $c == "" { null } else { $c }) | where pick not-in [box edit]
+  let here = {|x| $"/($n)/actions?" + ({p: $p c: $c} | merge $x | transpose k v | where v != "" | each {|e| $"($e.k)=($e.v)" } | str join "&") }
+  let then = {|r| if ($r.home? | default false) { "/" } else { $back } }
+  let row = {|r| {label: $r.label act: $r.name of: $r.of body: ({to: $r.to?} | lean | to json -r) then: (do $then $r) href: (if $r.pick in [list words] { do $here {a: $r.name of: $r.of} } else { "" }) note: (if ($r.home? | default false) { "it leaves the list" } else { "" })} }
+  let shown = {target: $k item: $c}
+  let read = {kind: (if $stack != null { "stack" } else { "thread" }) id: $at.id name: $at.name}
+  let r = if ($q.a? | default "") == "" { null } else { $all | where name == $q.a and of == ($q.of? | default stack) | get 0? }
+  if $r == null {
+    let one = if $at.kind == document { "clip" } else { "card" }
+    # its first line, cut at a word to fit the heading
+    let line = if $c == "" { "" } else { gist (clip-text ($b | fold item $c)) | get head | if ($in | str length) > 50 { ($in | str substring 0..<50 | str replace -r '\s+\S*$' '') + "…" } else { $in } }
+    let groups = [
+      {head: $"This ($at.kind)" rows: ($all | where of == stack | each {|r| do $row $r })}
+      (if $c != "" { {head: ($"The ($one) at the top of page (if $p == '' { '1' } else { $p })" + (if $line == "" { "" } else { $": “($line)”" })) rows: ($all | where of == item | each {|r| do $row $r })} })
     ] | compact
-    return {read: {kind: stack id: $stack.id name: $stack.name} acts: ($acts | each {|a| $a | update posts { to json -r } }) back: $back}
+    return {read: $read acts: ($shown | insert groups $groups) back: $back}
   }
-  let first = $b.cards | get -o $k
-  let name = $b.titles? | default {} | get -o $k | default ($first.text | lines | get 0? | default "" | str substring 0..<80)
-  # A thread is cleared on the server, as the board clears one (C).
-  let acts = [
-    (if $first.cleared or "cleared" in $tags { {label: "Bring the thread back" note: "" posts: [{to: $"/clear/($k)?undo=1" body: null} (do $tag cleared false)] then: $back} } else { {label: "Clear thread" note: "done with it: it leaves the list" posts: [{to: $"/clear/($k)" body: null}] then: "/"} })
-    (if "stashed" in $tags { {label: "Unstash thread" note: "" posts: [(do $tag stashed false)] then: $back} } else { {label: "Stash thread" note: "to come back to: it leaves the list" posts: [(do $tag stashed true)] then: "/"} })
-  ]
-  {read: {kind: thread id: $k name: $name} acts: ($acts | each {|a| $a | update posts { to json -r } }) back: $back}
+  # The rows to pick from, each sending what it holds; Sleep's times are
+  # worked out from the Penstar's clock (sleep.js). A row that takes words
+  # is a box, as is a new tag.
+  let picks = if $r.pick != list { [] } else if $recent == null { acts picks $b $r.name $k (if $r.of == item { $c } else { null }) } else { acts picks $b $r.name $k (if $r.of == item { $c } else { null }) --recent {|| do $recent $b } }
+  let rows = $picks | each {|x| {label: $x.label act: $r.name of: $r.of body: ({to: $x.to? on: $x.on? after: $x.after?} | lean | to json -r) sleep: ($x.sleep? | default "") off: ($x.off? | default false) note: ($x.note? | default "") then: (do $then $r) href: ""} }
+  let box = if $r.pick == words { {value: $r.value go: "Save" hint: ""} } else if $r.say? != null { {value: "" go: ($r.say | str replace "“%”" "" | str trim) hint: "a new one"} }
+  let group = {head: ($r.label | str replace -r '…$' '') rows: $rows box: ($box | if $in == null { null } else { insert act $r.name | insert of $r.of | insert then (do $then $r) })}
+  {read: $read acts: ($shown | insert groups [$group]) back: (do $here {})}
 }
 
+# A record without its empty fields.
+def lean []: record -> record { transpose k v | where v != null | reduce --fold {} {|e, acc| $acc | insert $e.k $e.v } }
+
 # A page as the Penstar draws it, at an address: a thread, a document, the
-# list, or a thread's or document's Actions (/<n>/actions?c=&p=). /design
-# draws its stories with it, still: with no stream.
+# list, or a thread's or document's Actions (/<n>/actions?p=&c=&a=&of=).
+# /design draws its stories with it, still: with no stream.
 export def draw [b: record, at: string, --still]: nothing -> any {
   let a = $at | parse -r '^/(?<n>\d+)/actions(?:\?(?<q>.*))?$' | get 0?
   let shows = if $a != null {
     let q = $a.q | default "" | split row "&" | parse "{k}={v}" | reduce --fold {} {|x, acc| $acc | upsert $x.k ($x.v | url decode) }
-    actions $b $a.n ($q.c? | default null) ($q.p? | default null)
+    actions $b $a.n $q
   } else { shows $b ($at | parse -r '^/(?<n>\d+)' | get 0?.n) }
   if $shows == null { return null }
   $shows | insert after "" | insert still $still | .mj ($TPL | path join index.html)
@@ -145,14 +161,15 @@ export def page [b: record, n: any]: nothing -> string {
   shows $b $n | insert after "" | .mj ($TPL | path join index.html)
 }
 
-export def route [req: record]: nothing -> any {
+# recent is the board's list of changes, which Recent picks from (serve.nu).
+export def route [req: record, recent?: closure]: nothing -> any {
   let n = $req.path | parse -r '^/(?<n>\d+)(?:/\d+)?$' | get 0?.n
   let a = $req.path | parse -r '^/(?<n>\d+)/actions$' | get 0?.n
   # The newest frame before the fold, which the page's stream reads after, so
   # it misses no change.
   let after = .last | get -o id | default ""
   if $a != null and $req.method == "GET" {
-    let shows = actions (fold board) $a ($req.query.c? | default null) ($req.query.p? | default null)
+    let shows = actions (fold board) $a $req.query $recent
     if $shows == null { return null }
     return ($shows | insert after $after | .mj ($TPL | path join index.html))
   }

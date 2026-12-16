@@ -367,22 +367,50 @@ def penstar_end(b, port):
 
 def penstar_actions(b, port):
     # A thread or a document open on the Penstar has Actions in its top bar,
-    # opening a page of rows: Clear and Stash put it away and go back to the
-    # list, which leaves it out; Bookmark takes the clip at the top of the
-    # page shown and goes back to that page (n3 #4662).
+    # opening a page of the server's rows for it (acts.same), then the rows
+    # of the card or clip at the top of the page shown (n3 #4662, #5757):
+    # Rename takes a name in a box; Sleep… lists times, and one puts the
+    # thread to sleep and goes back to the list, and Wake brings it back;
+    # Fork opens the new thread; Clear and Stash put it away and go back to
+    # the list, which leaves it out; Bookmark takes the clip at the top of
+    # the page shown and goes back to that page.
     t = request(port, "Penstar thread to clear")
     respond(port, t, {"text": "An answer to clear.", "status": "done"})
     ctx = b.new_context(user_agent=PENSTAR_UA, viewport={"width": 930, "height": 1240}); ctx.add_init_script(PAISHO)
     pg = ctx.new_page(); home = f"http://127.0.0.1:{port}/"
-    rows = lambda: pg.eval_on_selector_all("#flow button > span", "els => els.map((e) => e.textContent)")
+    rows = lambda: pg.eval_on_selector_all("#flow li > :is(a, button) > span", "els => els.map((e) => e.textContent)")
+    tap = lambda label: pg.click(f"#flow li > :is(a, button) > span:text-is('{label}')")
     listed = lambda n: pg.query_selector(f'a[href="/{n}?p=Infinity"]') is not None
+    acts = lambda: (pg.click("#actions"), at(pg, f"/{t}/actions", "Actions didn't open the thread's Actions page"))
     pg.goto(f"{home}{t}?p=Infinity"); pg.wait_for_selector("#doc")
     assert pg.is_visible("#actions"), "a thread on the Penstar has no Actions in its top bar"
-    pg.click("#actions"); at(pg, f"/{t}/actions", "Actions didn't open the thread's Actions page")
-    assert rows() == ["Clear thread", "Stash thread"], f"the thread's actions: {rows()}"
+    acts()
+    q = urllib.parse.parse_qs(urllib.parse.urlparse(pg.url).query)
+    assert q.get("c") == [t] and q.get("p") == ["1"], f"Actions didn't carry the page shown and the card at its top ({t}): {pg.url}"
+    want = [a["label"] for a in acts_of(port, t) if a["of"] == "stack" and a["pick"] != "box"] + [a["label"] for a in acts_of(port, t, t) if a["of"] == "item" and a["pick"] != "edit"]
+    assert rows() == want and "Clear thread" in want and "Fork" in want, f"the thread's actions: {rows()} {want}"
     pg.click("#back"); at(pg, f"/{t}", "Back didn't go back to the thread")
-    pg.click("#actions"); at(pg, f"/{t}/actions", "Actions didn't open again")
-    pg.click("text=Clear thread"); at(pg, "/", "Clear didn't go back to the list")
+    # Rename's box holds the name, and Save goes back with the new one
+    acts(); tap("Rename…")
+    until(lambda: pg.input_value("#flow form.words input") != "", "Rename on the Penstar has no box holding the name")
+    pg.fill("#flow form.words input", "A thread renamed on the Penstar"); pg.click("#flow form.words button")
+    at(pg, f"/{t}", "Save didn't go back to the thread")
+    until(lambda: "A thread renamed on the Penstar" in pg.inner_text("header .name"), "Rename on the Penstar didn't rename the thread")
+    # Sleep… lists the times; one puts the thread to sleep, off the list
+    acts(); tap("Sleep…")
+    until(lambda: "Sleep for 2 hours" in rows(), f"Sleep… on the Penstar lists no times: {rows()}")
+    tap("Sleep for 2 hours"); at(pg, "/", "Sleep didn't go back to the list")
+    until(lambda: not on_board(port, t) and on_board(port, t, "stashed"), "Sleep for 2 hours on the Penstar didn't put the thread to sleep")
+    pg.goto(f"{home}{t}/actions?p=1"); tap("Wake"); at(pg, f"/{t}", "Wake didn't go back to the thread")
+    until(lambda: on_board(port, t), "Wake on the Penstar didn't bring the thread back")
+    # Fork on the card at the top of the page opens the new thread
+    acts(); tap("Fork")
+    try: pg.wait_for_url(lambda u: re.fullmatch(r"/\d+", urllib.parse.urlparse(u).path) is not None and urllib.parse.urlparse(u).path != f"/{t}", timeout=8000)
+    except Exception: raise AssertionError("Fork didn't open the new thread")
+    f = urllib.parse.urlparse(pg.url).path[1:]
+    assert next(c for c in cards(port) if str(c["id"]) == f).get("from") in (int(t), t), f"the new thread #{f} wasn't forked from #{t}"
+    pg.goto(f"{home}{t}?p=Infinity"); pg.wait_for_selector("#doc")
+    acts(); tap("Clear thread"); at(pg, "/", "Clear didn't go back to the list")
     until(lambda: next((c for c in cards(port) if str(c["id"]) == t and c.get("cleared")), None), "Clear on the Penstar didn't clear the thread")
     until(lambda: not (pg.reload(), listed(t))[1], "the list still shows the cleared thread")
     # the list redraws itself 300 ms after a change, such as the document
@@ -397,12 +425,12 @@ def penstar_actions(b, port):
     pg.click("#actions"); at(pg, f"/{s}/actions", "Actions didn't open the document's Actions page")
     q = urllib.parse.parse_qs(urllib.parse.urlparse(pg.url).query)
     assert q.get("c") == [top] and q.get("p") == ["2"], f"Actions didn't carry the page shown and the clip at its top ({top}): {pg.url}"
-    assert rows() == ["Clear document", "Stash document", "Bookmark clip"], f"the document's actions: {rows()}"
-    pg.click("text=Bookmark clip"); at(pg, f"/{s}", "Bookmark didn't go back to the document")
+    assert "Stash document" in rows() and rows()[-1] == "Drop clip", f"the document's actions: {rows()}"
+    tap("Bookmark"); at(pg, f"/{s}", "Bookmark didn't go back to the document")
     assert pg.url.endswith("?p=2"), f"Bookmark didn't go back to the page it came from: {pg.url}"
     until(lambda: next((x for x in json.loads(http(port, "/stacks.json")) if x["name"] == "Bookmarks" and str(x["clips"][0]) == top), None), "Bookmark didn't put the clip at the top of Bookmarks")
     pg.click("#actions"); at(pg, f"/{s}/actions", "Actions didn't open the document's Actions page again")
-    pg.click("text=Stash document"); at(pg, "/", "Stash didn't go back to the list")
+    tap("Stash document"); at(pg, "/", "Stash didn't go back to the list")
     until(lambda: not (pg.reload(), listed(s))[1], "the list still shows the stashed document")
     ctx.close()
 
@@ -2943,8 +2971,8 @@ def menu_labels(pg):
 
 def acts_same(b, port):
     # Every action on a stack is one list the server keeps (acts.nu), and
-    # each device draws it (n3 #5757). The Penstar's page is to read it too:
-    # when it does, its rows join the board's and the iPhone's here.
+    # each device draws it (n3 #5757): the board's menu, the iPhone's sheet
+    # and the Penstar's Actions page.
     name = f"A document whose actions every device lists {time.time()}"
     t = request(port, "a thread whose actions every device lists")
     r = respond(port, t, {"text": "A finished answer.", "status": "done"})
@@ -2995,6 +3023,18 @@ def acts_same(b, port):
         until(lambda: len(ph.eval_on_selector_all("#acts n3-acts button", "(bs) => bs.map((b) => b.textContent)")) > 2, f"Actions didn't open on the iPhone at /{k}")
         rows = ph.eval_on_selector_all("#acts n3-acts button", "(bs) => bs.map((b) => b.textContent)")
         assert rows == l + ["Cancel"], f"the iPhone's sheet at /{k} isn't the server's list: {rows} {l}"
+    ctx.close()
+    # the Penstar's Actions page draws it too, the stack's rows, then the
+    # rows of the card or clip at the top of the page shown, but for Follow
+    # up and Annotate or Edit, which the Penstar does in ink on the page
+    ctx = b.new_context(user_agent=PENSTAR_UA, viewport={"width": 930, "height": 1240})
+    pen = ctx.new_page()
+    ink = lambda l, of: [a["label"] for a in l if a["of"] == of and a["pick"] not in ("box", "edit")]
+    for k, key, item in ((t, t, r), (s, f"s{s}", x)):
+        pen.goto(f"http://127.0.0.1:{port}/{k}/actions?p=1&c={item}")
+        got = pen.evaluate("[...document.querySelectorAll('#flow > ul')].map((u) => [...u.querySelectorAll(':scope > li > :is(a, button) > span')].map((e) => e.textContent))")
+        want = [ink(acts_of(port, key), "stack"), ink(acts_of(port, key, item), "item")]
+        assert got == want, f"the Penstar's Actions page at /{k} isn't the server's list: {got} {want}"
     ctx.close()
     # Sleep… on the board lists the times, and a time puts the thread to
     # sleep; Wake, in Actions on it under the stashed filter, brings it back
@@ -3125,9 +3165,9 @@ def bookmark(b, port):
     pg.close()
     m = until(lambda: marks(), "Bookmark didn't make the Bookmarks document")
     assert m["clips"] == [int(a)], f"the Bookmarks document holds {m['clips']}, not the clip"
-    http(port, f"/bookmark/{c}", {})
+    http(port, "/acts/bookmark", {"target": f"s{s}", "item": c})
     until(lambda: marks()["clips"] == [int(c), int(a)], f"a second bookmark didn't go on top: {marks()['clips']}")
-    http(port, f"/bookmark/{a}", {})
+    http(port, "/acts/bookmark", {"target": f"s{s}", "item": a})
     until(lambda: marks()["clips"] == [int(a), int(c)], f"bookmarking a clip again didn't move it back to the top: {marks()['clips']}")
     # one clip in both: it stays in its own document
     assert int(a) in next(x for x in json.loads(http(port, "/stacks.json")) if str(x["id"]) == s)["clips"], "Bookmark took the clip out of its own document"
