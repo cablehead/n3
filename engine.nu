@@ -251,7 +251,7 @@ export def start [] {
   # adds to it.
   # The board is told this host's local folder, where it keeps its snapshot
   # and client log. A board started without N3_LOCAL keeps no snapshot.
-  let pid = with-env {N3_LOCAL: $s.local} { detach $log $s.http_nu --datastar --services --log-format jsonl ...$tls ...$plugin --store $s.store $"127.0.0.1:($s.port)" serve.nu }
+  let pid = with-env {N3_LOCAL: $s.local} { detach $log $s.http_nu --datastar-rocket --services --log-format jsonl ...$tls ...$plugin --store $s.store $"127.0.0.1:($s.port)" serve.nu }
   $pid | into string | save -f ($s.local | path join server.pid)
   for _ in 1..60 {
     if (answering $s) { list-terminal $s; print $"n3 on ($s.url), pid ($pid), log ($log)"; return }

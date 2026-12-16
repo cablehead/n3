@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>n3</title>
+<script type="importmap">{"imports": {"datastar": {{ datastar | tojson }}}}</script>
 <link rel="manifest" href="/static/manifest.webmanifest">
 <script>
   (() => {
@@ -14,7 +15,7 @@
 </script>
 <link rel="stylesheet" href="/static/stellar.css?v={{ rev }}">
 <link rel="stylesheet" href="/static/notes.css?v={{ rev }}">
-<link rel="stylesheet" href="/static/common.css?v={{ rev }}">
+{{ term_css | safe }}<link rel="stylesheet" href="/static/common.css?v={{ rev }}">
 <link rel="stylesheet" href="/static/ios.css?v={{ rev }}">
 <style id="brand-css">{{ brand_css | safe }}</style>
 <script type="module" src="{{ datastar }}"></script>
@@ -53,6 +54,7 @@
 <script src="/static/chess.js?v={{ rev }}"></script>
 {%- if view %}
 <span hidden data-signals:engtick__ifmissing="''" data-effect="window.n3EngTick && window.n3EngTick($engtick)"></span>
+<script type="module" src="/ghostty/ghostty-term.js?v={{ rev }}"></script>
 <script src="/static/term.js?v={{ rev }}"></script>
 {%- endif %}
 <script>

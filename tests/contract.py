@@ -62,7 +62,7 @@ def launch(store, log, port=None, env=None, plugin=None):
     if held: raise RuntimeError(f"port {port} is already held, by pid {', '.join(held)}: a copy an earlier run left?")
     # the drop-down terminal's plugin, where this host has it (engine.nu's settings)
     plugin = ["--plugin", plugin] if plugin else ["--plugin", os.environ["N3_GHOSTTY"]] if os.environ.get("N3_GHOSTTY") else []
-    p = subprocess.Popen([HTTP_NU, "--datastar", "--services", "--log-format", "jsonl", *plugin, "--store", store, f"127.0.0.1:{port}", "serve.nu"],
+    p = subprocess.Popen([HTTP_NU, "--datastar-rocket", "--services", "--log-format", "jsonl", *plugin, "--store", store, f"127.0.0.1:{port}", "serve.nu"],
                          cwd=N3, stdout=open(log, "w"), stderr=subprocess.STDOUT,
                          env={**os.environ, "N3_LOCAL": LOCAL, "N3_TERMINAL": "nu --no-config-file --no-history", "N3_NAMER": os.path.join(N3, "tests", "namer.sh"), "N3_REC": os.path.join(N3, "tests", "rec.sh"), "N3_HAIKU": os.path.join(N3, "tests", "haiku.sh"), **({"N3_MERMAID": mermaid_drawer()} if mermaid_drawer() else {}),
                               # a board as it comes, even on a host whose own board runs with /eval on
@@ -4372,7 +4372,7 @@ def term_drop(b, port):
         r.close()
         assert drew, f"page stream {i + 1} of 20, opened after {i} had closed, drew no board"
     shown = "getComputedStyle(document.getElementById('term-drop')).visibility === 'visible'"
-    rows = "document.querySelector('#term-drop n3-term .win')?.innerText || ''"
+    rows = "document.querySelector('#term-drop ghostty-term .win')?.innerText || ''"
     assert not pg.evaluate(shown), "the terminal shows before it is opened"
     # count the ticks the page's stream hands the page
     pg.evaluate("() => { const f = window.n3TermTick; window.ticks = 0; window.n3TermTick = (s) => { window.ticks++; f(s); }; }")
@@ -4406,14 +4406,14 @@ def term_drop(b, port):
     until(lambda: re.search(r"^7\s*$", pg.evaluate(rows), re.M), "the terminal didn't run what it was sent while it was closed", timeout=10)
     # once its program ends, the next opening starts a new one
     pg.keyboard.type("exit"); pg.keyboard.press("Enter")
-    until(lambda: pg.evaluate("!!document.querySelector('#term-drop n3-term.ended .ended-note')"), "the terminal doesn't say its program ended", timeout=10)
+    until(lambda: pg.evaluate("!!document.querySelector('#term-drop ghostty-term.ended .ended-note')"), "the terminal doesn't say its program ended", timeout=10)
     pg.keyboard.press("Control+Backquote")
     until(lambda: not pg.evaluate(shown), "Ctrl and the backquote don't close an ended terminal")
     pg.keyboard.press("Control+Backquote")
-    fresh = lambda: pg.evaluate("!!document.querySelector('#term-drop n3-term:not(.ended)')") and "Nushell" in pg.evaluate(rows) and not re.search(r"^7\s*$", pg.evaluate(rows), re.M)
+    fresh = lambda: pg.evaluate("!!document.querySelector('#term-drop ghostty-term:not(.ended)')") and "Nushell" in pg.evaluate(rows) and not re.search(r"^7\s*$", pg.evaluate(rows), re.M)
     try: until(fresh, "", timeout=15)
     except AssertionError:
-        cls, last = pg.evaluate("document.querySelector('#term-drop n3-term')?.className"), pg.evaluate(rows).strip()[-160:]
+        cls, last = pg.evaluate("document.querySelector('#term-drop ghostty-term')?.className"), pg.evaluate(rows).strip()[-160:]
         raise AssertionError(f"opening the terminal after its program ended doesn't start a new one: its class is {cls!r}, its last rows {last!r}")
     pg.close()
 
@@ -4428,8 +4428,8 @@ def term_engine(b, port):
     ts = [request(port, f"A thread beside the engine's terminal, {i}.") for i in range(3)]
     pg = page(b, port, f"#col-{ts[-1]}")
     assert pg.evaluate("!!document.getElementById('engine-col')"), "the board has no column for the engine's terminal: did it load nu_plugin_ghostty (N3_GHOSTTY)?"
-    erows = "document.querySelector('#engine-col n3-term .win')?.innerText || ''"
-    drows = "document.querySelector('#term-drop n3-term .win')?.innerText || ''"
+    erows = "document.querySelector('#engine-col ghostty-term .win')?.innerText || ''"
+    drows = "document.querySelector('#term-drop ghostty-term .win')?.innerText || ''"
     box = lambda: pg.evaluate("(() => { const r = document.getElementById('engine-col').getBoundingClientRect(); return {left: r.left, right: r.right, last: Math.max(...[...document.querySelectorAll('.niri-col')].map((c) => c.getBoundingClientRect().right))}; })()")
     shows = lambda: (lambda r: r["left"] < pg.viewport_size["width"] and r["right"] > 0)(box())
     # it stands after every thread, and H and L reach it beside the last one
@@ -4441,7 +4441,7 @@ def term_engine(b, port):
     until(shows, "Shift L to the last column doesn't bring the engine's column into view beside it")
     # in view, it opens, and what is typed in it comes back on the page's own stream
     pg.evaluate("() => { const f = window.n3EngTick; window.ticks = 0; window.n3EngTick = (s) => { window.ticks++; f(s); }; }")
-    until(lambda: pg.evaluate("!!document.querySelector('#engine-col n3-term[term]')"), "the engine's column never opened its terminal", timeout=10)
+    until(lambda: pg.evaluate("!!document.querySelector('#engine-col ghostty-term[term]')"), "the engine's column never opened its terminal", timeout=10)
     until(lambda: "Nushell" in pg.evaluate(erows), "the engine's terminal doesn't show nu's banner", timeout=15)
     pg.click("#engine-col .engine-term")
     pg.keyboard.type("expr 2 + 40"); pg.keyboard.press("Enter")
@@ -4450,7 +4450,7 @@ def term_engine(b, port):
     # the drop-down is another terminal, the person's
     pg.keyboard.press("Control+Backquote")
     until(lambda: "Nushell" in pg.evaluate(drows), "the drop-down doesn't open beside the engine's column", timeout=15)
-    eh, dh = pg.evaluate("document.querySelector('#engine-col n3-term').getAttribute('term')"), pg.evaluate("document.querySelector('#term-drop n3-term').getAttribute('term')")
+    eh, dh = pg.evaluate("document.querySelector('#engine-col ghostty-term').getAttribute('term')"), pg.evaluate("document.querySelector('#term-drop ghostty-term').getAttribute('term')")
     assert eh != dh, f"the drop-down and the engine's column show the same terminal, {eh}"
     assert not re.search(r"^42\s*$", pg.evaluate(drows), re.M), "what was typed in the engine's column shows in the drop-down"
     pg.keyboard.type("expr 5 + 5"); pg.keyboard.press("Enter")
@@ -4478,7 +4478,7 @@ def term_engine(b, port):
     ph.click(".phone-head a[href='/engine']")
     at(ph, "/engine", "Engine in the iPhone's header doesn't open /engine")
     until(lambda: re.search(r"^7\s*$", ph.evaluate(erows), re.M), "the iPhone's /engine doesn't show the engine's terminal", timeout=15)
-    assert ph.evaluate("document.querySelector('#engine-col n3-term').getAttribute('term')") == eh, "the iPhone's /engine shows another terminal than the board's column"
+    assert ph.evaluate("document.querySelector('#engine-col ghostty-term').getAttribute('term')") == eh, "the iPhone's /engine shows another terminal than the board's column"
     ph.tap("#engine-col .engine-term")
     ph.keyboard.type("expr 40 + 3"); ph.keyboard.press("Enter")
     until(lambda: re.search(r"^43\s*$", ph.evaluate(erows), re.M), "what was typed on the iPhone's /engine didn't come back there", timeout=10)
@@ -4487,9 +4487,9 @@ def term_engine(b, port):
     # once its program ends, a click starts a new one
     pg.click("#engine-col .engine-term")
     pg.keyboard.type("exit"); pg.keyboard.press("Enter")
-    until(lambda: pg.evaluate("!!document.querySelector('#engine-col n3-term.ended .ended-note')"), "the engine's column doesn't say its program ended", timeout=10)
+    until(lambda: pg.evaluate("!!document.querySelector('#engine-col ghostty-term.ended .ended-note')"), "the engine's column doesn't say its program ended", timeout=10)
     pg.click("#engine-col .engine-term")
-    fresh = lambda: pg.evaluate("!!document.querySelector('#engine-col n3-term:not(.ended)')") and "Nushell" in pg.evaluate(erows) and not re.search(r"^43\s*$", pg.evaluate(erows), re.M)
+    fresh = lambda: pg.evaluate("!!document.querySelector('#engine-col ghostty-term:not(.ended)')") and "Nushell" in pg.evaluate(erows) and not re.search(r"^43\s*$", pg.evaluate(erows), re.M)
     until(fresh, "a click on the engine's column after its program ended doesn't start a new one", timeout=15)
     pg.close()
 
@@ -4503,8 +4503,8 @@ def term_focus(b, port):
     # row the plugin reports (n3 #6990) (needs: ghostty)
     ts = [request(port, f"A thread before the engine's focus, {i}.") for i in range(2)]
     pg = page(b, port, f"#col-{ts[-1]}")
-    erows = "document.querySelector('#engine-col n3-term .win')?.innerText || ''"
-    st = lambda: pg.evaluate("""() => { const e = document.getElementById('engine-col'), t = e.querySelector('n3-term'), c = t?.querySelector('.cursor');
+    erows = "document.querySelector('#engine-col ghostty-term .win')?.innerText || ''"
+    st = lambda: pg.evaluate("""() => { const e = document.getElementById('engine-col'), t = e.querySelector('ghostty-term'), c = t?.querySelector('.cursor');
       return {here: e.classList.contains('here'), focused: !!t?.classList.contains('focused'), active: !!document.activeElement?.closest?.('#engine-col'),
               thread: document.querySelector('.niri-col.here')?.dataset.thread || '', foot: document.querySelector('#niri-foot .nf-place')?.textContent || '',
               width: e.getBoundingClientRect().width, col: document.querySelector('.niri-col').getBoundingClientRect().width,
@@ -4516,7 +4516,7 @@ def term_focus(b, port):
     pg.keyboard.press("Shift+L")
     last = pg.evaluate("[...document.querySelectorAll('.niri-col:not(.gone)')].at(-1).dataset.thread")
     until(lambda: st()["thread"] == last, f"Shift L doesn't reach the last column, {last}: the column you're on is {st()['thread']}")
-    until(lambda: pg.evaluate("!!document.querySelector('#engine-col n3-term[term]')"), "the engine's column never opened its terminal", timeout=10)
+    until(lambda: pg.evaluate("!!document.querySelector('#engine-col ghostty-term[term]')"), "the engine's column never opened its terminal", timeout=10)
     http(port, "/term/engine/input", {"t": "text", "s": "expr 1000 + 1\r"})
     until(lambda: re.search(r"^1001\s*$", pg.evaluate(erows), re.M), "the engine's terminal didn't run what it was sent", timeout=15)
     pg.keyboard.press("L")
@@ -4549,7 +4549,7 @@ def term_focus(b, port):
     http(port, "/term/engine/input", {"t": "text", "s": 'print -n "\\e[2J\\e[H"; 1..14 | each {|i| print $"❯ ⏺ ⎿ ✻ ─── ($i)" } | ignore; print -n "\\e[16;1HMARK\\e[16;3H"; sleep 20sec\r'})
     until(lambda: re.search(r"^MARK", pg.evaluate(erows), re.M), "the engine's terminal didn't print the cursor's mark", timeout=10)
     pg.wait_for_timeout(600)
-    m = pg.evaluate("""() => { const t = document.querySelector('#engine-col n3-term'), w = document.createTreeWalker(t.querySelector('.win'), NodeFilter.SHOW_TEXT);
+    m = pg.evaluate("""() => { const t = document.querySelector('#engine-col ghostty-term'), w = document.createTreeWalker(t.querySelector('.win'), NodeFilter.SHOW_TEXT);
       let n, mark = null; while ((n = w.nextNode())) { const j = n.data.lastIndexOf('MARK'); if (j >= 0 && (j === 0 || n.data[j - 1] === '\\n')) { const r = document.createRange(); r.setStart(n, j); r.setEnd(n, j + 4); mark = r.getBoundingClientRect(); } }
       const c = t.querySelector('.cursor'), cr = c.getBoundingClientRect();
       return {hidden: c.hidden, cur: {top: cr.top, left: cr.left, h: cr.height}, mark: mark && {top: mark.top, left: mark.left, w: mark.width / 4}}; }""")
@@ -4594,6 +4594,51 @@ def term_focus(b, port):
 
 
 CHECKS["term.focus"] = term_focus
+
+
+def term_wheel(b, port):
+    # the wheel in the board's terminals, nu_plugin_ghostty's own element
+    # (n3 #6990): it scrolls back through what scrolled off, and over a
+    # focused terminal whose program asked for the mouse, as a full-screen
+    # harness does to scroll its own transcript, it goes to that program
+    # (needs: ghostty)
+    t = request(port, "A thread under the wheel.")
+    pg = page(b, port, f"#col-{t}")
+    rows = "document.querySelector('#term-drop ghostty-term .win')?.innerText || ''"
+    pg.keyboard.press("Control+Backquote")
+    until(lambda: "Nushell" in pg.evaluate(rows), "the terminal doesn't show nu's banner", timeout=15)
+    pg.keyboard.type("1..300 | each {|i| $'row ($i)' } | str join (char nl)"); pg.keyboard.press("Enter")
+    until(lambda: re.search(r"^row 300\s*$", pg.evaluate(rows), re.M), "nu's 300 rows didn't come back", timeout=10)
+    sc = """(() => { const t = document.querySelector('#term-drop ghostty-term'), s = t.querySelector('.scroll');
+      return {top: s.scrollTop, max: s.scrollHeight - s.clientHeight, unstuck: t.classList.contains('unstuck')}; })()"""
+    r = pg.locator("#term-drop ghostty-term").bounding_box()
+    pg.mouse.move(r["x"] + r["width"] / 2, r["y"] + r["height"] / 2)
+    s0 = pg.evaluate(sc)
+    pg.mouse.wheel(0, -2000)
+    until(lambda: (lambda s: s["top"] < s0["top"] - 500 and s["unstuck"])(pg.evaluate(sc)), f"the wheel doesn't scroll the drop-down back through what scrolled off: {pg.evaluate(sc)}, from {s0}")
+    until(lambda: re.search(r"^row 1\d\d\s*$", pg.evaluate(rows), re.M), "scrolled back, the drop-down doesn't show the rows that scrolled off")
+    # its button follows the live output again
+    pg.click("#term-drop ghostty-term .follow")
+    until(lambda: (lambda s: abs(s["top"] - s["max"]) < 2 and not s["unstuck"])(pg.evaluate(sc)), f"the drop-down's button doesn't bring it back to the live output: {pg.evaluate(sc)}")
+    pg.keyboard.press("Control+Backquote")
+    # the engine's column: a program that asks for the mouse gets the wheel
+    erows = "document.querySelector('#engine-col ghostty-term .win')?.innerText || ''"
+    pg.keyboard.press("Shift+L")
+    until(lambda: pg.evaluate("!!document.querySelector('#engine-col ghostty-term[term]')"), "the engine's column never opened its terminal", timeout=10)
+    until(lambda: "Nushell" in pg.evaluate(erows), "the engine's terminal doesn't show nu's banner", timeout=15)
+    pg.click("#engine-col .engine-term")
+    http(port, "/term/engine/input", {"t": "text", "s": r"""^sh -c 'printf "\033[?1000h\033[?1006h"; stty raw -echo; dd bs=64 count=1 2>/dev/null | tr "\033" E; stty sane; printf "\033[?1000l\033[?1006l\r\n"'""" + "\r"})
+    try: until(lambda: pg.evaluate("!!document.querySelector('#engine-col ghostty-term.grabbed')"), "", timeout=10)
+    except AssertionError: raise AssertionError(f"the engine's terminal doesn't know its program asked for the mouse: the plugin says mouse {json.loads(http(port, '/term/engine/win?top=0&h=1')).get('mouse')}, its last rows {pg.evaluate(erows).strip()[-200:]!r}")
+    r = pg.locator("#engine-col ghostty-term").bounding_box()
+    pg.mouse.move(r["x"] + r["width"] / 2, r["y"] + r["height"] / 2)
+    pg.mouse.wheel(0, -20)
+    until(lambda: "E[<64;" in pg.evaluate(erows), f"the wheel over the engine's terminal didn't reach its program, which asked for the mouse: its last rows {pg.evaluate(erows).strip()[-200:]!r}", timeout=10)
+    assert not pg.evaluate("document.querySelector('#engine-col ghostty-term').classList.contains('unstuck')"), "the wheel that went to the program scrolled the engine's terminal too"
+    pg.close()
+
+
+CHECKS["term.wheel"] = term_wheel
 
 
 def term_kept(b, port):

@@ -81,10 +81,11 @@ def requests(n3):
             # the device's page of a column or card is its "/"
             if match.get("path") == "/": match = {"re": r"^/(\d+(/\d+)?)?$"}; name = "/, /N or /N/M"
             items.append(_item("request", f"{dev} {meth} {name}", where, method=meth, device=ua, **match))
-    # the Datastar script, which http-nu serves itself (--datastar), before serve.nu
+    # the Datastar script, with Rocket, which http-nu serves itself
+    # (--datastar-rocket), before serve.nu
     b = _read(n3, "templates/base.html")
-    i = next(i for i, l in enumerate(b) if "{{ datastar }}" in l)
-    items.append(_item("request", "GET /datastar@\u2026.js, the Datastar script, which http-nu serves", f"templates/base.html:{i + 1}", method="GET", re=r"^/datastar@[^/]+\.js$"))
+    i = next(i for i, l in enumerate(b) if 'src="{{ datastar }}"' in l)
+    items.append(_item("request", "GET /datastar-rocket@\u2026.js, the Datastar script, which http-nu serves", f"templates/base.html:{i + 1}", method="GET", re=r"^/datastar-rocket@[^/]+\.js$"))
     i = find(r"return \(page ")
     items.append(_item("request", "GET /, /N or /N/M, the board's page", f"serve.nu:{i + 1}", method="GET", re=r"^/(\d+(/\d+)?)?$"))
     m = find(r"match \[\$req\.method \(\$req\.path \| str replace")

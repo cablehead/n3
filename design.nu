@@ -246,13 +246,15 @@ def acts-board [b: int]: nothing -> list {
 const PALETTE = "--vt-palette-0: #1d1f21; --vt-palette-2: #b5bd68; --vt-palette-3: #f0c674; --vt-palette-4: #81a2be; --vt-palette-7: #c5c8c6;"
 def vt [c: int, s: string]: nothing -> string { '<div style="display: inline;color: var(--vt-palette-C);">' | str replace C ($c | into string) | $in + $s + '</div>' }
 const CURSOR = '<div style="display: inline;background-color: var(--vt-palette-7);"> </div>'
-# The cursor, at {x y} in the rows, sits where term.js places it: hollow, or
-# solid when the terminal is focused.
+# The terminal as nu_plugin_ghostty's element, <ghostty-term>, draws it,
+# with no script to fill it: its rows, the cursor, at {x y} in the rows,
+# hollow or solid when the terminal is focused, and the line that says its
+# program ended.
 def term-el [rows: list<string>, --ended, --again: string = "Close the terminal and open it again to start a new one.", --cursor: any = null, --focused]: nothing -> string {
-  let note = if $ended { $'<p class="ended-note">The program ended. ($again)</p>' } else { "" }
+  let note = if $ended { $'<div class="ended-note">The program ended. ($again)</div>' } else { "" }
   let cur = if $cursor == null { "" } else { '<div class="cursor" style="top: calc(' + ($cursor.y | into string) + ' * 1lh); left: calc(' + ($cursor.x | into string) + ' * 1ch); inline-size: 1ch; block-size: 1lh;"></div>' }
   let cls = [(if $ended { "ended" }) (if $focused { "focused" })] | compact | str join " "
-  $'<n3-term(if $cls == "" { "" } else { $' class="($cls)"' })><div class="scroll"><div class="win"><div style="white-space: pre;">($rows | str join "\n")</div></div>($cur)</div>($note)</n3-term>'
+  $'<ghostty-term(if $cls == "" { "" } else { $' class="($cls)"' })><div class="scroll"><div class="win"><div style="white-space: pre;">($rows | str join "\n")</div></div>($cur)</div>($note)</ghostty-term>'
 }
 
 # The drop-down terminal.

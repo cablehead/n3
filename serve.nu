@@ -1,7 +1,11 @@
 # n3's server. http-nu runs it on the xs store it opens. fold.nu folds the
 # store's frames into the board, and view.nu and templates/ draw it.
 #
-#   http-nu --datastar --services --tls cert.pem --store ./store 127.0.0.1:3093 serve.nu
+#   http-nu --datastar-rocket --services --tls cert.pem --store ./store 127.0.0.1:3093 serve.nu
+#
+# --datastar-rocket serves Datastar with Rocket, which nu_plugin_ghostty's
+# terminal element is built on; the pages name it "datastar" in an import
+# map (templates/base.html).
 use http-nu/datastar *
 use fold.nu
 use fold.nu [board]
@@ -31,6 +35,9 @@ let TERM_ON = terminal on
 # The engine's terminal, the board's last column (n3 #6918).
 let ENGINE_COL = if $TERM_ON { terminal column } else { "" }
 if $TERM_ON { terminal follow }
+# The plugin's element, <ghostty-term>, and its stylesheet, which the board
+# serves at /ghostty/<name>, as the plugin it runs was built with them.
+let TERM_FILES = if $TERM_ON { terminal files } else { [] }
 
 # Each actor is registered with the store only when its script has changed.
 # http-nu runs the actors only when it is started with --services.
@@ -77,7 +84,10 @@ def text-diff [a: string, b: string]: nothing -> string {
 # It goes in their addresses, so a browser fetches them again after a change.
 # /sse sends the stylesheet links too, so an open page takes up a new
 # stylesheet when it reconnects (n3 #1454).
-let CSS_REV = [common.css web.css ios.css send-files.js conn.js cards.js sleep.js chess.js ink-crop.js term.js] | each {|f| open --raw ($DIR | path join www $f) } | str join | hash md5 | str substring 0..<8
+let CSS_REV = [common.css web.css ios.css send-files.js conn.js cards.js sleep.js chess.js ink-crop.js term.js] | each {|f| open --raw ($DIR | path join www $f) } | append ($TERM_FILES | get body) | str join | hash md5 | str substring 0..<8
+# The terminal element's stylesheet goes before the board's own, whose rules
+# for it (www/common.css) give it the board's font and colours.
+let TERM_CSS = if $TERM_ON { $'<link rel="stylesheet" href="/ghostty/ghostty-term.css?v=($CSS_REV)">' } else { "" }
 def css-link []: nothing -> string { $'<link id="common-css" rel="stylesheet" href="/static/common.css?v=($CSS_REV)"><link id="web-css" rel="stylesheet" href="/static/web.css?v=($CSS_REV)">' }
 let BOOT = random chars --length 8
 def filter-of [q: any]: nothing -> list {
@@ -218,7 +228,7 @@ def design-page [b: record, slug: string, --bare]: nothing -> string {
   }
   {
     title: $"n3 design: ($entry.title)" description: $entry.desc current: "/design/" rev: $CSS_REV pages: [] nav_rev: "" brand: "n3"
-    brand_css: ($b.brand.css? | default "") brand_pick: (if $b.brand?.hue? == null { null } else { $b.brand | select hue chroma } | to json -r) own_stream: true datastar: $DATASTAR_JS_PATH icons: (view icons) sid: "" page_script: ""
+    brand_css: ($b.brand.css? | default "") brand_pick: (if $b.brand?.hue? == null { null } else { $b.brand | select hue chroma } | to json -r) own_stream: true datastar: $DATASTAR_ROCKET_JS_PATH icons: (view icons) sid: "" page_script: "" term_css: $TERM_CSS
     glance: "" brand_link: "<a id=\"brand-name\" href=\"/\" class=\"brand\">n3</a> <a href=\"/design/\">design</a>" disk: "" rename_area: "" rename_box: ""
     catalog: ($design.CATALOG) slug: $slug entry: $entry stories: $stories bare: $bare
     slugs: ($design.CATALOG | get slug | to json -r) slug_js: ($slug | to json -r)
@@ -231,7 +241,7 @@ def diff-page [b: record, ia: int, ib: int]: nothing -> string {
   if $a == null or $z == null { return null }
   {
     title: $"n3: ($a.name) and ($z.name)" description: "two documents compared" current: "" rev: $CSS_REV pages: [] nav_rev: "" brand: "n3"
-    brand_css: ($b.brand.css? | default "") brand_pick: (if $b.brand?.hue? == null { null } else { $b.brand | select hue chroma } | to json -r) own_stream: true datastar: $DATASTAR_JS_PATH icons: (view icons) sid: "" page_script: ""
+    brand_css: ($b.brand.css? | default "") brand_pick: (if $b.brand?.hue? == null { null } else { $b.brand | select hue chroma } | to json -r) own_stream: true datastar: $DATASTAR_ROCKET_JS_PATH icons: (view icons) sid: "" page_script: "" term_css: $TERM_CSS
     glance: "" brand_link: "<a id=\"brand-name\" href=\"/\" class=\"brand\">n3</a>" disk: "" rename_area: "" rename_box: ""
     a: $a b: $z cards: (diff-html $a $z)
   } | .mj render $diff_tpl
@@ -248,7 +258,7 @@ def page [fq: any = null, path: string = "/"]: nothing -> string {
   let name = $brand.meta.name? | default "n3"
   {
     title: $name description: "" current: "/" rev: $CSS_REV pages: [] nav_rev: "" brand: $name
-    brand_css: $brand.html brand_pick: (if $brand.meta.hue? == null { null } else { $brand.meta | select hue chroma } | to json -r) own_stream: false datastar: $DATASTAR_JS_PATH icons: (view icons) sid: "" page_script: "/static/push.js"
+    brand_css: $brand.html brand_pick: (if $brand.meta.hue? == null { null } else { $brand.meta | select hue chroma } | to json -r) own_stream: false datastar: $DATASTAR_ROCKET_JS_PATH icons: (view icons) sid: "" page_script: "/static/push.js" term_css: $TERM_CSS
     glance: (glance $v) request_area: (view busy-area input) request_box: (view send-box input "/request?focus=" "New request")
     brand_link: $"<a id=\"brand-name\" href=\"/\" class=\"brand\">($name)</a>" disk: "" rename_area: "" rename_box: ""
     live: $v.cols tabs_html: $v.tabs sse: $"/sse?f=(filter-key $fq | url encode)&v=($vid)&at=($at | url encode)" view: $vid around: $AROUND filter_html: (chips $f (names-of $r))
@@ -588,6 +598,12 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
     }
     ["GET" "/ping"] | ["HEAD" "/ping"] => { null | metadata set { merge {'http.response': {status: 204 headers: {'cache-control': 'no-store'}}} } }
     ["GET" $f] if ($f | str starts-with "/static/") => { .static ($DIR | path join www) ($req.path | str replace "/static/" "/") }
+    # The terminal element's files, from the plugin (terminal.nu files).
+    ["GET" $f] if ($f | str starts-with "/ghostty/") => {
+      let file = $TERM_FILES | where name == ($f | str replace "/ghostty/" "") | get 0?
+      if $file == null { return ("No such file" | metadata set { merge {'http.response': {status: 404}} }) }
+      $file.body | metadata set { merge {'http.response': {headers: {content-type: $file.type}}} }
+    }
     ["POST" "/request"] => {
       let s = $raw | signals $req
       let text = $s.input? | default "" | str trim

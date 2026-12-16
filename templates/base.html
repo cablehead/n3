@@ -8,6 +8,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>{{ title }}</title>
+{#- Datastar, with Rocket, by the name nu_plugin_ghostty's terminal element
+    imports it by, so the element and the page share the one Datastar. -#}
+<script type="importmap">{"imports": {"datastar": {{ datastar | tojson }}}}</script>
 {{ icons.script | safe }}
 <link rel="manifest" href="/static/manifest.webmanifest">
 <link rel="icon" id="favicon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23263238'/><text x='16' y='21.5' font-size='15' font-family='sans-serif' font-weight='700' text-anchor='middle' fill='%23e8f0ee'>n3</text></svg>">
@@ -58,7 +61,7 @@
     flash first. Every page's stream sends them again when they change, so
     open tabs follow. -#}
 <style id="brand-css">{{ brand_css | safe }}</style>
-<link id="common-css" rel="stylesheet" href="/static/common.css?v={{ rev }}">
+{{ term_css | safe }}<link id="common-css" rel="stylesheet" href="/static/common.css?v={{ rev }}">
 <link id="web-css" rel="stylesheet" href="/static/web.css?v={{ rev }}">
 {% block head %}{% endblock %}
 </head>

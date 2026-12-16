@@ -451,24 +451,27 @@ figure.chess .moves button[data-noted] { text-decoration: underline dotted; text
 .conn[data-state="down"] .dot { background: currentColor; }
 
 /* A terminal of the board's (www/term.js): the drop-down, the engine's
-   column, and the iPhone's /engine page. The system's own monospace, not
-   --font-mono: that leads with Inconsolata, which the board loads without its
-   box-drawing glyphs, and nu's tables came apart in it. Every row is the
-   same height, about the font's own, which leaves no seam between rows: at
-   line-height normal, a row with a glyph from another font (the harness's ❯
-   and ⏺) grew taller, and the cursor, placed by its row, drew rows above
-   where it was (n3 #6990). */
-n3-term { display: block; position: relative; block-size: 100%; overflow: hidden; font-family: ui-monospace, Menlo, monospace; font-size: var(--font-size--1); line-height: 1.2; }
-n3-term .scroll { position: relative; block-size: 100%; overflow: hidden auto; overflow-anchor: none; }
-n3-term .win { position: absolute; inset: 0 0 auto; }
-n3-term .win a[href] { color: inherit; }
-/* Its cursor is solid while it is focused and takes the keys, and hollow
-   while it isn't, as Ghostty draws it (n3 #6918). */
-n3-term .cursor { position: absolute; box-sizing: border-box; border: var(--border-width-1) solid var(--vt-palette-7); pointer-events: none; }
-n3-term.focused .cursor { border: 0; background: var(--vt-palette-7); opacity: var(--anim-opacity-muted); }
-n3-term .compose { position: absolute; inset: 0 auto auto 0; inline-size: 0; block-size: 0; padding: 0; border: 0; opacity: 0; resize: none; }
-n3-term.ended .win { opacity: var(--anim-opacity-muted); }
-n3-term .ended-note { position: absolute; inset: auto 0 0; margin: 0; padding: var(--size--2) var(--size--1); font-family: var(--font-sans); background: var(--neutral-12); color: var(--neutral-12-on); }
+   column, and the iPhone's /engine page, each nu_plugin_ghostty's own
+   element, <ghostty-term>, laid out by the plugin's stylesheet
+   (/ghostty/ghostty-term.css), which comes before this one. Here it takes
+   the board's font and the colours its rows name. The system's own
+   monospace, not --font-mono: that leads with Inconsolata, which the board
+   loads without its box-drawing glyphs, and nu's tables came apart in it.
+   Every row is the same height, about the font's own, which leaves no seam
+   between rows: at line-height normal, a row with a glyph from another font
+   (the harness's ❯ and ⏺) grew taller, and the cursor, placed by its row,
+   drew rows above where it was (n3 #6990). Its cursor is solid while it is
+   focused and takes the keys, and hollow while it isn't, as Ghostty draws
+   it (n3 #6918). The engine's column draws its own ring when it is focused,
+   so the element draws none. */
+ghostty-term {
+  --term-font: ui-monospace, Menlo, monospace; --term-size: var(--font-size--1); --term-line: 1.2;
+  --term-fg: var(--vt-palette-7); --term-bg: var(--vt-palette-0); --term-cursor: var(--vt-palette-7);
+  block-size: 100%; font-family: var(--term-font); font-size: var(--term-size); line-height: var(--term-line);
+}
+ghostty-term:focus-within { outline: 0; }
+ghostty-term.ended .win { opacity: var(--anim-opacity-muted); }
+ghostty-term .ended-note { padding: var(--size--2) var(--size--1); font-family: var(--font-sans); font-size: var(--font-size--1); background: var(--neutral-12); color: var(--neutral-12-on); }
 /* The engine's terminal (n3 #6918): its name over its rows, in the
    terminal's own dark, the colours its rows name, which the page gets the
    first time it opens it. As the board's last column and as the iPhone's
@@ -479,5 +482,5 @@ n3-term .ended-note { position: absolute; inset: auto 0 0; margin: 0; padding: v
    its terminal. */
 .engine-col > .stack-head { margin: 0 0 var(--size--2); color: var(--neutral-1-dim); }
 .engine-col > .engine-term { flex: 1; min-block-size: 0; padding: var(--size--2) var(--size--1); border-radius: var(--border-radius-2); background: var(--vt-palette-0); color: var(--vt-palette-7); cursor: text; }
-.engine-col:has(n3-term.focused) > .stack-head { color: var(--neutral-1-on); }
-.engine-col:has(n3-term.focused) > .engine-term { outline: var(--border-width-3) solid var(--primary-8); outline-offset: var(--border-width-1); }
+.engine-col:has(ghostty-term.focused) > .stack-head { color: var(--neutral-1-on); }
+.engine-col:has(ghostty-term.focused) > .engine-term { outline: var(--border-width-3) solid var(--primary-8); outline-offset: var(--border-width-1); }

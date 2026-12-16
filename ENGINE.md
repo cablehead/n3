@@ -181,7 +181,7 @@ PR and commit titles follow the repository's convention, conventional commits wh
 - Test a change on a copy with its own store and port, never on the live board: driving the live page in a test can file real tasks. A change to how events are read is tested on a copy of the real store (`cp -R store`), which holds old kinds of events a test store never saw. Keep a test store's path short: macOS can't make its socket past about 104 characters. Without `--services` the copy never draws its columns, which its actors draw.
 
   ```
-  nu -c "use engine.nu; engine spawn <task> --why 'n3 test copy' -- http-nu --datastar --services --store /tmp/n3t 127.0.0.1:3094 serve.nu"
+  nu -c "use engine.nu; engine spawn <task> --why 'n3 test copy' -- http-nu --datastar-rocket --services --store /tmp/n3t 127.0.0.1:3094 serve.nu"
   ```
 
 - `contract.json` lists what the board promises the person, and `engine contract` checks every promise in a browser, on a throwaway n3 and on a copy of the real store. Run it before each commit, and commit only when it passes. A promise names what its check needs from the host (`needs`, such as a gpu to play video). A host without it skips the check, and the contract says so once on that host's board, so its operator knows. A new behaviour adds its promise and its check (`tests/contract.py`) in the same commit.

@@ -7,13 +7,25 @@
 # only when http-nu loaded the plugin, which engine start does when this host
 # has it (N3_GHOSTTY, or local/nu_plugin_ghostty).
 #
-# The page holds no terminal: it asks for the rows it shows, as HTML
-# (GET /term/win, /term/engine/win), and posts keys (POST /term/input,
-# /term/engine/input). Each write of a program is a tick on the page's own
-# stream (serve.nu's /sse), sent only while the page shows that terminal.
+# The page holds no terminal: the plugin's own element, <ghostty-term>,
+# asks for the rows it shows, as HTML (GET /term/win, /term/engine/win), and
+# posts keys, the mouse and the wheel (POST /term/input, /term/engine/input).
+# Each write of a program is a tick on the page's own stream (serve.nu's
+# /sse), sent only while the page shows that terminal.
 
-# Whether http-nu loaded the plugin.
-export def on []: nothing -> bool { scope commands | where name == "ghostty spawn" | is-not-empty }
+# Whether http-nu loaded the plugin, at a version that hands out its
+# element's files (files, below).
+export def on []: nothing -> bool { scope commands | where name in ["ghostty spawn" "ghostty asset"] | length | $in == 2 }
+
+# The files of the plugin's element, <ghostty-term>, as the plugin was built
+# with them, so the page's element always matches the plugin that draws its
+# rows. The board serves each at /ghostty/<name>.
+export def files []: nothing -> list<record<name: string, body: string, type: string>> {
+  ghostty assets | each {|n|
+    let type = match ($n | path parse | get extension) { "js" => "text/javascript; charset=utf-8", "css" => "text/css; charset=utf-8", _ => "text/plain; charset=utf-8" }
+    {name: $n body: (ghostty asset $n) type: $type}
+  }
+}
 
 # Each terminal's topic in the store. The drop-down's is the one the board's
 # only terminal had, so a board that reloads into this keeps it.
@@ -99,12 +111,12 @@ export def follow []: nothing -> nothing {
 # alive code?}, term its handle. The page's last report of what it shows
 # (POST /term/shows/<vid>) names the handle of each terminal it shows: term
 # the drop-down's, sent as the termtick signal, and eng the engine's, sent as
-# engtick. The page hands each to its element (www/term.js). It is a report
-# of its own, apart from the page's report of its columns (POST /view), so
-# the engine's column coming into view as the row slides sends no second
-# report of where the slide stops. They skip the board's settle, which waits
-# 50 ms after each change of the columns, so a key's echo isn't held behind
-# it.
+# engtick. The page hands each to its element as a ghostty-tick event
+# (www/term.js). It is a report of its own, apart from the page's report of
+# its columns (POST /view), so the engine's column coming into view as the
+# row slides sends no second report of where the slide stops. They skip the
+# board's settle, which waits 50 ms after each change of the columns, so a
+# key's echo isn't held behind it.
 export def ticks [vid: string]: nothing -> any {
   null | interleave { .bus sub "n3.termtick" | each {|e| {tick: $e.value} } } { .bus sub "n3.termview" | where {|e| ($e.value.v? | default "") == $vid } | each {|e| {view: $e.value} } }
   | generate {|ev, st|

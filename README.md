@@ -32,7 +32,7 @@ n3 requires [http-nu](https://github.com/cablehead/http-nu) 0.18.4 or later, whi
 Start the board from this directory, then open `https://127.0.0.1:3093`.
 
 ```
-http-nu --datastar --services --tls cert.pem --store ./store 127.0.0.1:3093 serve.nu
+http-nu --datastar-rocket --services --tls cert.pem --store ./store 127.0.0.1:3093 serve.nu
 ```
 
 `cert.pem` holds a TLS certificate for `127.0.0.1` and its private key. Leave out `--tls cert.pem` to serve plain HTTP, which browsers also treat as secure on `127.0.0.1`. Keep `--services` so the background actors run.
