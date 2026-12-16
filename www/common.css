@@ -119,6 +119,13 @@ main :is(p, li, dd, dt, blockquote, h1, h2, h3, h4) { max-width: 99ch; }
 .thread .card.response, .thread .card.request.followup { margin: var(--card-gap) 0 0 var(--size-3); }
 /* A ```card block in a document is framed as in a thread, but not set in,
    since no request sits above it. */
+/* A folded thread's fold (n3 #6731): a line saying what it folded, with
+   the button that swaps the fold for those cards (n3-fold, cards.js), then
+   the fold's clip in the colours of a document, as it is one. */
+n3-fold { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 var(--size--1); padding: 0 var(--size--1); font-size: var(--font-size--1); color: var(--neutral-1-dim); }
+n3-fold .fold-open, .fold-history { display: none; }
+.thread .card.fold { margin: var(--card-gap) 0 0; background: var(--secondary-2); color: var(--secondary-2-on); }
+.thread .card.fold .card-head { background: var(--secondary-3); color: var(--secondary-3-dim); }
 .thread.doc-card { margin: var(--size-1) 0 var(--size-2); }
 .thread.doc-card .card.response { margin: 0; }
 .doc .stack { display: grid; grid-template-columns: minmax(10rem, 16rem) minmax(0, 1fr); gap: var(--size-1); align-items: start; margin-block: var(--size-1); outline: none; }

@@ -29,6 +29,9 @@
 #   n3.clear    {task, undo?}
 #   n3.task     {task, stack, out?}  joins a task to a stack, or takes it
 #                              out (out: true); a task can be in several
+#   n3.fold     {task, stack, upto, at}  the thread's turns up to card upto
+#               are folded into the document stack, its own; the column
+#               draws that document, then the cards after upto (n3 #6731)
 #   n3.move     {card, to}  the card goes to the thread of card to; a
 #               thread's first card takes the whole thread, and its
 #               documents (n3 #2921). Each card keeps its id, so a thread's
@@ -55,7 +58,12 @@
 #   n3.brand        {hue, chroma, css} the colours picked with the page's
 #                   brand control, or {reset: true} for stellar's own
 
-export def empty [] { {n: 0 cards: {} clips: {} stacks: {} names: {} brand: null tags: {} holds: {} titles: {}} }
+export def empty [] { {n: 0 cards: {} clips: {} stacks: {} names: {} brand: null tags: {} holds: {} titles: {} folds: {}} }
+
+# The thread a document is the fold of, or null: a fold's document is its
+# thread's own, drawn in the thread's column and in no column of its own (n3
+# #6731).
+export def fold-of [b: record, stack: any]: nothing -> any { $b.folds? | default {} | get -o ($stack | into string | str replace -r '^s' '') }
 
 def named [name: string]: record -> any {
   let b = $in
@@ -121,6 +129,8 @@ def wake-thread [t: string]: record -> record {
 # unless the thread was taken out of it (n3 #1538, #1664).
 def join-sources [k: string, ids: list]: record -> record {
   let b = $in
+  # A fold's clip comes from its thread, which the fold already ties to it.
+  if (fold-of $b $k) != null { return $b }
   $ids | reduce --fold $b {|i, acc|
     # A card's thread is the one it is in.
     let x = $acc | item $i
@@ -191,6 +201,14 @@ export def step [f: record]: record -> record {
     "n3.fork" => { $b | step {topic: "n3.request" id: ($f.id? | default "") meta: ($m | reject -o re text | insert about true)} }
     "n3.answer" => { let c = $b | card $m.card; if $c == null or $c.answer != "" { return $b }; $b | put ($c | update answer $m.answer | upsert answer_images ($m.images? | default []) | upsert answer_ua ($m.ua? | default "") | upsert answered_at ($m.at? | default $c.at)) | if (woke $m) { wake-thread (thread-of $c) } else { $in } }
     "n3.clear" => { let c = $b | card $m.task; if $c == null { return $b }; $b | put ($c | update cleared (not ($m.undo? | default false))) }
+    # A fold (n3 #6731): the thread's first card keeps where its fold is,
+    # and the board which thread each fold's document belongs to.
+    "n3.fold" => {
+      let c = $b | card $m.task
+      let s = $m.stack? | default "" | into string
+      if $c == null or $c.re != "" or ($b.stacks | get -o $s) == null { return $b }
+      $b | put ($c | upsert fold {stack: ($s | into int) upto: ($m.upto | into int)}) | upsert folds {|x| $x.folds? | default {} | upsert $s ($c.id | into string) }
+    }
     "n3.move" => {
       let c = $b | card $m.card
       let to = $b | card $m.to
@@ -328,8 +346,33 @@ export def step [f: record]: record -> record {
   }
 }
 
+# A thread's turns (n3 #6731). Each starts with a card of the person's: the
+# request, a follow-up, or what they picked or typed on an ask. It holds the
+# engine's cards after that, up to the person's next. A fork's first card
+# holds no words: it starts none when the person's words come next, and
+# does when the engine answered the fork itself. A turn is {at}: the card
+# it starts with, or for an answer, the ask it answers.
+export def turns [q: record, rs: list]: nothing -> list {
+  let cs = [$q] | append $rs | sort-by id
+  let wordless = $q.text == "" and $q.from? != null and ($cs | get 1?.kind?) == request
+  $cs | where {|c|
+    if $c.kind == request { not ($wordless and $c.id == $q.id) } else { ($c.choices | is-not-empty) and $c.answer != "" }
+  } | each {|c| {at: $c.id} }
+}
+
+# Where a fold of the thread ends now: the last card before its latest
+# turn. A turn that starts with an answer keeps the ask it answers, drawn
+# with the answer under it. A thread folds from its third turn, so this is
+# null before then.
+export def fold-upto [q: record, rs: list]: nothing -> any {
+  let ts = turns $q $rs
+  if ($ts | length) < 3 { return null }
+  [$q] | append $rs | where id < ($ts | last | get at) | get id | math max
+}
+
 # Each thread's lane: needs (an ask not answered), finished, snoozed or
-# moving.
+# moving. A folded thread carries its fold, {stack, upto}, and shown, the
+# cards after it (n3 #6731).
 export def tasks []: record -> list {
   let b = $in
   let all = $b.cards | values
@@ -342,7 +385,9 @@ export def tasks []: record -> list {
     # stack, which has a lane of its own that the next thing for you passes
     # by.
     let lane = if ($q.shared? | default false) { "shared" } else if ($last == null and $q.text == "") { "finished" } else if $last == null { "moving" } else if ($last.choices | is-not-empty) and $last.answer == "" { "needs" } else if $last.kind == response and $last.status in ["done" "" "settled"] and ($last.choices | is-empty) { "finished" } else if $last.kind == response and $last.status == snoozed { "snoozed" } else { "moving" }
-    {request: $q responses: $rs lane: (if $asleep { "snoozed" } else { $lane }) ask_lane: $lane asleep: $asleep}
+    let fold = $q.fold? | default null
+    let shown = if $fold == null { $rs } else { $rs | where id > $fold.upto }
+    {request: $q responses: $rs lane: (if $asleep { "snoozed" } else { $lane }) ask_lane: $lane asleep: $asleep fold: $fold shown: $shown}
   }
 }
 

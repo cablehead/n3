@@ -195,6 +195,7 @@ export const CATALOG = [
   {slug: "clip-edit" title: "clip edit" desc: "your edit of a clip, filed as a task in the clip's document, with what changed."}
   {slug: "in-a-document" title: "in a document" desc: "a thread that belongs to a document, and carries tags: links to each."}
   {slug: "fork" title: "fork" desc: "a new thread forked from a card or a clip: the stack it came from, up to that card or clip, shown above what is written in it."}
+  {slug: "fold" title: "fold" desc: "a thread of three turns or more, folded: every turn before the latest is held in a document of the thread's own, which the engine rewrites as it answers each turn, and the column draws that document above the latest turn's cards. A line above it says what it folded, and its button shows those cards in its place, each as it was sent, and back. You edit the fold in place, and your edit reaches the engine as a follow-up in the thread. The fold's document has no column of its own. On the Penstar, the fold is the thread's first page. The board's Actions menu answers an ask only while it is the column's last card, so your words on a thread with an older ask nobody answered follow up at its end."}
   {slug: "attachments" title: "attachments" desc: "pictures and files sent with a request: a picture drawn, a file as a plate to download."}
   {slug: "send-box" title: "send box" desc: "the box you write in: a new request, a follow-up, a note on an ask."}
   {slug: "phone-home" title: "phone home" desc: "what an iPhone opens to: a search over threads and documents, then the threads and documents you pinned, then every thread that asks you, then one box naming each thread I'm working on, a line each, then the newest other threads and every open document, each part the newest change first. Each is a row: its name, the first words of its newest card or clip, where it stands and when that changed, and, for a thread started on the Penstar, its cover at the right. A line in the box is a thread's name and when it changed."}
@@ -301,6 +302,22 @@ def moving [b: int]: nothing -> list {
   ]
   $clips | enumerate | each {|e| {topic: "n3.clip" meta: {type: "Markdown" text: $e.item at: (ago (300 - $e.index))}} }
   | append {topic: "n3.stack" meta: {name: "Moving house, from packing the boxes to handing back the keys" clips: (1..6 | each {|i| $b + $i }) at: (ago 100)}}
+}
+# A thread folded at its third turn (n3 #6731): its first two turns, an ask
+# you passed by among them, are in its fold, b + 7 in the document b + 6;
+# the third turn, your follow-up b + 5 and my answer b + 8, is drawn as cards.
+def folded [b: int]: nothing -> list {
+  [
+    (req "Which bulbs fit the hall fixture?" 40)
+    (resp ($b + 1) "**Warm light or cool?**" 38 --status "" --choices ["Warm" "Cool"])
+    (req "Neither, what wattage does it take?" 30 --re ($b + 1))
+    (resp ($b + 1) "**Up to 40 W, on an E12 base.** The label inside the shade says so." 28)
+    (req "And an LED one, how many watts?" 10 --re ($b + 1))
+    {topic: "n3.stack" meta: {name: $"#($b + 1), folded" clips: [] at: (ago 8)}}
+    {topic: "n3.fold" meta: {task: ($b + 1) stack: ($b + 6) upto: ($b + 4) at: (ago 8)}}
+    {topic: "n3.clip" meta: {type: "Markdown" stack: ($b + 6) source: ($b + 1) text: "## Hall fixture bulbs\n\nThe hall fixture takes an E12 bulb, up to 40 W. Warm or cool was left open." at: (ago 8)}}
+    (resp ($b + 1) "**A 4 W LED candle bulb** gives the light of a 40 W one, and fits the E12 base." 8)
+  ]
 }
 def step-list [labels: list, done: int]: nothing -> list { $labels | enumerate | each {|e| {label: $e.item done: ($e.index < $done)} } }
 
@@ -626,6 +643,16 @@ export def stories [slug: string]: nothing -> list {
         {topic: "n3.stack" meta: {name: "Board window" clips: [($b + 1) ($b + 2) ($b + 3)] at: (ago 60)}}
         {topic: "n3.fork" meta: {from: ($b + 2) focus: $"/($b + 4)/($b + 2)" at: (ago 5)}}
       ] }}
+    ]
+    "fold" => [
+      {label: "a thread folded at its third turn: what it folded, with a button that shows those cards; the fold, a document's clip in a document's colours, edited in place; then the latest turn, your words and my answer" frames: {|b| folded $b }}
+      {label: "its cards shown: the button swaps the fold for the cards it folded, each as it was sent, and back" frames: {|b| folded $b } after: "<script>(() => { const s = document.currentScript.closest('.story'); customElements.whenDefined('n3-fold').then(() => s.querySelector('n3-fold button').click()); })();</script>"}
+      {label: "your edit of the fold: a follow-up in its thread, with what changed, never a thread of its own; the fold steps back through its versions" frames: {|b| folded $b | append [
+        {topic: "n3.clip.update" meta: {id: ($b + 7) text: "## Hall fixture bulbs\n\nThe hall fixture takes an E12 bulb, up to 40 W. Warm light, for the hall." at: (ago 2)}}
+        (req $"Edited the fold, clip #($b + 7)." 2 --re ($b + 1) --diff "@@ -1,3 +1,3 @@\n ## Hall fixture bulbs\n \n-The hall fixture takes an E12 bulb, up to 40 W. Warm or cool was left open.\n+The hall fixture takes an E12 bulb, up to 40 W. Warm light, for the hall.")
+      ] }}
+      {label: "on the iPhone: the same, at a phone's width" phone: {|b| $b + 1 } frames: {|b| folded $b }}
+      {label: "on the Penstar: the fold is the thread's first page, as a document's overview is; the cards start on the next" penstar: {|b| $"/($b + 1)" } frames: {|b| folded $b }}
     ]
     "penstar-actions" => [
       {label: "a thread on the Penstar: Actions in its top bar, beside Fast ink when Pai Sho offers it" penstar: {|b| $"/($b + 1)" } frames: {|b| [

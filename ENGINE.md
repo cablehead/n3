@@ -37,6 +37,7 @@ An item carries `images`, what was pasted or dropped with it as paths on the boa
 - `sent from`: where the person was when they asked, as the board's address (`/188/549@2` is version 2 of clip 549 in stack 188).
 - a diff: a request `Edited clip #N in "<stack>".` is the person editing a clip, and the diff is their change. Answer what it asks, in the document first.
 - an annotation: a follow-up `Annotated card #N.` is the person marking up card N of the thread, and the diff is their marks: words added, crossed out, or questions written in. The card stays as it was; answer the marks.
+- a fold edit: a follow-up `Edited the fold, clip #N.` is the person editing the thread's fold (below), and the diff is their change. Answer it in the thread, and carry it into the next fold.
 
 ## Working a task
 
@@ -64,6 +65,8 @@ Every card is one of four kinds. Pick the kind before posting:
    ```
 
 3. **The answer.** Plain Markdown, written to a file, and posted as a record piped to `engine answer <task>`: `{text: (open --raw card.md)}` for a done card, with `choices: [...]` for an ask, `status: snoozed` for a snooze and `status: settled` for a settled card. Its fields stay data all the way to the store: `engine answer` checks their shape before it posts, and the board checks again before it appends, refusing a card of the wrong shape with what's wrong. A card can be HTML instead, with `type: html`, built only from the components on [/design](/design/). A card that needs something /design lacks may hold HTML of its own, as a proposal to add it to /design, and says so. It runs the card check first and posts nothing while the check names a break. The board checks only a card's shape, not its writing, so a card or clip posted with curl skips the card check: post every card but an in-flight one through `engine answer`, and every clip through `engine clip`. Before writing any card, prepare it as [Preparing a card](#preparing-a-card) says. An answer, an ask or a snooze closes the task's cards still in flight.
+
+   **A thread folds from its third turn.** A turn is one card of the person's (a request, a follow-up, a pick or a typed answer) and the engine's cards after it. From the third turn, every answer carries `fold`: the Markdown of what the thread has settled in every turn before the latest, rewritten whole each time, as `{text: (open --raw card.md), fold: (open --raw fold.md)}`. The board keeps it as the one clip of a document of the thread's own, and the thread's column draws that clip above the latest turn's cards, with a button that shows the cards it folded. `engine answer` refuses a card on a thread whose fold is due without one, but for a settled card, and `engine thread` says when a fold is due. Write the fold as a document is written: where things stand now, short enough to take in at once.
 
 4. **A wait on the world is snoozed.** Once nothing more can be done until something outside happens, post a snooze card saying what it waits for. The task moves to Snoozed and stays quiet; the next card brings it back. Check on the wait as often as it deserves, not on a timer.
 

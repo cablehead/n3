@@ -151,9 +151,11 @@ export def draw [b: record, id: any, --sheet, --item: string = "", --pick: strin
   let t = if $id == null { null } else { $b | view threads --all --only [($id | into string)] | get 0? }
   if $t == null { return '<main class="thread lone-thread" id="thread"><p class="sv-help">No open threads.</p></main>' }
   # The cards before a fork are another stack's, drawn as they were.
-  let t = $t | update request { do $mark $in } | update responses { each { do $mark $in } } | update before { each { reject -o edit | ask-box } }
+  let t = $t | update request { do $mark $in } | update responses { each { do $mark $in } } | update before { each { reject -o edit | ask-box } } | update shown { each { do $mark $in } } | update fold { if $in == null { null } else { update clips { each { do $mark $in } } } }
   let title = $b.titles? | default {} | get -o ($id | into string) | default (columns first-line $t.request.text)
-  {title: $title label: $"#($id)" cards: ($t.before | append $t.request | append $t.responses) foot: (acts-foot $b ($id | into string) --sheet=$sheet --item $item --pick $pick)
+  # A folded thread shows its fold, then its latest turn (n3 #6731).
+  let cards = if $t.fold == null { $t.before | append $t.request | append $t.responses } else { $t.shown }
+  {title: $title label: $"#($id)" cards: $cards folded: $t.fold foot: (acts-foot $b ($id | into string) --sheet=$sheet --item $item --pick $pick)
    attrs: $'data-thread="($t.request.id)" data-target="($t.request.id)" data-lane="($t.lane)"'} | .mj $THREAD
 }
 

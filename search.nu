@@ -33,10 +33,17 @@ export def index [b: record, ids?: list<string>, --table: string = "n3_search"]:
     if $q == null { continue }
     let title = $"#($t.id) ($q.text | lines | get 0? | default '' | str substring 0..<80)"
     for c in $t.cards { put $table $t.id $t.id $title $c.text }
+    # A thread's fold is found as the thread (n3 #6731).
+    let fk = $q.fold?.stack?
+    let fs = if $fk == null { null } else { $b.stacks | get -o ($fk | into string) }
+    for i in ($fs.clips? | default []) {
+      let c = $b.clips | get -o ($i | into string)
+      if $c != null { put $table $t.id $t.id $title (words $c) }
+    }
   }
   # each document's name, its clips, their earlier versions, and every
   # version of a clip it dropped (n3 #1173)
-  for st in ($b.stacks | values | where {|st| do $want $"s($st.id)" }) {
+  for st in ($b.stacks | values | where {|st| (do $want $"s($st.id)") and ($b.folds? | default {} | get -o ($st.id | into string)) == null }) {
     let d = $"s($st.id)"
     let title = $"Document ($st.name)"
     put $table $d $d $title $st.name

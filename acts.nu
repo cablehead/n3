@@ -36,14 +36,17 @@ export def place [b: record, target: string, item: any = null]: nothing -> any {
   let t = $b | fold tasks | where {|t| ($t.request.id | into string) == $target } | get 0?
   if $t == null { return null }
   let own = [$t.request] | append $t.responses | get id | each { into string }
-  if $i != null and $i not-in $own { return null }
+  # A folded thread's fold clip is an item of the thread too (n3 #6731).
+  let fs = $t.fold?.stack?
+  let folded = if $fs == null { [] } else { $b.stacks | get -o ($fs | into string) | get -o clips | default [] | each { into string } }
+  if $i != null and $i not-in $own and $i not-in $folded { return null }
   # A card is annotated while the engine isn't working on its thread, as
   # view.nu draws its annotate; a fork's empty first card never is.
   let c = if $i == null { null } else { $b.cards | get -o $i }
   let marks = ($t.lane in [finished snoozed] or $t.ask_lane? == needs) and not ($c != null and $c.text == "" and $c.from? != null)
   {kind: thread key: $target id: $target name: (columns thread-entry $b $t | get name) tags: (columns own-tags $b $target) lane: $t.lane asleep: $t.asleep marks: $marks
    stacks: (fold stacks-of $b $t.request | each { str substring 1.. }) clips: []
-   item: (if $i == null { null } else { {id: $i kind: (if $i == $target { "first" } else { "card" })} })}
+   item: (if $i == null { null } else { {id: $i kind: (if $i in $folded { "fold" } else if $i == $target { "first" } else { "card" })} })}
 }
 
 # The rows for a target, and for the item picked in it: the item's first,
@@ -54,12 +57,15 @@ export def list [b: record, target: string, item: any = null]: nothing -> list {
   let doc = $p.kind == document
   let k = $p.item
   let items = if $k == null { [] } else {
+    # A thread's fold is edited, and goes nowhere but its thread: it is
+    # added to a document or bookmarked as itself (n3 #6731).
+    let fold = $k.kind == fold
     [
-      (if $doc or $p.marks { {name: edit label: (if $doc { "Edit" } else { "Annotate" }) of: item pick: edit} })
-      {name: fork label: "Fork" of: item pick: ""}
+      (if $doc or $fold or $p.marks { {name: edit label: (if $doc or $fold { "Edit" } else { "Annotate" }) of: item pick: edit} })
+      (if not $fold { {name: fork label: "Fork" of: item pick: ""} })
       # A thread's first card moves and joins a document with its thread,
       # by the stack's rows.
-      (if $k.kind != first { {name: move label: "Move to…" of: item pick: list} })
+      (if $k.kind not-in [first fold] { {name: move label: "Move to…" of: item pick: list} })
       (if $k.kind != first { {name: add label: "Add to…" of: item pick: list} })
       {name: bookmark label: "Bookmark" of: item pick: ""}
       # A thread's cards are what was said, in the order it was said, so a
@@ -100,14 +106,14 @@ export def picks [b: record, name: string, target: string, item: any = null, --r
   match $name {
     "move" => {
       if $doc {
-        $b.stacks | values | where {|s| ($s.id | into string) != $p.id and $s.of? == null } | sort-by at --reverse | each {|s| {label: $"Move to ($s.name)" to: $"s($s.id)"} }
+        $b.stacks | values | where {|s| ($s.id | into string) != $p.id and $s.of? == null and (fold fold-of $b $s.id) == null } | sort-by at --reverse | each {|s| {label: $"Move to ($s.name)" to: $"s($s.id)"} }
       } else {
         columns by-change $b | where kind == thread and key != $p.key | each {|s| {label: $"Move to #($s.id): ($s.name | cut)" to: $s.id} }
       }
     }
     "add" => {
       let inn = if $k != null { $b.stacks | values | where {|s| ($k.id | into int) in ($s.clips | each { into int }) } | get id | each { into string } } else if $doc { [$p.id] } else { $p.stacks }
-      $b.stacks | values | where {|s| ($s.id | into string) not-in $inn and $s.of? == null } | sort-by at --reverse | each {|s| {label: $"Add to ($s.name)" to: $"s($s.id)"} }
+      $b.stacks | values | where {|s| ($s.id | into string) not-in $inn and $s.of? == null and (fold fold-of $b $s.id) == null } | sort-by at --reverse | each {|s| {label: $"Add to ($s.name)" to: $"s($s.id)"} }
     }
     "tag" => {
       let own = $p.tags | where $it not-in [stashed cleared]

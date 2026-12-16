@@ -282,7 +282,9 @@
     // A document's head comes first: picked, a request is about the whole
     // document rather than one clip (n2 #13971). A projected document's clips
     // each sit in their comparison (n3 #2669).
-    const cardsOf = (c) => [...c.querySelectorAll(':scope > .stack-head, :scope > .thread-cards > .card, :scope > .stack-clips > .doc-card > .card, :scope > .stack-clips > .clip-diff > .doc-card > .card')];
+    // A folded thread's cards are its fold's clip, or the cards it folded
+    // once its head shows them (n3 #6731), then its latest turn.
+    const cardsOf = (c) => [...c.querySelectorAll(':scope > .stack-head, :scope > .thread-cards > .card, :scope > .thread-cards > .fold-history > .card, :scope > .stack-clips > .doc-card > .card, :scope > .stack-clips > .clip-diff > .doc-card > .card')].filter((k) => !(k.classList.contains('fold') || k.parentElement.classList.contains('fold-history')) || k.getClientRects().length);
     // Scrolling never picks a card: only a click, J or K does (n2 #13893,
     // #13929, #14033).
     let cardPick = '';
@@ -680,8 +682,11 @@
       }
       proof = null;
       // The column's open ask, if it has one: a choice answers it, with what
-      // you typed as its note.
-      const card = c ? [...c.querySelectorAll('.card.ask:not(.answered)')].pop() : null;
+      // you typed as its note. Only the column's last card can be one: an
+      // older ask nobody answered was passed by, and what you type follows
+      // up at the end (n3 #6122, #6731).
+      const last = c ? [...c.querySelectorAll(':scope > .thread-cards > .card')].pop() : null;
+      const card = last?.matches('.ask:not(.answered)') ? last : null;
       const chs = card ? [...card.querySelectorAll(':scope > .choices > .choice[data-answer]')] : [];
       const key = `col:${menuFor}`;
       rows = [];
@@ -1172,6 +1177,7 @@
       const o = new MutationObserver(() => {
         const c = find(); if (!c) return;
         o.disconnect(); clearTimeout(t);
+        if (c.closest('.fold-history')) window.n3FoldOpen?.(id);
         requestAnimationFrame(() => { if (here !== id) return; cardPick = c.id; markCard(); reveal(c, 'auto'); });
       });
       const t = setTimeout(() => o.disconnect(), 10000);
@@ -1187,6 +1193,8 @@
       // opened at a card (a notification's link) stayed at the column's
       // newest (n3 #661). A page just loaded jumps too.
       const id = card.closest('.niri-col').dataset.thread, moved = id !== here; go(id);
+      // A card the thread folded is shown, with the others it folded.
+      if (card.closest('.fold-history')) window.n3FoldOpen?.(id);
       cardPick = card.id; markCard(); reveal(card, jump || moved ? 'auto' : 'smooth');
     };
     // A card by its number alone, as an old link names one (#N can be any

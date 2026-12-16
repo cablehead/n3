@@ -4621,6 +4621,189 @@ CHECKS["acts.iphone"] = acts_iphone
 CHECKS["clear.doc.settled"] = clear_doc_settled
 
 
+def folded_thread(port, words):
+    # a thread on its third turn, folded as the engine folds it (n3 #6731):
+    # an ask passed by and a follow-up past it in the first two turns, then
+    # a follow-up and its answer after the fold
+    t = request(port, words)
+    ask = respond(port, t, {"text": "**Warm light or cool?**", "choices": ["Warm", "Cool"], "status": ""})
+    http(port, f"/followup/{t}", {f"fu{t}": "Neither, what wattage does it take?"})
+    respond(port, t, {"text": "**Up to 40 W**, on an E12 base.", "status": "done"})
+    http(port, f"/followup/{t}", {f"fu{t}": "And an LED one, how many watts?"})
+    made = json.loads(http(port, f"/folds/{t}", {"text": "## Hall fixture bulbs\n\nThe fixture takes an E12 bulb, up to 40 W. Warm or cool was left zebrafold."}))
+    respond(port, t, {"text": "**A 4 W LED candle bulb** gives the light of a 40 W one.", "status": "done"})
+    return t, ask, made
+
+
+def fold_route(b, port):
+    # a thread folds from its third turn, the engine's answer carrying the
+    # fold, into a document of the thread's own (n3 #6731)
+    t = request(port, f"fold route {time.time()}")
+    due = lambda: json.loads(http(port, f"/folds/{t}"))
+    refused = lambda: post_status(port, f"/folds/{t}", {"text": "## Too soon"})[0]
+    respond(port, t, {"text": "**Warm light or cool?**", "choices": ["Warm", "Cool"], "status": ""})
+    http(port, f"/answer/{until(lambda: next((str(c['id']) for c in cards(port) if str(c.get('re')) == t and c.get('choices')), None), 'no ask')}?c=0", {})
+    one = respond(port, t, {"text": "Warm it is.", "status": "done"})
+    d = due()
+    assert d["turns"] == 2 and not d["due"] and d["upto"] is None, f"a thread of two turns, a pick the second, isn't due a fold: {d}"
+    assert refused() == 400, "a fold of a thread of two turns wasn't refused"
+    http(port, f"/followup/{t}", {f"fu{t}": "And the wattage?"})
+    d = due()
+    assert d["turns"] == 3 and d["due"] and str(d["upto"]) == one and d["folded"] is None, f"on its third turn the fold isn't due up to the card before it (#{one}): {d}"
+    env = {**os.environ, "N3_URL": f"http://127.0.0.1:{port}"}
+    d0 = os.path.join(WORK, f"fold-{port}"); os.makedirs(d0, exist_ok=True)
+    open(os.path.join(d0, "card.md"), "w").write("**Up to 40 W.** The label inside the shade says so.\n")
+    open(os.path.join(d0, "fold.md"), "w").write("## Hall fixture bulbs\n\nWarm light, picked. The fixture takes an E12 bulb.\n")
+    answer = lambda rec: subprocess.run(["nu", "-c", f"use engine.nu; try {{ {rec} | engine answer {t} | ignore }} catch {{|e| print $e.msg; exit 1 }}"], cwd=N3, capture_output=True, text=True, env=env, timeout=60)
+    n = len(cards(port))
+    r = answer(f"{{text: (open --raw {d0}/card.md)}}")
+    assert r.returncode != 0 and "fold turns 1 to 2" in r.stdout + r.stderr and len(cards(port)) == n, f"engine answer posted a card on a thread due a fold, with none: {(r.stdout + r.stderr)[-600:]}"
+    r = answer(f"{{text: (open --raw {d0}/card.md), fold: (open --raw {d0}/fold.md)}}")
+    assert r.returncode == 0, f"engine answer refused a card with its fold: {(r.stdout + r.stderr)[-600:]}"
+    d = due()
+    assert d["folded"] == d["upto"] and not d["due"], f"the fold didn't bring the thread up to date: {d}"
+    s = next(x for x in json.loads(http(port, "/stacks.json")) if x["id"] == d["stack"])
+    assert s["name"] == f"#{t}, folded" and len(s["clips"]) == 1, f"the fold isn't one clip in a document of the thread's own: {s}"
+    clip = s["clips"][0]
+    assert any(c["text"].startswith("**Up to 40 W.**") and str(c.get("re")) == t for c in cards(port)), "the card that carried the fold wasn't posted"
+    # the next fold rewrites the same clip, in the same document
+    http(port, f"/followup/{t}", {f"fu{t}": "And an LED one?"})
+    assert due()["due"], "the fourth turn didn't make the fold due again"
+    m = json.loads(http(port, f"/folds/{t}", {"text": "## Hall fixture bulbs\n\nWarm light, an E12 bulb up to 40 W."}))
+    assert m["stack"] == d["stack"] and m["clip"] == clip, f"a later fold made another document or clip: {m}, not {d['stack']} and {clip}"
+    v = json.loads(http(port, f"/clips.json?only={clip}"))[0]
+    assert len(v.get("versions", [])) == 2 and "an E12 bulb up to 40 W" in v.get("text", ""), f"the later fold isn't a new version of the clip: {v}"
+    # a fork's wordless first card starts a turn when the engine answers it,
+    # and not when your words come next
+    src = request(port, f"fold fork source {time.time()}")
+    k = respond(port, src, {"text": "An answer to fork.", "status": "done"})
+    for answered in (True, False):
+        f = json.loads(http(port, "/acts/fork", {"target": src, "item": k}))["go"]
+        if answered: respond(port, f, {"text": "What the fork holds, read.", "status": "done"})
+        http(port, f"/followup/{f}", {f"fu{f}": "And then?"})
+        n = json.loads(http(port, f"/folds/{f}"))["turns"]
+        assert n == (2 if answered else 1), f"a fork {'the engine answered' if answered else 'you wrote in first'} has {n} turns after one follow-up"
+    # a settled card closes a thread without folding it
+    http(port, f"/followup/{t}", {f"fu{t}": "Clear if settled."})
+    open(os.path.join(d0, "settled.md"), "w").write("Settled: the bulb is picked.\n")
+    r = answer(f"{{text: (open --raw {d0}/settled.md), status: settled}}")
+    assert r.returncode == 0, f"engine answer refused a settled card for want of a fold: {(r.stdout + r.stderr)[-600:]}"
+
+
+def fold_draw(b, port):
+    # a folded thread's column draws what it folded, the fold, then its
+    # latest turn; the fold's button shows the folded cards in its place
+    # and back, through a redraw; the fold's document has no column, is in
+    # no list to move or add to, and a search for its words finds the
+    # thread; the iPhone draws the same (n3 #6731)
+    t, ask, made = folded_thread(port, f"fold draw {time.time()}")
+    pg = page(b, port, t)
+    col = f"document.getElementById('nc-{t}')"
+    seen = lambda: pg.evaluate(f"""() => {{ const c = {col}, vis = (e) => !!e && e.getClientRects().length > 0;
+      const head = c.querySelector('n3-fold');
+      return {{head: head?.querySelector('span').textContent, button: head?.querySelector('button').innerText.trim(),
+        fold: vis(c.querySelector('.card.fold')) ? c.querySelector('.card.fold').textContent : null,
+        fork: !!c.querySelector('.card.fold [data-fork], .card.fold .fork, .card.fold button[title*=Fork]'),
+        cards: [...c.querySelectorAll('.thread-cards > .card, .fold-history > .card')].filter(vis).map((k) => k.querySelector('.card-body, .md, .body')?.textContent.trim() || k.textContent.trim())}}; }}""")
+    s = until(lambda: (lambda x: x if x["head"] else None)(seen()), "the folded column draws no line saying what it folded")
+    assert s["head"] == "Turns 1 to 2, folded from 4 cards.", f"the line over the fold reads {s['head']!r}"
+    assert s["fold"] and "zebrafold" in s["fold"], f"the column doesn't draw the fold: {s}"
+    assert not any("Warm light or cool" in c for c in s["cards"]), f"the column draws a folded card: {s['cards']}"
+    assert len(s["cards"]) == 3 and "LED one" in s["cards"][1] and "4 W LED" in s["cards"][2], f"the column's cards aren't the fold, then the latest turn: {s['cards']}"
+    assert pg.evaluate(f"!/fork/i.test({col}.querySelector('.card.fold .card-head').textContent)"), "the fold offers a Fork"
+    pg.click(f"#nc-{t} n3-fold button")
+    s = until(lambda: (lambda x: x if x["fold"] is None else None)(seen()), "the button didn't put the folded cards in the fold's place")
+    assert s["button"] == "show the fold" and any("Warm light or cool" in c for c in s["cards"]) and len(s["cards"]) == 6, f"the folded cards aren't shown, each as sent: {s}"
+    respond(port, t, {"text": "A note after the fold, to redraw the column.", "status": "done"})
+    until(lambda: any("redraw the column" in c for c in seen()["cards"]), "the column didn't redraw")
+    assert seen()["fold"] is None, "a redraw put the fold back over the cards shown"
+    pg.click(f"#nc-{t} n3-fold button")
+    until(lambda: seen()["fold"], "the button didn't bring the fold back")
+    pg.close()
+    stack = str(made["stack"])
+    assert not on_board(port, f"s{stack}"), "the fold's document has a column of its own"
+    other = request(port, f"a thread to move {time.time()}")
+    for pick in ("move", "add"):
+        rows = json.loads(http(port, f"/acts.json?pick={pick}&target={other}"))
+        assert not any(r.get("to") == f"s{stack}" for r in rows), f"{pick} offers the fold's document: {rows}"
+    hits = json.loads(http(port, "/search?q=zebrafold"))
+    assert [h["target"] for h in hits] == [t], f"a search for the fold's words doesn't find its thread alone: {hits}"
+    ctx = b.new_context(user_agent=IPHONE_UA, viewport={"width": 393, "height": 852})
+    ph = ctx.new_page(); ph.goto(f"http://127.0.0.1:{port}/{t}")
+    texts = ph.eval_on_selector_all("#thread .card", "(cs) => cs.filter((c) => c.getClientRects().length).map((c) => c.textContent)")
+    assert ph.query_selector("#thread n3-fold") and "zebrafold" in texts[0] and not any("Warm light or cool" in x for x in texts), f"the iPhone doesn't draw the fold above the latest turn: {[x[:40] for x in texts]}"
+    ctx.close()
+
+
+def fold_edit(b, port):
+    # your edit of a fold comes to the engine as a follow-up in its thread,
+    # with the diff, and starts no thread in the fold's document (n3 #6731)
+    t, ask, made = folded_thread(port, f"fold edit {time.time()}")
+    roots = {c["id"] for c in cards(port) if not c.get("re")}
+    http(port, f"/clips/{made['clip']}", {"clip_text": "## Hall fixture bulbs\n\nThe fixture takes an E12 bulb, up to 40 W. Warm light, for the hall."})
+    c = until(lambda: next((c for c in cards(port) if str(c.get("re")) == t and c["text"] == f"Edited the fold, clip #{made['clip']}."), None), "the edit of the fold isn't a follow-up in its thread")
+    assert "+The fixture takes an E12 bulb, up to 40 W. Warm light, for the hall." in c.get("diff", ""), f"the follow-up doesn't carry the edit's diff: {c.get('diff')!r}"
+    time.sleep(1)
+    new = [c for c in cards(port) if not c.get("re") and c["id"] not in roots]
+    assert not new, f"the edit of the fold started a thread: {[c['text'] for c in new]}"
+
+
+def fold_menu(b, port):
+    # the board's Actions menu answers an ask only while it is the column's
+    # last card: words typed on a thread whose older ask was passed by follow
+    # up at its end (n3 #6731), and on a thread ending on an ask they answer it
+    t = request(port, f"fold menu {time.time()}")
+    old = respond(port, t, {"text": "**Warm light or cool?**", "choices": ["Warm", "Cool"], "status": ""})
+    http(port, f"/followup/{t}", {f"fu{t}": "Neither, what wattage?"})
+    respond(port, t, {"text": "Up to 40 W.", "status": "done"})
+    pg = page(b, port, t); words = f"words past an old ask {time.time()}"
+    pg.keyboard.press("ControlOrMeta+u"); pg.wait_for_timeout(500)
+    pg.keyboard.type(words); pg.wait_for_timeout(300)
+    rows = menu_labels(pg)
+    assert rows and rows[0].startswith("Follow up"), f"the menu's first row on a thread past an old ask isn't Follow up: {rows}"
+    pg.keyboard.press("Enter")
+    until(lambda: any(c["text"] == words and str(c.get("re")) == t for c in cards(port)), "the words weren't a follow-up at the thread's end")
+    assert next(c for c in cards(port) if str(c["id"]) == old)["answer"] == "", "the words answered the old ask"
+    pg.close()
+    u = request(port, f"fold menu open ask {time.time()}")
+    k = respond(port, u, {"text": "**Warm light or cool?**", "choices": ["Warm", "Cool"], "status": ""})
+    pg = page(b, port, u); words = f"warm, for the hall {time.time()}"
+    pg.keyboard.press("ControlOrMeta+u"); pg.wait_for_timeout(500)
+    pg.keyboard.type(words); pg.wait_for_timeout(300); pg.keyboard.press("Enter")
+    until(lambda: next(c for c in cards(port) if str(c["id"]) == k)["answer"] == words, "words typed on a thread ending on its ask didn't answer it")
+    pg.close()
+
+
+def fold_penstar(b, port):
+    # on the Penstar, a folded thread's first page is its fold, under a line
+    # saying what it folded and a link to every card; the latest turn starts
+    # on the next page (n3 #6731)
+    t, ask, made = folded_thread(port, f"fold penstar {time.time()}")
+    ctx = b.new_context(user_agent=PENSTAR_UA, viewport={"width": 677, "height": 902}); ctx.add_init_script(PAISHO)
+    pg = ctx.new_page(); pg.goto(f"http://127.0.0.1:{port}/{t}")
+    pg.wait_for_function("/^page 1 of \\d+$/.test(document.getElementById('at').textContent)", timeout=8000)
+    here = "(e) => { const p = document.getElementById('pages').getBoundingClientRect(); const r = e?.getClientRects()[0]; return !!r && r.left >= p.left - 1 && r.left < p.right - 1; }"
+    s = pg.evaluate(f"""() => {{ const here = {here}, f = document.querySelector('#doc .fold');
+      return {{fold: here(f) ? f.innerText : null, link: f?.querySelector('a')?.getAttribute('href'),
+        cards: [...document.querySelectorAll('#doc > .clip')].map((c) => [c.innerText, here(c)])}}; }}""")
+    assert s["fold"] and "Turns 1 to 2, folded from 4 cards." in s["fold"] and "zebrafold" in s["fold"], f"page 1 isn't the fold: {s['fold']!r}"
+    assert s["link"] == f"/{t}?all=1", f"the fold's line doesn't link every card: {s['link']!r}"
+    assert not any(h for _, h in s["cards"]), f"a card of the latest turn is on the fold's page: {[c[0][:40] for c in s['cards'] if c[1]]}"
+    assert not any("Warm light or cool" in x for x, _ in s["cards"]), "the Penstar draws a folded card past the fold"
+    assert any("LED one" in x for x, _ in s["cards"]), "the Penstar doesn't draw the latest turn"
+    pg.goto(f"http://127.0.0.1:{port}/{t}?all=1"); pg.wait_for_selector("#doc")
+    every = pg.evaluate("[...document.querySelectorAll('#doc > .clip')].map((c) => c.innerText).join('\\n')")
+    assert not pg.query_selector("#doc .fold") and "Warm light or cool" in every and "LED one" in every, "?all=1 doesn't show every card"
+    ctx.close()
+
+
+CHECKS["fold.route"] = fold_route
+CHECKS["fold.draw"] = fold_draw
+CHECKS["fold.edit"] = fold_edit
+CHECKS["fold.menu"] = fold_menu
+CHECKS["fold.penstar"] = fold_penstar
+
+
 def main():
     promises = json.load(open(os.path.join(N3, "contract.json")))["promises"]
     missing = [p["id"] for p in promises if p["id"] not in CHECKS]
@@ -4750,3 +4933,4 @@ def main():
     sys.exit(0 if len(results) == len(promises) and all(r["ok"] for r in results) else 1)
 
 main()
+

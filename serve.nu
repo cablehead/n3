@@ -691,6 +691,52 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
       let f = .append n3.respond --meta ($b | merge {task: ($id | into int) wake: (($b.status? | default "") != "settled") at: (now)})
       {id: (made $f)} | to json
     }
+    # A thread's fold (n3 #6731). GET says where a fold of it would end now,
+    # and whether its fold is behind that: {turns, upto, folded, stack, due}.
+    # POST {text} folds every turn before the latest into the thread's own
+    # document, made on its first fold, and rewrites its clip quietly after
+    # that. A thread folds from its third turn.
+    ["GET" "/folds/:id"] => {
+      let b = board
+      let c = $b.cards | get -o $id
+      if $c == null { return ("No such card" | metadata set { merge {'http.response': {status: 404}} }) }
+      let q = if $c.re == "" { $c } else { $b.cards | get $c.re }
+      let rs = $b.cards | values | where re == ($q.id | into string) | sort-by id
+      let upto = fold fold-upto $q $rs
+      let folded = $q.fold?.upto?
+      {task: $q.id turns: (fold turns $q $rs | length) upto: $upto folded: $folded stack: $q.fold?.stack? due: ($upto != null and $folded != $upto)} | to json -r | metadata set { merge {'http.response': {headers: {content-type: "application/json"}}} }
+    }
+    ["POST" "/folds/:id"] => {
+      let m = try { $raw | from json } catch { null }
+      let text = if ($m | describe | str starts-with "record") { $m.text? | default "" } else { "" }
+      if ($text | describe) != "string" or ($text | str trim | is-empty) { return ("A fold needs {text}, its Markdown" | metadata set { merge {'http.response': {status: 400}} }) }
+      let b = board
+      let c = $b.cards | get -o $id
+      if $c == null { return ("No such card" | metadata set { merge {'http.response': {status: 404}} }) }
+      let q = if $c.re == "" { $c } else { $b.cards | get $c.re }
+      if ($q.shared? | default false) { return ("The Shared stack doesn't fold" | metadata set { merge {'http.response': {status: 400}} }) }
+      let rs = $b.cards | values | where re == ($q.id | into string) | sort-by id
+      let upto = fold fold-upto $q $rs
+      if $upto == null { return ($"A thread folds from its third turn, and #($q.id) has (fold turns $q $rs | length)" | metadata set { merge {'http.response': {status: 400}} }) }
+      let at = now
+      let fk = $q.fold?.stack?
+      let have = if $fk == null { null } else { $b.stacks | get -o ($fk | into string) }
+      # The fold is written before its clip, so the clip's thread doesn't
+      # join the document as a thread in it would (fold.nu, join-sources).
+      let stack = if $have != null { $have.id } else { made (.append n3.stack --meta {name: $"#($q.id), folded" clips: [] at: $at}) }
+      # A document of that name made by hand is the one the name finds
+      # (fold.nu: one name, one stack), and isn't this thread's.
+      if $stack == null { return ($"A document named \"#($q.id), folded\" is already on the board" | metadata set { merge {'http.response': {status: 409}} }) }
+      .append n3.fold --meta {task: $q.id stack: $stack upto: $upto at: $at} | ignore
+      let clip = $have.clips?.0?
+      if $clip == null {
+        $text | .append n3.clip --meta {type: Markdown stack: $stack source: $q.id at: $at} | ignore
+      } else if (.cas ((board).clips | get ($clip | into string) | get hash)) != $text {
+        $text | .append n3.clip.update --meta {id: ($clip | into int) source: $q.id at: $at} | ignore
+      }
+      let s = (board).stacks | get ($stack | into string)
+      {task: $q.id stack: $stack clip: ($s.clips.0? | default null) upto: $upto} | to json -r | metadata set { merge {'http.response': {headers: {content-type: "application/json"}}} }
+    }
     ["POST" "/tasks/:id"] => {
       let s = try { $raw | from json } catch { {} }
       if ((board).cards | get -o $id) == null or ("stack" not-in ($s | columns)) { return ("A task and {stack}" | metadata set { merge {'http.response': {status: 400}} }) }
@@ -731,11 +777,20 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
       if $type != null and $type not-in [Markdown html] { return ("A clip's type is Markdown or html" | metadata set { merge {'http.response': {status: 400}} }) }
       $text | .append n3.clip.update --meta ({id: ($id | into int) ua: (ua-of $req) at: (now)} | if $src != null { insert source $src } else { $in } | if $type != null { insert type $type } else { $in } | if ($b.still? | default false) { insert still true } else { insert wake true }) | ignore
       if not ($b.quiet? | default false) and $old != $text {
-        let ss = (board).stacks | values | where {|s| ($id | into int) in $s.clips }
+        let bd = board
+        let all = $bd.stacks | values | where {|s| ($id | into int) in $s.clips }
         let d = text-diff $old $text
-        let where = $ss | each {|s| $"\"($s.name)\"" } | str join ", " | if $in == "" { "" } else { $" in ($in)" }
-        let tid = made (.append n3.request --meta {text: $"Edited clip #($id)($where)." diff: $d page: (if ($ss | is-empty) { "" } else { $"/stacks/($ss.0.id)/" }) images: [] ua: (ua-of $req) wake: true at: (now)})
-        for s in $ss { .append n3.task --meta {task: $tid stack: ($s.id | into string) out: false} | ignore }
+        # An edit of a thread's fold is a follow-up in that thread, so the
+        # conversation stays in one place (n3 #6731).
+        for s in ($all | where {|s| (fold fold-of $bd $s.id) != null }) {
+          .append n3.request --meta {text: $"Edited the fold, clip #($id)." diff: $d re: (fold fold-of $bd $s.id | into int) images: [] ua: (ua-of $req) wake: true at: (now)} | ignore
+        }
+        let ss = $all | where {|s| (fold fold-of $bd $s.id) == null }
+        if ($ss | is-not-empty) or ($all | is-empty) {
+          let where = $ss | each {|s| $"\"($s.name)\"" } | str join ", " | if $in == "" { "" } else { $" in ($in)" }
+          let tid = made (.append n3.request --meta {text: $"Edited clip #($id)($where)." diff: $d page: (if ($ss | is-empty) { "" } else { $"/stacks/($ss.0.id)/" }) images: [] ua: (ua-of $req) wake: true at: (now)})
+          for s in $ss { .append n3.task --meta {task: $tid stack: ($s.id | into string) out: false} | ignore }
+        }
       }
       $text | view clip-html ($clip.type? | default '')
     }

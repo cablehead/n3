@@ -112,8 +112,23 @@ def gist [text: string]: nothing -> record {
   {head: (do $plain ($lines | get 0)) words: ($lines | skip 1 | where {|l| not ($l =~ '^#+\s') } | each {|l| do $plain $l } | where {|l| $l != "" } | str join " " | str substring 0..<400)}
 }
 
+# A folded thread's first page is its fold (n3 #6731), as a document's is
+# its overview: what it folded, and its document's clips. Its cards start on
+# the next page, from the latest turn. all shows every card instead, as they
+# were sent.
+def fold-page [b: record, q: record]: nothing -> any {
+  let f = $q.fold? | default null
+  if $f == null { return null }
+  let s = $b.stacks | get -o ($f.stack | into string)
+  let rs = $b.cards | values | where re == ($q.id | into string)
+  let turns = fold turns $q $rs | where at <= $f.upto | length
+  let cards = ($rs | where id <= $f.upto | length) + 1
+  let html = $s.clips? | default [] | each {|i| $b | fold item $i } | compact | each {|c| clip-text $c | view clip-html ($c.type? | default '') } | str join ""
+  {upto: $f.upto turns: $turns cards: $cards html: $html}
+}
+
 # tests/draw.nu draws each page with this (n3 #3064).
-export def shows [b: record, n: any]: nothing -> record {
+export def shows [b: record, n: any, --all]: nothing -> record {
   let stack = if $n == null { null } else { $b.stacks | get -o $n }
   let card = if $n == null { null } else { $b.cards | get -o $n }
   let t = if $card == null { null } else if $card.re == "" { $n } else { $card.re }
@@ -127,7 +142,9 @@ export def shows [b: record, n: any]: nothing -> record {
   } else if $t != null {
     let first = $b.cards | get -o $t
     let name = $b.titles? | default {} | get -o $t | default ($first.text | lines | get 0? | default "" | str substring 0..<80)
-    {read: {kind: thread id: $t name: $name} sections: (thread-cards $b $t)}
+    let fold = if $all { null } else { fold-page $b $first }
+    let shown = if $fold == null { thread-cards $b $t } else { thread-cards $b $t | where id > $fold.upto }
+    {read: {kind: thread id: $t name: $name} sections: $shown fold: $fold}
   } else {
     # A cleared or stashed thread or document is left out (n3 #4662).
     {covers: (covers $b)}
@@ -218,7 +235,7 @@ export def route [req: record, recent?: closure, --search: closure]: nothing -> 
     return ($shows | insert after $after | .mj ($TPL | path join index.html))
   }
   let shows = match [$req.method (if $n == null { $req.path } else { "/" })] {
-    ["GET" "/"] => { shows (fold board) $n }
+    ["GET" "/"] => { shows (fold board) $n --all=(($req.query.all? | default "") == "1") }
     ["GET" "/new"] => { {read: {kind: new id: "" name: "New request"} sections: []} }
     ["GET" "/find"] => { if $search == null { return null }; found (fold board) ($req.query.q? | default "") $search }
     ["GET" "/count"] => { return (open --raw ($TPL | path join count.html) | metadata set { merge {'http.response': {headers: {'content-type': 'text/html; charset=utf-8' 'cache-control': 'no-store'}}} }) }
@@ -252,6 +269,9 @@ def touches [b: record, at: string]: nothing -> closure {
       "n3.answer" => { do $mine $m.card? }
       "n3.move" => { (do $mine $m.card?) or (do $mine $m.to?) }
       "n3.title" => { ($m.task? | default "" | into string) == $t }
+      # its fold, and an edit of the fold's clip (n3 #6731)
+      "n3.fold" => { ($m.task? | default "" | into string) == $t }
+      "n3.clip" | "n3.clip.update" => { let fs = $b.cards | get -o $t | get -o fold.stack; $fs != null and (($m.stack? | default "" | into string) == ($fs | into string) or ($m.id? | default 0 | into int) in ($b.stacks | get -o ($fs | into string) | get -o clips | default [])) }
       _ => false
     } }
   }

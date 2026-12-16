@@ -9,7 +9,7 @@
 #   engine thread <id>    a card's thread and the reminder, before writing a card
 #   engine inflight       every thread not cleared whose last card is in flight
 #   engine check <f..>    the card check on card files, one line per break
-#   {..} | engine answer <id>   post a card, a record, once it passes the card and shape checks
+#   {..} | engine answer <id>   post a card, a record, once it passes the card and shape checks; fold: folds the thread too
 #   engine spawn          start a long-running process on the engine's list
 #   engine stop <pid>     stop a process on that list, if the pid still runs it
 #   engine procs          the list, and whether each is still running
@@ -333,6 +333,11 @@ export def thread [
   # already cleared, and one brought back since stays on the board (n3 #5845).
   let cleared = $thread | where id == $root | get 0?.cleared? | default false
   print $"THREAD #($root) \(($thread | length) cards(if $cleared { ', cleared' } else { '' })\)"
+  # A folded thread names its fold, which its column draws above the latest
+  # turn (n3 #6731).
+  let due = try { http get --insecure $"($s.url)/folds/($root)" } catch { {folded: null due: false} }
+  if $due.folded != null { print $"\(folded up to card #($due.folded) into document #($due.stack); its column shows the cards after it\)" }
+  if $due.due { print $"\(turn ($due.turns): fold turns 1 to ($due.turns - 1) as part of the answer, with fold: in engine answer\)" }
   for c in $thread {
     print $"\n[(if $c.kind == request { 'PERSON' } else { 'ENGINE' }) #($c.id)](if ($c.status? | default '') != '' { $' ($c.status)' } else { '' })"
     if ($c.from? | default null) != null and $c.id == $root { print $"\(forked from (if ($cards | any {|x| $x.id == $c.from }) { 'card' } else { 'clip' }) #($c.from)\)" }
@@ -559,19 +564,38 @@ export def check [...cards: path] {
 #   {text: (open --raw card.md), choices: ["Strip over the column", "Beside the controls"]} | engine answer 2873
 #   {text: (open --raw card.md), status: snoozed} | engine answer 2873
 #   {text: (open --raw card.html), type: html} | engine answer 2873
+#   {text: (open --raw card.md), fold: (open --raw fold.md)} | engine answer 2873
 #
 # With no status it is done, or an ask when it has choices. Nothing is
 # posted while the card check names a break in its text or the shape check a
 # problem in its fields; the board refuses a card of the wrong shape too.
+#
+# A thread folds from its third turn (n3 #6731): every turn before the
+# latest goes into the thread's own document, which its column draws above
+# the latest turn. The engine writes the fold as part of answering, as fold:
+# the Markdown of what the thread has settled so far, rewritten whole each
+# turn. A card on a thread whose fold is behind its latest turn is refused
+# without one, but for a settled card.
 export def answer [task: string]: record -> any {
   let given = $in
+  let fold = $given.fold? | default null
+  let given = $given | reject -o fold
   let card = if "status" in ($given | columns) { $given } else { $given | insert status (if "choices" in ($given | columns) { "" } else { "done" }) }
   let s = settings
   let text = $card.text? | describe
   let hint = if ($text | str starts-with "table") or ($text | str starts-with "list") { ["text came in as a table: read the file with open --raw"] } else { [] }
-  let problems = ($card | shapes card) ++ $hint ++ (if $text == "string" { $card.text | card-breaks } else { [] })
+  let due = try { http get --insecure $"($s.url)/folds/($task)" } catch { {task: $task turns: 0 upto: null folded: null due: false} }
+  let folding = if $fold == null {
+    if $due.due and $card.status? != "settled" { [$"#($due.task) is on turn ($due.turns): fold turns 1 to ($due.turns - 1) into its document first, as fold: \(open --raw fold.md\) beside text"] } else { [] }
+  } else if ($fold | describe) != "string" {
+    ["fold came in as a table: read the file with open --raw"]
+  } else if $due.upto == null {
+    [$"#($due.task) has ($due.turns) turns, and a thread folds from its third"]
+  } else { $fold | card-breaks | each {|b| $"fold: ($b)" } }
+  let problems = ($card | shapes card) ++ $hint ++ (if $text == "string" { $card.text | card-breaks } else { [] }) ++ $folding
   $problems | each {|p| print $"card for ($task): ($p)" }
   if ($problems | is-not-empty) { error make --unspanned {msg: "the card has problems; nothing was posted"} }
+  if $fold != null { http post --insecure --content-type application/json $"($s.url)/folds/($task)" {text: $fold} | ignore }
   http post --insecure --content-type application/json $"($s.url)/respond/($task)" $card
 }
 

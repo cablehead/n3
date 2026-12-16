@@ -51,7 +51,10 @@ export def rows [b: record, col_tpl: any, doc_tpl: any, --only: list<string>]: n
   let sonly = if $only == null { null } else { $only | where ($it | str starts-with "s") | each { str substring 1.. } }
   let tonly = if $only == null { null } else { $only | where not ($it | str starts-with "s") }
   let doc = {|c| {c: $c} | .mj render $doc_tpl }
-  let ss = if $sonly == null { $b | view stacks $doc } else if ($sonly | is-empty) { [] } else { $b | view stacks --only $sonly $doc }
+  # A thread's fold is drawn in the thread's column, so its document has
+  # none of its own (n3 #6731).
+  let sonly = if $sonly == null { $b.stacks | columns | where {|k| (fold fold-of $b $k) == null } } else { $sonly | where {|k| (fold fold-of $b $k) == null } }
+  let ss = if ($sonly | is-empty) { [] } else { $b | view stacks --only $sonly $doc }
   # A projected document draws the two it compares in place of clips of its
   # own (n3 #2669).
   let ss = $ss | each {|s|
@@ -169,10 +172,12 @@ export def prints [b: record]: nothing -> record {
     # it changes with that stack.
     let from = (view forked $b $t.request).before
     let names = $st | each {|s| $b.stacks | get -o ($s | str substring 1..) | get -o name }
-    let src_of = {t: $t st: $st names: $names own: (own-tags $b $k) docs: ($st | each {|s| own-tags $b $s }) hold: (hold-note $b $k) from: $from title: ($b.titles? | default {} | get -o $k)}
+    # A folded thread changes with its fold's clips (n3 #6731).
+    let fold = if $t.fold == null { null } else { $b.stacks | get -o ($t.fold.stack | into string) | if $in == null { null } else { $in.clips | each {|i| $b | fold item $i } } }
+    let src_of = {t: $t st: $st names: $names own: (own-tags $b $k) docs: ($st | each {|s| own-tags $b $s }) hold: (hold-note $b $k) from: $from title: ($b.titles? | default {} | get -o $k) fold: $fold}
     [$k ($src_of | to json -r | hash md5)]
   }
-  let stacks = $b.stacks | values | each {|s|
+  let stacks = $b.stacks | values | where {|s| (fold fold-of $b $s.id) == null } | each {|s|
     let k = $"s($s.id)"
     # A projected document changes with the two it compares.
     let from = $s.of?.diff? | default [] | each {|d| $b.stacks | get -o ($d | into string) } | compact
@@ -241,6 +246,6 @@ export def by-change [b: record, --threads: int, --skip: list<string> = []]: not
   let shut = {|k| let tags = own-tags $b $k; "cleared" in $tags or "stashed" in $tags or $k in $skip }
   let ts = $b | fold tasks | where {|t| $t.lane != "shared" and not ($t.request.text == "" and ($t.responses | is-empty)) and not (do $shut ($t.request.id | into string)) }
   | each {|t| thread-entry $b $t } | sort-by ms --reverse | if $threads == null { $in } else { first $threads }
-  let ds = $b.stacks | values | where {|s| ($s.clips | is-not-empty) and not (do $shut $"s($s.id)") } | each {|s| doc-entry $b $s }
+  let ds = $b.stacks | values | where {|s| ($s.clips | is-not-empty) and not (do $shut $"s($s.id)") and (fold fold-of $b $s.id) == null } | each {|s| doc-entry $b $s }
   $ts | append $ds | sort-by ms --reverse
 }

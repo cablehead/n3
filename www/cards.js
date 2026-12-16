@@ -242,3 +242,23 @@ document.addEventListener('click', (e) => {
   fetch(`/fork/${k.id.slice(2)}?in=${at}`, {method: 'POST'}).then((r) => r.json())
     .then(({id}) => (window.n3Went || ((n) => { location.href = `/${n}`; }))(`${id}`));
 });
+
+// A folded thread's head (n3 #6731) swaps the fold for the cards it folded,
+// each as it was sent, and back. Which threads show their cards is kept here,
+// as a stylesheet of the page's own, since a redraw of the column puts its
+// markup back as the server draws it.
+(() => {
+  if (customElements.get('n3-fold')) return;
+  const open = new Set(), sheet = new CSSStyleSheet();
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+  const draw = () => sheet.replaceSync([...open].map((t) => `.fold-history[data-thread="${t}"] { display: block; } :has(> n3-fold[data-thread="${t}"]) > .card.fold { display: none; } n3-fold[data-thread="${t}"] .fold-shut { display: none; } n3-fold[data-thread="${t}"] .fold-open { display: inline; }`).join('\n'));
+  // The board opens a thread's folded cards when its address names one.
+  window.n3FoldOpen = (t, on = true) => { t = String(t); if (!/^\d+$/.test(t)) return; if (on) open.add(t); else open.delete(t); draw(); };
+  customElements.define('n3-fold', class extends HTMLElement {
+    connectedCallback() {
+      if (this.wired) return;
+      this.wired = true;
+      this.addEventListener('click', (e) => { if (e.target.closest('button')) window.n3FoldOpen(this.dataset.thread, !open.has(this.dataset.thread)); });
+    }
+  });
+})();

@@ -1,6 +1,6 @@
 {#- One column of the board, a thread or a document, as the columns actor
     stores it. serve.nu joins the rows into the board. -#}
-{%- from "cards.html" import card %}
+{%- from "cards.html" import card, fold %}
 {#- The thread's own buttons, which the Actions menu works. data-follow
     marks a thread that takes a follow-up, which the menu posts to the
     thread's address (n3 #2825); a moving thread's is queued for the
@@ -33,7 +33,9 @@
 <div class="thread-cards">
 {#- The Shared stack shows its shares alone: its first card only names
     it, and nobody writes in it (n3 #3307). #}
-{%- for c in (t.before or []) + ([] if t.request.shared else [t.request]) + t.responses %}{{ card(c) }}{% endfor %}
+{#- A folded thread draws its fold, then its latest turn (n3 #6731). #}
+{%- if t.fold %}{{ fold(t.fold) }}{% for c in t.shown %}{{ card(c) }}{% endfor %}
+{%- else %}{% for c in (t.before or []) + ([] if t.request.shared else [t.request]) + t.responses %}{{ card(c) }}{% endfor %}{% endif %}
 {%- if not t.request.shared %}{{ thread_acts(t) }}{% endif %}</div><div class="menu-slot" id="ms-{{ t.request.id }}" data-ignore-morph></div></section>
 {%- endif %}
 {%- endmacro %}

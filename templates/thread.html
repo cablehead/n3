@@ -1,9 +1,11 @@
 {#- One thread or document alone on a page, as a phone shows it (n3 #2475,
     #4162). Rendered with title, label (#N, or document #sN), cards, attrs
-    (the page's own, on main) and foot. -#}
-{%- from "cards.html" import card %}
+    (the page's own, on main) and foot, and a folded thread's fold, drawn
+    before its cards (n3 #6731). -#}
+{%- from "cards.html" import card, fold %}
 <main class="thread lone-thread" id="thread" {{ attrs | safe }}>
 <h1 class="lone-title">{{ title }} <span>{{ label }}</span></h1>
+{%- if folded %}{{ fold(folded) }}{% endif %}
 {%- for c in cards %}{{ card(c) }}{% endfor %}
 {{- foot | default("") | safe }}
 </main>

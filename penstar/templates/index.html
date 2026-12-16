@@ -95,6 +95,8 @@
      of the page (--card), which the page works out as it's sized, so a name
      of two lines keeps the last row on it. */
   #doc .overview { break-after: column; }
+  /* A folded thread's first page is its fold (n3 #6731). */
+  #doc .fold { break-after: column; }
   #doc .overview h1 { margin: 0 0 12px; font: 700 28px/1.2 Georgia, serif; }
   #doc .overview ol { list-style: none; margin: 0 -6px; padding: 0; font-size: 0; orphans: 1; widows: 1; }
   #doc .overview li { display: inline-block; vertical-align: top; box-sizing: border-box; width: 50%; padding: 6px; break-inside: avoid; }
@@ -327,7 +329,7 @@
 {% else %}
 {% if read %}
 <main id="pages" data-kind="{{ read.kind }}" data-id="{{ read.id }}" data-name="{{ read.name }}">
-  <article id="doc">{% if read.kind == "stack" %}<nav class="overview" aria-label="its clips"><h1>{{ read.name }}</h1><ol>{% for c in sections %}<li><a href="#c-{{ c.id }}" data-clip="{{ c.id }}"><b>{{ c.gist.head }}</b><span>{{ c.gist.words }}</span><small></small></a></li>{% endfor %}</ol></nav>{% endif %}{% for c in sections %}<section class="clip" id="c-{{ c.id }}"{% if c.v %} data-v="{{ c.v }}"{% endif %}>{% if c.label %}<p class="who">{{ c.label }}</p>{% endif %}{{ c.html | safe }}</section>{% endfor %}<span class="end"></span></article>
+  <article id="doc">{% if read.kind == "stack" %}<nav class="overview" aria-label="its clips"><h1>{{ read.name }}</h1><ol>{% for c in sections %}<li><a href="#c-{{ c.id }}" data-clip="{{ c.id }}"><b>{{ c.gist.head }}</b><span>{{ c.gist.words }}</span><small></small></a></li>{% endfor %}</ol></nav>{% endif %}{% if fold %}<section class="fold" id="c-fold"><p class="who">Turns 1 to {{ fold.turns }}, folded from {{ fold.cards }} cards. <a href="/{{ read.id }}?all=1">Show the {{ fold.cards }} cards</a></p>{{ fold.html | safe }}</section>{% endif %}{% for c in sections %}<section class="clip" id="c-{{ c.id }}"{% if c.v %} data-v="{{ c.v }}"{% endif %}>{% if c.label %}<p class="who">{{ c.label }}</p>{% endif %}{{ c.html | safe }}</section>{% endfor %}<span class="end"></span></article>
 </main>
 {% else %}
 <main id="pages" class="list" data-kind="list">

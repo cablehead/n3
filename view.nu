@@ -257,14 +257,34 @@ export def threads [--all, --only: list<string>]: record -> list {
     # front when you answer, as with a follow-up (n3 #1482).
     let answered = $t.responses | where {|c| ($c.choices | is-not-empty) and $c.answer != "" } | get -o answered_at | compact | each {|a| ms-of $a }
     let ms = [(ms-of $latest.at)] | append $answered | math max
+    let views = {|cs| $cs | each {|c| let v = card-view $c $edit; if ($c.choices | is-not-empty) and $c.answer != "" { [$v (answer-view $c)] } else { [$v] } } | flatten }
+    let request = card-view $t.request $edit | merge ($fork | reject before)
+    let before = $fork.before | each {|c| if $c.kind? == null { clip-card $c } else { card-view $c } }
     {
-      request: (card-view $t.request $edit | merge ($fork | reject before)) responses: ($t.responses | each {|c| let v = card-view $c $edit; if ($c.choices | is-not-empty) and $c.answer != "" { [$v (answer-view $c)] } else { [$v] } } | flatten)
-      before: ($fork.before | each {|c| if $c.kind? == null { clip-card $c } else { card-view $c } })
+      request: $request responses: (do $views $t.responses)
+      before: $before
+      fold: (fold-view $b $t $request $before $edit)
+      shown: (if $t.fold == null { [] } else { do $views $t.shown })
       lane: $t.lane asleep: $t.asleep asleep_ask: ($t.asleep and $t.ask_lane == needs) class: "" class_line: "" stacks: (fold stacks-of $b $t.request) stack: (fold stacks-of $b $t.request | str join " ")
       stack_links: (fold stacks-of $b $t.request | each {|k| let n = $k | str substring 1..; {id: $n name: ($b.stacks | get -o $n | get -o name | default $k)} })
       since_ms: $ms
     }
   }
+}
+
+# A folded thread's fold (n3 #6731), as its column draws it above the
+# latest turn: its document's clips, each edited in place, and the cards it
+# folded, every one as it was sent, which its head shows in their place. A
+# thread not folded has none.
+def fold-view [b: record, t: record, request: record, before: list, edit: any]: nothing -> any {
+  if $t.fold == null { return null }
+  let s = $b.stacks | get -o ($t.fold.stack | into string)
+  let upto = $t.fold.upto
+  let clips = if $s == null { [] } else { $s.clips | each {|i| $b | fold item $i } | compact | where {|c| $c.kind? == null } | each {|c| clip-card $c | merge {noun: fold page: "" page_href: "" page_label: "" no_fork: true} } }
+  let cs = $t.responses | where id <= $upto
+  let history = $cs | each {|c| let v = card-view $c $edit; if ($c.choices | is-not-empty) and $c.answer != "" { [$v (answer-view $c)] } else { [$v] } } | flatten
+  let turns = fold turns $t.request $t.responses | where at <= $upto | length
+  {task: ($t.request.id | into string) stack: $t.fold.stack name: ($s.name? | default "") turns: $turns cards: (($cs | length) + 1) clips: $clips history: ($before | append $request | append $history)}
 }
 
 def clip-card [c: record]: nothing -> record {
