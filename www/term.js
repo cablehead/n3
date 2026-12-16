@@ -1,14 +1,18 @@
-// The drop-down terminal (n3 #5693): Ctrl and the backquote slide it down
-// over the top of the board, and slide it away. The terminal is the board
-// server's (terminal.nu): this page holds only the rows it shows.
+// The board's terminals (terminal.nu): the drop-down, the person's own,
+// which Ctrl and the backquote slide down over the top of the board and away
+// (n3 #5693), and the engine's, the board's last column and the iPhone's
+// /engine page (n3 #6918). Each is the board server's: this page holds only
+// the rows it shows.
 //
 // <n3-term src="/term"> is ghostty-term from nu_plugin_ghostty, made a plain
-// custom element. It opens no stream: the page's own stream sends a tick each
-// time the program writes, while the drop-down shows, as the termtick signal,
-// and the page hands it to tick(). It asks for the rows in view and a
-// screenful either side by GET {src}/win, and posts keys, text, pastes, its
-// size and focus as NDJSON frames to POST {src}/input. Without src it draws
-// the rows it holds and does nothing else, as on /design.
+// custom element; the engine's is <n3-term src="/term/engine">. It opens no
+// stream: the page's own stream sends a tick each time the program writes,
+// while the page shows that terminal, as the termtick signal for the
+// drop-down and engtick for the engine's, and the page hands it to tick(). It
+// asks for the rows in view and a screenful either side by GET {src}/win, and
+// posts keys, text, pastes, its size and focus as NDJSON frames to POST
+// {src}/input. Without src it draws the rows it holds and does nothing else,
+// as on /design.
 
 // A key as the plugin takes it: the physical key, the character it made, and
 // the modifiers (1 shift, 2 alt, 4 ctrl, 8 meta).
@@ -48,6 +52,26 @@ document.addEventListener('copy', (ev) => {
   ev.clipboardData?.setData('text/plain', trimmed);
   ev.preventDefault();
 });
+
+// What the page shows of the board's terminals, for its stream: the handle
+// of each it shows, or '' for none, posted to POST /term/shows/<view> when
+// that changes, and again each time the page's stream opens, as a new stream
+// knows nothing yet. The stream sends the ticks of those it names
+// (terminal.nu ticks). The board's page and the iPhone's each name their view
+// in data-view.
+const shows = (() => {
+  let sent = '', seq = 0;
+  const now = () => ({term: document.querySelector('#term-drop.open n3-term')?.getAttribute('term') || '', eng: window.n3EngShown?.() || ''});
+  const tell = (again) => {
+    const v = document.querySelector('[data-view]')?.dataset.view, m = JSON.stringify(now());
+    if (!v || (m === sent && again !== true)) return;
+    sent = m;
+    fetch(`/term/shows/${v}`, {method: 'POST', body: JSON.stringify({...now(), seq: ++seq})}).catch(() => {});
+  };
+  const opened = window.n3OnOpen;
+  window.n3OnOpen = () => { opened?.(); tell(true); };
+  return tell;
+})();
 
 class N3Term extends HTMLElement {
   connectedCallback() {
@@ -152,14 +176,15 @@ class N3Term extends HTMLElement {
     };
 
     // The program ended: its last screen stays, to read and copy, and keys
-    // go nowhere. The next opening of the drop-down starts a new one.
+    // go nowhere. The next opening of the drop-down starts a new one, and a
+    // click on the engine's (data-again says how).
     const ended = (code) => {
       if (this.over) return;
       this.over = true;
       this.classList.add('ended');
       const note = document.createElement('p');
       note.className = 'ended-note';
-      note.textContent = `The program ended${code ? `, with exit code ${code}` : ''}. Close the terminal and open it again to start a new one.`;
+      note.textContent = `The program ended${code ? `, with exit code ${code}` : ''}. ${this.dataset.again || 'Close the terminal and open it again to start a new one.'}`;
       this.append(note);
       drawCursor();
     };
@@ -177,11 +202,15 @@ class N3Term extends HTMLElement {
 
     this.park = () => { const sel = getSelection(); if (sel && !sel.isCollapsed) return; ta.focus({preventScroll: true}); };
     this.addEventListener('click', this.park);
-    this.addEventListener('focusin', () => { drawCursor(); send({t: 'focus', on: true}); });
+    // Focus takes the terminal's size back, from another page that showed it last.
+    this.addEventListener('focusin', () => { drawCursor(); send({t: 'focus', on: true}); fit(); });
     this.addEventListener('focusout', (ev) => { if (!this.contains(ev.relatedTarget)) { drawCursor(); send({t: 'focus', on: false}); } });
     let composing = false;
     ta.addEventListener('compositionstart', () => { composing = true; });
     ta.addEventListener('compositionend', (ev) => { composing = false; const s = ev.data || ta.value; ta.value = ''; if (s) send({t: 'text', s}); });
+    // A key the keydown below doesn't take, as a phone's keyboard sends with
+    // no key named (229), lands in the box: it goes as text.
+    ta.addEventListener('input', () => { if (composing) return; const s = ta.value; ta.value = ''; if (s) send({t: 'text', s: s.replace(/\n/g, '\r')}); });
     this.addEventListener('keydown', (ev) => {
       if (ev.isComposing || ev.keyCode === 229 || composing) return;
       if (ev.ctrlKey && !ev.altKey && !ev.metaKey && ev.key === 'c' && getSelection().toString()) {
@@ -205,13 +234,15 @@ class N3Term extends HTMLElement {
     }, {passive: true});
 
     // The terminal takes the size of the box, in whole rows and columns. The
-    // page that shows it last sets its size, as every page shows the same one.
+    // page that shows it last sets its size, as every page shows the same one:
+    // a fit that finds the terminal at another page's size takes it back.
     let lastFit = null;
     const fit = this.fit = (again) => {
       if (!this.clientWidth || !this.clientHeight || !measure()) return;
       const cols = Math.max(20, Math.floor(box.clientWidth / cell.w)), rows = Math.max(5, Math.floor(this.clientHeight / cell.h));
       box.style.height = rows * cell.h + 'px';
-      if (again || lastFit?.cols !== cols || lastFit?.rows !== rows) { lastFit = {cols, rows}; send({t: 'resize', cols, rows}); }
+      const other = (st.cols && st.cols !== cols) || (st.rows && st.rows !== rows);
+      if (again || other || lastFit?.cols !== cols || lastFit?.rows !== rows) { lastFit = {cols, rows}; send({t: 'resize', cols, rows}); }
       place(null);
       fetchWindow(true);
     };
@@ -237,7 +268,6 @@ customElements.define('n3-term', N3Term);
   const open = async () => {
     back = document.activeElement;
     drop.classList.add('open');
-    window.n3Tell?.();
     try {
       const r = await (await fetch('/term/open', {method: 'POST'})).json();
       if (!document.getElementById('term-palette')) document.head.insertAdjacentHTML('beforeend', r.palette.replace('<style', '<style id="term-palette"'));
@@ -245,13 +275,14 @@ customElements.define('n3-term', N3Term);
       if (r.fresh || !term()) { term()?.remove(); const t = document.createElement('n3-term'); t.setAttribute('src', '/term'); drop.append(t); }
       term().setAttribute('term', r.term);
     } catch {}
+    shows();
     if (!drop.classList.contains('open')) return;
     term()?.fit?.(true);
     term()?.park?.();
   };
   const close = () => {
     drop.classList.remove('open');
-    window.n3Tell?.();
+    shows();
     if (drop.contains(document.activeElement)) document.activeElement.blur();
     if (back?.isConnected && back !== document.body) back.focus({preventScroll: true});
   };
@@ -267,3 +298,72 @@ customElements.define('n3-term', N3Term);
     try { const t = JSON.parse(s), el = term(); if (el && String(t.term) === el.getAttribute('term')) el.tick(t); } catch {}
   };
 })();
+
+// The engine's terminal (n3 #6918): <n3-engine>, the board's last column, at
+// the right end of the row, and the iPhone's /engine page. It opens as it
+// comes into view, which starts its program when none runs, and opens again
+// each time it comes back, so the page that shows it last sets its size.
+// While it shows, the page's report names it (shows), and the page's stream
+// sends its ticks as the engtick signal. A click or a tap types into it, and
+// once its program ended starts a new one. Without its .engine-term box it
+// does nothing, as on /design.
+class N3Engine extends HTMLElement {
+  connectedCallback() {
+    const box = this.querySelector('.engine-term');
+    if (!box || this.io || box.querySelector('n3-term:not([src])')) return;
+    const term = () => box.querySelector('n3-term'), board = !!document.getElementById('niri');
+    let shown = false;
+    window.n3EngShown = () => (shown && !document.hidden && term()?.getAttribute('term')) || '';
+    const open = async () => {
+      try {
+        const r = await (await fetch('/term/engine/open', {method: 'POST'})).json();
+        if (!document.getElementById('term-palette')) document.head.insertAdjacentHTML('beforeend', r.palette.replace('<style', '<style id="term-palette"'));
+        // a new program is a new terminal: the rows of the one that ended go
+        if (r.fresh || !term()) {
+          term()?.remove();
+          const t = document.createElement('n3-term');
+          t.setAttribute('src', '/term/engine');
+          t.dataset.again = `${board ? 'Click' : 'Tap'} here to start a new one.`;
+          box.append(t);
+        }
+        term().setAttribute('term', r.term);
+      } catch {}
+      term()?.fit?.();
+      shows();
+    };
+    // A slide along the row that brings it into view opens it once the row
+    // stops: its work mid-slide held the footer back from the column it
+    // follows (footer.here).
+    const still = (f) => {
+      const row = this.closest('#niri-cols');
+      if (!row) return f();
+      let t = 0;
+      const go = () => { row.removeEventListener('scroll', wait); f(); };
+      const wait = () => { clearTimeout(t); t = setTimeout(go, 150); };
+      row.addEventListener('scroll', wait, {passive: true});
+      wait();
+    };
+    this.io = new IntersectionObserver(([e]) => {
+      const was = shown;
+      shown = e.isIntersecting;
+      if (shown && !was) still(() => { if (shown) open(); }); else shows();
+    });
+    this.io.observe(this);
+    this.seen = () => { if (shown && !document.hidden) open(); else shows(); };
+    document.addEventListener('visibilitychange', this.seen);
+    this.addEventListener('click', () => { if (term()?.over) open(); });
+    window.n3EngTick = (s) => {
+      if (!s) return;
+      try { const t = JSON.parse(s), el = term(); if (el && String(t.term) === el.getAttribute('term')) el.tick(t); } catch {}
+    };
+    if (board) return;
+    // The iPhone's page fills the screen above the keyboard while it shows,
+    // so the program's last rows stay in sight.
+    const vv = window.visualViewport;
+    const above = () => { document.documentElement.style.setProperty('--vvh', `${vv.height}px`); scrollTo(0, 0); };
+    if (vv) { vv.addEventListener('resize', above); above(); }
+  }
+
+  disconnectedCallback() { this.io?.disconnect(); this.io = null; document.removeEventListener('visibilitychange', this.seen); }
+}
+customElements.define('n3-engine', N3Engine);

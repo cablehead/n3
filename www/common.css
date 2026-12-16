@@ -449,3 +449,24 @@ figure.chess .moves button[data-noted] { text-decoration: underline dotted; text
 .conn[data-state="slow"] .word { color: var(--warn-8); font-weight: 600; }
 .conn[data-state="down"] { background: var(--error-7); color: var(--error-7-on); font-weight: 600; }
 .conn[data-state="down"] .dot { background: currentColor; }
+
+/* A terminal of the board's (www/term.js): the drop-down, the engine's
+   column, and the iPhone's /engine page. The system's own monospace, not
+   --font-mono: that leads with Inconsolata, which the board loads without its
+   box-drawing glyphs, and nu's tables came apart in it. The font's own line
+   height leaves no seam between rows. */
+n3-term { display: block; position: relative; block-size: 100%; overflow: hidden; font-family: ui-monospace, Menlo, monospace; font-size: var(--font-size--1); line-height: normal; }
+n3-term .scroll { position: relative; block-size: 100%; overflow: hidden auto; overflow-anchor: none; }
+n3-term .win { position: absolute; inset: 0 0 auto; }
+n3-term .win a[href] { color: inherit; }
+n3-term .cursor { position: absolute; background: var(--vt-palette-7); opacity: var(--anim-opacity-muted); pointer-events: none; }
+n3-term .compose { position: absolute; inset: 0 auto auto 0; inline-size: 0; block-size: 0; padding: 0; border: 0; opacity: 0; resize: none; }
+n3-term.ended .win { opacity: var(--anim-opacity-muted); }
+n3-term .ended-note { position: absolute; inset: auto 0 0; margin: 0; padding: var(--size--2) var(--size--1); font-family: var(--font-sans); background: var(--neutral-12); color: var(--neutral-12-on); }
+/* The engine's terminal (n3 #6918): its name over its rows, in the
+   terminal's own dark, the colours its rows name, which the page gets the
+   first time it opens it. As the board's last column and as the iPhone's
+   page, it fills the box it is given. */
+.engine-col { display: flex; flex-direction: column; min-block-size: 0; }
+.engine-col > .stack-head { margin: 0 0 var(--size--2); }
+.engine-col > .engine-term { flex: 1; min-block-size: 0; padding: var(--size--2) var(--size--1); border-radius: var(--border-radius-2); background: var(--vt-palette-0); color: var(--vt-palette-7); cursor: text; }

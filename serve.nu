@@ -26,8 +26,10 @@ let experiment_tpl = .mj compile ($TPL | path join experiment.html)
 let tabs_tpl = .mj compile ($TPL | path join tabs.html)
 let design_tpl = .mj compile ($TPL | path join design.html)
 let diff_tpl = .mj compile ($TPL | path join stack_diff.html)
-# The drop-down terminal, when http-nu loaded nu_plugin_ghostty (terminal.nu).
+# The board's terminals, when http-nu loaded nu_plugin_ghostty (terminal.nu).
 let TERM_ON = terminal on
+# The engine's terminal, the board's last column (n3 #6918).
+let ENGINE_COL = if $TERM_ON { terminal column } else { "" }
 if $TERM_ON { terminal follow }
 
 # Each actor is registered with the store only when its script has changed.
@@ -75,7 +77,7 @@ def text-diff [a: string, b: string]: nothing -> string {
 # It goes in their addresses, so a browser fetches them again after a change.
 # /sse sends the stylesheet links too, so an open page takes up a new
 # stylesheet when it reconnects (n3 #1454).
-let CSS_REV = [common.css web.css ios.css send-files.js conn.js cards.js sleep.js chess.js ink-crop.js] | each {|f| open --raw ($DIR | path join www $f) } | str join | hash md5 | str substring 0..<8
+let CSS_REV = [common.css web.css ios.css send-files.js conn.js cards.js sleep.js chess.js ink-crop.js term.js] | each {|f| open --raw ($DIR | path join www $f) } | str join | hash md5 | str substring 0..<8
 def css-link []: nothing -> string { $'<link id="common-css" rel="stylesheet" href="/static/common.css?v=($CSS_REV)"><link id="web-css" rel="stylesheet" href="/static/web.css?v=($CSS_REV)">' }
 let BOOT = random chars --length 8
 def filter-of [q: any]: nothing -> list {
@@ -127,7 +129,9 @@ def board-rows [f: list, --table: string = "n3_cols"]: nothing -> record {
     extra: (do $q $"SELECT * FROM ($table) WHERE id IN \('brand', 'titles'\)" [] | each $parse)
   }
 }
-def board-view [r: record, --around: any]: nothing -> record {
+# tail goes at the end of the row: the engine's column (terminal.nu), which
+# the page lays out after every other column (web.css).
+def board-view [r: record, --around: any, --tail: string = ""]: nothing -> record {
   let cs = $r.shown
   let near = if $around == null { null } else { near ($cs | get id) $around.focus $around.wide ($around.was? | default []) }
   let full = $cs
@@ -140,7 +144,7 @@ def board-view [r: record, --around: any]: nothing -> record {
     rows: $cs full: $full near: $near
     counts: (view counts $r.lanes)
     # No rows at all means the columns actor is still reading the store after a start.
-    cols: (if $r.empty { '<div id="niri-cols"><p class="sv-help" id="starting">Reading the board.</p></div>' } else if ($cs | is-empty) { '<div id="niri-cols"><p class="sv-help">No open threads.</p></div>' } else { $"<div id=\"niri-cols\">($cs | get html | str join "\n")</div>" })
+    cols: (if $r.empty { '<div id="niri-cols"><p class="sv-help" id="starting">Reading the board.</p></div>' } else if ($cs | is-empty) { $'<div id="niri-cols"><p class="sv-help">No open threads.</p>($tail)</div>' } else { $"<div id=\"niri-cols\">($cs | get html | str join "\n")($tail)</div>" })
     tabs: ({tabs: $tabs focus: ($r.f | where {|x| not $x.not and $x.tag =~ '^s?\d+$' } | get 0?.tag | default '')} | .mj render $tabs_tpl)
   }
 }
@@ -151,11 +155,11 @@ def live-rows []: nothing -> list {
 }
 # A made-up board, as /design draws, is put in a table of its own and read
 # the same way, then the table is dropped.
-def cols [b: record, f: list, --around: any]: nothing -> record {
+def cols [b: record, f: list, --around: any, --tail: string = ""]: nothing -> record {
   let t = $"n3_cols_(random chars --length 12 | str downcase)"
   stor create --table-name $t --columns {id: str kind: str ms: int tags: str html: str meta: str} | ignore
   for r in (columns rows $b $column_tpl $doc_card_tpl | append (columns titles-row $b)) { stor insert --table-name $t --data-record ($r | update tags { to json -r } | update meta { to json -r }) | ignore }
-  let v = board-view (board-rows $f --table $t) --around $around
+  let v = board-view (board-rows $f --table $t) --around $around --tail $tail
   stor open | query db $"DROP TABLE ($t)" | ignore
   $v
 }
@@ -195,7 +199,7 @@ def design-page [b: record, slug: string, --bare]: nothing -> string {
     design stories $slug | enumerate | each {|e|
       if ($e.item.html? != null) { {label: $e.item.label html: $e.item.html} } else if ($e.item.diff? != null) { {label: $e.item.label html: (diff-html $e.item.diff.a $e.item.diff.b)} } else {
         let d = design board (900000 + ($e.index + 1) * 1000) (do $e.item.frames (900000 + ($e.index + 1) * 1000))
-        let v = cols $d (if $e.item.focus? == null { [] } else { filter-of (do $e.item.focus (900000 + ($e.index + 1) * 1000)) }) --around (if $e.item.around? == null { null } else { {focus: (do $e.item.around (900000 + ($e.index + 1) * 1000)) wide: []} })
+        let v = cols $d (if $e.item.focus? == null { [] } else { filter-of (do $e.item.focus (900000 + ($e.index + 1) * 1000)) }) --around (if $e.item.around? == null { null } else { {focus: (do $e.item.around (900000 + ($e.index + 1) * 1000)) wide: []} }) --tail ($e.item.tail? | default "")
         let cols = if ($e.item.pick? | default "") == "head" { $v.cols | str replace -r 'class="((?:[^"]* )?niri-col)([ "])' 'class="$1 here$2' | str replace 'class="stack-head"' 'class="stack-head picked"' } else { $v.cols }
         # A Penstar story with `ink` stands in for Pai Sho, which offers Fast
         # ink, on or off (n3 #5849).
@@ -236,8 +240,9 @@ def page [fq: any = null, path: string = "/"]: nothing -> string {
   let f = filter-of $fq
   let r = board-rows $f
   let at = focus-of $path
-  let v = board-view $r --around {focus: $at wide: []}
-  # The id of this page's stream, which its focus reports name (POST /view/<id>).
+  let v = board-view $r --around {focus: $at wide: []} --tail $ENGINE_COL
+  # The id of this page's stream, which its focus reports name (POST /view/<id>),
+  # and its reports of the terminals it shows (POST /term/shows/<id>).
   let vid = random int 100000000..999999999
   let brand = $r.extra | where kind == brand | get 0? | default {html: "" meta: {}}
   let name = $brand.meta.name? | default "n3"
@@ -282,6 +287,8 @@ def form-parts [body: binary, ctype: string]: nothing -> list {
   } | compact
 }
 def ua-of [req: record]: nothing -> string { $req.headers | get -o user-agent | default "" }
+# Which of the board's terminals a /term address names (terminal.nu).
+def term-of [req: record]: nothing -> string { if ($req.path | str starts-with "/term/engine/") { "engine" } else { "drop" } }
 
 # Recent… (n3 #2873) lists the changes made on the board's pages, newest
 # first, each with an undo. A page's change is a frame whose user agent is a
@@ -458,7 +465,7 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
       let vid = $req.query | get -o v | default "" | into string
       let first = board-rows (filter-of $fk)
       let at = $req.query | get -o at | default "" | into string
-      let v = board-view $first --around {focus: $at wide: []}
+      let v = board-view $first --around {focus: $at wide: []} --tail $ENGINE_COL
       # The chips go first: they hold the filter the page's keys read (F,
       # Esc, Shift-click on a tab), so a key pressed as the columns change
       # already reads the new filter. WebKit can hold the end of a burst for
@@ -479,7 +486,7 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
           let st = $st | merge {focus: $ev.view.focus wide: $ev.view.wide seq: $ev.view.seq}
           if $ev.view.f? != null and $ev.view.f != $st.fk {
             let rows = board-rows (filter-of $ev.view.f)
-            let v = board-view $rows --around {focus: $st.focus wide: $st.wide}
+            let v = board-view $rows --around {focus: $st.focus wide: $st.wide} --tail $ENGINE_COL
             return {out: (do $whole $v $rows $ev.view.f) next: ($st | merge {fk: $ev.view.f order: ($v.rows | get id) full: $v.full near: $v.near})}
           }
           let ids = $st.full | get id
@@ -489,7 +496,7 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
           return {out: (patches $rows $ids $moved) next: ($st | update near $near)}
         }
         let rows = board-rows (filter-of $st.fk)
-        let v = board-view $rows --around {focus: $st.focus wide: $st.wide was: $st.order}
+        let v = board-view $rows --around {focus: $st.focus wide: $st.wide was: $st.order} --tail $ENGINE_COL
         let order = $v.rows | get id
         let moved = $v.near | where $it not-in $st.near | append ($st.near | where {|x| $x not-in $v.near and $x in $order })
         let ids = $ev.cols.ids? | default [] | append $moved | uniq
@@ -514,22 +521,31 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
     # f is the filter as the page's address has it, null for the usual one.
     ["POST" "/view/:id"] => {
       let m = $raw | from json
-      {v: ($req.path | parse -r '/(?<id>\d+)$' | get 0.id) focus: ($m.focus? | default "" | into string) wide: ($m.wide? | default [] | each { into string }) seq: ($m.seq? | default 0 | into int) f: (if "f" in ($m | columns) { filter-key $m.f } else { null }) term: ($m.term? | default false)} | .bus pub "n3.view"
+      {v: ($req.path | parse -r '/(?<id>\d+)$' | get 0.id) focus: ($m.focus? | default "" | into string) wide: ($m.wide? | default [] | each { into string }) seq: ($m.seq? | default 0 | into int) f: (if "f" in ($m | columns) { filter-key $m.f } else { null })} | .bus pub "n3.view"
       ok
     }
-    # The drop-down terminal (terminal.nu, n3 #5693): opening it starts its
-    # program when none runs; the page asks for its rows and posts its keys.
-    ["POST" "/term/open"] => {
+    # The board's terminals (terminal.nu): /term is the drop-down's, the
+    # person's own (n3 #5693), and /term/engine the engine's, the board's
+    # last column (n3 #6918). Opening one starts its program when none runs;
+    # the page asks for its rows and posts its keys.
+    ["POST" "/term/open"] | ["POST" "/term/engine/open"] => {
       if not $TERM_ON { return ("No terminal on this board" | metadata set { merge {'http.response': {status: 404}} }) }
-      terminal start | to json -r | metadata set { merge {'http.response': {headers: {content-type: "application/json"}}} }
+      terminal start (term-of $req) | to json -r | metadata set { merge {'http.response': {headers: {content-type: "application/json"}}} }
     }
-    ["GET" "/term/win"] => {
-      let w = if $TERM_ON { terminal window $req.query } else { null }
+    # What page v shows of the terminals, as each one's handle, or "" where
+    # it shows none: its stream sends the ticks of those (terminal.nu ticks).
+    ["POST" "/term/shows/:id"] => {
+      let m = $raw | from json
+      {v: ($req.path | parse -r '/(?<id>\d+)$' | get 0.id) term: ($m.term? | default "" | into string) eng: ($m.eng? | default "" | into string) seq: ($m.seq? | default 0 | into int)} | .bus pub "n3.termview"
+      ok
+    }
+    ["GET" "/term/win"] | ["GET" "/term/engine/win"] => {
+      let w = if $TERM_ON { terminal window (term-of $req) $req.query } else { null }
       if $w == null { return ("No terminal" | metadata set { merge {'http.response': {status: 404}} }) }
       $w | to json -r | metadata set { merge {'http.response': {headers: {content-type: "application/json" cache-control: "no-store"}}} }
     }
-    ["POST" "/term/input"] => {
-      if $TERM_ON { terminal input ($raw | into string) | ignore }
+    ["POST" "/term/input"] | ["POST" "/term/engine/input"] => {
+      if $TERM_ON { terminal input (term-of $req) ($raw | into string) | ignore }
       ok
     }
     ["POST" "/proofread"] => {
@@ -564,7 +580,7 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
       null | metadata set { merge {'http.response': {status: 204}} }
     }
     ["GET" "/penstar/sse"] => { penstar live ($req.query | get -o at | default "/") ($req.query | get -o after | default "") }
-    ["GET" "/iphone/sse"] => { iphone live ($req.query | get -o at | default "") $BOOT }
+    ["GET" "/iphone/sse"] => { iphone live ($req.query | get -o at | default "") $BOOT ($req.query | get -o v | default "") }
     ["GET" "/iphone/search"] => { iphone found $req {|q| search find $q } }
     # The Penstar's test of a stream: a count, once a second.
     ["GET" "/count/sse"] => {

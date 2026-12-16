@@ -6,7 +6,7 @@
 #   engine stop           stop what engine start started
 #   engine reload         stop, then start: loads an edit to serve.nu
 #   engine lacks          what the board uses that this machine lacks, and how to get each
-#   engine relaunch <cmd> start the engine again in the board's terminal, which outlives a reload
+#   engine relaunch <cmd> start the engine again in its own terminal, the board's last column, which outlives a reload
 #   engine wait           the next request, follow-up or answer, with its thread
 #   engine thread <id>    a card's thread and the reminder, before writing a card
 #   engine inflight       every thread not cleared whose last card is in flight
@@ -144,15 +144,16 @@ export def start [] {
 
 export def reload [] { stop; start }
 
-# Starts the engine again in the board's terminal, so it outlives the
-# terminal it was started in, and every reload of the board (README, Getting
-# started; n3 #5764). It types `cd <this folder>; <command>` into the
-# terminal the board's drop-down shows, opening one if none is open, as the
-# page does (terminal.nu), and returns once the command runs there. It
-# refuses where nu-plugin-server doesn't hold the board's terminal, as an
-# engine in it would end at the next reload, and where something already
-# runs in the terminal, which would take the keys. Run from the board's
-# terminal, it says the engine is there already, and types nothing.
+# Starts the engine again in the engine's terminal, the board's last column,
+# so it outlives the terminal it was started in, and every reload of the
+# board (README, Getting started; n3 #5764, #6918). It types `cd <this
+# folder>; <command>` into that terminal, opening one if none is open, as the
+# page does (terminal.nu), and returns once the command runs there. The
+# drop-down's terminal is the person's, and it types nothing there. It
+# refuses where nu-plugin-server doesn't hold the board's terminals, as an
+# engine in one would end at the next reload, and where something already
+# runs in the engine's terminal, which would take the keys. Run from the
+# engine's terminal, it says the engine is there already, and types nothing.
 export def --wrapped relaunch [
   ...command  # the command that starts the engine, as the person typed it, its flags too
 ] {
@@ -160,33 +161,39 @@ export def --wrapped relaunch [
   let s = settings
   if ($command | is-empty) { error make --unspanned {msg: "engine relaunch <command>: give the command that starts the engine"} }
   if ($s.ghostty | is-empty) or ($s.plugin_server | is-empty) {
-    error make --unspanned {msg: "engine relaunch needs nu_plugin_ghostty and nu-plugin-server: without them the board's terminal, and an engine in it, end at the next reload. engine lacks says how to get each."}
+    error make --unspanned {msg: "engine relaunch needs nu_plugin_ghostty and nu-plugin-server: without them the engine's terminal, and an engine in it, end at the next reload. engine lacks says how to get each."}
   }
   if not (answering $s) { error make --unspanned {msg: $"no board answers on ($s.url): run engine start first"} }
   let pidfile = $s.local | path join terminal.sock.pid
   let server = if ($pidfile | path exists) { open --raw $pidfile | str trim | into int } else { 0 }
   if $server == 0 or not (command-of $server | default '' | str ends-with ' --serve') {
-    error make --unspanned {msg: "the board loaded its terminal without nu-plugin-server, so an engine in it would end at the next reload: run engine reload, then engine relaunch again"}
+    error make --unspanned {msg: "the board loaded its terminals without nu-plugin-server, so an engine in one would end at the next reload: run engine reload, then engine relaunch again"}
   }
-  # an engine already in the board's terminal has nothing to move
-  if (under $server | where pid == $nu.pid | is-not-empty) { print "the engine already runs in the board's terminal"; return }
+  # the engine's terminal runs its shell under one named n3-engine
+  # (terminal.nu start), the drop-down's doesn't
+  let shell = {|| under $server | where args =~ ' n3-engine$' | get 0?.pid }
+  # an engine already in the engine's terminal has nothing to move
+  let sh = do $shell
+  if $sh != null and (under $sh | where pid == $nu.pid | is-not-empty) { print "the engine already runs in the engine's terminal"; return }
   let line = $"cd ($s.here | shell-word); ($command | each { shell-word } | str join ' ')"
-  let opened = try { http post --insecure --content-type application/json $"($s.url)/term/open" {} } catch {
+  let opened = try { http post --insecure --content-type application/json $"($s.url)/term/engine/open" {} } catch {
     error make --unspanned {msg: "the board has no terminal: it didn't load nu_plugin_ghostty. Run engine reload, then engine relaunch again."}
   }
-  # depth 1 is the plugin, 2 each terminal's shell, 3 and on what they run;
-  # nu starts the plugins its config names, which take no keys
-  let running = {|| under $server | where depth > 2 and args !~ 'nu_plugin_' }
+  let sh = do $shell
+  if $sh == null { error make --unspanned {msg: "the board opened the engine's terminal, but its shell isn't under nu-plugin-server: run engine reload, then engine relaunch again"} }
+  # depth 1 is the terminal's shell, 2 and on what it runs; nu starts the
+  # plugins its config names, which take no keys
+  let running = {|| under $sh | where depth > 1 and args !~ 'nu_plugin_' }
   # a new terminal's shell takes keys once it has drawn its prompt
   if $opened.fresh {
     for _ in 1..40 { if (term-text $s | str trim | is-not-empty) { break }; sleep 250ms }
   }
   let before = do $running
   if ($before | is-not-empty) {
-    error make --unspanned {msg: $"the board's terminal is running `($before.0.args)`, which would take the keys: end it there, then engine relaunch again"}
+    error make --unspanned {msg: $"the engine's terminal is running `($before.0.args)`, which would take the keys: end it there, then engine relaunch again"}
   }
   # one frame a line, as the page posts them (terminal.nu input)
-  http post --insecure --content-type text/plain $"($s.url)/term/input" ({t: text, s: $"($line)\r"} | to json -r) | ignore
+  http post --insecure --content-type text/plain $"($s.url)/term/engine/input" ({t: text, s: $"($line)\r"} | to json -r) | ignore
   for _ in 1..60 {
     let now = do $running
     if ($now | is-not-empty) {
@@ -194,13 +201,13 @@ export def --wrapped relaunch [
       sleep 1sec
       let p = do $running | sort-by depth | get 0?
       if $p == null { break }
-      print $"the board's terminal runs `($line)`, as pid ($p.pid)"
+      print $"the engine's terminal runs `($line)`, as pid ($p.pid)"
       print $"its last rows:\n(term-text $s | lines | where {|l| $l | str trim | is-not-empty } | last 8 | str join "\n")"
       return
     }
     sleep 250ms
   }
-  error make --unspanned {msg: $"typed `($line)` into the board's terminal, but nothing runs there; its last rows:\n(term-text $s | lines | where {|l| $l | str trim | is-not-empty } | last 8 | str join "\n")"}
+  error make --unspanned {msg: $"typed `($line)` into the engine's terminal, but nothing runs there; its last rows:\n(term-text $s | lines | where {|l| $l | str trim | is-not-empty } | last 8 | str join "\n")"}
 }
 
 # A word as both nu and sh read it: bare when it is plain, else in single
@@ -228,11 +235,11 @@ def under [root: int]: nothing -> table<pid: int, depth: int, args: string> {
   $found
 }
 
-# The board's terminal's rows as text, the last 60 of them.
+# The engine's terminal's rows as text, the last 60 of them.
 def term-text [s: record]: nothing -> string {
-  let at = try { http get --insecure $"($s.url)/term/win?top=0&h=1" } catch { return "" }
+  let at = try { http get --insecure $"($s.url)/term/engine/win?top=0&h=1" } catch { return "" }
   let top = [0 (($at.total? | default 0) - 60)] | math max
-  let w = try { http get --insecure $"($s.url)/term/win?top=($top)&h=60" } catch { return "" }
+  let w = try { http get --insecure $"($s.url)/term/engine/win?top=($top)&h=60" } catch { return "" }
   # a row a line, its colours as inline elements
   let text = $w.html? | default "" | str replace --all --regex '<[^>]+>' ''
   $text | parse --regex '&#(?<n>\d+);' | get n | uniq
@@ -283,7 +290,7 @@ def list-terminal [s: record] {
   let line = command-of $pid
   if $line == null { return }
   mkdir $dir
-  {pid: $pid, cmd: $line, task: "board", why: "the board's terminal: nu-plugin-server holding nu_plugin_ghostty", started: (date now | date to-timezone UTC | format date "%Y-%m-%dT%H:%M:%SZ")} | to json | save -f $file
+  {pid: $pid, cmd: $line, task: "board", why: "the board's terminals: nu-plugin-server holding nu_plugin_ghostty", started: (date now | date to-timezone UTC | format date "%Y-%m-%dT%H:%M:%SZ")} | to json | save -f $file
 }
 
 export def stop [

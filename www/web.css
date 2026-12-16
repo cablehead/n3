@@ -192,7 +192,7 @@ html.fold {
 .niri-col .card > .choices > .choice { display: list-item; list-style: disc inside; border: 0; background: none; box-shadow: none; padding: 0; pointer-events: none; }
 /* --foot is the room under a column's cards, which the Actions menu reaches
    over as it opens (templates/niri.html). */
-.niri-col { --foot: var(--size-2); z-index: 1; overflow-y: auto; min-height: 0; margin: 0 0 var(--size--1); padding: var(--size--1) var(--size--1) var(--foot); border-radius: 0 0 8px 8px; background: var(--neutral-2); }
+.niri-col, .engine-col { --foot: var(--size-2); z-index: 1; overflow-y: auto; min-height: 0; margin: 0 0 var(--size--1); padding: var(--size--1) var(--size--1) var(--foot); border-radius: 0 0 8px 8px; background: var(--neutral-2); }
 /* A column is narrow, so its replies and follow-ups run its full width (n2
    #12209). */
 .niri-col .card:is(.response, .request.followup) { margin-left: 0; }
@@ -277,14 +277,6 @@ html.fold {
 .term-drop { position: fixed; inset: 0 0 auto; z-index: var(--zindex-drawer); block-size: 50dvh; padding: var(--size--2) var(--size--1); box-sizing: border-box; background: var(--vt-palette-0); color: var(--vt-palette-7); border-radius: 0 0 var(--border-radius-2) var(--border-radius-2); box-shadow: var(--shadow-4); translate: 0 -100%; visibility: hidden; transition: translate var(--anim-duration-base) var(--anim-ease-standard), visibility 0s linear var(--anim-duration-base); }
 .term-drop.open { translate: none; visibility: visible; transition: translate var(--anim-duration-base) var(--anim-ease-standard); }
 @media (prefers-reduced-motion: reduce) { .term-drop, .term-drop.open { transition: none; } }
-/* The system's own monospace, not --font-mono: that leads with Inconsolata,
-   which the board loads without its box-drawing glyphs, and nu's tables
-   came apart in it. The font's own line height leaves no seam between rows. */
-n3-term { display: block; position: relative; block-size: 100%; overflow: hidden; font-family: ui-monospace, Menlo, monospace; font-size: var(--font-size--1); line-height: normal; }
-n3-term .scroll { position: relative; block-size: 100%; overflow: hidden auto; overflow-anchor: none; }
-n3-term .win { position: absolute; inset: 0 0 auto; }
-n3-term .win a[href] { color: inherit; }
-n3-term .cursor { position: absolute; background: var(--vt-palette-7); opacity: var(--anim-opacity-muted); pointer-events: none; }
-n3-term .compose { position: absolute; inset: 0 auto auto 0; inline-size: 0; block-size: 0; padding: 0; border: 0; opacity: 0; resize: none; }
-n3-term.ended .win { opacity: var(--anim-opacity-muted); }
-n3-term .ended-note { position: absolute; inset: auto 0 0; margin: 0; padding: var(--size--2) var(--size--1); font-family: var(--font-sans); background: var(--neutral-12); color: var(--neutral-12-on); }
+/* The engine's terminal, the board's last column (n3 #6918): laid out after
+   every other column, wherever the row's redraws leave it in the page. */
+#niri-cols > .engine-col { order: 1; }

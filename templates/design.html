@@ -40,6 +40,11 @@
   .story .menu-slot { display: contents; }
   /* The drop-down terminal, in its story's place rather than over the page. */
   .story .term-drop { position: relative; }
+  /* The engine's terminal, a row's height in its story, and a phone's on
+     the iPhone. */
+  .story .engine-col { block-size: 20rem; }
+  .story #niri-cols:has(> .engine-col) { --col: min(36rem, calc((100% - var(--size-1)) / 2)); }
+  .phone-frame > .engine-col { block-size: 34rem; }
   /* Each story names its own anchors for the footer, as the board does: the
      column you're on, and the footer under it. */
   .story { anchor-scope: --here, --foot; }

@@ -2728,9 +2728,12 @@ def clip_link(b, port):
     # and its column is in the middle of the window, as far as the row's
     # ends allow, where H and L put one (n3 #4338): bringing the clip into
     # view used to scroll the row too, leaving the column at the window's edge
-    middle = lambda: pg.evaluate(f"""(() => {{ const c = document.getElementById('nc-s{s}'), row = c.parentElement, all = [...row.querySelectorAll('.niri-col:not(.gone)')], gap = parseFloat(getComputedStyle(row).columnGap) || 0;
-      const lo = all[0].offsetLeft - gap, hi = all.at(-1).offsetLeft + all.at(-1).offsetWidth + gap - row.clientWidth;
-      return Math.abs(row.scrollLeft - Math.max(lo, Math.min(hi, c.offsetLeft + (c.offsetWidth - row.clientWidth) / 2))) < 2; }})()""")
+    # The engine's terminal, where the board has one, ends the row, and the
+    # last column goes as far right as keeps it whole (n3 #6918).
+    middle = lambda: pg.evaluate(f"""(() => {{ const c = document.getElementById('nc-s{s}'), row = c.parentElement, all = [...row.querySelectorAll('.niri-col:not(.gone)')], gap = parseFloat(getComputedStyle(row).columnGap) || 0, end = row.querySelector(':scope > .engine-col') || all.at(-1);
+      const lo = all[0].offsetLeft - gap, hi = end.offsetLeft + end.offsetWidth + gap - row.clientWidth;
+      const want = c === all.at(-1) && c !== end ? c.offsetLeft - gap : c.offsetLeft + (c.offsetWidth - row.clientWidth) / 2;
+      return Math.abs(row.scrollLeft - Math.max(lo, Math.min(hi, want))) < 2; }})()""")
     until(middle, "a link to a clip didn't put its document's column in the middle of the window")
     assert pg.evaluate("location.pathname") == f"/{s}/{far}", "the clip isn't the place in the address"
     # the document is closed: the link opens it, at the clip
@@ -3325,14 +3328,16 @@ def row_still(b, port):
     xs = sorted(pg.evaluate("[...window.__xs]"))
     assert xs[0] >= x - 2 and xs[-1] <= x + 2, f"the column being read moved, between {xs[0]} and {xs[-1]}, from {x}"
     # Shift+L goes to the last column and stops it at the window's right
-    # edge, and Shift+H the first at its left (n3 #3690)
+    # edge, and Shift+H the first at its left (n3 #3690). Where the board has
+    # the engine's terminal, after the last column, the terminal stops at the
+    # edge, with the last column whole beside it (n3 #6918).
     here = lambda: pg.evaluate("document.querySelector('.niri-col.here')?.dataset.thread")
     last = lambda: pg.evaluate("[...document.querySelectorAll('#niri-cols > .niri-col:not(.gone)')].at(-1).dataset.thread")
     pg.keyboard.press("Shift+L")
     until(lambda: here() == last(), "Shift+L didn't go to the last column")
-    right = "[Math.round(document.querySelector('.niri-col.here').getBoundingClientRect().right), innerWidth]"
-    try: until(lambda: abs((lambda v: v[0] - (v[1] - gap))(pg.evaluate(right))) <= 2, "", timeout=4)
-    except AssertionError: y, w = pg.evaluate(right); raise AssertionError(f"the last column ends at {y}, not at the window's right edge at {w - gap}")
+    right = "[Math.round((document.getElementById('engine-col') || document.querySelector('.niri-col.here')).getBoundingClientRect().right), innerWidth, Math.round(document.querySelector('.niri-col.here').getBoundingClientRect().left)]"
+    try: until(lambda: abs((lambda v: v[0] - (v[1] - gap))(pg.evaluate(right))) <= 2 and pg.evaluate(right)[2] >= 0, "", timeout=4)
+    except AssertionError: y, w, x0 = pg.evaluate(right); raise AssertionError(f"the row ends at {y}, not at the window's right edge at {w - gap}, or the last column starts off screen, at {x0}")
     pg.keyboard.press("Shift+H")
     until(lambda: here() == str(z), "Shift+H didn't go back to the first column")
     try: until(lambda: abs(pg.evaluate(left) - gap) <= 2, "", timeout=4)
@@ -4338,10 +4343,85 @@ def term_drop(b, port):
 CHECKS["term.drop"] = term_drop
 
 
+def term_engine(b, port):
+    # the engine's own terminal (n3 #6918), on a board that loaded
+    # nu_plugin_ghostty: the row's last column, apart from the drop-down,
+    # which stays the person's (needs: ghostty)
+    ts = [request(port, f"A thread beside the engine's terminal, {i}.") for i in range(3)]
+    pg = page(b, port, f"#col-{ts[-1]}")
+    assert pg.evaluate("!!document.getElementById('engine-col')"), "the board has no column for the engine's terminal: did it load nu_plugin_ghostty (N3_GHOSTTY)?"
+    erows = "document.querySelector('#engine-col n3-term .win')?.innerText || ''"
+    drows = "document.querySelector('#term-drop n3-term .win')?.innerText || ''"
+    box = lambda: pg.evaluate("(() => { const r = document.getElementById('engine-col').getBoundingClientRect(); return {left: r.left, right: r.right, last: Math.max(...[...document.querySelectorAll('.niri-col')].map((c) => c.getBoundingClientRect().right))}; })()")
+    shows = lambda: (lambda r: r["left"] < pg.viewport_size["width"] and r["right"] > 0)(box())
+    # it stands after every thread, and H and L reach it beside the last one
+    pg.keyboard.press("Shift+H"); pg.wait_for_timeout(900)
+    r = box()
+    assert r["left"] >= r["last"], f"the engine's column isn't the row's last: it starts at {r['left']}, and a thread's column ends at {r['last']}"
+    assert not shows(), "the engine's column shows beside the first column, three columns from it"
+    pg.keyboard.press("Shift+L")
+    until(shows, "Shift L to the last column doesn't bring the engine's column into view beside it")
+    # in view, it opens, and what is typed in it comes back on the page's own stream
+    pg.evaluate("() => { const f = window.n3EngTick; window.ticks = 0; window.n3EngTick = (s) => { window.ticks++; f(s); }; }")
+    until(lambda: pg.evaluate("!!document.querySelector('#engine-col n3-term[term]')"), "the engine's column never opened its terminal", timeout=10)
+    until(lambda: "Nushell" in pg.evaluate(erows), "the engine's terminal doesn't show nu's banner", timeout=15)
+    pg.click("#engine-col .engine-term")
+    pg.keyboard.type("expr 2 + 40"); pg.keyboard.press("Enter")
+    until(lambda: re.search(r"^42\s*$", pg.evaluate(erows), re.M), "what was typed in the engine's column didn't reach its terminal, or its answer didn't come back", timeout=10)
+    assert pg.evaluate("window.ticks") > 0, "the engine's rows came back with no tick on the page's stream"
+    # the drop-down is another terminal, the person's
+    pg.keyboard.press("Control+Backquote")
+    until(lambda: "Nushell" in pg.evaluate(drows), "the drop-down doesn't open beside the engine's column", timeout=15)
+    eh, dh = pg.evaluate("document.querySelector('#engine-col n3-term').getAttribute('term')"), pg.evaluate("document.querySelector('#term-drop n3-term').getAttribute('term')")
+    assert eh != dh, f"the drop-down and the engine's column show the same terminal, {eh}"
+    assert not re.search(r"^42\s*$", pg.evaluate(drows), re.M), "what was typed in the engine's column shows in the drop-down"
+    pg.keyboard.type("expr 5 + 5"); pg.keyboard.press("Enter")
+    until(lambda: re.search(r"^10\s*$", pg.evaluate(drows), re.M), "what was typed in the drop-down didn't reach it", timeout=10)
+    assert not re.search(r"^10\s*$", pg.evaluate(erows), re.M), "what was typed in the drop-down shows in the engine's column"
+    pg.keyboard.press("Control+Backquote")
+    # closed, the drop-down gives the focus back to the engine's terminal,
+    # which takes the keys: a click on a thread's column gives them to the board
+    assert pg.evaluate("!!document.activeElement.closest('#engine-col')"), "closing the drop-down didn't give the focus back to the engine's terminal"
+    pg.click(".niri-col.here .stack-head")
+    # out of view, the stream sends none of its ticks; back in view, it shows what ran meanwhile
+    pg.keyboard.press("Shift+H")
+    until(lambda: not shows(), "Shift H to the first column leaves the engine's column in view")
+    pg.wait_for_timeout(600)
+    n = pg.evaluate("window.ticks")
+    http(port, "/term/engine/input", {"t": "text", "s": "expr 3 + 4\r"})
+    pg.wait_for_timeout(1500)
+    assert pg.evaluate("window.ticks") == n, "the page's stream sent the engine's ticks while its column was out of view"
+    pg.keyboard.press("Shift+L")
+    until(lambda: re.search(r"^7\s*$", pg.evaluate(erows), re.M), "back in view, the engine's column doesn't show what its terminal ran meanwhile", timeout=10)
+    # the iPhone: Engine in the header opens the same terminal as a page, and a tap types into it
+    ctx = b.new_context(user_agent=IPHONE_UA, viewport={"width": 393, "height": 852}, has_touch=True, is_mobile=True)
+    ph = ctx.new_page(); ph.goto(f"http://127.0.0.1:{port}/{ts[0]}")
+    ph.click(".phone-head a[href='/engine']")
+    at(ph, "/engine", "Engine in the iPhone's header doesn't open /engine")
+    until(lambda: re.search(r"^7\s*$", ph.evaluate(erows), re.M), "the iPhone's /engine doesn't show the engine's terminal", timeout=15)
+    assert ph.evaluate("document.querySelector('#engine-col n3-term').getAttribute('term')") == eh, "the iPhone's /engine shows another terminal than the board's column"
+    ph.tap("#engine-col .engine-term")
+    ph.keyboard.type("expr 40 + 3"); ph.keyboard.press("Enter")
+    until(lambda: re.search(r"^43\s*$", ph.evaluate(erows), re.M), "what was typed on the iPhone's /engine didn't come back there", timeout=10)
+    until(lambda: re.search(r"^43\s*$", pg.evaluate(erows), re.M), "what was typed on the iPhone didn't show in the board's column", timeout=10)
+    ctx.close()
+    # once its program ends, a click starts a new one
+    pg.click("#engine-col .engine-term")
+    pg.keyboard.type("exit"); pg.keyboard.press("Enter")
+    until(lambda: pg.evaluate("!!document.querySelector('#engine-col n3-term.ended .ended-note')"), "the engine's column doesn't say its program ended", timeout=10)
+    pg.click("#engine-col .engine-term")
+    fresh = lambda: pg.evaluate("!!document.querySelector('#engine-col n3-term:not(.ended)')") and "Nushell" in pg.evaluate(erows) and not re.search(r"^43\s*$", pg.evaluate(erows), re.M)
+    until(fresh, "a click on the engine's column after its program ended doesn't start a new one", timeout=15)
+    pg.close()
+
+
+CHECKS["term.engine"] = term_engine
+
+
 def term_kept(b, port):
-    # through nu-plugin-server, the terminal and what runs in it outlive a
-    # restart of the board, and the next board finds the same terminal (n3
-    # #5764): a board of its own, whose plugin is a script like the one engine
+    # through nu-plugin-server, the terminals and what runs in each outlive a
+    # restart of the board, and the next board finds the same terminals (n3
+    # #5764, #6918): a board of its own, whose plugin is a script like the one engine
     # start writes, on a socket of its own
     server, plugin = os.environ["N3_PLUGIN_SERVER"], os.environ["N3_GHOSTTY"]
     sock = f"/tmp/n3k-{os.getpid()}.sock"
@@ -4354,6 +4434,8 @@ def term_kept(b, port):
     shutil.rmtree(store, ignore_errors=True)
     secs = 6000 + os.getpid() % 3000
     running = lambda: subprocess.run(["pgrep", "-f", f"sleep {secs}$"], capture_output=True).returncode == 0
+    secs2 = secs + 3000
+    running2 = lambda: subprocess.run(["pgrep", "-f", f"sleep {secs2}$"], capture_output=True).returncode == 0
     p = start(store, os.path.join(WORK, "kept-1.log"), plugin=script); k = p.port
     try:
         first = json.loads(http(k, "/term/open", {}))
@@ -4361,12 +4443,23 @@ def term_kept(b, port):
         until(lambda: "Nushell" in json.loads(http(k, "/term/win?top=0&h=500")).get("html", ""), "the terminal never showed nu's banner", timeout=15)
         http(k, "/term/input", {"t": "text", "s": f"^sleep {secs}\r"})
         until(running, "the command typed in the terminal never started", timeout=10)
+        # and the engine's terminal (n3 #6918), another one
+        eng = json.loads(http(k, "/term/engine/open", {}))
+        assert eng["fresh"] and eng["term"] != first["term"], f"the engine's terminal wasn't a new one of its own: {eng.get('term')}, the drop-down's {first['term']}"
+        until(lambda: "Nushell" in json.loads(http(k, "/term/engine/win?top=0&h=500")).get("html", ""), "the engine's terminal never showed nu's banner", timeout=15)
+        http(k, "/term/engine/input", {"t": "text", "s": f"^sleep {secs2}\r"})
+        until(running2, "the command typed in the engine's terminal never started", timeout=10)
         # the board restarts, as engine reload restarts it
         p.terminate(); p.wait()
         p = start(store, os.path.join(WORK, "kept-2.log"), port=k, plugin=script)
         again = json.loads(http(k, "/term/open", {}))
         assert again["term"] == first["term"] and not again["fresh"], f"after the restart the board opened a new terminal: {again.get('term')}, fresh {again.get('fresh')}"
         assert running(), "the command started in the terminal ended with the board"
+        eng2 = json.loads(http(k, "/term/engine/open", {}))
+        assert eng2["term"] == eng["term"] and not eng2["fresh"], f"after the restart the board opened a new engine's terminal: {eng2.get('term')}, fresh {eng2.get('fresh')}"
+        assert running2(), "the command started in the engine's terminal ended with the board"
+        http(k, "/term/engine/input", {"t": "text", "s": "\u0003"})
+        until(lambda: not running2(), "Ctrl-C typed in the engine's terminal after the restart didn't reach its command", timeout=10)
         # the rows as text: the terminal colours a command and its arguments apart
         text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", json.loads(http(k, "/term/win?top=0&h=500")).get("html", "")))
         assert f"sleep {secs}" in text, f"the terminal after the restart doesn't show what was typed before it: {text[-300:]!r}"
@@ -4385,9 +4478,9 @@ CHECKS["term.kept"] = term_kept
 
 
 def engine_relaunch(b, port):
-    # engine relaunch starts the engine again in the board's terminal, in the
-    # n3 folder, and it outlives engine reload (README, Getting started; n3
-    # #5764): a board engine start starts, as on a new machine, with a local
+    # engine relaunch starts the engine again in the engine's terminal, the
+    # board's last column, in the n3 folder, and it outlives engine reload
+    # (README, Getting started; n3 #5764, #6918): a board engine start starts, as on a new machine, with a local
     # folder of its own, so a terminal socket of its own, short enough for
     # macOS
     local = f"/tmp/n3r-{os.getpid()}"
@@ -4408,11 +4501,18 @@ def engine_relaunch(b, port):
     assert "nu-plugin-server" in lack and not lack["nu-plugin-server"]["needed"] and lack["nu-plugin-server"]["get"].startswith("cargo install"), f"engine lacks doesn't name nu-plugin-server and how to get it: {r.stdout[-300:]!r} {r.stderr[-300:]!r}"
     r = engine("start")
     assert r.returncode == 0, f"engine start failed: {r.stderr[-400:]}"
+    # the person's own command in the drop-down, which relaunch leaves be
+    mine = secs + 1
+    minerun = lambda: subprocess.run(["pgrep", "-f", f"sleep {mine}$"], capture_output=True, text=True).stdout.split()
     try:
         # without nu-plugin-server it refuses, as the engine would end at the next reload
         r = engine(f"relaunch /bin/sleep {secs}", N3_PLUGIN_SERVER="")
         assert r.returncode != 0 and "nu-plugin-server" in r.stderr, f"engine relaunch without nu-plugin-server didn't refuse: {r.stdout[-300:]!r} {r.stderr[-300:]!r}"
         assert not sleeps(), "engine relaunch typed the command though it refused"
+        drop = json.loads(http(k, "/term/open", {}))
+        until(lambda: "Nushell" in json.loads(http(k, "/term/win?top=0&h=500")).get("html", ""), "the drop-down's terminal never showed nu's banner", timeout=15)
+        http(k, "/term/input", {"t": "text", "s": f"^sleep {mine}\r"})
+        until(minerun, "the command typed in the drop-down never started", timeout=10)
         r = engine(f"relaunch /bin/sleep {secs}")
         assert r.returncode == 0, f"engine relaunch failed: {r.stderr[-400:]}"
         pids = sleeps()
@@ -4421,18 +4521,24 @@ def engine_relaunch(b, port):
         cwd = subprocess.run(["lsof", "-a", "-p", pids[0], "-d", "cwd", "-Fn"], capture_output=True, text=True).stdout
         here = [l[1:] for l in cwd.splitlines() if l.startswith("n")]
         assert here and os.path.realpath(here[0]) == os.path.realpath(N3), f"the relaunched command runs in {here}, not the n3 folder"
-        term = json.loads(http(k, "/term/open", {}))
-        assert not term["fresh"], "the board's terminal after engine relaunch was new"
+        term = json.loads(http(k, "/term/engine/open", {}))
+        assert not term["fresh"], "the engine's terminal after engine relaunch was new"
+        # the drop-down's is the person's: relaunch typed nothing there
+        assert term["term"] != drop["term"], "engine relaunch typed into the drop-down's terminal"
+        text = re.sub(r"<[^>]+>", "", json.loads(http(k, "/term/win?top=0&h=500")).get("html", ""))
+        assert f"sleep {secs}" not in text and minerun(), f"engine relaunch typed into the drop-down, or ended what ran there: {text[-200:]!r}"
         # a second relaunch while it runs is refused, as the command would take the keys
         r = engine("relaunch /bin/sleep 1")
         assert r.returncode != 0 and "running" in r.stderr, f"a second engine relaunch didn't refuse while the first runs: {r.stderr[-300:]!r}"
         r = engine("reload")
         assert r.returncode == 0, f"engine reload failed: {r.stderr[-400:]}"
         assert sleeps() == pids, f"the relaunched command didn't outlive engine reload: {sleeps()} after, {pids} before"
-        again = json.loads(http(k, "/term/open", {}))
-        assert again["term"] == term["term"] and not again["fresh"], f"after engine reload the board opened a new terminal: {again}"
-        http(k, "/term/input", {"t": "text", "s": "\u0003"})
+        again = json.loads(http(k, "/term/engine/open", {}))
+        assert again["term"] == term["term"] and not again["fresh"], f"after engine reload the board opened a new engine's terminal: {again}"
+        http(k, "/term/engine/input", {"t": "text", "s": "\u0003"})
         until(lambda: not sleeps(), "Ctrl-C typed after engine reload didn't reach the relaunched command", timeout=10)
+        http(k, "/term/input", {"t": "text", "s": "\u0003"})
+        until(lambda: not minerun(), "Ctrl-C typed in the drop-down after engine reload didn't reach its command", timeout=10)
     finally:
         engine("stop")
         server, plugin = os.environ["N3_PLUGIN_SERVER"], os.environ["N3_GHOSTTY"]

@@ -8,6 +8,7 @@ use ../fold.nu
 use ../view.nu
 use ../columns.nu
 use ../acts.nu
+use ../terminal.nu
 
 const TPL = path self templates
 const THREAD = path self ../templates/thread.html
@@ -159,15 +160,23 @@ export def draw [b: record, id: any, --sheet, --item: string = "", --pick: strin
    attrs: $'data-thread="($t.request.id)" data-target="($t.request.id)" data-lane="($t.lane)"'} | .mj $THREAD
 }
 
+# Where the board has a terminal, the header's Engine opens /engine: the
+# engine's terminal alone, as the board's last column shows it (n3 #6918).
+# Its stream sends the terminal's ticks while the page reports it shows it,
+# as the board's page does (POST /term/shows/<v>).
 export def route [req: record, rows: closure, rev: string, search: closure]: nothing -> any {
+  let term = terminal on
+  let page = {|body, sse, more| {thread: $body sse: $sse datastar: $DATASTAR_JS_PATH rev: $rev brand_css: (do $rows | where kind == brand | get 0?.html | default "") engine: $term compose: (compose --at $req.path) follow: ""} | merge $more | .mj ($TPL | path join index.html) }
   match [$req.method ($req.path | str replace -r '^/\d+(/\d+)?$' '/')] {
     ["GET" "/"] => {
       let b = fold board
       let id = thread-of $b $req.path
-      let brand = do $rows | where kind == brand | get 0?.html | default ""
       let body = if $id == null { home $b $search } else { draw $b $id }
-      {thread: $body sse: $"/iphone/sse?at=($id | default '')" datastar: $DATASTAR_JS_PATH rev: $rev brand_css: $brand home: ($id == null)
-       compose: (compose --at $req.path) follow: (if $id != null { follow ($id | into string) } else { "" })} | .mj ($TPL | path join index.html)
+      do $page $body $"/iphone/sse?at=($id | default '')" {home: ($id == null) follow: (if $id != null { follow ($id | into string) } else { "" })}
+    }
+    ["GET" "/engine"] if $term => {
+      let v = random int 100000000..999999999
+      do $page (terminal column) $"/iphone/sse?at=engine&v=($v)" {view: $v}
     }
     _ => null
   }
@@ -177,9 +186,11 @@ export def route [req: record, rows: closure, rev: string, search: closure]: not
 # Penstar's: a `let` drops a stream's content type, and an event stream served
 # as HTML never starts (n3 #3886).
 
-export def live [at: string, boot: string]: nothing -> any {
+export def live [at: string, boot: string, vid: string = ""]: nothing -> any {
   null | interleave {
-    if $at == "" {
+    if $at == "engine" {
+      terminal ticks $vid | each { to datastar-patch-signals }
+    } else if $at == "" {
       .cat --follow --new | where topic == "n3.cols" | each { [(list (fold board) | to datastar-patch-elements)] } | view settled
     } else {
       .cat --follow --new | where topic == "n3.cols" | where {|f| ($f.meta.all? | default false) or ($at in ($f.meta.ids? | default [])) }

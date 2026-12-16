@@ -25,18 +25,25 @@
   body { margin: 0; padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); background: var(--neutral-2); }
   /* The header reaches up behind the clock, so where the page runs under it
      (pai-sho's full screen) its content still sits below (n3 #4064, #4065). */
-  .phone-head > .phone-new { margin-inline-start: auto; }
+  /* Engine, where the board has a terminal, then New request, at the right. */
+  .phone-head > .brand { margin-inline-end: auto; }
   .phone-head { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: var(--size-0); padding: calc(env(safe-area-inset-top) + var(--size--1)) var(--size-0) var(--size--1); border-bottom: var(--border-width-1) solid var(--neutral-4); background: var(--neutral-2); }
   #live > :is(.lone-thread, .phone-home) { padding: var(--size-0); margin: 0; }
+  /* The engine's terminal fills the screen under the header, above the
+     keyboard while it shows: www/term.js sets --vvh to the height in sight
+     (n3 #6918). */
+  body:has(#live > .engine-col) { display: flex; flex-direction: column; block-size: var(--vvh, 100dvh); box-sizing: border-box; overflow: hidden; }
+  #live:has(> .engine-col) { flex: 1; min-block-size: 0; display: flex; flex-direction: column; }
+  #live > .engine-col { flex: 1; padding: var(--size--1) var(--size-0) var(--size-0); }
   /* A thread's cards run edge to edge, upright (ios.css, n3 #4072). */
   @container (max-width: 40rem) { #live > .lone-thread { padding-inline: 0; } #live > .lone-thread > :not(.card) { padding-inline: var(--size-0); } }
 </style>
 </head>
 <body data-signals:beat__ifmissing="''" data-stream>
 <span hidden data-effect="$beat && window.n3Beat && window.n3Beat($beat)"></span>
-<header class="phone-head"><a href="/" class="brand">n3</a><button type="button" class="phone-new" id="compose-open" data-opens="compose">New request</button><span id="conn" class="conn" role="status" aria-live="polite" title="connection to the server: a beat every 3 seconds, timed through the page's stream"><span class="dot"></span><span class="word">connecting</span><span class="ms"></span></span></header>
+<header class="phone-head"><a href="/" class="brand">n3</a>{% if engine %}<a href="/engine" class="phone-engine">Engine</a>{% endif %}<button type="button" class="phone-new" id="compose-open" data-opens="compose">New request</button><span id="conn" class="conn" role="status" aria-live="polite" title="connection to the server: a beat every 3 seconds, timed through the page's stream"><span class="dot"></span><span class="word">connecting</span><span class="ms"></span></span></header>
 {{ compose | safe }}{{ follow | safe }}<dialog id="acts" class="phone-sheet" aria-label="Actions"><n3-acts></n3-acts></dialog>
-<div id="live" data-init="@get('{{ sse }}', {retry: 'always', openWhenHidden: true})">{{ thread | safe }}</div>
+<div id="live" data-view="{{ view }}" data-init="@get('{{ sse }}', {retry: 'always', openWhenHidden: true})">{{ thread | safe }}</div>
 <script src="/static/send-files.js?v={{ rev }}"></script>
 <script src="/static/conn.js?v={{ rev }}"></script>
 <script src="/static/cards.js?v={{ rev }}"></script>
@@ -44,6 +51,10 @@
 <script src="/static/acts.js?v={{ rev }}"></script>
 <script src="/static/ink-crop.js?v={{ rev }}"></script>
 <script src="/static/chess.js?v={{ rev }}"></script>
+{%- if view %}
+<span hidden data-signals:engtick__ifmissing="''" data-effect="window.n3EngTick && window.n3EngTick($engtick)"></span>
+<script src="/static/term.js?v={{ rev }}"></script>
+{%- endif %}
 <script>
   (() => {
     // A button names the box it opens (data-opens) (n3 #4078), which opens

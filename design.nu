@@ -6,6 +6,7 @@
 
 use fold.nu
 use view.nu
+use terminal.nu
 
 const HERE = path self .
 
@@ -215,7 +216,8 @@ export const CATALOG = [
   {slug: "tabs" title: "tabs" desc: "one tab per document shown, with its open threads counted, then one per thread in no document, by its name; the tab of the column you're in is marked on the board."}
   {slug: "filter" title: "filter" desc: "the top bar's filter: the tags the board shows, and those it hides."}
   {slug: "settings" title: "settings" desc: "settings: one card per section, each setting named on the left with its control on the right, two cards to a row when there's room."}
-  {slug: "terminal" title: "terminal" desc: "the drop-down terminal: Ctrl and the backquote slide it over the top of the board, and away. It runs while it's away, and every page shows the same one."}
+  {slug: "terminal" title: "terminal" desc: "the drop-down terminal, yours for your own commands: Ctrl and the backquote slide it over the top of the board, and away. It runs while it's away, and every page shows the same one."}
+  {slug: "engine-terminal" title: "engine's terminal" desc: "the terminal the engine runs in, apart from your drop-down: the board's last column, at the right end of the row beside the threads, shows it live, and a click on it types into it, to answer what the engine's harness asks. It runs while nothing shows it, and every page shows the same one, at the size of the page that showed it last. On the iPhone, Engine at the top of every page opens it as a page of its own, where a tap types into it."}
 ]
 
 # A made-up board for the actions' stories: a finished thread, its title
@@ -238,12 +240,20 @@ def acts-board [b: int]: nothing -> list {
   ]
 }
 
-# The drop-down terminal, its rows as nu_plugin_ghostty draws them (one div,
-# each run of colour an inline div naming the palette), and the first colours
-# of that palette, which the page gets when it first opens the terminal.
+# A terminal's rows as nu_plugin_ghostty draws them (one div, each run of
+# colour an inline div naming the palette), and the first colours of that
+# palette, which the page gets when it first opens a terminal.
+const PALETTE = "--vt-palette-0: #1d1f21; --vt-palette-2: #b5bd68; --vt-palette-3: #f0c674; --vt-palette-4: #81a2be; --vt-palette-7: #c5c8c6;"
+def vt [c: int, s: string]: nothing -> string { '<div style="display: inline;color: var(--vt-palette-C);">' | str replace C ($c | into string) | $in + $s + '</div>' }
+const CURSOR = '<div style="display: inline;background-color: var(--vt-palette-7);"> </div>'
+def term-el [rows: list<string>, --ended, --again: string = "Close the terminal and open it again to start a new one."]: nothing -> string {
+  let note = if $ended { $'<p class="ended-note">The program ended. ($again)</p>' } else { "" }
+  $'<n3-term(if $ended { ' class="ended"' } else { "" })><div class="scroll"><div class="win"><div style="white-space: pre;">($rows | str join "\n")</div></div></div>($note)</n3-term>'
+}
+
+# The drop-down terminal.
 def term-sample [--ended]: nothing -> string {
-  let run = {|c, s| $'<div style="display: inline;color: var\(--vt-palette-($c)\);">($s)</div>' }
-  let prompt = $"(do $run 2 '~/notes')(do $run 4 '>') "
+  let prompt = $"(vt 2 '~/notes')(vt 4 '>') "
   let rows = [
     $"($prompt)ls | first 3"
     "╭───┬──────────┬──────┬───────╮"
@@ -253,11 +263,28 @@ def term-sample [--ended]: nothing -> string {
     "│ 1 │ plans    │ dir  │ 160 B │"
     "│ 2 │ todo.md  │ file │ 1.1 kB│"
     "╰───┴──────────┴──────┴───────╯"
-    (if $ended { $"($prompt)exit" } else { $'($prompt)<div style="display: inline;background-color: var\(--vt-palette-7\);"> </div>' })
+    (if $ended { $"($prompt)exit" } else { $"($prompt)($CURSOR)" })
   ]
-  let note = if $ended { '<p class="ended-note">The program ended. Close the terminal and open it again to start a new one.</p>' } else { "" }
-  $'<div class="term-story" style="--vt-palette-0: #1d1f21; --vt-palette-2: #b5bd68; --vt-palette-4: #81a2be; --vt-palette-7: #c5c8c6;"><div class="term-drop open"><n3-term(if $ended { ' class="ended"' } else { "" })><div class="scroll"><div class="win"><div style="white-space: pre;">($rows | str join "
-")</div></div></div>($note)</n3-term></div></div>'
+  $'<div class="term-story" style="($PALETTE)"><div class="term-drop open">(term-el $rows --ended=$ended)</div></div>'
+}
+
+# The engine's terminal, the board's last column, its harness asking before
+# it runs a command, or ended.
+def engine-sample [--ended]: nothing -> string {
+  let rows = [
+    $"(vt 2 '~/n3')(vt 4 '>') harness --resume"
+    ""
+    $" (vt 2 '●') Watching the board: engine wait"
+    $" (vt 2 '●') Setting up the nightly backup"
+    ""
+    $" (vt 3 'Run this command?')"
+    "   rsync -a ~/Pictures/ nas:/backup/photos/"
+    ""
+    $" (vt 4 '>') 1. Yes"
+    "   2. Yes, and don't ask again for rsync"
+    "   3. No, and say what to do instead"
+  ] | append (if $ended { [$"(vt 2 '~/n3')(vt 4 '>') "] } else { [] })
+  terminal column (term-el $rows --ended=$ended --again "Click here to start a new one.") --style $PALETTE
 }
 
 def ago [min: int]: nothing -> string { (date now) - ($min * 1min) | date to-timezone UTC | format date "%Y-%m-%dT%H:%M:%S%.3fZ" }
@@ -898,6 +925,16 @@ export def stories [slug: string]: nothing -> list {
     "send-box" => [
       {label: "a new request: what New (N) opens" html: $'<div class="request-area" (view busy-area designnew)>(view send-box designnew "/followup/900000" "New request")</div>'}
       {label: "a follow-up, as the iPhone's Follow up opens it; on the board, the Actions menu takes a follow-up" html: (view send-box designfu "/followup/900000" "Follow up on this")}
+    ]
+    "engine-terminal" => [
+      {label: "at the right end of the row, beside the threads: the engine's harness asks before it runs a command for the thread it works on, and a click on the column lets you answer it there" tail: (engine-sample) frames: {|b| [
+        (req "Back up the photos to the NAS every night." 8)
+        (resp ($b + 1) "Setting up the nightly backup." 6 --status in-flight --steps (step-list ["Mount the NAS" "Schedule the copy"] 1))
+      ] }}
+      {label: "its program ended: the last screen stays, and a click starts a new one" tail: (engine-sample --ended) frames: {|b| [
+        (req "Back up the photos to the NAS every night." 8)
+      ] }}
+      {label: "on the iPhone, Engine at the top of every page opens it alone, filling the screen; a tap types into it" html: $'<div class="phone-frame">(engine-sample)</div>'}
     ]
     "terminal" => [
       {label: "open, at nu's prompt in your home folder; Ctrl and the backquote again slide it away" html: (term-sample)}
