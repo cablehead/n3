@@ -4663,8 +4663,9 @@ def engine_relaunch(b, port):
     store = os.path.join(WORK, "relaunch")
     for d in (local, store): shutil.rmtree(d, ignore_errors=True)
     k = free_port()
+    # its shells' line editor in vi mode, as a person's config may have it
     env = {**os.environ, "N3_PORT": str(k), "N3_STORE": store, "N3_LOCAL": local, "N3_TLS": "", "N3_HTTP_NU": HTTP_NU,
-           "N3_TERMINAL": "nu --no-config-file --no-history", "N3_EVAL": ""}
+           "N3_TERMINAL": """nu --no-config-file --no-history -e '$env.config.edit_mode = "vi"'""", "N3_EVAL": ""}
     nu = shutil.which("nu") or "nu"
     engine = lambda cmd, **over: subprocess.run([nu, "--no-config-file", "-c", f"use engine.nu; engine {cmd}"], cwd=N3, env={**env, **over}, capture_output=True, text=True, timeout=120)
     # a number no other check sleeps for: the shards are threads of one
@@ -4691,12 +4692,19 @@ def engine_relaunch(b, port):
         until(minerun, "the command typed in the drop-down never started", timeout=10)
         r = engine(f"relaunch /bin/sleep {secs}")
         assert r.returncode == 0, f"engine relaunch failed: {r.stderr[-400:]}"
-        pids = sleeps()
-        assert pids, "engine relaunch returned, but its command isn't running"
-        assert f"pid {pids[0]}" in r.stdout, f"engine relaunch didn't name the command's pid {pids[0]}: {r.stdout[-300:]!r}"
-        cwd = subprocess.run(["lsof", "-a", "-p", pids[0], "-d", "cwd", "-Fn"], capture_output=True, text=True).stdout
-        here = [l[1:] for l in cwd.splitlines() if l.startswith("n")]
-        assert here and os.path.realpath(here[0]) == os.path.realpath(N3), f"the relaunched command runs in {here}, not the n3 folder"
+        def ran(r, how):
+            # the command runs, as the pid relaunch names, in the n3 folder,
+            # so the line arrived whole, its cd too
+            assert r.returncode == 0, f"engine relaunch {how} failed: {r.stderr[-400:]}"
+            pids = sleeps()
+            assert pids, f"engine relaunch {how} returned, but its command isn't running"
+            assert f"pid {pids[0]}" in r.stdout, f"engine relaunch {how} didn't name the command's pid {pids[0]}: {r.stdout[-300:]!r}"
+            cwd = subprocess.run(["lsof", "-a", "-p", pids[0], "-d", "cwd", "-Fn"], capture_output=True, text=True).stdout
+            here = [l[1:] for l in cwd.splitlines() if l.startswith("n")]
+            assert here and os.path.realpath(here[0]) == os.path.realpath(N3), f"the command engine relaunch {how} typed runs in {here}, not the n3 folder"
+            return pids
+        # into a new engine's terminal, at once, as on a new machine
+        pids = ran(r, "into a new terminal")
         term = json.loads(http(k, "/term/engine/open", {}))
         assert not term["fresh"], "the engine's terminal after engine relaunch was new"
         # the drop-down's is the person's: relaunch typed nothing there
@@ -4713,6 +4721,15 @@ def engine_relaunch(b, port):
         assert again["term"] == term["term"] and not again["fresh"], f"after engine reload the board opened a new engine's terminal: {again}"
         http(k, "/term/engine/input", {"t": "text", "s": "\u0003"})
         until(lambda: not sleeps(), "Ctrl-C typed after engine reload didn't reach the relaunched command", timeout=10)
+        # into a shell whose line editor was left in vi's normal mode, with
+        # keys half typed: read as commands there, the line lost its first
+        # letters, `cd /Us`, and the command never ran (n3 #6983)
+        time.sleep(1)
+        http(k, "/term/engine/input", {"t": "text", "s": "\u001bxyz"})
+        time.sleep(0.5)
+        ran(engine(f"relaunch /bin/sleep {secs}"), "into a shell in vi's normal mode")
+        http(k, "/term/engine/input", {"t": "text", "s": "\u0003"})
+        until(lambda: not sleeps(), "Ctrl-C didn't reach the command relaunched into vi's normal mode", timeout=10)
         http(k, "/term/input", {"t": "text", "s": "\u0003"})
         until(lambda: not minerun(), "Ctrl-C typed in the drop-down after engine reload didn't reach its command", timeout=10)
     finally:

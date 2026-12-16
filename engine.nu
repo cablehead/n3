@@ -305,16 +305,27 @@ export def --wrapped relaunch [
   # depth 1 is the terminal's shell, 2 and on what it runs; nu starts the
   # plugins its config names, which take no keys
   let running = {|| under $sh | where depth > 1 and args !~ 'nu_plugin_' }
-  # a new terminal's shell takes keys once it has drawn its prompt
+  # a new terminal's shell takes keys once it has drawn its prompt: its rows
+  # the same for half a second. Before that, nu still prints its banner, and
+  # a Ctrl-C would reach it and its sh as a signal.
   if $opened.fresh {
-    for _ in 1..40 { if (term-text $s | str trim | is-not-empty) { break }; sleep 250ms }
+    mut last = ''
+    for _ in 1..30 {
+      let now = term-text $s
+      if ($now | str trim | is-not-empty) and $now == $last { break }
+      $last = $now
+      sleep 500ms
+    }
   }
   let before = do $running
   if ($before | is-not-empty) {
     error make --unspanned {msg: $"the engine's terminal is running `($before.0.args)`, which would take the keys: end it there, then engine relaunch again"}
   }
-  # one frame a line, as the page posts them (terminal.nu input)
-  http post --insecure --content-type text/plain $"($s.url)/term/engine/input" ({t: text, s: $"($line)\r"} | to json -r) | ignore
+  # one frame a line, as the page posts them (terminal.nu input), after a
+  # Ctrl-C: the line editor drops what was half typed there and leaves any
+  # mode it was in. In vi's normal mode, the line's first letters were read
+  # as commands until its s, and `cd /Us` went missing (n3 #6983).
+  http post --insecure --content-type text/plain $"($s.url)/term/engine/input" ({t: text, s: $"(char --integer 3)($line)\r"} | to json -r) | ignore
   for _ in 1..60 {
     let now = do $running
     if ($now | is-not-empty) {
