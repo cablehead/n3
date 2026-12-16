@@ -4746,16 +4746,16 @@ def engine_relaunch(b, port):
         until(minerun, "the command typed in the drop-down never started", timeout=10)
         r = engine(f"relaunch /bin/sleep {secs}")
         assert r.returncode == 0, f"engine relaunch failed: {r.stderr[-400:]}"
-        def ran(r, how):
+        def ran(r, how, folder=N3):
             # the command runs, as the pid relaunch names, in the n3 folder,
-            # so the line arrived whole, its cd too
+            # or the one --folder names, so the line arrived whole, its cd too
             assert r.returncode == 0, f"engine relaunch {how} failed: {r.stderr[-400:]}"
             pids = sleeps()
             assert pids, f"engine relaunch {how} returned, but its command isn't running"
             assert f"pid {pids[0]}" in r.stdout, f"engine relaunch {how} didn't name the command's pid {pids[0]}: {r.stdout[-300:]!r}"
             cwd = subprocess.run(["lsof", "-a", "-p", pids[0], "-d", "cwd", "-Fn"], capture_output=True, text=True).stdout
             here = [l[1:] for l in cwd.splitlines() if l.startswith("n")]
-            assert here and os.path.realpath(here[0]) == os.path.realpath(N3), f"the command engine relaunch {how} typed runs in {here}, not the n3 folder"
+            assert here and os.path.realpath(here[0]) == os.path.realpath(folder), f"the command engine relaunch {how} typed runs in {here}, not {folder}"
             return pids
         # into a new engine's terminal, at once, as on a new machine
         pids = ran(r, "into a new terminal")
@@ -4784,6 +4784,14 @@ def engine_relaunch(b, port):
         ran(engine(f"relaunch /bin/sleep {secs}"), "into a shell in vi's normal mode")
         http(k, "/term/engine/input", {"t": "text", "s": "\u0003"})
         until(lambda: not sleeps(), "Ctrl-C didn't reach the command relaunched into vi's normal mode", timeout=10)
+        # an engine started in another folder starts again there, with --folder;
+        # a folder that isn't one is refused, and nothing is typed
+        r = engine(f"relaunch --folder {local}/none /bin/sleep {secs}")
+        assert r.returncode != 0 and "no such folder" in r.stderr and not sleeps(), f"engine relaunch --folder a missing folder didn't refuse: {r.stderr[-300:]!r}"
+        time.sleep(1)
+        ran(engine(f"relaunch --folder {local} /bin/sleep {secs}"), "with --folder", local)
+        http(k, "/term/engine/input", {"t": "text", "s": "\u0003"})
+        until(lambda: not sleeps(), "Ctrl-C didn't reach the command relaunched with --folder", timeout=10)
         http(k, "/term/input", {"t": "text", "s": "\u0003"})
         until(lambda: not minerun(), "Ctrl-C typed in the drop-down after engine reload didn't reach its command", timeout=10)
     finally:

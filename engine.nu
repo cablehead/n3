@@ -8,6 +8,7 @@
 #   engine lacks          what the board uses that this machine lacks, and how to get each
 #   engine fetch [part..] download what this machine lacks, or each part named, from its release
 #   engine relaunch <cmd> start the engine again in its own terminal, the board's last column, which outlives a reload
+#                         (--folder <path> starts it there, not in this folder)
 #   engine wait           the next request, follow-up or answer, with its thread
 #   engine thread <id>    a card's thread and the reminder, before writing a card
 #   engine inflight       every thread not cleared whose last card is in flight
@@ -267,7 +268,8 @@ export def reload [] { stop; start }
 # Starts the engine again in the engine's terminal, the board's last column,
 # so it outlives the terminal it was started in, and every reload of the
 # board (README, Getting started; n3 #5764, #6918). It types `cd <this
-# folder>; <command>` into that terminal, opening one if none is open, as the
+# folder>; <command>`, or the folder --folder names for an engine started in
+# another one, into that terminal, opening one if none is open, as the
 # page does (terminal.nu), and returns once the command runs there. The
 # drop-down's terminal is the person's, and it types nothing there. It
 # refuses where nu-plugin-server doesn't hold the board's terminals, as an
@@ -275,11 +277,14 @@ export def reload [] { stop; start }
 # runs in the engine's terminal, which would take the keys. Run from the
 # engine's terminal, it says the engine is there already, and types nothing.
 export def --wrapped relaunch [
+  --folder: path  # the folder to start the engine in, where it started somewhere other than this one
   ...command  # the command that starts the engine, as the person typed it, its flags too
 ] {
   let command = $command | each { into string }
   let s = settings
   if ($command | is-empty) { error make --unspanned {msg: "engine relaunch <command>: give the command that starts the engine"} }
+  let folder = if $folder == null { $s.here } else { $folder | path expand }
+  if ($folder | path type) != dir { error make --unspanned {msg: $"engine relaunch --folder ($folder): no such folder"} }
   let missing = [[nu_plugin_ghostty $s.ghostty] [nu-plugin-server $s.plugin_server]] | where {|m| $m.1 | is-empty } | each { get 0 }
   if ($missing | is-not-empty) {
     error make --unspanned {msg: $"engine relaunch needs ($missing | str join ' and '), which this machine lacks: without it the engine's terminal, and an engine in it, end at the next reload. engine lacks says how to get it."}
@@ -296,7 +301,7 @@ export def --wrapped relaunch [
   # an engine already in the engine's terminal has nothing to move
   let sh = do $shell
   if $sh != null and (under $sh | where pid == $nu.pid | is-not-empty) { print "the engine already runs in the engine's terminal"; return }
-  let line = $"cd ($s.here | shell-word); ($command | each { shell-word } | str join ' ')"
+  let line = $"cd ($folder | shell-word); ($command | each { shell-word } | str join ' ')"
   let opened = try { http post --insecure --content-type application/json $"($s.url)/term/engine/open" {} } catch {
     error make --unspanned {msg: "the board has no terminal: it didn't load nu_plugin_ghostty. Run engine reload, then engine relaunch again."}
   }
