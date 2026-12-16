@@ -6,6 +6,7 @@
 #   engine stop           stop what engine start started
 #   engine reload         stop, then start: loads an edit to serve.nu
 #   engine lacks          what the board uses that this machine lacks, and how to get each
+#   engine fetch [part..] download what this machine lacks, or each part named, from its release
 #   engine relaunch <cmd> start the engine again in its own terminal, the board's last column, which outlives a reload
 #   engine wait           the next request, follow-up or answer, with its thread
 #   engine thread <id>    a card's thread and the reminder, before writing a card
@@ -33,6 +34,7 @@
 #   N3_PYTHON a Python with Playwright and its WebKit, for engine contract
 #             (~/.local/share/webkit-test/bin/python when it exists)
 #   N3_MERMAID the diagram drawer (./bin/n3-mermaid)
+#   N3_RELEASES what engine fetch downloads, and from where (./releases.json)
 #   N3_EVAL   1 to have the board run the Nushell posted to /eval (README,
 #             Remote eval); off unless set
 
@@ -52,12 +54,14 @@ export def settings []: nothing -> record {
   let plugin = $local | path join nu_plugin_ghostty
   # nu-plugin-server, which keeps the terminal plugin running across a
   # reload, so the terminal and its shell outlive the board (n3 #5764), where
-  # this host has it: N3_PLUGIN_SERVER, or local/nu-plugin-server, a link to
-  # its build, or the first on PATH. Empty where there is none.
+  # this host has it: N3_PLUGIN_SERVER, or local/nu-plugin-server, the one
+  # engine fetch downloads or a link to a build, or the first on PATH or in
+  # ~/.cargo/bin, where cargo install puts it. Empty where there is none.
   let server = $local | path join nu-plugin-server
   # The http-nu the board and the contract run on: N3_HTTP_NU, or
-  # local/http-nu, a link to a build this host keeps for n3 alone, or the
-  # first on PATH (n3 #5662).
+  # local/http-nu, the one engine fetch downloads or a link to a build this
+  # host keeps for n3 alone, or the first on PATH or in ~/.cargo/bin (n3
+  # #5662).
   let http_nu = $local | path join http-nu
   # The Python engine contract runs, with Playwright and its WebKit:
   # N3_PYTHON, or the venv in ~/.local/share/webkit-test, or python3.
@@ -70,32 +74,136 @@ export def settings []: nothing -> record {
     url: ($env.N3_URL? | default $"($scheme)://127.0.0.1:($port)")
     local: $local
     ghostty: ($env.N3_GHOSTTY? | default (if ($plugin | path exists) { $plugin } else { '' }))
-    plugin_server: ($env.N3_PLUGIN_SERVER? | default (if ($server | path exists) { $server } else { which nu-plugin-server | get 0?.path | default '' }))
-    http_nu: ($env.N3_HTTP_NU? | default (if ($http_nu | path exists) { $http_nu } else { which http-nu | get 0?.path | default http-nu }))
+    plugin_server: ($env.N3_PLUGIN_SERVER? | default (if ($server | path exists) { $server } else { installed nu-plugin-server | default '' }))
+    http_nu: ($env.N3_HTTP_NU? | default (if ($http_nu | path exists) { $http_nu } else { installed http-nu | default http-nu }))
     mermaid: ($env.N3_MERMAID? | default ($here | path join bin n3-mermaid))
     python: ($env.N3_PYTHON? | default (if ($venv | path exists) { $venv } else { "python3" }))
   }
 }
 
-# What the board uses that this machine lacks, each with the line that gets
-# it, as the README's Getting started says. The board needs http-nu, and
-# runs without the rest: the terminal plugin and nu-plugin-server give it a
-# terminal that outlives a reload, n3-mermaid draws its diagrams, and the
-# Python runs engine contract.
-export def lacks []: nothing -> table<part: string, needed: bool, get: string> {
-  let s = settings
-  let found = {|p| ($p | is-not-empty) and (($p | path exists) or (which $p | is-not-empty)) }
-  let python = if $s.python != "python3" { $s.python | path exists } else {
-    (which python3 | is-not-empty) and (do { ^python3 -c "import playwright" } | complete | get exit_code) == 0
+# A program on PATH, or in ~/.cargo/bin, where cargo install and cargo
+# binstall put it, which a new shell's PATH often lacks; null where neither.
+def installed [name: string]: nothing -> any {
+  let cargo = $nu.home-dir | path join .cargo bin $name
+  which $name | get 0?.path | default (if ($cargo | path exists) { $cargo } else { null })
+}
+
+# What engine fetch downloads, and from where (releases.json, or
+# N3_RELEASES): each program's GitHub release and its file for each system,
+# with that file's sha256. None where the file is missing.
+def releases []: nothing -> record {
+  let f = $env.N3_RELEASES? | default ($here | path join releases.json)
+  if ($f | path exists) { open $f } else { {base: '' parts: {}} }
+}
+
+# This machine as the releases name it: darwin-arm64, linux-amd64 or
+# linux-arm64, or '' where there are none for it.
+def target []: nothing -> string {
+  let os = {macos: darwin, linux: linux} | get -o $nu.os-info.name
+  let arch = {aarch64: arm64, x86_64: amd64} | get -o $nu.os-info.arch
+  if $os == null or $arch == null { '' } else { $"($os)-($arch)" }
+}
+
+# Where engine fetch puts each program: where settings looks for it first.
+# A program whose place the environment names (N3_HTTP_NU and the rest) is
+# the operator's, and is never downloaded over.
+def places [s: record]: nothing -> record {
+  {
+    http-nu: (if 'N3_HTTP_NU' in $env { '' } else { $s.local | path join http-nu })
+    nu_plugin_ghostty: (if 'N3_GHOSTTY' in $env { '' } else { $s.local | path join nu_plugin_ghostty })
+    nu-plugin-server: (if 'N3_PLUGIN_SERVER' in $env { '' } else { $s.local | path join nu-plugin-server })
+    n3-mermaid: (if 'N3_MERMAID' in $env { '' } else { $s.mermaid })
   }
+}
+
+# Why the http-nu found won't do for the terminal programs fetched beside
+# it, or '' where it will: it bundles another Nushell than releases.json's
+# nushell, which nu-plugin-server is built for, and engine fetch has an
+# http-nu that bundles it. Only where it would fetch one.
+def stale-http-nu [s: record]: nothing -> string {
+  let r = releases
+  let wants = $r.nushell? | default ''
+  let p = $r.parts | get -o http-nu
+  if ($wants | is-empty) or $p == null or ((places $s).http-nu | is-empty) or ($p.sha256 | get -o (target) | is-empty) { return '' }
+  let said = do { ^$s.http_nu eval -c 'version | get version' } | complete
+  let has = if $said.exit_code == 0 { $said.stdout | str trim | split row . | first 2 | str join . } else { '' }
+  if $has == $wants { return '' }
+  $"($s.http_nu) bundles Nushell (if ($has | is-empty) { 'too old to say which' } else { $has }), and n3's terminal programs are built for ($wants): engine start fetches http-nu ($p.tag) into local/"
+}
+
+# What the board uses that this machine lacks, each with the line that gets
+# it: engine fetch where its release has a file for this system, and how to
+# build or install it besides. The board needs http-nu, and runs without
+# the rest: the terminal plugin and nu-plugin-server give it terminals that
+# outlive a reload, and n3-mermaid draws its diagrams. engine contract's
+# Python is for changing n3, and engine contract says how to get it.
+export def lacks []: nothing -> table<part: string, needed: bool, fetch: bool, get: string> {
+  let s = settings
+  let r = releases
+  let t = target
+  let at = places $s
+  let found = {|p| ($p | is-not-empty) and (($p | path exists) or (which $p | is-not-empty)) }
   [
-    [part needed have get];
+    [part needed have build];
     [http-nu true (do $found $s.http_nu) "eget cablehead/http-nu, or brew install cablehead/tap/http-nu, or cargo binstall http-nu"]
-    [nu_plugin_ghostty false (do $found $s.ghostty) "build it as https://github.com/cablehead/nu_plugin_ghostty says, then link it as local/nu_plugin_ghostty"]
-    [nu-plugin-server false (do $found $s.plugin_server) "cargo install --locked --git https://github.com/cablehead/nu-plugin-server nu-plugin-server"]
-    [n3-mermaid false ($s.mermaid | path exists) "cd tools/n3-mermaid && cargo build --release && mkdir -p ../../bin && cp target/release/n3-mermaid ../../bin/"]
-    ["Python with Playwright and WebKit" false $python "python3 -m venv ~/.local/share/webkit-test && ~/.local/share/webkit-test/bin/pip install playwright && ~/.local/share/webkit-test/bin/python -m playwright install webkit"]
-  ] | where not have | reject have
+    [nu_plugin_ghostty false (do $found $s.ghostty) "build it with Zig as https://github.com/cablehead/nu_plugin_ghostty says, then link it as local/nu_plugin_ghostty"]
+    [nu-plugin-server false (do $found $s.plugin_server) "with Rust 1.97.1 or later, cargo install --locked --git https://github.com/cablehead/nu-plugin-server nu-plugin-server"]
+    [n3-mermaid false ($s.mermaid | path exists) "with Rust 1.95 or later, cd tools/n3-mermaid && cargo build --release && mkdir -p ../../bin && cp target/release/n3-mermaid ../../bin/"]
+  ] | where not have | each {|l|
+    let p = $r.parts | get -o $l.part
+    let fetch = ($at | get $l.part | is-not-empty) and $t != '' and ($p != null) and ($p.sha256 | get -o $t | is-not-empty)
+    {part: $l.part, needed: $l.needed, fetch: $fetch, get: (if $fetch { $"engine fetch ($l.part), or ($l.build)" } else { $l.build })}
+  }
+}
+
+# Downloads each program the board uses that this machine lacks, or each
+# part named, from its GitHub release (releases.json), into its place:
+# local/, or bin/ for n3-mermaid. Each file is checked against its sha256
+# in releases.json before it is used; one that doesn't match is deleted, and
+# nothing replaces what was there. A part with no file for this system, or
+# whose place the environment names, is left for its build line in engine
+# lacks. Says what it did with each, one line each.
+export def fetch [
+  ...parts: string  # http-nu, nu_plugin_ghostty, nu-plugin-server or n3-mermaid; every part lacked when none
+] {
+  let s = settings
+  let r = releases
+  let t = target
+  let at = places $s
+  let names = if ($parts | is-empty) { lacks | where fetch | get part } else { $parts }
+  for name in $names {
+    let p = $r.parts | get -o $name
+    let dest = $at | get -o $name | default ''
+    let sum = if $p == null or $t == '' { '' } else { $p.sha256 | get -o $t | default '' }
+    if $p == null or $dest == '' or $sum == '' {
+      print $"($name): nothing to fetch, (if $p == null { 'as releases.json names no such part' } else if $dest == '' { 'as the environment names its place' } else { $'as releases.json has no file of it for (if $t == "" { "this system" } else { $t })' })"
+      continue
+    }
+    let file = $p.file | str replace -a '{target}' $t
+    let url = $"($r.base)/($p.repo)/releases/download/($p.tag)/($file)"
+    let tmp = $"($dest).download"
+    mkdir ($dest | path dirname)
+    rm -f $tmp
+    let got = try { http get --raw --max-time 600sec $url | save -f $tmp; '' } catch {|e| $e.msg }
+    if $got != '' { rm -f $tmp; print $"($name): couldn't download ($url): ($got)"; continue }
+    let have = open --raw $tmp | hash sha256
+    if $have != $sum {
+      rm -f $tmp
+      print $"($name): refused ($url): its sha256 is ($have), and releases.json expects ($sum)"
+      continue
+    }
+    # a tarball holds the program at `inside`
+    let unpack = $"($dest).unpack"
+    if ($p.inside? | is-not-empty) {
+      rm -rf $unpack; mkdir $unpack
+      ^tar -xzf $tmp -C $unpack
+      ^mv -f ($unpack | path join $p.inside) $tmp
+      rm -rf $unpack
+    }
+    ^chmod +x $tmp
+    ^mv -f $tmp $dest
+    print $"($name): fetched ($p.tag) for ($t) to ($dest)"
+  }
 }
 
 # Starts a command detached from this shell, so it outlives the session that
@@ -113,10 +221,22 @@ def answering [s: record]: nothing -> bool {
 
 export def start [] {
   let s = settings
-  # what this machine lacks first, so a new machine's engine knows what to
-  # install (README, Getting started). A machine is new to n3 until a board
-  # has started here, which makes the local folder.
-  if not ($s.local | path exists) { print "n3 has not run on this machine before: set it up as ENGINE.md's A new machine says" }
+  # what this machine lacks first (README, Getting started): what the board
+  # needs is fetched from its release, and on a new machine the rest too, so
+  # one command sets it up. A machine is new to n3 until a board has started
+  # here, which makes the local folder.
+  let new = not ($s.local | path exists)
+  if $new { print "n3 has not run on this machine before: engine start fetches what it lacks, and ENGINE.md's A new machine says the rest" }
+  let want = lacks | where {|l| $l.fetch and ($new or $l.needed) } | get part
+  # an http-nu found on a new machine that bundles another Nushell than the
+  # terminal programs are built for is replaced by the one they are built
+  # with, in local/, which settings looks in first
+  let stale = if $new and ('http-nu' not-in $want) { stale-http-nu $s } else { '' }
+  if ($stale | is-not-empty) { print $stale }
+  let want = $want | append (if ($stale | is-not-empty) { [http-nu] } else { [] })
+  if ($want | is-not-empty) { fetch ...$want }
+  # what it fetched is found from here on
+  let s = settings
   let lack = lacks
   for l in ($lack | where not needed) { print $"n3 runs without ($l.part), which this machine lacks; to get it: ($l.get)" }
   if (answering $s) { print $"n3 already on ($s.url)"; return }
@@ -160,8 +280,9 @@ export def --wrapped relaunch [
   let command = $command | each { into string }
   let s = settings
   if ($command | is-empty) { error make --unspanned {msg: "engine relaunch <command>: give the command that starts the engine"} }
-  if ($s.ghostty | is-empty) or ($s.plugin_server | is-empty) {
-    error make --unspanned {msg: "engine relaunch needs nu_plugin_ghostty and nu-plugin-server: without them the engine's terminal, and an engine in it, end at the next reload. engine lacks says how to get each."}
+  let missing = [[nu_plugin_ghostty $s.ghostty] [nu-plugin-server $s.plugin_server]] | where {|m| $m.1 | is-empty } | each { get 0 }
+  if ($missing | is-not-empty) {
+    error make --unspanned {msg: $"engine relaunch needs ($missing | str join ' and '), which this machine lacks: without it the engine's terminal, and an engine in it, end at the next reload. engine lacks says how to get it."}
   }
   if not (answering $s) { error make --unspanned {msg: $"no board answers on ($s.url): run engine start first"} }
   let pidfile = $s.local | path join terminal.sock.pid
@@ -985,6 +1106,13 @@ def pr-set []: record -> record {
 export def contract [] {
   let s = settings
   let py = $s.python
+  # The checks run in WebKit through Playwright, which only changing n3
+  # needs, so a new machine goes without until someone changes n3 there.
+  if (try { do { ^$py -c "import playwright" } | complete | get exit_code } catch { 1 }) != 0 {
+    let venv = '~/.local/share/webkit-test'
+    let deps = if $nu.os-info.name == linux { $" && sudo ($venv)/bin/python -m playwright install-deps webkit, with python3 and python3-venv from the system's packages first" } else { '' }
+    error make --unspanned {msg: $"engine contract needs a Python with Playwright and its WebKit, N3_PYTHON or ($venv), and ($py) has none. To get it: python3 -m venv ($venv) && ($venv)/bin/pip install playwright && ($venv)/bin/python -m playwright install webkit($deps)"}
+  }
   let work = $s.local | path join contract
   mkdir $work
   rm -f ($work | path join skipped.json)

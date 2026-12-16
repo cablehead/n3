@@ -1,0 +1,40 @@
+{
+  "about": "What engine fetch downloads where this machine lacks it (n3 #5764): each program's GitHub release, its file for each system, with {target} one of darwin-arm64, linux-amd64 or linux-arm64, and that file's sha256. A file with no sha256 here is never downloaded. nushell is the Nushell the http-nu found must bundle, as nu-plugin-server is built for it.",
+  "base": "https://github.com",
+  "nushell": "0.117",
+  "parts": {
+    "http-nu": {
+      "repo": "cablehead/http-nu",
+      "tag": "v0.19.1",
+      "file": "http-nu-v0.19.1-{target}.tar.gz",
+      "inside": "http-nu-v0.19.1/http-nu",
+      "sha256": {
+        "darwin-arm64": "f62ebe0f4b201da00886817869ecdfda75205111fa58dfe9469b8cd4e0dc280d",
+        "linux-amd64": "20b1b860bc57637e301f03f02f0ce1910c38c99a916a8a299d193d91fd1c7f78",
+        "linux-arm64": "1731c3a5e1e0459fdff198aeb699c23ba243f5f0ed1f872d05893235406ce7ef"
+      }
+    },
+    "nu_plugin_ghostty": {
+      "repo": "cablehead/nu_plugin_ghostty",
+      "tag": "v0.1.0",
+      "file": "nu_plugin_ghostty-v0.1.0-{target}",
+      "sha256": {}
+    },
+    "nu-plugin-server": {
+      "repo": "cablehead/nu-plugin-server",
+      "tag": "v0.1.0",
+      "file": "nu-plugin-server-v0.1.0-{target}",
+      "sha256": {
+        "darwin-arm64": "6803bf21dade02302f678dd424fa14e827f0b855321c260cf1dc8ba4be4c46f1",
+        "linux-amd64": "b345ff55396d276d6d87c4efe515ec9ae9159b82d6e7d4f2ce4b6dbb66dd5cbe",
+        "linux-arm64": "ebdcb34f9b245ec5ce2e37f474f044607ec088799c7ff79fed75af677f2d6d78"
+      }
+    },
+    "n3-mermaid": {
+      "repo": "cablehead/n3",
+      "tag": "n3-mermaid-v0.1.0",
+      "file": "n3-mermaid-v0.1.0-{target}",
+      "sha256": {}
+    }
+  }
+}

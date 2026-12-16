@@ -16,7 +16,7 @@ on macOS. The results go to WORK_DIR/results.json, in contract.json's
 order, each with the board it ran on, and what each check touched goes to
 WORK_DIR/touched.json, which tests/inventory.py reads.
 """
-import collections, glob, json, os, re, shutil, signal, socket, sqlite3, subprocess, sys, threading, time, traceback, urllib.error, urllib.parse, urllib.request, zlib
+import collections, glob, hashlib, json, os, platform, re, shutil, signal, socket, sqlite3, subprocess, sys, threading, time, traceback, urllib.error, urllib.parse, urllib.request, zlib
 from playwright.sync_api import sync_playwright
 
 N3, WORK = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2])
@@ -1509,6 +1509,79 @@ def start_log(b, port):
     finally:
         pid = ours()
         if pid: os.kill(int(pid), signal.SIGTERM)
+
+
+def setup_fetch(b, port):
+    # engine start on a new machine downloads what the board lacks from its
+    # release, and uses it only once its sha256 is the one releases.json
+    # keeps; a download whose sha256 isn't is deleted, and nothing takes its
+    # place (n3 #5764). A release served here: http-nu as its releases are,
+    # a tarball holding it in a folder; nu-plugin-server as a script; and
+    # nu_plugin_ghostty tampered with. The machine is new: its own HOME,
+    # local folder and store, and a PATH with nu and the system's tools only.
+    d = os.path.join(WORK, "fetch")
+    shutil.rmtree(d, ignore_errors=True)
+    rel, local, bindir, home, pack = [os.path.join(d, x) for x in ("rel", "local", "bin", "home", "pack")]
+    for x in (rel, bindir, home, pack): os.makedirs(x)
+    target = {("Darwin", "arm64"): "darwin-arm64", ("Linux", "x86_64"): "linux-amd64", ("Linux", "aarch64"): "linux-arm64"}.get((platform.system(), platform.machine()))
+    sha = lambda p: hashlib.sha256(open(p, "rb").read()).hexdigest()
+    def served(repo, name, data=None):
+        at = os.path.join(rel, "o", repo, "releases", "download", "v9")
+        os.makedirs(at, exist_ok=True)
+        p = os.path.join(at, name)
+        if data is not None: open(p, "wb").write(data)
+        return p
+    os.makedirs(os.path.join(pack, "http-nu-v9"))
+    shutil.copy(HTTP_NU, os.path.join(pack, "http-nu-v9", "http-nu"))
+    tarball = served("http-nu", f"http-nu-v9-{target}.tar.gz")
+    subprocess.run(["tar", "-czf", tarball, "-C", pack, "http-nu-v9"], check=True)
+    script = b"#!/bin/sh\necho fetched\n"
+    nps = served("nps", f"nu-plugin-server-v9-{target}", script)
+    served("ghostty", f"nu_plugin_ghostty-v9-{target}", b"#!/bin/sh\necho tampered\n")
+    k, web = free_port(), free_port()
+    releases = os.path.join(d, "releases.json")
+    json.dump({"base": f"http://127.0.0.1:{web}", "parts": {
+        "http-nu": {"repo": "o/http-nu", "tag": "v9", "file": "http-nu-v9-{target}.tar.gz", "inside": "http-nu-v9/http-nu", "sha256": {target: sha(tarball)}},
+        "nu-plugin-server": {"repo": "o/nps", "tag": "v9", "file": "nu-plugin-server-v9-{target}", "sha256": {target: sha(nps)}},
+        "nu_plugin_ghostty": {"repo": "o/ghostty", "tag": "v9", "file": "nu_plugin_ghostty-v9-{target}", "sha256": {target: hashlib.sha256(script).hexdigest()}}}}, open(releases, "w"))
+    os.symlink(shutil.which("nu"), os.path.join(bindir, "nu"))
+    keep = ("N3_HTTP_NU", "N3_GHOSTTY", "N3_PLUGIN_SERVER", "N3_MERMAID", "HTTP_NU", "N3_RELEASES")
+    env = {**{a: v for a, v in os.environ.items() if a not in keep}, "HOME": home, "PATH": bindir + os.pathsep + "/usr/bin:/bin:/usr/sbin:/sbin",
+           "N3_PORT": str(k), "N3_STORE": os.path.join(d, "store"), "N3_TLS": "", "N3_URL": f"http://127.0.0.1:{k}", "N3_LOCAL": local,
+           "N3_RELEASES": releases, "N3_MERMAID": os.path.join(d, "no-mermaid"),
+           "N3_NAMER": os.path.join(N3, "tests", "namer.sh"), "N3_REC": os.path.join(N3, "tests", "rec.sh"), "N3_HAIKU": os.path.join(N3, "tests", "haiku.sh")}
+    engine = lambda cmd: subprocess.run(["nu", "-c", f"use engine.nu; engine {cmd}"], cwd=N3, capture_output=True, text=True, env=env, timeout=300)
+    if target is None:
+        r = engine("lacks | to json")
+        assert r.returncode == 0 and not any(l["fetch"] for l in json.loads(r.stdout)), f"engine lacks offers to fetch on a system with no release: {r.stdout}{r.stderr}"
+        return
+    pidfile = os.path.join(local, "server.pid")
+    def ours():
+        pid = open(pidfile).read().strip() if os.path.exists(pidfile) else ""
+        return pid if pid and pid in subprocess.run(["lsof", "-nP", f"-iTCP:{k}", "-sTCP:LISTEN", "-t"], capture_output=True, text=True).stdout.split() else ""
+    server = subprocess.Popen([sys.executable, "-m", "http.server", str(web), "--bind", "127.0.0.1", "--directory", rel], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        until(lambda: subprocess.run(["curl", "-s", "-o", "/dev/null", f"http://127.0.0.1:{web}/"]).returncode == 0, "the fake release didn't come up")
+        r = engine("lacks | to json")
+        lacked = {l["part"]: l for l in json.loads(r.stdout)}
+        assert lacked.get("http-nu", {}).get("fetch") and lacked["http-nu"]["get"].startswith("engine fetch http-nu, or "), f"engine lacks doesn't offer engine fetch for http-nu: {r.stdout}{r.stderr}"
+        r = engine("start")
+        said = r.stdout + r.stderr
+        hn = os.path.join(local, "http-nu")
+        assert os.path.isfile(hn) and os.access(hn, os.X_OK) and sha(hn) == sha(HTTP_NU), f"engine start didn't fetch http-nu into the local folder: {said}"
+        pid = ours()
+        assert pid and hn in subprocess.run(["ps", "-o", "command=", "-p", pid], capture_output=True, text=True).stdout, f"the board on {k} doesn't run on the fetched http-nu: {said}"
+        got = os.path.join(local, "nu-plugin-server")
+        assert os.path.isfile(got) and open(got, "rb").read() == script and os.access(got, os.X_OK), f"a new machine's engine start didn't fetch nu-plugin-server: {said}"
+        assert not glob.glob(os.path.join(local, "nu_plugin_ghostty*")), f"a download whose sha256 isn't releases.json's was kept: {os.listdir(local)}"
+        assert "nu_plugin_ghostty: refused" in said and "n3 runs without nu_plugin_ghostty" in said, f"engine start didn't say it refused the tampered download: {said}"
+        r = engine("fetch nu_plugin_ghostty")
+        said = r.stdout + r.stderr
+        assert "nu_plugin_ghostty: refused" in said and not glob.glob(os.path.join(local, "nu_plugin_ghostty*")), f"engine fetch kept or didn't refuse the tampered download: {said}"
+    finally:
+        pid = ours()
+        if pid: os.kill(int(pid), signal.SIGTERM)
+        server.terminate(); server.wait()
 
 
 def eval_route(b, port):
@@ -4039,7 +4112,7 @@ def pages_draw(b, port):
 CHECKS = {"eval.route": eval_route, "board.draws": board_draws, "pages.draw": pages_draw, "share.target": share_target, "share.screenshots": share_screenshots, "paisho.ink": paisho_ink, "penstar.fastink": penstar_fastink, "penstar.page": penstar_page, "penstar.count": penstar_count, "penstar.read": penstar_read, "penstar.actions": penstar_actions, "penstar.tables": penstar_tables, "penstar.headings": penstar_headings, "penstar.end": penstar_end, "penstar.new": penstar_new, "penstar.listink": penstar_listink, "penstar.covers": penstar_covers, "penstar.live": penstar_live, "iphone.page": iphone_page, "request.ua": request_ua, "iphone.search": iphone_search, "iphone.home.rows": iphone_home_rows, "penstar.covers.docs": penstar_covers_docs, "respond.inflight": respond_inflight, "card.shape": card_shape, "penstar.zoom": penstar_zoom, "penstar.turn": penstar_turn,
           "followup.menu": followup_menu, "footer.here": footer_here, "footer.wide": footer_wide, "menu.room": menu_room, "scroll.rules": scroll_rules, "menu.ghost": menu_ghost, "menu.slide": menu_slide, "clear.note": clear_note, "clear.place": clear_place, "clear.fade": clear_fade, "activity.returns": activity_returns, "keys.stash": keys_stash, "tag.filter": tag_filter, "tag.prefix": tag_prefix, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
           "board.idle": board_idle, "board.quiet": board_quiet, "focus.document": focus_document, "focus.inplace": focus_inplace, "focus.still": focus_still, "stack.diff": stack_diff, "tab.focus": tab_focus, "tabs.glide": tabs_glide, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "keys.tag": keys_tag, "add.menu": add_menu, "doc.card": doc_card, "paste.menu": paste_menu, "box.one": box_one, "keys.head": keys_head, "find.fts": find_fts, "find.filter": find_filter, "find.engine": find_engine, "drafts.column": drafts_column, "recent.undo": recent_undo, "engine.inflight": engine_inflight, "find.gone": find_gone, "find.last20": find_last20, "keys.escape": keys_escape, "board.name": board_name, "drop.clip": drop_clip, "bookmark": bookmark, "numbers.made": numbers_made, "rename.doc": rename_doc, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "clip.far": clip_far, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "thread.tab": thread_tab,
-          "doc.title": doc_title, "doc.projected": doc_projected, "live.column": live_column, "live.move": live_move, "row.still": row_still, "view.gap": view_gap, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "clip.still": clip_still, "clip.retype": clip_retype, "design.draws": design_draws, "chart.palette": chart_palette, "board.window": board_window, "board.slide": board_slide, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "chess.board": chess_board, "chess.moves": chess_moves, "chess.phone": chess_phone, "chess.notes": chess_notes, "treemap.zoom": treemap_zoom, "treemap.links": treemap_links, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "card.html": card_html, "table.typed": table_typed, "start.kept": start_kept, "start.stopped": start_stopped, "start.log": start_log, "real.store": real_store, "real.apart": real_apart}
+          "doc.title": doc_title, "doc.projected": doc_projected, "live.column": live_column, "live.move": live_move, "row.still": row_still, "view.gap": view_gap, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "clip.still": clip_still, "clip.retype": clip_retype, "design.draws": design_draws, "chart.palette": chart_palette, "board.window": board_window, "board.slide": board_slide, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "chess.board": chess_board, "chess.moves": chess_moves, "chess.phone": chess_phone, "chess.notes": chess_notes, "treemap.zoom": treemap_zoom, "treemap.links": treemap_links, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "card.html": card_html, "table.typed": table_typed, "start.kept": start_kept, "start.stopped": start_stopped, "start.log": start_log, "setup.fetch": setup_fetch, "real.store": real_store, "real.apart": real_apart}
 
 
 # What a check's pages do, said to the check as it happens: each key
@@ -4498,7 +4571,7 @@ def engine_relaunch(b, port):
     # engine lacks, which engine start prints, names what is missing and the line that gets it
     r = engine("lacks | to json", N3_PLUGIN_SERVER="")
     lack = {l["part"]: l for l in json.loads(r.stdout or "[]")}
-    assert "nu-plugin-server" in lack and not lack["nu-plugin-server"]["needed"] and lack["nu-plugin-server"]["get"].startswith("cargo install"), f"engine lacks doesn't name nu-plugin-server and how to get it: {r.stdout[-300:]!r} {r.stderr[-300:]!r}"
+    assert "nu-plugin-server" in lack and not lack["nu-plugin-server"]["needed"] and "cargo install --locked" in lack["nu-plugin-server"]["get"], f"engine lacks doesn't name nu-plugin-server and how to get it: {r.stdout[-300:]!r} {r.stderr[-300:]!r}"
     r = engine("start")
     assert r.returncode == 0, f"engine start failed: {r.stderr[-400:]}"
     # the person's own command in the drop-down, which relaunch leaves be
@@ -4996,6 +5069,11 @@ def main():
     json.dump([{"id": p["id"], "lacks": p["lacks"]} for p in skipped], open(os.path.join(WORK, "skipped.json"), "w"))
     for p in skipped: print(f"skip {p['id']:<18} needs {', '.join(p['lacks'])}, which this host lacks", flush=True)
     os.makedirs(WORK, exist_ok=True)
+    # no check downloads a release: engine start on a fresh local folder is a
+    # new machine, and would fetch what it lacks (n3 #5764); setup.fetch
+    # serves its own
+    json.dump({"base": "", "parts": {}}, open(os.path.join(WORK, "releases.json"), "w"))
+    os.environ["N3_RELEASES"] = os.path.join(WORK, "releases.json")
     real = os.path.join(WORK, "real")
     for d in [real, LOCAL, os.path.join(WORK, "draw")] + glob.glob(os.path.join(WORK, "fresh*")):
         if os.path.isdir(d): shutil.rmtree(d, ignore_errors=True)

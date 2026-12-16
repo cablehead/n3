@@ -20,13 +20,14 @@ The harness summarises the engine's context when it fills, and work held only in
 
 ### A new machine
 
-On a new machine, the person starts the engine in a terminal in this folder, and the engine sets up the rest, as the README's Getting started says. `engine start` first names each part the board uses that the machine lacks, with the command that gets it, and `engine lacks` lists the same. The board needs http-nu and starts without the rest. On a new machine, install each part it names, then run `engine reload`. On a machine that has run n3 before, those lines only inform: install a part when the person asks for it.
+On a new machine, the person starts the engine in a terminal in this folder, and the engine sets up the rest, as the README's Getting started says. There `engine start` downloads each part the board uses that the machine lacks from its GitHub release: into `local/`, and n3-mermaid into `bin/`. It uses a download only once its sha256 is the one `releases.json` keeps, and deletes one that isn't. Then it names each part still lacking, with the command that builds or installs it, and `engine lacks` lists the same. The board needs http-nu and starts without the rest. On a new machine, get each part it still names, then run `engine reload`. On a machine that has run n3 before, `engine start` downloads only a missing http-nu, and the other lines only inform: `engine fetch <part>` gets a part when the person asks for it.
 
-- **http-nu** runs the board: `eget cablehead/http-nu`, `brew install cablehead/tap/http-nu` or `cargo binstall http-nu`.
-- **nu_plugin_ghostty** gives the board its terminals: the person's drop-down and the engine's own. It has no releases. Build it from https://github.com/cablehead/nu_plugin_ghostty as its README says, with Zig 0.17.1 and a patched libghostty-vt 1.0.1, and link the plugin it builds as `local/nu_plugin_ghostty`. Its build script is for macOS only for now.
-- **nu-plugin-server** keeps the terminals, and what runs in them, alive when the board reloads: `cargo install --locked --git https://github.com/cablehead/nu-plugin-server nu-plugin-server`.
-- **n3-mermaid** draws the diagrams in cards: build it as the README's Diagrams section says.
-- **Python with Playwright and its WebKit** runs `engine contract`: a venv in `~/.local/share/webkit-test`, or `N3_PYTHON`, with `pip install playwright` and `python -m playwright install webkit`.
+- **http-nu** runs the board: its release, or `eget cablehead/http-nu`, `brew install cablehead/tap/http-nu` or `cargo binstall http-nu`. On a new machine, an http-nu found that bundles another Nushell than `releases.json` names is replaced by its release, as nu-plugin-server is built for that Nushell.
+- **nu_plugin_ghostty** gives the board its terminals: the person's drop-down and the engine's own. Its release, or build it as its README says, with Zig 0.17.1 and a patched libghostty-vt 1.0.1, and link it as `local/nu_plugin_ghostty`.
+- **nu-plugin-server** keeps the terminals, and what runs in them, alive when the board reloads. Its release, or, with Rust 1.97.1 or later, `cargo install --locked --git https://github.com/cablehead/nu-plugin-server nu-plugin-server`, which `engine start` finds in `~/.cargo/bin`.
+- **n3-mermaid** draws the diagrams in cards. Its release, or build it with Rust 1.95 or later as the README's Diagrams section says.
+
+**Python with Playwright and its WebKit** runs `engine contract`, which only changing n3 needs. `engine contract` says how to get it where it is missing.
 
 Then the engine on a new machine moves into its own terminal on the board, so it outlives the terminal it was started in. First it answers each event its waiter returned, or posts its in-flight card, and stops its waiter. Then it runs `engine relaunch` with the command that started it, flags and all:
 

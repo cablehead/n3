@@ -1,0 +1,65 @@
+name: n3-mermaid
+
+# Builds n3-mermaid, the diagram drawer in tools/n3-mermaid, for macOS on
+# Apple silicon, and for Linux on x86_64 and aarch64 as static musl binaries
+# that run on any distribution. A pushed tag n3-mermaid-v<version> attaches
+# each binary, with its sha256, to the release of that tag, as
+# n3-mermaid-v<version>-<target>, where <target> is darwin-arm64, linux-amd64
+# or linux-arm64. engine start downloads them (releases.json). Run by hand,
+# it only builds.
+
+on:
+  push:
+    tags: ['n3-mermaid-v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: build ${{ matrix.target }}
+    strategy:
+      matrix:
+        include:
+          - { target: darwin-arm64, os: macos-15, rust: aarch64-apple-darwin }
+          - { target: linux-amd64, os: ubuntu-24.04, rust: x86_64-unknown-linux-musl }
+          - { target: linux-arm64, os: ubuntu-24.04-arm, rust: aarch64-unknown-linux-musl }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: tools/n3-mermaid
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust }}
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - run: cargo build --locked --release --target ${{ matrix.rust }}
+      - name: name it for the release, and check it draws
+        run: |
+          name="${GITHUB_REF_NAME//\//-}-${{ matrix.target }}"
+          case "$name" in n3-mermaid-*) ;; *) name="n3-mermaid-$name" ;; esac
+          mkdir dist
+          cp "target/${{ matrix.rust }}/release/n3-mermaid" "dist/$name"
+          printf 'flowchart LR\n  a --> b\n' | "dist/$name" | grep -c '<svg'
+          if [ "$RUNNER_OS" = Linux ]; then file "dist/$name" | grep -E 'statically linked|static-pie linked'; fi
+          (cd dist && shasum -a 256 "$name" > "$name.sha256" && cat "$name.sha256")
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.target }}
+          path: tools/n3-mermaid/dist/*
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --notes "n3-mermaid, n3's diagram drawer, for macOS on Apple silicon, and for Linux on x86_64 and aarch64 (static). Each binary has its sha256 beside it."
+        env:
+          GH_TOKEN: ${{ github.token }}

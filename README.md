@@ -17,7 +17,7 @@ cd n3
 <your harness> "@ENGINE.md play the role of engine"
 ```
 
-The engine installs what the board needs that the machine lacks: http-nu, the terminal plugin, nu-plugin-server and the diagram drawer. [A new machine](ENGINE.md#a-new-machine) in `ENGINE.md` lists where each comes from. The engine starts the board and gives you its address.
+`engine start` downloads what the board needs that the machine lacks, each from its GitHub release: http-nu, the terminal plugin, nu-plugin-server and the diagram drawer. [A new machine](ENGINE.md#a-new-machine) in `ENGINE.md` says how the engine gets one with no release for the machine. The engine starts the board and gives you its address.
 
 Then the engine relaunches itself in a terminal of its own on the board with `engine relaunch`. nu-plugin-server keeps that terminal running when the board reloads, so the engine keeps running too. The terminal you started it in can close.
 
@@ -27,7 +27,7 @@ Press `N`, type what you want, and send it. The engine answers in a new column, 
 
 ## Running n3
 
-n3 requires [http-nu](https://github.com/cablehead/http-nu) 0.18.4 or later, which bundles Nushell and the [xs](https://github.com/cablehead/xs) event store. Deno is optional for Web Push notifications. Rust 1.95 or later is optional for building the Mermaid diagram renderer.
+n3 requires [http-nu](https://github.com/cablehead/http-nu) 0.18.4 or later, which bundles Nushell and the [xs](https://github.com/cablehead/xs) event store. Deno is optional for Web Push notifications. Rust builds the diagram drawer and nu-plugin-server from source, where their releases have no file for the machine.
 
 Start the board from this directory, then open `https://127.0.0.1:3093`.
 
@@ -49,9 +49,9 @@ An LLM harness running as the engine follows [ENGINE.md](ENGINE.md). It waits fo
 
 ### Terminal
 
-The board has two terminals. Ctrl and the backquote key slide yours down over the board, for your own commands, and slide it away. The engine's is the last column of the row, and Engine at the top of every page on an iPhone opens it. Both need [nu_plugin_ghostty](https://github.com/cablehead/nu_plugin_ghostty), built as its README says and linked as `local/nu_plugin_ghostty`, or named by `N3_GHOSTTY`. Without it the board has no terminal.
+The board has two terminals. Ctrl and the backquote key slide yours down over the board, for your own commands, and slide it away. The engine's is the last column of the row, and Engine at the top of every page on an iPhone opens it. Both need [nu_plugin_ghostty](https://github.com/cablehead/nu_plugin_ghostty): `engine fetch nu_plugin_ghostty` downloads its release as `local/nu_plugin_ghostty`, or build it as its README says and link it there, or name it with `N3_GHOSTTY`. Without it the board has no terminal.
 
-With [nu-plugin-server](https://github.com/cablehead/nu-plugin-server) installed, `engine start` loads the plugin through it, so both terminals and what runs in them outlive a reload of the board. `engine start` finds it on the PATH, as `local/nu-plugin-server`, or named by `N3_PLUGIN_SERVER`.
+With [nu-plugin-server](https://github.com/cablehead/nu-plugin-server), `engine start` loads the plugin through it, so both terminals and what runs in them outlive a reload of the board. `engine start` finds it as `local/nu-plugin-server`, where `engine fetch nu-plugin-server` downloads its release, on the PATH, in `~/.cargo/bin`, or named by `N3_PLUGIN_SERVER`. To build it instead, with Rust 1.97.1 or later:
 
 ```
 cargo install --locked --git https://github.com/cablehead/nu-plugin-server nu-plugin-server
@@ -85,11 +85,15 @@ n3 renders Mermaid diagrams inside cards on the server through `n3-mermaid`: flo
 
 A treemap box named as a Markdown link, `"[peer.rs](/12/34)": 222`, links to that place on the board: a pull request's document links each file's box to that file's diff.
 
-Build `n3-mermaid` on each machine with Rust 1.95 or later, and again whenever `tools/n3-mermaid` changes.
+`engine fetch n3-mermaid` downloads its release as `bin/n3-mermaid`. A tag `n3-mermaid-v<version>` builds that release (`.github/workflows/n3-mermaid.yml`), so a change to `tools/n3-mermaid` needs a new tag, and its sums in `releases.json`. To build it instead, with Rust 1.95 or later:
 
 ```
 cd tools/n3-mermaid && cargo build --release && mkdir -p ../../bin && cp target/release/n3-mermaid ../../bin/
 ```
+
+### Releases
+
+`releases.json` names what `engine fetch` downloads for each program: its GitHub repository and tag, its file for each system, and that file's sha256. `engine fetch` deletes a download whose sha256 isn't the one kept there. Each program's release workflow attaches a `.sha256` file beside each binary: after a new release, copy its tag and sums into `releases.json`. A program with no sum for a system is never downloaded there. `N3_RELEASES` names another such file.
 
 ### Notifications
 
