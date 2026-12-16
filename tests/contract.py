@@ -3729,6 +3729,10 @@ def chess_notes(b, port):
               current: [...g.querySelectorAll('[aria-current]')].map((m) => m.textContent), noted: [...g.querySelectorAll('[data-noted]')].map((m) => m.textContent),
               step: Math.round(g.querySelector('.step').getBoundingClientRect().top - r.bottom), seen: !!mid && bd.contains(mid), hash: location.hash,
               at: [Math.round(r.top), Math.round(r.bottom), innerHeight], over: mid ? (mid.id || mid.className || mid.nodeName) : null}; }"""
+    # On the board a redraw can land while the board slides into view, as
+    # when the stream fills a column the row moved next to: the slide still
+    # runs to the end (n3 #5757).
+    redraw = "() => { const x = document.createElement('i'); document.querySelector('.niri-col').append(x); x.remove(); }"
     def walk(pg, games, links, where, seen=True):
         g0, g1 = games.nth(0), games.nth(1)
         r = g0.evaluate(read)
@@ -3738,6 +3742,7 @@ def chess_notes(b, port):
             f"{where}: the links don't each name the nearest game with their move: {[links.nth(k).get_attribute('data-game') for k in range(5)]}"
         for k, game, i, note, move in [(2, g0, 6, "3...d5 Rare, about 1 game in 20.", "d5"), (3, g1, 1, "", "1.e4"), (1, g0, 4, "2...Nf6 The Petrov.", "Nf6"), (0, g0, 6, "3...d5 Rare, about 1 game in 20.", "d5")]:
             links.nth(k).click()
+            if where == "the board": pg.evaluate(redraw)
             try: r = until(lambda: (lambda r: r if r["i"] == i and (r["seen"] or not seen) else None)(game.evaluate(read)), "")
             except AssertionError: r = game.evaluate(read)
             assert r["i"] == i and r["current"] == [move] and r["hash"] == "", f"{where}: link {k} didn't step its game to {move}: {r}"

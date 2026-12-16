@@ -268,6 +268,17 @@
     // once, before the scroll it causes is noted as your place.
     box.addEventListener('scroll', (e) => { if (seen.has(e.target)) notePlace(e.target.closest('.niri-col')); }, true);
     box.addEventListener('scrollend', (e) => { if (aiming.has(e.target)) { clearTimeout(aiming.get(e.target)); aiming.delete(e.target); } }, true);
+    // A link to a move brings its game's board to the middle of its column
+    // (www/chess.js). The column slides there through aim(), so a redraw
+    // during the slide, as when the stream fills a column the row moved
+    // next to, lets it run to the end (n3 #5757).
+    box.addEventListener('n3-reveal', (e) => {
+      const k = e.target.closest('.card'), c = k?.closest('.niri-col'), s = c && scroller(c);
+      if (!s?.contains(k)) return;
+      e.preventDefault();
+      const r = e.target.getBoundingClientRect(), v = s.getBoundingClientRect();
+      aim(s, k, (r.top + r.bottom - v.top - v.bottom) / 2, 'smooth');
+    });
     // A document's head comes first: picked, a request is about the whole
     // document rather than one clip (n2 #13971). A projected document's clips
     // each sit in their comparison (n3 #2669).

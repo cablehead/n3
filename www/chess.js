@@ -33,8 +33,9 @@ if (!customElements.get('chess-moves')) customElements.define('chess-moves', Che
 // marks it with the game and the ply) steps that game to the move and brings
 // its board into view. The game is the one of that index nearest the link:
 // in its own card, as each card's games are numbered from 0. A page that
-// shows its flow some other way than by scrolling, as the Penstar's pages
-// do, takes the n3-reveal event and cancels it. On the Penstar a tap while
+// brings the board into view its own way takes the n3-reveal event and
+// cancels it: the Penstar turns to its page, and the board scrolls only the
+// card's column (niri.html). On the Penstar a tap while
 // Fast ink is on is ink, and the link does nothing.
 document.addEventListener('click', (e) => {
   const a = e.target.closest?.('a[data-move-ply]');
