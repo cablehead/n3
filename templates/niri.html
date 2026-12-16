@@ -91,7 +91,7 @@
      must sit inside the placed element's containing block. The column is each
      one's default anchor, the only kind whose scrolling the browser follows
      as the row slides. */
-  .niri-col.here { anchor-name: --here; }
+  :is(.niri-col, .engine-col).here { anchor-name: --here; }
   #niri-foot { anchor-name: --foot; }
   #filter-add { anchor-name: --chip; }
   #niri-foot > #niri-menu.from-chip { position-anchor: --chip; top: anchor(bottom); bottom: auto; left: anchor(left); right: auto; width: min(28rem, calc(100vw - 2 * var(--size-1))); max-height: 70dvh; border-radius: 0 0 8px 8px; }
@@ -143,6 +143,13 @@
     const colOf = (id) => id && box.querySelector(`.niri-col[data-thread="${id}"]:not(.gone)`);
     const stackOf = (c) => !c ? [] : c.dataset.lane === 'stack' ? [c.dataset.thread] : (c.dataset.stack || '').split(' ').filter(Boolean);
     const cols = () => [...box.querySelectorAll('.niri-col:not(.gone)')];
+    // The engine's terminal ends the row, after every thread (www/term.js, n3
+    // #6918). L from the last thread picks it, as the panes demo of
+    // nu_plugin_ghostty selects a pane, and a click in it does too: it is the
+    // column you're on (onEng), and here stays the thread you came from, which
+    // H goes back to. Enter there focuses it, so its terminal takes every key.
+    let onEng = false;
+    const engCol = () => document.getElementById('engine-col');
     // A draft for each column (n3 #2825): what you typed in the Actions menu
     // on a column and didn't send waits under the column's id, and comes back
     // when the menu opens on that column again. The tab holding the column is
@@ -505,7 +512,7 @@
       if (!all.some((c) => c.dataset.thread === here) && performance.now() > holdHere) { const was = here, to = landOn && all.some((c) => c.dataset.thread === landOn) ? landOn : ''; here = (to || all[Math.min(Math.max(place, 0), all.length - 1)]?.dataset.thread) || ''; if (!to && seenAt[was] !== undefined) stand = seenAt[was]; landOn = ''; sessionStorage.setItem('niri-here', here); place = -1; }
       // Each step is timed for the heartbeat's telemetry (n3 #1780).
       const t0 = performance.now();
-      all.forEach((c) => c.classList.toggle('here', c.dataset.thread === here));
+      all.forEach((c) => c.classList.toggle('here', !onEng && c.dataset.thread === here));
       if (footHeld && footHeld.c.dataset.thread !== here) unholdFoot();
       const t1 = performance.now();
       drawTabs();
@@ -521,7 +528,7 @@
       // at all when it is (n2 #12454). A redraw that moves it keeps it where
       // you saw it, in the room at the row's ends (n3 #3640). Keys, and the
       // page opening, settle it in the middle (n2 #12599, n3 #3690).
-      if (scroll && i >= 0 && i !== place) {
+      if (scroll && !onEng && i >= 0 && i !== place) {
         const r = all[i].getBoundingClientRect(), row = all[i].parentElement.getBoundingClientRect();
         t5 = performance.now();
         if (near) { if (r.left < row.left || r.right > row.right) all[i].scrollIntoView({inline: 'nearest', block: 'nearest', behavior: slide ? 'smooth' : 'auto'}); }
@@ -537,7 +544,7 @@
       if (!slide) glide();
       place = i;
       remember();
-      foot(all, i);
+      if (onEng) footEng(); else foot(all, i);
       markCard();
     };
     // The footer: the picked column's place in the row.
@@ -551,6 +558,25 @@
       const said = {needs: 'needs you', finished: 'finished', moving: 'moving', snoozed: 'snoozed'};
       if (c) { const a = document.createElement('a'); a.href = pathOf(c.dataset.thread); a.textContent = `#${c.dataset.thread}`; placeEl.append(`${i + 1} of ${all.length} `, a, said[c.dataset.lane] ? `, ${said[c.dataset.lane]}` : ''); }
     };
+    // On the engine's terminal, the footer says where the keys go, as the
+    // panes demo's mode badge does, and the key that changes it.
+    const kbd = (...ks) => ks.map((k) => Object.assign(document.createElement('kbd'), {textContent: k}));
+    const footEng = () => {
+      const placeEl = footEl?.querySelector('.nf-place'); if (!placeEl) return;
+      const on = !!engCol()?.contains(document.activeElement);
+      placeEl.replaceChildren(...(on ? ['Typing in the engine, ', ...kbd('\u2318', 'Enter'), ' to stop'] : ['Engine, ', ...kbd('Enter'), ' to type in it']));
+    };
+    // Picked by a key, the column slides into view as a thread's does; by a
+    // click, only as far as shows it whole.
+    const toEng = (near) => {
+      const e = engCol(); if (!e) return;
+      onEng = true;
+      for (const c of box.querySelectorAll('.niri-col.here')) c.classList.remove('here');
+      e.classList.add('here');
+      if (near) e.scrollIntoView({inline: 'nearest', block: 'nearest', behavior: 'smooth'}); else settle(e, true);
+      footEng();
+    };
+    const offEng = () => { if (!onEng) return false; onEng = false; engCol()?.classList.remove('here'); return true; };
     // The menu (Cmd+U, or Actions in the footer; n2 #11996). Everything in it
     // works a control the page already has, so there is one of each. What you
     // type is a note: alone, the first row sends it; on a choice, it goes
@@ -986,12 +1012,15 @@
       const o = new MutationObserver(() => { if (has()) { o.disconnect(); then(); } });
       o.observe(box, {childList: true, subtree: true});
     };
-    const go = (id, near) => { here = id; cardPick = ''; sessionStorage.setItem('niri-here', id); place = -1; mark(true, true, near); };
+    const go = (id, near) => { offEng(); here = id; cardPick = ''; sessionStorage.setItem('niri-here', id); place = -1; mark(true, true, near); };
     // A click in a column picks it once the click is done. Picked on the
     // press, the row slid away under the pointer and the click landed
     // somewhere else (n2 #11818). Focus from the keyboard picks it too; focus
     // from a press waits for the click.
-    const pick = (e) => { const c = e.target.closest('.niri-col'); if (c && c.dataset.thread !== here) go(c.dataset.thread, true); };
+    const pick = (e) => {
+      if (e.target.closest('#engine-col')) { if (!onEng) toEng(true); return; }
+      const c = e.target.closest('.niri-col'); if (c && (c.dataset.thread !== here || onEng)) go(c.dataset.thread, true);
+    };
     let pressing = false;
     box.addEventListener('pointerdown', () => { pressing = true; });
     box.addEventListener('click', (e) => {
@@ -1001,7 +1030,8 @@
       const k = e.target.closest('.card, .stack-head');
       if (k && colOf(here)?.contains(k) && !e.target.closest('a, button, input, textarea, select, [contenteditable]') && !getSelection().toString()) { cardPick = k.id; markCard(); }
     });
-    box.addEventListener('focusin', (e) => { if (!pressing) pick(e); });
+    box.addEventListener('focusin', (e) => { if (!pressing) pick(e); if (onEng) footEng(); });
+    box.addEventListener('focusout', () => { if (onEng) setTimeout(footEng); });
     // Plain keys, as Linear and Figma use them, whenever you aren't typing in
     // a box (n2 #12875). ? lists them all. The menu's box takes the letters,
     // so the menu moves only between its rows (n2 #13533).
@@ -1059,20 +1089,22 @@
     const askNew = (x) => { const at = placeOf(); send(`col:${menuFor}`, (images) => json(`/request?focus=${encodeURIComponent(at)}&about=1`, {input: x, input_images: images})); };
     // D doubles the width of the column you're on, and D again puts it back
     // (n3 #1063). The wide columns are a style of their own, by id, so a
-    // redrawn column stays wide, and this browser remembers them.
+    // redrawn column stays wide, and this browser remembers them. The
+    // engine's terminal, picked and not focused, is the column you're on,
+    // kept as engine (n3 #6918); its terminal takes the new width.
     const wideEl = document.head.appendChild(document.createElement('style'));
     let wide = [];
     try { wide = JSON.parse(localStorage.getItem('n3-wide') || '[]'); } catch {}
-    const drawWide = () => { wideEl.textContent = wide.map((id) => `.niri-col[data-thread="${CSS.escape(id)}"] { grid-column: span 2; }`).join('\n'); };
+    const drawWide = () => { wideEl.textContent = wide.map((id) => `${id === 'engine' ? '#niri-cols > #engine-col' : `.niri-col[data-thread="${CSS.escape(id)}"]`} { grid-column: span 2; }`).join('\n'); };
     drawWide();
     const toggleWide = () => {
-      if (!here) return;
-      wide = wide.includes(here) ? wide.filter((x) => x !== here) : [...wide, here];
+      const id = onEng ? 'engine' : here; if (!id) return;
+      wide = wide.includes(id) ? wide.filter((x) => x !== id) : [...wide, id];
       drawWide();
-      const c = colOf(here); if (c) keep(c);
+      const c = onEng ? engCol() : colOf(here); if (c && !onEng) keep(c);
       try { localStorage.setItem('n3-wide', JSON.stringify(wide)); } catch {}
       tell();
-      colOf(here)?.scrollIntoView({block: 'nearest', inline: 'nearest'});
+      c?.scrollIntoView({block: 'nearest', inline: 'nearest'});
     };
     // The board's own actions and keys are in one list (n3 #1167): its
     // label, its key, the columns it applies to, and what it does to one. The
@@ -1092,7 +1124,7 @@
     const labelOf = (x, c) => typeof x.label === 'function' ? x.label(c) : x.label;
     const ACTIONS = [
       {label: 'Column before', key: 'H', menu: false, run: () => { const n = col(-1); if (n) go(n.dataset.thread); }},
-      {label: 'Column after', key: 'L', menu: false, run: () => { const n = col(1); if (n) go(n.dataset.thread); }},
+      {label: 'Column after', key: 'L', menu: false, run: () => { const n = col(1); if (n && n.dataset.thread !== here) go(n.dataset.thread); else if (n) toEng(); }},
       {label: 'Next card', key: 'J', menu: false, run: () => step(1)},
       {label: 'Card before', key: 'K', menu: false, run: () => step(-1)},
       // A goes to the nearest column that could use you (an ask waiting on
@@ -1129,6 +1161,10 @@
       {label: 'The clip\u2019s version after', key: ']', menu: false, run: () => window.n3StepVersion?.(pickedCard(), 1)},
       {label: 'Focus on this column', key: 'F', menu: false, run: () => focusOn(here)},
       {label: 'Leave the focus', key: 'Esc', menu: false, run: () => focusOn('')},
+      // On the engine's terminal (onEng), Enter focuses it, and Cmd and Enter
+      // focus it and give the keys back (www/term.js).
+      {label: 'Type in the engine\u2019s terminal, on its column', key: 'Enter', menu: false, run: () => engCol()?.enter?.()},
+      {label: 'Type in it, or give the keys back to the board', key: '\u2318Enter', menu: false, run: () => {}},
       // New thread is a document's own row, as it makes a thread in it. For a
       // thread it acts on no one thing (rest).
       {label: 'New thread', key: 'N', rest: (c) => c?.dataset.lane !== 'stack', run: () => newTask()},
@@ -1156,6 +1192,15 @@
       const k = e.key === '?' ? '?' : (e.shiftKey && /^[A-Z]$/.test(e.key) ? '\u21e7' : '') + e.key.toUpperCase();
       if (k === '?') { e.preventDefault(); keysEl.hidden ? keysShow() : (keysEl.hidden = true); return; }
       if (e.key === 'Escape') { if (focused() && keysEl.hidden && menuEl.hidden) { e.preventDefault(); focusOn(''); } return; }
+      // On the engine's terminal, the keys that act on a thread have none to
+      // act on: Enter focuses it, H goes back to the thread you came from,
+      // D doubles it, and the keys that move elsewhere or act on no column
+      // work.
+      if (onEng) {
+        if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); engCol()?.enter?.(); return; }
+        if (k === 'H') { e.preventDefault(); go(here); return; }
+        if (!['\u21e7H', '\u21e7L', 'A', 'B', 'D'].includes(k) && !ACTIONS.find((x) => x.key === k)?.rest) return;
+      }
       const r = ACTIONS.find((x) => x.key === k), c = colOf(here); if (!r || (r.applies && !r.applies(c))) return;
       e.preventDefault(); r.run(c);
     });
@@ -1258,7 +1303,7 @@
     new MutationObserver((records) => {
       // A time label's own text, rewritten each second, changes no column.
       records = records.filter((r) => r.target.nodeName !== 'N3-AGO'); if (!records.length) return;
-      if (records.every((r) => r.attributeName === 'class')) { const c = colOf(here), k = pickedCard(); if ((c && !c.classList.contains('here')) || (k && !k.classList.contains('picked'))) mark(); return; }
+      if (records.every((r) => r.attributeName === 'class')) { const c = colOf(here), k = pickedCard(); if ((c && !onEng && !c.classList.contains('here')) || (k && !k.classList.contains('picked'))) mark(); return; }
       order(); under(records); mark(true);
     }).observe(box, {childList: true, subtree: true, attributes: true, attributeFilter: ['data-ms', 'class']});
     mark(true);

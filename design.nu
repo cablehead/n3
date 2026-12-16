@@ -217,7 +217,7 @@ export const CATALOG = [
   {slug: "filter" title: "filter" desc: "the top bar's filter: the tags the board shows, and those it hides."}
   {slug: "settings" title: "settings" desc: "settings: one card per section, each setting named on the left with its control on the right, two cards to a row when there's room."}
   {slug: "terminal" title: "terminal" desc: "the drop-down terminal, yours for your own commands: Ctrl and the backquote slide it over the top of the board, and away. It runs while it's away, and every page shows the same one."}
-  {slug: "engine-terminal" title: "engine's terminal" desc: "the terminal the engine runs in, apart from your drop-down: the board's last column, at the right end of the row beside the threads, shows it live, and a click on it types into it, to answer what the engine's harness asks. It runs while nothing shows it, and every page shows the same one, at the size of the page that showed it last. On the iPhone, Engine at the top of every page opens it as a page of its own, where a tap types into it."}
+  {slug: "engine-terminal" title: "engine's terminal" desc: "the terminal the engine runs in, apart from your drop-down: the board's last column, at the right end of the row beside the threads, shows it live. It is selected or focused: focused, it takes every key, to answer what the engine's harness asks; selected, the board's keys work, and D doubles its width. L from the last thread selects it, and Enter or a click focuses it. It runs while nothing shows it, and every page shows the same one, at the size of the page that showed it last. On the iPhone, Engine at the top of every page opens it as a page of its own, where a tap types into it."}
 ]
 
 # A made-up board for the actions' stories: a finished thread, its title
@@ -246,9 +246,13 @@ def acts-board [b: int]: nothing -> list {
 const PALETTE = "--vt-palette-0: #1d1f21; --vt-palette-2: #b5bd68; --vt-palette-3: #f0c674; --vt-palette-4: #81a2be; --vt-palette-7: #c5c8c6;"
 def vt [c: int, s: string]: nothing -> string { '<div style="display: inline;color: var(--vt-palette-C);">' | str replace C ($c | into string) | $in + $s + '</div>' }
 const CURSOR = '<div style="display: inline;background-color: var(--vt-palette-7);"> </div>'
-def term-el [rows: list<string>, --ended, --again: string = "Close the terminal and open it again to start a new one."]: nothing -> string {
+# The cursor, at {x y} in the rows, sits where term.js places it: hollow, or
+# solid when the terminal is focused.
+def term-el [rows: list<string>, --ended, --again: string = "Close the terminal and open it again to start a new one.", --cursor: any = null, --focused]: nothing -> string {
   let note = if $ended { $'<p class="ended-note">The program ended. ($again)</p>' } else { "" }
-  $'<n3-term(if $ended { ' class="ended"' } else { "" })><div class="scroll"><div class="win"><div style="white-space: pre;">($rows | str join "\n")</div></div></div>($note)</n3-term>'
+  let cur = if $cursor == null { "" } else { '<div class="cursor" style="top: calc(' + ($cursor.y | into string) + ' * 1lh); left: calc(' + ($cursor.x | into string) + ' * 1ch); inline-size: 1ch; block-size: 1lh;"></div>' }
+  let cls = [(if $ended { "ended" }) (if $focused { "focused" })] | compact | str join " "
+  $'<n3-term(if $cls == "" { "" } else { $' class="($cls)"' })><div class="scroll"><div class="win"><div style="white-space: pre;">($rows | str join "\n")</div></div>($cur)</div>($note)</n3-term>'
 }
 
 # The drop-down terminal.
@@ -285,6 +289,30 @@ def engine-sample [--ended]: nothing -> string {
     "   3. No, and say what to do instead"
   ] | append (if $ended { [$"(vt 2 '~/n3')(vt 4 '>') "] } else { [] })
   terminal column (term-el $rows --ended=$ended --again "Click here to start a new one.") --style $PALETTE
+}
+
+# The engine's terminal at its harness's input box, the cursor in it, as the
+# column you're on: focused, or not.
+def engine-input [--focused]: nothing -> string {
+  let rule = "─" | fill -c "─" -w 44
+  let rows = [
+    $"(vt 2 '~/n3')(vt 4 '>') harness --resume"
+    ""
+    $" (vt 2 '●') Watching the board: engine wait"
+    $" (vt 2 '●') The nightly backup copies at 2:00."
+    ""
+    $rule
+    $" (vt 4 '>') "
+    $rule
+  ]
+  terminal column (term-el $rows --cursor {x: 3 y: 6} --focused=$focused) --style $PALETTE | str replace 'class="engine-col"' 'class="engine-col here"'
+}
+
+# The footer under the engine's terminal, as niri.html's footEng writes it:
+# where the keys go, and the key that changes it.
+def engine-foot [--focused]: nothing -> string {
+  let say = if $focused { 'Typing in the engine, <kbd>⌘</kbd><kbd>Enter</kbd> to stop' } else { 'Engine, <kbd>Enter</kbd> to type in it' }
+  $'<div class="bar board-foot"><div class="nf-here"><span class="nf-place">($say)</span><button type="button" class="act nf-menu">Actions <kbd>⌘</kbd><kbd>U</kbd></button></div></div>'
 }
 
 def ago [min: int]: nothing -> string { (date now) - ($min * 1min) | date to-timezone UTC | format date "%Y-%m-%dT%H:%M:%S%.3fZ" }
@@ -930,6 +958,14 @@ export def stories [slug: string]: nothing -> list {
       {label: "at the right end of the row, beside the threads: the engine's harness asks before it runs a command for the thread it works on, and a click on the column lets you answer it there" tail: (engine-sample) frames: {|b| [
         (req "Back up the photos to the NAS every night." 8)
         (resp ($b + 1) "Setting up the nightly backup." 6 --status in-flight --steps (step-list ["Mount the NAS" "Schedule the copy"] 1))
+      ] }}
+      {label: "selected, not focused: L from the last thread makes it the column you're on, and the board's keys still work, D doubling it as any column; its name is dim and its cursor hollow, and the footer says Enter types in it" tail: (engine-input) after: (engine-foot) frames: {|b| [
+        (req "Back up the photos to the NAS every night." 8)
+        (resp ($b + 1) "The nightly backup copies the photos to the NAS at 2:00." 6)
+      ] }}
+      {label: "focused, after Enter or a click in it: every key goes to its terminal, Escape too; its name is lit, a ring goes round it, and its cursor is solid. Cmd or Ctrl and Enter, or a click outside it, give the keys back to the board" tail: (engine-input --focused) after: (engine-foot --focused) frames: {|b| [
+        (req "Back up the photos to the NAS every night." 8)
+        (resp ($b + 1) "The nightly backup copies the photos to the NAS at 2:00." 6)
       ] }}
       {label: "its program ended: the last screen stays, and a click starts a new one" tail: (engine-sample --ended) frames: {|b| [
         (req "Back up the photos to the NAS every night." 8)

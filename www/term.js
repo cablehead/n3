@@ -106,8 +106,11 @@ class N3Term extends HTMLElement {
 
     let lastWrote = -1;
     const toBottom = () => { const max = Math.max(0, box.scrollHeight - box.clientHeight); if (box.scrollTop !== max) box.scrollTop = max; lastWrote = box.scrollTop; };
+    // The cursor shows wherever the program shows it: solid while the
+    // terminal is focused and takes the keys, hollow while it isn't, as
+    // Ghostty draws it (www/common.css, n3 #6918).
     const drawCursor = () => {
-      const c = st.cursor, show = !!(c && c.visible && this.contains(document.activeElement) && !this.over);
+      const c = st.cursor, show = !!(c && c.visible && !this.over);
       cursorEl.hidden = !show;
       if (!show) return;
       // The cursor's row is a row of the whole document, as the window's are.
@@ -202,9 +205,12 @@ class N3Term extends HTMLElement {
 
     this.park = () => { const sel = getSelection(); if (sel && !sel.isCollapsed) return; ta.focus({preventScroll: true}); };
     this.addEventListener('click', this.park);
-    // Focus takes the terminal's size back, from another page that showed it last.
-    this.addEventListener('focusin', () => { drawCursor(); send({t: 'focus', on: true}); fit(); });
-    this.addEventListener('focusout', (ev) => { if (!this.contains(ev.relatedTarget)) { drawCursor(); send({t: 'focus', on: false}); } });
+    // Focused, the terminal takes every key (focused, for its looks), and the
+    // program is told. Focus takes the terminal's size back, from another
+    // page that showed it last.
+    const focused = (on) => { this.classList.toggle('focused', on); send({t: 'focus', on}); };
+    this.addEventListener('focusin', () => { focused(true); fit(); });
+    this.addEventListener('focusout', (ev) => { if (!this.contains(ev.relatedTarget)) focused(false); });
     let composing = false;
     ta.addEventListener('compositionstart', () => { composing = true; });
     ta.addEventListener('compositionend', (ev) => { composing = false; const s = ev.data || ta.value; ta.value = ''; if (s) send({t: 'text', s}); });
@@ -304,9 +310,15 @@ customElements.define('n3-term', N3Term);
 // comes into view, which starts its program when none runs, and opens again
 // each time it comes back, so the page that shows it last sets its size.
 // While it shows, the page's report names it (shows), and the page's stream
-// sends its ticks as the engtick signal. A click or a tap types into it, and
-// once its program ended starts a new one. Without its .engine-term box it
+// sends its ticks as the engtick signal. Without its .engine-term box it
 // does nothing, as on /design.
+//
+// As a pane of nu_plugin_ghostty's panes demo, it is focused or not (n3
+// #6918). Focused, its terminal takes every key, Escape too. Unfocused, the
+// board's keys work. A click or a tap in the column focuses it, and once its
+// program ended starts a new one; on the board, so does Enter while it is the
+// column you're on (niri.html). Cmd or Ctrl and Enter focus it from there
+// and unfocus it, and a click outside it unfocuses it.
 class N3Engine extends HTMLElement {
   connectedCallback() {
     const box = this.querySelector('.engine-term');
@@ -351,7 +363,17 @@ class N3Engine extends HTMLElement {
     this.io.observe(this);
     this.seen = () => { if (shown && !document.hidden) open(); else shows(); };
     document.addEventListener('visibilitychange', this.seen);
-    this.addEventListener('click', () => { if (term()?.over) open(); });
+    this.enter = async () => { if (!term() || term().over) await open(); term()?.park?.(); };
+    this.addEventListener('click', this.enter);
+    this.toggle = (e) => {
+      if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
+      const on = this.contains(document.activeElement);
+      if (!on && !(this.classList.contains('here') && !e.target.closest?.('input, textarea, select, [contenteditable]'))) return;
+      // before the page's own keys, which send Cmd and Enter to a card (cards.js)
+      e.preventDefault(); e.stopImmediatePropagation();
+      if (on) document.activeElement.blur(); else this.enter();
+    };
+    addEventListener('keydown', this.toggle, true);
     window.n3EngTick = (s) => {
       if (!s) return;
       try { const t = JSON.parse(s), el = term(); if (el && String(t.term) === el.getAttribute('term')) el.tick(t); } catch {}
@@ -364,6 +386,6 @@ class N3Engine extends HTMLElement {
     if (vv) { vv.addEventListener('resize', above); above(); }
   }
 
-  disconnectedCallback() { this.io?.disconnect(); this.io = null; document.removeEventListener('visibilitychange', this.seen); }
+  disconnectedCallback() { this.io?.disconnect(); this.io = null; document.removeEventListener('visibilitychange', this.seen); removeEventListener('keydown', this.toggle, true); }
 }
 customElements.define('n3-engine', N3Engine);

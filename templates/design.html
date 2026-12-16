@@ -48,7 +48,7 @@
   /* Each story names its own anchors for the footer, as the board does: the
      column you're on, and the footer under it. */
   .story { anchor-scope: --here, --foot; }
-  .story .niri-col.here { anchor-name: --here; }
+  .story :is(.niri-col, .engine-col).here { anchor-name: --here; }
   .story .bar.board-foot { anchor-name: --foot; }
   .story .bar { display: flex; align-items: center; min-height: 46px; padding-inline: var(--size-1); background: var(--neutral-3); border-radius: 8px; }
   /* ?bare shows only the stories, for a clip's frame. */

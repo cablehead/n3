@@ -4137,8 +4137,11 @@ TOUCH_JS = r"""(() => {
     if (!m.hidden && m.contains(e.target)) { if (e.key === 'Enter') { const b = m.querySelector('.choice.picked'); if (b) row(b); } return; }
     // the board opens its menu with Ctrl+U where the browser isn't a Mac's
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'u') return say('key', '⌘U');
+    // the engine's terminal takes Cmd+Enter (Ctrl+Enter) from its own input too
+    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && e.target.closest?.('#engine-col')) return say('key', '⌘Enter');
     if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || e.target.closest?.('input, textarea, select, [contenteditable]')) return;
-    say('key', e.key === 'Escape' ? 'Esc' : e.key === '?' ? '?' : (e.shiftKey && /^[A-Z]$/.test(e.key) ? '⇧' : '') + e.key.toUpperCase());
+    // a named key (Enter) as the ? list names it, a letter in capitals
+    say('key', e.key === 'Escape' ? 'Esc' : e.key.length > 1 ? e.key : (e.shiftKey && /^[A-Z]$/.test(e.key) ? '⇧' : '') + e.key.toUpperCase());
   }, true);
   addEventListener('click', (e) => {
     const b = e.target.closest?.('#niri-menu .choice'); if (b) row(b);
@@ -4455,7 +4458,8 @@ def term_engine(b, port):
     # closed, the drop-down gives the focus back to the engine's terminal,
     # which takes the keys: a click on a thread's column gives them to the board
     assert pg.evaluate("!!document.activeElement.closest('#engine-col')"), "closing the drop-down didn't give the focus back to the engine's terminal"
-    pg.click(".niri-col.here .stack-head")
+    last = pg.evaluate("[...document.querySelectorAll('.niri-col:not(.gone)')].at(-1).dataset.thread")
+    pg.click(f"#nc-{last} .stack-head")
     # out of view, the stream sends none of its ticks; back in view, it shows what ran meanwhile
     pg.keyboard.press("Shift+H")
     until(lambda: not shows(), "Shift H to the first column leaves the engine's column in view")
@@ -4489,6 +4493,105 @@ def term_engine(b, port):
 
 
 CHECKS["term.engine"] = term_engine
+
+
+def term_focus(b, port):
+    # the engine's terminal is selected or focused, as a pane of
+    # nu_plugin_ghostty's panes demo (n3 #6918), and its cursor sits on the
+    # row the plugin reports (n3 #6990) (needs: ghostty)
+    ts = [request(port, f"A thread before the engine's focus, {i}.") for i in range(2)]
+    pg = page(b, port, f"#col-{ts[-1]}")
+    erows = "document.querySelector('#engine-col n3-term .win')?.innerText || ''"
+    st = lambda: pg.evaluate("""() => { const e = document.getElementById('engine-col'), t = e.querySelector('n3-term'), c = t?.querySelector('.cursor');
+      return {here: e.classList.contains('here'), focused: !!t?.classList.contains('focused'), active: !!document.activeElement?.closest?.('#engine-col'),
+              thread: document.querySelector('.niri-col.here')?.dataset.thread || '', foot: document.querySelector('#niri-foot .nf-place')?.textContent || '',
+              width: e.getBoundingClientRect().width, col: document.querySelector('.niri-col').getBoundingClientRect().width,
+              head: getComputedStyle(e.querySelector('.stack-head')).color, ring: getComputedStyle(e.querySelector('.engine-term')).outlineStyle,
+              cursor: !c || c.hidden ? 'hidden' : getComputedStyle(c).backgroundColor === 'rgba(0, 0, 0, 0)' ? 'hollow' : 'solid'}; }""")
+    cols = lambda: json.loads(http(port, "/term/engine/win?top=0&h=1"))["cols"]
+    # the last thread, then L: the engine's terminal is the column you're on,
+    # selected and not focused
+    pg.keyboard.press("Shift+L")
+    last = pg.evaluate("[...document.querySelectorAll('.niri-col:not(.gone)')].at(-1).dataset.thread")
+    until(lambda: st()["thread"] == last, f"Shift L doesn't reach the last column, {last}: the column you're on is {st()['thread']}")
+    until(lambda: pg.evaluate("!!document.querySelector('#engine-col n3-term[term]')"), "the engine's column never opened its terminal", timeout=10)
+    http(port, "/term/engine/input", {"t": "text", "s": "expr 1000 + 1\r"})
+    until(lambda: re.search(r"^1001\s*$", pg.evaluate(erows), re.M), "the engine's terminal didn't run what it was sent", timeout=15)
+    pg.keyboard.press("L")
+    s = until(lambda: (lambda s: s["here"] and s)(st()), "L from the last thread doesn't make the engine's terminal the column you're on")
+    assert not s["focused"] and not s["active"], f"L to the engine's terminal focused it: {s}"
+    assert not s["thread"], f"the engine's terminal and thread {s['thread']} are both the column you're on"
+    assert "Enter" in s["foot"], f"on the engine's terminal, the footer doesn't say Enter types in it: {s['foot']!r}"
+    assert s["cursor"] == "hollow", f"unfocused, the engine's cursor is {s['cursor']}, not hollow"
+    assert s["ring"] == "none", "unfocused, the engine's terminal has a ring round it"
+    dim, foot = s["head"], s["foot"]
+    # selected and not focused, the board's keys type nothing into it
+    before = pg.evaluate(erows)
+    for k in ["J", "K", "x"]: pg.keyboard.press(k)
+    pg.wait_for_timeout(800)
+    assert pg.evaluate(erows) == before, "a board key pressed on the engine's terminal, not focused, typed into it"
+    # D doubles it, and its terminal takes the new width; D again puts it back
+    c0 = cols()
+    pg.keyboard.press("d")
+    until(lambda: st()["width"] > 1.9 * st()["col"], f"D on the engine's terminal, not focused, doesn't double its width: {st()['width']} beside a column of {st()['col']}")
+    until(lambda: cols() > 1.8 * c0, f"the engine's terminal didn't take its column's doubled width: {cols()} columns, from {c0}")
+    # the terminal redraws at its new width, so only its prompt is compared
+    prompt = lambda: next((l.rstrip() for l in reversed(pg.evaluate(erows).split("\n")) if l.strip()), "")
+    assert prompt() == next((l.rstrip() for l in reversed(before.split("\n")) if l.strip()), "") and st()["here"] and not st()["focused"], f"D on the engine's terminal typed into it, or moved off it: its prompt reads {prompt()!r}"
+    pg.keyboard.press("d")
+    until(lambda: abs(st()["width"] - st()["col"]) < 2, "D again doesn't put the engine's terminal back to one column's width")
+    until(lambda: cols() == c0, f"the engine's terminal didn't take its width back: {cols()} columns, from {c0}")
+    # its cursor sits on the row and column the plugin reports, below rows
+    # with glyphs the terminal's font lacks, as the harness draws them: the
+    # board drew it a row high for each few of those (n3 #6990)
+    http(port, "/term/engine/input", {"t": "text", "s": 'print -n "\\e[2J\\e[H"; 1..14 | each {|i| print $"❯ ⏺ ⎿ ✻ ─── ($i)" } | ignore; print -n "\\e[16;1HMARK\\e[16;3H"; sleep 20sec\r'})
+    until(lambda: re.search(r"^MARK", pg.evaluate(erows), re.M), "the engine's terminal didn't print the cursor's mark", timeout=10)
+    pg.wait_for_timeout(600)
+    m = pg.evaluate("""() => { const t = document.querySelector('#engine-col n3-term'), w = document.createTreeWalker(t.querySelector('.win'), NodeFilter.SHOW_TEXT);
+      let n, mark = null; while ((n = w.nextNode())) { const j = n.data.lastIndexOf('MARK'); if (j >= 0 && (j === 0 || n.data[j - 1] === '\\n')) { const r = document.createRange(); r.setStart(n, j); r.setEnd(n, j + 4); mark = r.getBoundingClientRect(); } }
+      const c = t.querySelector('.cursor'), cr = c.getBoundingClientRect();
+      return {hidden: c.hidden, cur: {top: cr.top, left: cr.left, h: cr.height}, mark: mark && {top: mark.top, left: mark.left, w: mark.width / 4}}; }""")
+    http(port, "/term/engine/input", {"t": "text", "s": "\u0003"})
+    assert m["mark"] and not m["hidden"], f"the engine's cursor or its mark doesn't show: {m}"
+    assert abs(m["cur"]["top"] - m["mark"]["top"]) < m["cur"]["h"] / 2, f"the engine's cursor sits {round((m['mark']['top'] - m['cur']['top']) / m['cur']['h'], 1)} rows above the row the plugin reports"
+    assert abs(m["cur"]["left"] - (m["mark"]["left"] + 2 * m["mark"]["w"])) < m["mark"]["w"] / 2, f"the engine's cursor isn't in the column the plugin reports: {m}"
+    # Enter focuses it: every key goes to its terminal, d and Escape too
+    pg.wait_for_timeout(600)
+    pg.keyboard.press("Enter")
+    s = until(lambda: (lambda s: s["focused"] and s)(st()), "Enter on the engine's terminal doesn't focus it")
+    assert s["active"] and s["here"], f"focused, the engine's terminal doesn't hold the keys: {s}"
+    assert s["cursor"] == "solid", f"focused, the engine's cursor is {s['cursor']}, not solid"
+    assert s["ring"] != "none", "focused, the engine's terminal has no ring round it"
+    assert s["head"] != dim, "focused, the engine's name isn't lit"
+    assert "Enter" in s["foot"] and s["foot"] != foot, f"focused, the footer doesn't say how to give the keys back: {s['foot']!r}"
+    w = s["width"]
+    pg.keyboard.type("echo dlhjk"); pg.keyboard.press("Enter")
+    try: until(lambda: re.search(r"^dlhjk\s*$", pg.evaluate(erows), re.M), "", timeout=10)
+    except AssertionError: raise AssertionError(f"what was typed in the focused engine's terminal didn't reach it: {st()}, its last rows {pg.evaluate(erows).strip()[-200:]!r}")
+    # Escape goes to the terminal too, apart from the line: Escape and Enter
+    # at once are Alt and Enter to a terminal
+    pg.keyboard.press("Escape"); pg.wait_for_timeout(500)
+    s = st()
+    assert s["focused"] and s["here"] and abs(s["width"] - w) < 1, f"d, the board's letters or Escape acted on the board while the engine's terminal was focused: {s}"
+    # Cmd or Ctrl and Enter give the keys back and take them again; H goes back
+    pg.keyboard.press("ControlOrMeta+Enter")
+    until(lambda: not st()["focused"] and not st()["active"], "Cmd and Enter don't unfocus the engine's terminal")
+    assert st()["here"], "Cmd and Enter unfocused the engine's terminal and left its column"
+    pg.keyboard.press("ControlOrMeta+Enter")
+    until(lambda: st()["focused"], "Cmd and Enter on the engine's terminal, not focused, don't focus it")
+    pg.keyboard.press("Control+Enter")
+    until(lambda: not st()["focused"], "Ctrl and Enter don't unfocus the engine's terminal")
+    pg.keyboard.press("H")
+    until(lambda: st()["thread"] == last and not st()["here"], "H from the engine's terminal doesn't go back to the last thread")
+    # a click in it focuses it, and a click outside it unfocuses it
+    pg.click("#engine-col .engine-term")
+    until(lambda: st()["focused"] and st()["here"], "a click in the engine's terminal doesn't focus it")
+    pg.click(f"#nc-{last} .stack-head")
+    until(lambda: not st()["focused"] and not st()["here"] and st()["thread"] == last, "a click on a thread doesn't unfocus the engine's terminal")
+    pg.close()
+
+
+CHECKS["term.focus"] = term_focus
 
 
 def term_kept(b, port):

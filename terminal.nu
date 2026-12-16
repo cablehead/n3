@@ -127,5 +127,5 @@ export def ticks [vid: string]: nothing -> any {
 # and the palette they name.
 export def column [rows: string = "", --style: string = ""]: nothing -> string {
   let style = if $style == "" { "" } else { $' style="($style)"' }
-  $'<n3-engine id="engine-col" class="engine-col" data-ignore-morph role="region" aria-label="the engine&apos;s terminal"($style)><p class="stack-head"><b>Engine</b> <span>the terminal it runs in</span></p><div class="engine-term">($rows)</div></n3-engine>'
+  $'<n3-engine id="engine-col" class="engine-col" data-ignore-morph role="region" aria-label="the engine&apos;s terminal"($style)><p class="stack-head"><b>Engine</b></p><div class="engine-term">($rows)</div></n3-engine>'
 }

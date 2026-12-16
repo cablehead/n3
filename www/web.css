@@ -205,8 +205,9 @@ html.fold {
 /* The column you're on reaches down to the footer, over the margin the
    others keep. It takes that margin as room under its cards, so its box for
    them stays the same size, and its cards stay where they were as the focus
-   comes and goes (n3 #5710). */
-.niri-col.here { --foot: calc(var(--size-2) + var(--size--1)); margin-bottom: 0; border-radius: 0; background: var(--primary-4); box-shadow: var(--shadow-3); clip-path: inset(0 -2rem); }
+   comes and goes (n3 #5710). The engine's terminal, picked, is the column
+   you're on too (niri.html, n3 #6918). */
+:is(.niri-col, .engine-col).here { --foot: calc(var(--size-2) + var(--size--1)); margin-bottom: 0; border-radius: 0; background: var(--primary-4); box-shadow: var(--shadow-3); clip-path: inset(0 -2rem); }
 /* Picked whole, the column takes a colour of its own, so a whole document
    picked doesn't read as one card picked with the rest at full strength (n3
    #2925). */
