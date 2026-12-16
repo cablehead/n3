@@ -20,7 +20,9 @@ import collections, glob, hashlib, json, os, platform, re, shutil, signal, socke
 from playwright.sync_api import sync_playwright
 
 N3, WORK = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2])
-HTTP_NU = os.environ.get("HTTP_NU") or shutil.which("http-nu") or os.path.expanduser("~/bin/http-nu")
+# the http-nu engine contract hands it, or the one N3_HTTP_NU names, as
+# engine start reads it, so a run by hand checks the board's own http-nu
+HTTP_NU = os.environ.get("HTTP_NU") or os.environ.get("N3_HTTP_NU") or shutil.which("http-nu") or os.path.expanduser("~/bin/http-nu")
 SHARDS = int(os.environ.get("N3_SHARDS") or 4)
 # the local folder every board the contract starts is told to keep its
 # snapshot and client log in, apart from the live board's (n3 #3776)
