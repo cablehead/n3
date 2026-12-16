@@ -18,7 +18,11 @@
       "repo": "cablehead/nu_plugin_ghostty",
       "tag": "v0.1.0",
       "file": "nu_plugin_ghostty-v0.1.0-{target}",
-      "sha256": {}
+      "sha256": {
+        "darwin-arm64": "996f811dffde92c9e15247028c222fd91b3f15c7c2a370a89565fc6eb82156cb",
+        "linux-amd64": "8b163d2097736783f6adbd683b3592121b8282ade53bb965e7b91663813a8d0d",
+        "linux-arm64": "6739df6044094ae6c70b69835e9b48f6438913f894ac3160527b998d7eea614c"
+      }
     },
     "nu-plugin-server": {
       "repo": "cablehead/nu-plugin-server",
