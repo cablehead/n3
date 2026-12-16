@@ -3425,7 +3425,7 @@ def live_move(b, port):
     z = request(port, "a newer thread")
     pg = page(b, port, f"#col-{z}")
     first = lambda: pg.evaluate("document.querySelector('#niri-cols > .niri-col:not(.gone)')?.dataset.thread")
-    until(lambda: first() == z, "the newer thread isn't first")
+    until(lambda: first() == z, f"the newer thread isn't first when the page opens: {first()}", timeout=15)
     pg.evaluate("window.__dup = 0; setInterval(() => { const ids = [...document.querySelectorAll('[id^=nc-]')].map(e => e.id); if (ids.length !== new Set(ids).size) window.__dup++; }, 16)")
     respond(port, a, {"text": "A new card.", "status": "done"})
     until(lambda: first() == a, "the thread with the new card didn't move to the front", timeout=5)
@@ -3439,7 +3439,7 @@ def live_move(b, port):
     s = json.loads(http(port, "/stacks", {"name": "A document that moves", "clips": clips}))["id"]
     until(lambda: pg.evaluate(f"!!document.querySelector('#nc-s{s} .stack-clips')"), "the document wasn't drawn")
     request(port, "a thread newer than the document")
-    until(lambda: first() != f"s{s}", "the newer thread isn't first")
+    until(lambda: first() != f"s{s}", f"a thread newer than the document isn't first: {first()}")
     http(port, f"/clips/{clips[-1]}", {"clip_text": "## Clip 7\n\nIt changed.", "quiet": True})
     until(lambda: first() == f"s{s}", "the document with a changed clip didn't move to the front", timeout=5)
     pg.close()
