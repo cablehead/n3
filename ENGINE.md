@@ -12,11 +12,29 @@ At the start of every session, before anything else, start the board:
 nu -c "use engine.nu; engine start"
 ```
 
-It starts the board in the background unless one already answers, waits until it does, and prints its address (https://127.0.0.1:3093). Tell the person that address. It serves https with the certificate in `~/.config/n3/combined.pem` (or `N3_TLS`), and plain http when there is none. The board outlives the session, so the next one finds it running. After an edit to `serve.nu`, `fold.nu`, `view.nu` or a template, `engine reload` loads it; open pages reconnect.
+It starts the board in the background unless one already answers, waits until it does, and prints its address (https://127.0.0.1:3093). Tell the person that address. It serves https with the certificate in `~/.config/n3/combined.pem` (or `N3_TLS`), and plain http when there is none. The board outlives the session, so the next one finds it running. After an edit to `serve.nu`, `fold.nu`, `view.nu` or a template, `engine reload` loads it; open pages reconnect. When it says n3 has not run on this machine before, set the machine up first, as [A new machine](#a-new-machine) says.
 
 Then, before answering anything, read `local/README.md`, this host's own instructions and jobs, and `local/memories.md`, the lessons learned here that aren't in this file yet. Then run `engine inflight`: every thread not cleared whose last card is in flight, oldest first. Each is work the engine said it was doing and hasn't answered, so pick each up in turn. Then start watching (below).
 
 The harness summarises the engine's context when it fills, and work held only in that context is lost with it. So after every summary, start again from this file: read it, `local/README.md` and `local/memories.md`, and run `engine inflight`.
+
+### A new machine
+
+On a new machine, the person starts the engine in a terminal in this folder, and the engine sets up the rest, as the README's Getting started says. `engine start` first names each part the board uses that the machine lacks, with the command that gets it, and `engine lacks` lists the same. The board needs http-nu and starts without the rest. On a new machine, install each part it names, then run `engine reload`. On a machine that has run n3 before, those lines only inform: install a part when the person asks for it.
+
+- **http-nu** runs the board: `eget cablehead/http-nu`, `brew install cablehead/tap/http-nu` or `cargo binstall http-nu`.
+- **nu_plugin_ghostty** gives the board its terminal. It has no releases. Build it from https://github.com/cablehead/nu_plugin_ghostty as its README says, with Zig 0.17.1 and a patched libghostty-vt 1.0.1, and link the plugin it builds as `local/nu_plugin_ghostty`. Its build script is for macOS only for now.
+- **nu-plugin-server** keeps the terminal, and what runs in it, alive when the board reloads: `cargo install --locked --git https://github.com/cablehead/nu-plugin-server nu-plugin-server`.
+- **n3-mermaid** draws the diagrams in cards: build it as the README's Diagrams section says.
+- **Python with Playwright and its WebKit** runs `engine contract`: a venv in `~/.local/share/webkit-test`, or `N3_PYTHON`, with `pip install playwright` and `python -m playwright install webkit`.
+
+Then the engine on a new machine moves into the board's terminal, so it outlives the terminal it was started in. First it answers each event its waiter returned, or posts its in-flight card, and stops its waiter. Then it runs `engine relaunch` with the command that started it, flags and all:
+
+```
+nu -c "use engine.nu; engine relaunch <the command that started the engine>"
+```
+
+`engine relaunch` types `cd` into this folder and the command into the board's terminal, and returns once the command runs there, with the terminal's last rows. It refuses while something else runs in the terminal, and where nu-plugin-server doesn't hold it. On a refusal, the engine starts its waiter again and tells the person why. Once it returns, the old session runs nothing more, so two waiters never split the events, and tells the person the terminal it started in can close. If the harness asks something as it starts (a folder to trust, a sign-in), the last rows show it: tell the person to answer it in the board's terminal, which Ctrl and the backquote show. The engine in the board's terminal starts from the top of this file. Run there, `engine relaunch` says the engine is there already, and types nothing.
 
 ## Watching
 

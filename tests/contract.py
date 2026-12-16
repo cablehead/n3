@@ -1481,7 +1481,9 @@ def start_log(b, port):
     for d in (store, local): shutil.rmtree(d, ignore_errors=True)
     held = subprocess.run(["lsof", "-nP", f"-iTCP:{k}", "-sTCP:LISTEN", "-t"], capture_output=True, text=True).stdout.split()
     assert not held, f"port {k} is already held, by pid {', '.join(held)}"
-    env = {**os.environ, "N3_PORT": str(k), "N3_STORE": store, "N3_TLS": "", "N3_URL": f"http://127.0.0.1:{k}", "N3_LOCAL": local,
+    # no terminal: through nu-plugin-server it outlives the board, and each
+    # run left a server holding one behind
+    env = {**os.environ, "N3_PORT": str(k), "N3_STORE": store, "N3_TLS": "", "N3_URL": f"http://127.0.0.1:{k}", "N3_LOCAL": local, "N3_GHOSTTY": "",
            "N3_NAMER": os.path.join(N3, "tests", "namer.sh"), "N3_REC": os.path.join(N3, "tests", "rec.sh"), "N3_HAIKU": os.path.join(N3, "tests", "haiku.sh")}
     engine = lambda cmd: subprocess.run(["nu", "-c", f"use engine.nu; engine {cmd}"], cwd=N3, capture_output=True, text=True, env=env, timeout=180)
     pidfile, log = os.path.join(local, "server.pid"), os.path.join(local, "server.log")
@@ -4380,6 +4382,65 @@ def term_kept(b, port):
 
 
 CHECKS["term.kept"] = term_kept
+
+
+def engine_relaunch(b, port):
+    # engine relaunch starts the engine again in the board's terminal, in the
+    # n3 folder, and it outlives engine reload (README, Getting started; n3
+    # #5764): a board engine start starts, as on a new machine, with a local
+    # folder of its own, so a terminal socket of its own, short enough for
+    # macOS
+    local = f"/tmp/n3r-{os.getpid()}"
+    store = os.path.join(WORK, "relaunch")
+    for d in (local, store): shutil.rmtree(d, ignore_errors=True)
+    k = free_port()
+    env = {**os.environ, "N3_PORT": str(k), "N3_STORE": store, "N3_LOCAL": local, "N3_TLS": "", "N3_HTTP_NU": HTTP_NU,
+           "N3_TERMINAL": "nu --no-config-file --no-history", "N3_EVAL": ""}
+    nu = shutil.which("nu") or "nu"
+    engine = lambda cmd, **over: subprocess.run([nu, "--no-config-file", "-c", f"use engine.nu; engine {cmd}"], cwd=N3, env={**env, **over}, capture_output=True, text=True, timeout=120)
+    # a number no other check sleeps for: the shards are threads of one
+    # process, so term.kept, beside it, has the same pid
+    secs = 90000 + os.getpid() % 9000
+    sleeps = lambda: subprocess.run(["pgrep", "-f", f"sleep {secs}$"], capture_output=True, text=True).stdout.split()
+    # engine lacks, which engine start prints, names what is missing and the line that gets it
+    r = engine("lacks | to json", N3_PLUGIN_SERVER="")
+    lack = {l["part"]: l for l in json.loads(r.stdout or "[]")}
+    assert "nu-plugin-server" in lack and not lack["nu-plugin-server"]["needed"] and lack["nu-plugin-server"]["get"].startswith("cargo install"), f"engine lacks doesn't name nu-plugin-server and how to get it: {r.stdout[-300:]!r} {r.stderr[-300:]!r}"
+    r = engine("start")
+    assert r.returncode == 0, f"engine start failed: {r.stderr[-400:]}"
+    try:
+        # without nu-plugin-server it refuses, as the engine would end at the next reload
+        r = engine(f"relaunch /bin/sleep {secs}", N3_PLUGIN_SERVER="")
+        assert r.returncode != 0 and "nu-plugin-server" in r.stderr, f"engine relaunch without nu-plugin-server didn't refuse: {r.stdout[-300:]!r} {r.stderr[-300:]!r}"
+        assert not sleeps(), "engine relaunch typed the command though it refused"
+        r = engine(f"relaunch /bin/sleep {secs}")
+        assert r.returncode == 0, f"engine relaunch failed: {r.stderr[-400:]}"
+        pids = sleeps()
+        assert pids, "engine relaunch returned, but its command isn't running"
+        assert f"pid {pids[0]}" in r.stdout, f"engine relaunch didn't name the command's pid {pids[0]}: {r.stdout[-300:]!r}"
+        cwd = subprocess.run(["lsof", "-a", "-p", pids[0], "-d", "cwd", "-Fn"], capture_output=True, text=True).stdout
+        here = [l[1:] for l in cwd.splitlines() if l.startswith("n")]
+        assert here and os.path.realpath(here[0]) == os.path.realpath(N3), f"the relaunched command runs in {here}, not the n3 folder"
+        term = json.loads(http(k, "/term/open", {}))
+        assert not term["fresh"], "the board's terminal after engine relaunch was new"
+        # a second relaunch while it runs is refused, as the command would take the keys
+        r = engine("relaunch /bin/sleep 1")
+        assert r.returncode != 0 and "running" in r.stderr, f"a second engine relaunch didn't refuse while the first runs: {r.stderr[-300:]!r}"
+        r = engine("reload")
+        assert r.returncode == 0, f"engine reload failed: {r.stderr[-400:]}"
+        assert sleeps() == pids, f"the relaunched command didn't outlive engine reload: {sleeps()} after, {pids} before"
+        again = json.loads(http(k, "/term/open", {}))
+        assert again["term"] == term["term"] and not again["fresh"], f"after engine reload the board opened a new terminal: {again}"
+        http(k, "/term/input", {"t": "text", "s": "\u0003"})
+        until(lambda: not sleeps(), "Ctrl-C typed after engine reload didn't reach the relaunched command", timeout=10)
+    finally:
+        engine("stop")
+        server, plugin = os.environ["N3_PLUGIN_SERVER"], os.environ["N3_GHOSTTY"]
+        subprocess.run([server, plugin, "--stop"], env={**os.environ, "NU_PLUGIN_SERVER_SOCKET": os.path.join(local, "terminal.sock")}, capture_output=True)
+        shutil.rmtree(local, ignore_errors=True)
+
+
+CHECKS["engine.relaunch"] = engine_relaunch
 
 
 def penstar_pagebar(b, port):

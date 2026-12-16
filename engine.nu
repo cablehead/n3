@@ -5,6 +5,8 @@
 #   engine start          the board in the background, unless one answers
 #   engine stop           stop what engine start started
 #   engine reload         stop, then start: loads an edit to serve.nu
+#   engine lacks          what the board uses that this machine lacks, and how to get each
+#   engine relaunch <cmd> start the engine again in the board's terminal, which outlives a reload
 #   engine wait           the next request, follow-up or answer, with its thread
 #   engine thread <id>    a card's thread and the reminder, before writing a card
 #   engine inflight       every thread not cleared whose last card is in flight
@@ -30,6 +32,7 @@
 #             log (./local, beside this file)
 #   N3_PYTHON a Python with Playwright and its WebKit, for engine contract
 #             (~/.local/share/webkit-test/bin/python when it exists)
+#   N3_MERMAID the diagram drawer (./bin/n3-mermaid)
 #   N3_EVAL   1 to have the board run the Nushell posted to /eval (README,
 #             Remote eval); off unless set
 
@@ -56,6 +59,9 @@ export def settings []: nothing -> record {
   # local/http-nu, a link to a build this host keeps for n3 alone, or the
   # first on PATH (n3 #5662).
   let http_nu = $local | path join http-nu
+  # The Python engine contract runs, with Playwright and its WebKit:
+  # N3_PYTHON, or the venv in ~/.local/share/webkit-test, or python3.
+  let venv = $nu.home-dir | path join .local share webkit-test bin python
   {
     here: $here
     port: $port
@@ -66,7 +72,30 @@ export def settings []: nothing -> record {
     ghostty: ($env.N3_GHOSTTY? | default (if ($plugin | path exists) { $plugin } else { '' }))
     plugin_server: ($env.N3_PLUGIN_SERVER? | default (if ($server | path exists) { $server } else { which nu-plugin-server | get 0?.path | default '' }))
     http_nu: ($env.N3_HTTP_NU? | default (if ($http_nu | path exists) { $http_nu } else { which http-nu | get 0?.path | default http-nu }))
+    mermaid: ($env.N3_MERMAID? | default ($here | path join bin n3-mermaid))
+    python: ($env.N3_PYTHON? | default (if ($venv | path exists) { $venv } else { "python3" }))
   }
+}
+
+# What the board uses that this machine lacks, each with the line that gets
+# it, as the README's Getting started says. The board needs http-nu, and
+# runs without the rest: the terminal plugin and nu-plugin-server give it a
+# terminal that outlives a reload, n3-mermaid draws its diagrams, and the
+# Python runs engine contract.
+export def lacks []: nothing -> table<part: string, needed: bool, get: string> {
+  let s = settings
+  let found = {|p| ($p | is-not-empty) and (($p | path exists) or (which $p | is-not-empty)) }
+  let python = if $s.python != "python3" { $s.python | path exists } else {
+    (which python3 | is-not-empty) and (do { ^python3 -c "import playwright" } | complete | get exit_code) == 0
+  }
+  [
+    [part needed have get];
+    [http-nu true (do $found $s.http_nu) "eget cablehead/http-nu, or brew install cablehead/tap/http-nu, or cargo binstall http-nu"]
+    [nu_plugin_ghostty false (do $found $s.ghostty) "build it as https://github.com/cablehead/nu_plugin_ghostty says, then link it as local/nu_plugin_ghostty"]
+    [nu-plugin-server false (do $found $s.plugin_server) "cargo install --locked --git https://github.com/cablehead/nu-plugin-server nu-plugin-server"]
+    [n3-mermaid false ($s.mermaid | path exists) "cd tools/n3-mermaid && cargo build --release && mkdir -p ../../bin && cp target/release/n3-mermaid ../../bin/"]
+    ["Python with Playwright and WebKit" false $python "python3 -m venv ~/.local/share/webkit-test && ~/.local/share/webkit-test/bin/pip install playwright && ~/.local/share/webkit-test/bin/python -m playwright install webkit"]
+  ] | where not have | reject have
 }
 
 # Starts a command detached from this shell, so it outlives the session that
@@ -84,7 +113,14 @@ def answering [s: record]: nothing -> bool {
 
 export def start [] {
   let s = settings
+  # what this machine lacks first, so a new machine's engine knows what to
+  # install (README, Getting started). A machine is new to n3 until a board
+  # has started here, which makes the local folder.
+  if not ($s.local | path exists) { print "n3 has not run on this machine before: set it up as ENGINE.md's A new machine says" }
+  let lack = lacks
+  for l in ($lack | where not needed) { print $"n3 runs without ($l.part), which this machine lacks; to get it: ($l.get)" }
   if (answering $s) { print $"n3 already on ($s.url)"; return }
+  for l in ($lack | where needed) { error make --unspanned {msg: $"n3 needs ($l.part), which this machine lacks; to get it: ($l.get)"} }
   mkdir $s.local
   let log = $s.local | path join server.log
   cd $s.here
@@ -107,6 +143,102 @@ export def start [] {
 }
 
 export def reload [] { stop; start }
+
+# Starts the engine again in the board's terminal, so it outlives the
+# terminal it was started in, and every reload of the board (README, Getting
+# started; n3 #5764). It types `cd <this folder>; <command>` into the
+# terminal the board's drop-down shows, opening one if none is open, as the
+# page does (terminal.nu), and returns once the command runs there. It
+# refuses where nu-plugin-server doesn't hold the board's terminal, as an
+# engine in it would end at the next reload, and where something already
+# runs in the terminal, which would take the keys. Run from the board's
+# terminal, it says the engine is there already, and types nothing.
+export def --wrapped relaunch [
+  ...command  # the command that starts the engine, as the person typed it, its flags too
+] {
+  let command = $command | each { into string }
+  let s = settings
+  if ($command | is-empty) { error make --unspanned {msg: "engine relaunch <command>: give the command that starts the engine"} }
+  if ($s.ghostty | is-empty) or ($s.plugin_server | is-empty) {
+    error make --unspanned {msg: "engine relaunch needs nu_plugin_ghostty and nu-plugin-server: without them the board's terminal, and an engine in it, end at the next reload. engine lacks says how to get each."}
+  }
+  if not (answering $s) { error make --unspanned {msg: $"no board answers on ($s.url): run engine start first"} }
+  let pidfile = $s.local | path join terminal.sock.pid
+  let server = if ($pidfile | path exists) { open --raw $pidfile | str trim | into int } else { 0 }
+  if $server == 0 or not (command-of $server | default '' | str ends-with ' --serve') {
+    error make --unspanned {msg: "the board loaded its terminal without nu-plugin-server, so an engine in it would end at the next reload: run engine reload, then engine relaunch again"}
+  }
+  # an engine already in the board's terminal has nothing to move
+  if (under $server | where pid == $nu.pid | is-not-empty) { print "the engine already runs in the board's terminal"; return }
+  let line = $"cd ($s.here | shell-word); ($command | each { shell-word } | str join ' ')"
+  let opened = try { http post --insecure --content-type application/json $"($s.url)/term/open" {} } catch {
+    error make --unspanned {msg: "the board has no terminal: it didn't load nu_plugin_ghostty. Run engine reload, then engine relaunch again."}
+  }
+  # depth 1 is the plugin, 2 each terminal's shell, 3 and on what they run;
+  # nu starts the plugins its config names, which take no keys
+  let running = {|| under $server | where depth > 2 and args !~ 'nu_plugin_' }
+  # a new terminal's shell takes keys once it has drawn its prompt
+  if $opened.fresh {
+    for _ in 1..40 { if (term-text $s | str trim | is-not-empty) { break }; sleep 250ms }
+  }
+  let before = do $running
+  if ($before | is-not-empty) {
+    error make --unspanned {msg: $"the board's terminal is running `($before.0.args)`, which would take the keys: end it there, then engine relaunch again"}
+  }
+  # one frame a line, as the page posts them (terminal.nu input)
+  http post --insecure --content-type text/plain $"($s.url)/term/input" ({t: text, s: $"($line)\r"} | to json -r) | ignore
+  for _ in 1..60 {
+    let now = do $running
+    if ($now | is-not-empty) {
+      # still running a second on, so it didn't fail at once
+      sleep 1sec
+      let p = do $running | sort-by depth | get 0?
+      if $p == null { break }
+      print $"the board's terminal runs `($line)`, as pid ($p.pid)"
+      print $"its last rows:\n(term-text $s | lines | where {|l| $l | str trim | is-not-empty } | last 8 | str join "\n")"
+      return
+    }
+    sleep 250ms
+  }
+  error make --unspanned {msg: $"typed `($line)` into the board's terminal, but nothing runs there; its last rows:\n(term-text $s | lines | where {|l| $l | str trim | is-not-empty } | last 8 | str join "\n")"}
+}
+
+# A word as both nu and sh read it: bare when it is plain, else in single
+# quotes, which neither shell lets hold a single quote.
+def shell-word []: string -> string {
+  let w = $in
+  if $w =~ '^[A-Za-z0-9_./:=,+-]+$' { return $w }
+  if ($w | str contains "'") { error make --unspanned {msg: $"engine relaunch can't type ($w) for the terminal's shell: it holds a single quote"} }
+  $"'($w)'"
+}
+
+# Every process under pid root, each with its depth below it.
+def under [root: int]: nothing -> table<pid: int, depth: int, args: string> {
+  let all = ^ps -A -o pid= -o ppid= -o args= | lines | parse --regex '^\s*(?<pid>\d+)\s+(?<ppid>\d+)\s+(?<args>.*)$' | into int pid ppid
+  mut found = []
+  mut level = [$root]
+  mut depth = 0
+  while ($level | is-not-empty) {
+    $depth += 1
+    let parents = $level
+    let kids = $all | where ppid in $parents
+    $found = $found | append ($kids | select pid args | insert depth $depth)
+    $level = $kids | get pid
+  }
+  $found
+}
+
+# The board's terminal's rows as text, the last 60 of them.
+def term-text [s: record]: nothing -> string {
+  let at = try { http get --insecure $"($s.url)/term/win?top=0&h=1" } catch { return "" }
+  let top = [0 (($at.total? | default 0) - 60)] | math max
+  let w = try { http get --insecure $"($s.url)/term/win?top=($top)&h=60" } catch { return "" }
+  # a row a line, its colours as inline elements
+  let text = $w.html? | default "" | str replace --all --regex '<[^>]+>' ''
+  $text | parse --regex '&#(?<n>\d+);' | get n | uniq
+  | reduce --fold $text {|n, t| $t | str replace --all $"&#($n);" (char --integer ($n | into int)) }
+  | str replace --all '&lt;' '<' | str replace --all '&gt;' '>' | str replace --all '&quot;' '"' | str replace --all '&amp;' '&'
+}
 
 # The terminal plugin as the board loads it. Where this host has
 # nu-plugin-server, a script in local/plugins runs the plugin through it: the
@@ -540,7 +672,7 @@ def diagrams []: string -> list<record<n: int, src: string>> {
 # a diagram: one the board's drawer can draw, as the board would draw it
 def lint-diagram []: record<n: int, src: string> -> list<string> {
   let d = $in
-  let drawer = $env.N3_MERMAID? | default ($here | path join bin n3-mermaid)
+  let drawer = (settings).mermaid
   if not ($drawer | path exists) { return [] }
   let run = do { $d.src | ^$drawer check } | complete
   if $run.exit_code == 0 and ($run.stdout | str starts-with "<") { return [] }
@@ -845,8 +977,7 @@ def pr-set []: record -> record {
 # short path.
 export def contract [] {
   let s = settings
-  let venv = $nu.home-dir | path join .local share webkit-test bin python
-  let py = $env.N3_PYTHON? | default (if ($venv | path exists) { $venv } else { "python3" })
+  let py = $s.python
   let work = $s.local | path join contract
   mkdir $work
   rm -f ($work | path join skipped.json)

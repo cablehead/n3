@@ -8,6 +8,23 @@ You also share documents called stacks alongside your threads. Each stack is a c
 
 Press `N` to open the New box and start a thread. You can attach pasted images, or a take from the record button: the whole screen, with every key and pointer move logged beside it. Open a thread's `Cmd+U` menu to answer an ask or send a follow-up. That menu also adds threads to documents or removes them. `J` and `K` step through cards in a column. Press `/` to search threads by card text. Press `C` to clear a thread into the cleared filter. Tagging filters the board to matching threads. Stashing hides a thread until you bring it back. A stash can also wait for a time or for another task to finish. Anything new in a stashed or cleared thread or document brings it back: a request, a follow-up, an answer, a card from the engine, a new clip or an edit.
 
+## Getting started
+
+Starting n3 takes a terminal and one command. In a terminal, go to this repository and start your LLM harness with `ENGINE.md` as its role:
+
+```
+cd n3
+<your harness> "@ENGINE.md play the role of engine"
+```
+
+The engine installs what the board needs that the machine lacks: http-nu, the terminal plugin, nu-plugin-server and the diagram drawer. [A new machine](ENGINE.md#a-new-machine) in `ENGINE.md` lists where each comes from. The engine starts the board and gives you its address.
+
+Then the engine relaunches itself in the board's own terminal with `engine relaunch`. nu-plugin-server keeps that terminal running when the board reloads, so the engine keeps running too. The terminal you started it in can close.
+
+Open the address the engine gave you. Press Ctrl and the backquote key to slide the terminal down and see the engine running in it. The same keys slide it away.
+
+Press `N`, type what you want, and send it. The engine answers in a new column, first with a card saying what it is doing, then with its answer.
+
 ## Running n3
 
 n3 requires [http-nu](https://github.com/cablehead/http-nu) 0.18.4 or later, which bundles Nushell and the [xs](https://github.com/cablehead/xs) event store. Deno is optional for Web Push notifications. Rust 1.95 or later is optional for building the Mermaid diagram renderer.
@@ -29,6 +46,16 @@ nu -c "use engine.nu; engine start"
 `engine start` uses `~/.config/n3/combined.pem` (or `N3_TLS`) when that file exists. It serves plain HTTP when no certificate file exists. It waits until the board answers and prints the URL.
 
 An LLM harness running as the engine follows [ENGINE.md](ENGINE.md). It waits for incoming events with `nu -c "use engine.nu; engine wait"`. It posts replies with `engine answer`.
+
+### Terminal
+
+Ctrl and the backquote key slide a terminal down over the board. It needs [nu_plugin_ghostty](https://github.com/cablehead/nu_plugin_ghostty), built as its README says and linked as `local/nu_plugin_ghostty`, or named by `N3_GHOSTTY`. Without it the board has no terminal.
+
+With [nu-plugin-server](https://github.com/cablehead/nu-plugin-server) installed, `engine start` loads the plugin through it, so the terminal and what runs in it outlive a reload of the board. `engine start` finds it on the PATH, as `local/nu-plugin-server`, or named by `N3_PLUGIN_SERVER`.
+
+```
+cargo install --locked --git https://github.com/cablehead/nu-plugin-server nu-plugin-server
+```
 
 ### Remote eval
 
