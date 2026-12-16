@@ -240,13 +240,14 @@ export def forked [b: record, q: record, --depth: int = 0]: nothing -> record {
   let src = $b.cards | get -o $from
   if $src == null or $depth > 3 { return {before: []} }
   let root = if $src.re == "" { $src } else { $b.cards | get -o $src.re }
-  let cs = $b.cards | values | where {|c| ($c.id == $root.id or $c.re == ($root.id | into string)) and $c.id <= $src.id } | sort-by id
+  # The thread's list up to the card, as a document's up to its clip.
+  let cs = [$root] | append (fold listed $b $root | take until {|c| $c.id == $src.id } | append (if $src.id == $root.id { [] } else { [$src] }))
   {before: ((forked $b $root --depth ($depth + 1)).before | append $cs) from_href: $"/($root.id)/($from)" from_label: $"#($root.id), card #($from)"}
 }
 
 export def threads [--all, --only: list<string>]: record -> list {
   let b = $in
-  $b | fold tasks | where {|t| $all or not $t.request.cleared } | where {|t| $only == null or ($t.request.id | into string) in $only } | each {|t|
+  $b | fold tasks --only $only | where {|t| $all or not $t.request.cleared } | each {|t|
     let id = $t.request.id
     let fork = forked $b $t.request
     let finished = $t.lane in [finished snoozed] and not ($t.asleep and $t.ask_lane == needs)
@@ -255,9 +256,9 @@ export def threads [--all, --only: list<string>]: record -> list {
     let latest = $t.responses | last | default $t.request
     # An answer is the thread's newest moment too, so the column comes to the
     # front when you answer, as with a follow-up (n3 #1482).
-    let answered = $t.responses | where {|c| ($c.choices | is-not-empty) and $c.answer != "" } | get -o answered_at | compact | each {|a| ms-of $a }
+    let answered = $t.responses | where {|c| ($c.choices? | default [] | is-not-empty) and ($c.answer? | default "") != "" } | get -o answered_at | compact | each {|a| ms-of $a }
     let ms = [(ms-of $latest.at)] | append $answered | math max
-    let views = {|cs| $cs | each {|c| let v = card-view $c $edit; if ($c.choices | is-not-empty) and $c.answer != "" { [$v (answer-view $c)] } else { [$v] } } | flatten }
+    let views = {|cs| views $cs $edit }
     let request = card-view $t.request $edit | merge ($fork | reject before)
     let before = $fork.before | each {|c| if $c.kind? == null { clip-card $c } else { card-view $c } }
     {
@@ -272,6 +273,17 @@ export def threads [--all, --only: list<string>]: record -> list {
   }
 }
 
+# A thread's items as its column draws them: each card, an answered ask
+# with your answer after it, and a clip added to the thread as a clip, as a
+# document draws it (n3 #7081).
+def views [cs: list, edit: any]: nothing -> list {
+  $cs | each {|c|
+    if $c.kind? == null { return [(clip-card $c)] }
+    let v = card-view $c $edit
+    if ($c.choices | is-not-empty) and $c.answer != "" { [$v (answer-view $c)] } else { [$v] }
+  } | flatten
+}
+
 # A folded thread's fold (n3 #6731), as its column draws it above the
 # latest turn: its document's clips, each edited in place, and the cards it
 # folded, every one as it was sent, which its head shows in their place. A
@@ -281,8 +293,8 @@ def fold-view [b: record, t: record, request: record, before: list, edit: any]: 
   let s = $b.stacks | get -o ($t.fold.stack | into string)
   let upto = $t.fold.upto
   let clips = if $s == null { [] } else { $s.clips | each {|i| $b | fold item $i } | compact | where {|c| $c.kind? == null } | each {|c| clip-card $c | merge {noun: fold page: "" page_href: "" page_label: "" no_fork: true} } }
-  let cs = $t.responses | where id <= $upto
-  let history = $cs | each {|c| let v = card-view $c $edit; if ($c.choices | is-not-empty) and $c.answer != "" { [$v (answer-view $c)] } else { [$v] } } | flatten
+  let cs = $t.responses | first (($t.responses | length) - ($t.shown | length))
+  let history = views $cs $edit
   let turns = fold turns $t.request $t.responses | where at <= $upto | length
   {task: ($t.request.id | into string) stack: $t.fold.stack name: ($s.name? | default "") turns: $turns cards: (($cs | length) + 1) clips: $clips history: ($before | append $request | append $history)}
 }

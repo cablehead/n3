@@ -938,8 +938,8 @@ export def stories [slug: string]: nothing -> list {
     "actions" => [
       {label: "a thread's actions, on the iPhone from Actions at its foot: Follow up, Move to, Add to, Take out of the document it is in, Rename, Tag, Stash, Sleep, Clear, and Recent to undo a change" phone: {|b| $b + 1} sheet: true frames: {|b| acts-board $b }}
       {label: "a document's: the same, but for Take out of, as a document is in no other" phone: {|b| $"s($b + 7)" } sheet: true frames: {|b| acts-board $b }}
-      {label: "a card's own, from actions on the card: Annotate, Fork, Move it to another thread, Add it to a document, Bookmark. A thread's first card moves with its thread, by the thread's own Move to" phone: {|b| $b + 1} item: {|b| $b + 2} sheet: true frames: {|b| acts-board $b }}
-      {label: "a clip's own: the same, with Edit for Annotate, and Drop clip, which takes it out of its document" phone: {|b| $"s($b + 7)" } item: {|b| $b + 5} sheet: true frames: {|b| acts-board $b }}
+      {label: "a card's own, from actions on the card: Annotate, Fork, Move it or Add it to any thread or document, Bookmark, and Drop clip, which takes it out of its thread. A thread's first card moves with its thread, by the thread's own Move to" phone: {|b| $b + 1} item: {|b| $b + 2} sheet: true frames: {|b| acts-board $b }}
+      {label: "a clip's own: the same, with Edit for Annotate, and Drop clip taking it out of its document" phone: {|b| $"s($b + 7)" } item: {|b| $b + 5} sheet: true frames: {|b| acts-board $b }}
       {label: "Move to on a thread: the threads to move it to, newest first" phone: {|b| $b + 1} sheet: true pick: move frames: {|b| acts-board $b }}
       {label: "Tag on a thread: its own tags to take off, then the board's others, and a box that narrows them, or makes a new one" phone: {|b| $b + 1} sheet: true pick: tag frames: {|b| acts-board $b }}
       {label: "Rename on a thread: a box holding its name, and Save" phone: {|b| $b + 1} sheet: true pick: rename frames: {|b| acts-board $b }}

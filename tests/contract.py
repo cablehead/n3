@@ -3049,6 +3049,63 @@ def drop_clip(b, port):
 
 
 
+def stack_ids(b, port):
+    # Every stack is a list of ids (n3 #7081): a thread keeps one as a
+    # document does, so Drop clip, Add to and Move to run one path for both.
+    def pick_row(pg, starts):
+        until(lambda: pg.evaluate("(s) => { const r = [...document.querySelectorAll('#niri-menu .choice')].find((e) => e.textContent.trim().startsWith(s)); if (r) r.click(); return !!r; }", starts), f"no row starting {starts!r}")
+    listed = lambda t: next(c for c in cards(port) if str(c["id"]) == str(t)).get("clips") or []
+    t = request(port, f"a thread a card is dropped from {time.time()}")
+    r1 = respond(port, t, {"text": "The card to drop."})
+    r2 = respond(port, t, {"text": "The card that stays.", "status": "done"})
+    assert listed(t) == [int(r1), int(r2)], f"the thread doesn't list its cards in the order sent: {listed(t)}"
+    # Drop clip takes a card out of its thread, as a clip out of a document
+    pg = page(b, port, t)
+    pg.click(f"#c-{r1} .card-head .who"); pg.wait_for_timeout(300)
+    with pg.expect_request(lambda r: r.method == "POST" and "/acts/" in r.url) as sent:
+        menu_click(pg, "Drop clip")
+    assert sent.value.url.endswith("/acts/drop") and json.loads(sent.value.post_data) == {"target": t, "item": r1}, f"Drop clip wrote {sent.value.url} {sent.value.post_data}"
+    until(lambda: pg.evaluate(f"!document.querySelector('#nc-{t} #c-{r1}')"), "Drop clip didn't take the card out of its thread")
+    assert pg.evaluate(f"!!document.querySelector('#nc-{t} #c-{r2}')"), "Drop clip took the other card too"
+    assert listed(t) == [int(r2)], f"the thread's list still holds the dropped card: {listed(t)}"
+    # Recent puts it back where it was
+    row = json.loads(http(port, f"/acts.json?target={t}&pick=recent"))[0]
+    assert row["label"] == f"Dropped clip #{r1} from #{t} \u201c" + row["label"].split("\u201c", 1)[1], f"Recent's newest change isn't the drop: {row['label']!r}"
+    http(port, "/acts/recent", {"target": t, "to": row["to"]})
+    until(lambda: listed(t) == [int(r1), int(r2)], f"Recent didn't put the card back in its place: {listed(t)}")
+    until(lambda: pg.evaluate(f"!!document.querySelector('#nc-{t} #c-{r1}')"), "the card put back isn't drawn in its thread")
+    pg.close()
+    # a share drops from Shared as any card does
+    words = f"a share to drop {time.time()}"
+    boundary = "n3ids"
+    body = f"--{boundary}\r\nContent-Disposition: form-data; name=\"text\"\r\n\r\n{words}\r\n--{boundary}--\r\n".encode()
+    urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{port}/share", data=body, method="POST", headers={"Content-Type": f"multipart/form-data; boundary={boundary}"}), timeout=30).read()
+    share = until(lambda: next((c for c in cards(port) if c["text"] == words), None), "the share wasn't stored")
+    shared = str(share["re"])
+    assert "drop" in [a["name"] for a in acts_of(port, shared, share["id"])], "a share has no Drop clip"
+    http(port, "/acts/drop", {"target": shared, "item": str(share["id"])})
+    until(lambda: share["id"] not in listed(shared), "Drop clip didn't take the share out of Shared")
+    # Add to, with a document's clip picked, offers threads too, and the
+    # thread draws the clip after its cards
+    s = document(port, f"A document its clip leaves {time.time()}", clips=2)
+    x, y = next(d for d in json.loads(http(port, "/stacks.json")) if str(d["id"]) == s)["clips"]
+    pg = page(b, port, f"?f=s{s}#col-s{s}")
+    pg.click(f"#c-{x} .card-head .who"); pg.wait_for_timeout(300)
+    menu_click(pg, "Add to"); pg.wait_for_timeout(500); pick_row(pg, f"Add to #{t}")
+    until(lambda: listed(t)[-1:] == [x], f"Add to didn't put the clip in the thread: {listed(t)}")
+    assert x in next(d for d in json.loads(http(port, "/stacks.json")) if str(d["id"]) == s)["clips"], "Add to took the clip out of its document"
+    pg.close()
+    pg = page(b, port, t)
+    until(lambda: pg.evaluate(f"!!document.querySelector('#nc-{t} #c-{x}')"), "the thread doesn't draw the clip added to it")
+    # Move to, with a thread's card picked, offers documents too: the card
+    # leaves its thread's list for the document's
+    pg.click(f"#c-{r2} .card-head .who"); pg.wait_for_timeout(300)
+    menu_click(pg, "Move to"); pg.wait_for_timeout(500); pick_row(pg, "Move to A document its clip leaves")
+    doc = lambda: next(d for d in json.loads(http(port, "/stacks.json")) if str(d["id"]) == s)["clips"]
+    until(lambda: int(r2) in doc() and int(r2) not in listed(t), f"Move to didn't move the card into the document: {doc()}, {listed(t)}")
+    pg.close()
+
+
 def acts_of(port, target, item=""):
     # the server's one list of actions on a stack, and on a card or clip in it
     return json.loads(http(port, f"/acts.json?target={target}&item={item}"))
@@ -3074,7 +3131,7 @@ def acts_same(b, port):
     assert f"Take out of {name}" in th and not any(a.startswith("Take out of") for a in dc), f"Take out of is a thread's in a document, and a document's in none: {th} {dc}"
     plain = lambda l, kind: [a.replace(kind, "KIND") for a in l if not a.startswith("Take out of") and a != "Sleep…"]
     assert plain(th, "thread") == plain(dc, "document"), f"a thread and a document don't have the same actions: {th} {dc}"
-    assert own(acts_of(port, t, r)) == ["Annotate", "Fork", "Move to…", "Add to…", "Bookmark"], f"a card's own actions: {own(acts_of(port, t, r))}"
+    assert own(acts_of(port, t, r)) == ["Annotate", "Fork", "Move to…", "Add to…", "Bookmark", "Drop clip"], f"a card's own actions: {own(acts_of(port, t, r))}"
     assert own(acts_of(port, t, t)) == ["Annotate", "Fork", "Bookmark"], f"a thread's first card moves with its thread: {own(acts_of(port, t, t))}"
     assert own(acts_of(port, f"s{s}", x)) == ["Edit", "Fork", "Move to…", "Add to…", "Bookmark", "Drop clip"], f"a clip's own actions: {own(acts_of(port, f's{s}', x))}"
     w = request(port, "a thread the engine is working on")
@@ -3204,7 +3261,7 @@ def acts_iphone(b, port):
     pg.goto(f"http://127.0.0.1:{port}/{t}")
     sheet(f"#c-{r} .acts-act")
     # the sheet fills after it opens, so its rows are waited for whole
-    until(lambda: rows() == ["Annotate", "Fork", "Move to…", "Add to…", "Bookmark", "Cancel"], f"a card's sheet: {rows()}")
+    until(lambda: rows() == ["Annotate", "Fork", "Move to…", "Add to…", "Bookmark", "Drop clip", "Cancel"], f"a card's sheet: {rows()}")
     tap("Fork")
     f = until(lambda: next((str(c["id"]) for c in cards(port) if str(c.get("from") or "") == r), None), "Fork on the iPhone made no thread")
     at(pg, f"/{f}", "Fork didn't open the new thread")
@@ -4123,7 +4180,7 @@ def pages_draw(b, port):
 
 CHECKS = {"eval.route": eval_route, "board.draws": board_draws, "pages.draw": pages_draw, "share.target": share_target, "share.screenshots": share_screenshots, "paisho.ink": paisho_ink, "penstar.fastink": penstar_fastink, "penstar.page": penstar_page, "penstar.count": penstar_count, "penstar.read": penstar_read, "penstar.actions": penstar_actions, "penstar.tables": penstar_tables, "penstar.headings": penstar_headings, "penstar.end": penstar_end, "penstar.new": penstar_new, "penstar.listink": penstar_listink, "penstar.covers": penstar_covers, "penstar.live": penstar_live, "iphone.page": iphone_page, "request.ua": request_ua, "iphone.search": iphone_search, "iphone.home.rows": iphone_home_rows, "penstar.covers.docs": penstar_covers_docs, "respond.inflight": respond_inflight, "card.shape": card_shape, "penstar.zoom": penstar_zoom, "penstar.turn": penstar_turn,
           "followup.menu": followup_menu, "footer.here": footer_here, "footer.wide": footer_wide, "menu.room": menu_room, "scroll.rules": scroll_rules, "menu.ghost": menu_ghost, "menu.slide": menu_slide, "clear.note": clear_note, "clear.place": clear_place, "clear.fade": clear_fade, "activity.returns": activity_returns, "keys.stash": keys_stash, "tag.filter": tag_filter, "tag.prefix": tag_prefix, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
-          "board.idle": board_idle, "board.quiet": board_quiet, "focus.document": focus_document, "focus.inplace": focus_inplace, "focus.still": focus_still, "stack.diff": stack_diff, "tab.focus": tab_focus, "tabs.glide": tabs_glide, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "keys.tag": keys_tag, "add.menu": add_menu, "doc.card": doc_card, "paste.menu": paste_menu, "box.one": box_one, "keys.head": keys_head, "find.fts": find_fts, "find.filter": find_filter, "find.engine": find_engine, "drafts.column": drafts_column, "recent.undo": recent_undo, "engine.inflight": engine_inflight, "find.gone": find_gone, "find.last20": find_last20, "keys.escape": keys_escape, "board.name": board_name, "drop.clip": drop_clip, "bookmark": bookmark, "numbers.made": numbers_made, "rename.doc": rename_doc, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "clip.far": clip_far, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "thread.tab": thread_tab,
+          "board.idle": board_idle, "board.quiet": board_quiet, "focus.document": focus_document, "focus.inplace": focus_inplace, "focus.still": focus_still, "stack.diff": stack_diff, "tab.focus": tab_focus, "tabs.glide": tabs_glide, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "keys.tag": keys_tag, "add.menu": add_menu, "doc.card": doc_card, "paste.menu": paste_menu, "box.one": box_one, "keys.head": keys_head, "find.fts": find_fts, "find.filter": find_filter, "find.engine": find_engine, "drafts.column": drafts_column, "recent.undo": recent_undo, "engine.inflight": engine_inflight, "find.gone": find_gone, "find.last20": find_last20, "keys.escape": keys_escape, "board.name": board_name, "drop.clip": drop_clip, "stack.ids": stack_ids, "bookmark": bookmark, "numbers.made": numbers_made, "rename.doc": rename_doc, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "clip.far": clip_far, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "thread.tab": thread_tab,
           "doc.title": doc_title, "doc.projected": doc_projected, "live.column": live_column, "live.move": live_move, "row.still": row_still, "view.gap": view_gap, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "clip.still": clip_still, "clip.retype": clip_retype, "design.draws": design_draws, "chart.palette": chart_palette, "board.window": board_window, "board.slide": board_slide, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "chess.board": chess_board, "chess.moves": chess_moves, "chess.phone": chess_phone, "chess.notes": chess_notes, "treemap.zoom": treemap_zoom, "treemap.links": treemap_links, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "card.html": card_html, "table.typed": table_typed, "start.kept": start_kept, "start.stopped": start_stopped, "start.log": start_log, "setup.fetch": setup_fetch, "real.store": real_store, "real.apart": real_apart}
 
 

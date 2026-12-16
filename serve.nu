@@ -324,7 +324,7 @@ def change-label [b: record, f: record]: nothing -> string {
         _ => (if $on { $"Tagged ($x) ($m.tag)" } else { $"Took the tag ($m.tag) off ($x)" })
       }
     }
-    "n3.stack.drop" => { let x = thread-name $b $"s($m.id)"; if ($m.undo? | default false) { $"Put clip #($m.clip) back in ($x)" } else { $"Dropped clip #($m.clip) from ($x)" } }
+    "n3.stack.drop" => { let x = thread-name $b (if ($b.stacks | get -o ($m.id | into string)) == null { $m.id | into string } else { $"s($m.id)" }); if ($m.undo? | default false) { $"Put clip #($m.clip) back in ($x)" } else { $"Dropped clip #($m.clip) from ($x)" } }
     "n3.clip.update" => {
       let x = $b.stacks | values | where {|s| ($m.id | into int) in ($s.clips | each { into int }) } | get 0? | if $in == null { "" } else { $" in (thread-name $b $"s($in.id)")" }
       if $m.undid? == null { $"Edited clip #($m.id)($x)" } else { $"Took back an edit of clip #($m.id)($x)" }
@@ -659,7 +659,9 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
       let undo = $req.query.undo? == "1"
       .append n3.clear --meta {task: ($id | into int) undo: $undo ua: (ua-of $req) at: (now)} | ignore
       if not $undo {
-        let last = (board).cards | values | where {|c| ($c.id | into string) == $id or $c.re == $id } | sort-by id | last
+        let b = board
+        let q = $b.cards | get -o $id
+        let last = if $q == null { null } else { [$q] | append (fold own $b $q) | last }
         if $last != null and not ($last.kind == response and $last.status == settled) {
           .append n3.request --meta {text: "Clear if settled." re: ($id | into int) ua: (ua-of $req) at: (now)} | ignore
         }
@@ -733,7 +735,7 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
       let c = $b.cards | get -o $id
       if $c == null { return ("No such card" | metadata set { merge {'http.response': {status: 404}} }) }
       let q = if $c.re == "" { $c } else { $b.cards | get $c.re }
-      let rs = $b.cards | values | where re == ($q.id | into string) | sort-by id
+      let rs = fold own $b $q
       let upto = fold fold-upto $q $rs
       let folded = $q.fold?.upto?
       {task: $q.id turns: (fold turns $q $rs | length) upto: $upto folded: $folded stack: $q.fold?.stack? due: ($upto != null and $folded != $upto)} | to json -r | metadata set { merge {'http.response': {headers: {content-type: "application/json"}}} }
@@ -747,7 +749,7 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
       if $c == null { return ("No such card" | metadata set { merge {'http.response': {status: 404}} }) }
       let q = if $c.re == "" { $c } else { $b.cards | get $c.re }
       if ($q.shared? | default false) { return ("The Shared stack doesn't fold" | metadata set { merge {'http.response': {status: 400}} }) }
-      let rs = $b.cards | values | where re == ($q.id | into string) | sort-by id
+      let rs = fold own $b $q
       let upto = fold fold-upto $q $rs
       if $upto == null { return ($"A thread folds from its third turn, and #($q.id) has (fold turns $q $rs | length)" | metadata set { merge {'http.response': {status: 400}} }) }
       let at = now

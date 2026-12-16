@@ -45,7 +45,7 @@ export def place [b: record, target: string, item: any = null]: nothing -> any {
   let c = if $i == null { null } else { $b.cards | get -o $i }
   let marks = ($t.lane in [finished snoozed] or $t.ask_lane? == needs) and not ($c != null and $c.text == "" and $c.from? != null)
   {kind: thread key: $target id: $target name: (columns thread-entry $b $t | get name) tags: (columns own-tags $b $target) lane: $t.lane asleep: $t.asleep marks: $marks
-   stacks: (fold stacks-of $b $t.request | each { str substring 1.. }) clips: []
+   stacks: (fold stacks-of $b $t.request | each { str substring 1.. }) clips: ($t.request.clips? | default [] | each { into int })
    item: (if $i == null { null } else { {id: $i kind: (if $i in $folded { "fold" } else if $i == $target { "first" } else { "card" })} })}
 }
 
@@ -68,9 +68,9 @@ export def list [b: record, target: string, item: any = null]: nothing -> list {
       (if $k.kind not-in [first fold] { {name: move label: "Move to…" of: item pick: list} })
       (if $k.kind != first { {name: add label: "Add to…" of: item pick: list} })
       {name: bookmark label: "Bookmark" of: item pick: ""}
-      # A thread's cards are what was said, in the order it was said, so a
-      # card isn't dropped from one; Move to takes it to another thread.
-      (if $doc { {name: drop label: "Drop clip" of: item pick: ""} })
+      # Every stack is a list of ids, so a thread's card drops as a
+      # document's clip does (n3 #7081). Its first card goes with the thread.
+      (if $k.kind not-in [first fold] { {name: drop label: "Drop clip" of: item pick: ""} })
     ] | compact
   }
   let cleared = "cleared" in $p.tags
@@ -104,6 +104,10 @@ export def picks [b: record, name: string, target: string, item: any = null, --r
   let doc = $p.kind == document
   let k = $p.item
   match $name {
+    # An item moves or is added to any stack, a document or a thread (n3
+    # #7081); a whole stack moves to one of its own kind.
+    "move" if $k != null => { targets $b $p $k | each {|s| {label: $"Move to ($s.name)" to: $s.to} } }
+    "add" if $k != null => { targets $b $p $k | each {|s| {label: $"Add to ($s.name)" to: $s.to} } }
     "move" => {
       if $doc {
         $b.stacks | values | where {|s| ($s.id | into string) != $p.id and $s.of? == null and (fold fold-of $b $s.id) == null } | sort-by at --reverse | each {|s| {label: $"Move to ($s.name)" to: $"s($s.id)"} }
@@ -112,7 +116,7 @@ export def picks [b: record, name: string, target: string, item: any = null, --r
       }
     }
     "add" => {
-      let inn = if $k != null { $b.stacks | values | where {|s| ($k.id | into int) in ($s.clips | each { into int }) } | get id | each { into string } } else if $doc { [$p.id] } else { $p.stacks }
+      let inn = if $doc { [$p.id] } else { $p.stacks }
       $b.stacks | values | where {|s| ($s.id | into string) not-in $inn and $s.of? == null and (fold fold-of $b $s.id) == null } | sort-by at --reverse | each {|s| {label: $"Add to ($s.name)" to: $"s($s.id)"} }
     }
     "tag" => {
@@ -134,10 +138,31 @@ export def picks [b: record, name: string, target: string, item: any = null, --r
   }
 }
 
+# The stacks an item can go to: every document and thread but those that
+# list it already, newest first. A thread's fold document is its thread's.
+def targets [b: record, p: record, k: record]: nothing -> list {
+  let i = $k.id | into int
+  let docs = $b.stacks | values | where {|s| $i not-in ($s.clips | each { into int }) and $s.of? == null and (fold fold-of $b $s.id) == null } | each {|s| {name: $s.name to: $"s($s.id)" ms: (columns ms-at $s.at)} }
+  let threads = columns by-change $b | where kind == thread | where {|t| $i not-in ($b.cards | get $t.key | get -o clips | default [] | each { into int }) and $t.key != ($b.cards | get -o ($k.id | into string) | get -o re | default "") and $t.key != ($k.id | into string) } | each {|t| {name: $"#($t.id): ($t.name | cut)" to: $t.key ms: $t.ms} }
+  $docs | append $threads | sort-by ms --reverse | reject ms
+}
+
 # The id the fold gave the card or stack frame f made.
 def made [f: record]: nothing -> any {
   let b = fold board
   [($b.cards | values) ($b.stacks | values)] | flatten | where {|x| ($x.frame? | default "") == $f.id } | get 0?.id
+}
+
+# A stack's list by its key, s<id> for a document or a thread's id: {id,
+# doc, clips}, or null when it is neither (n3 #7081).
+def list-of [b: record, key: string]: nothing -> any {
+  if ($key | str starts-with "s") {
+    let s = $b.stacks | get -o ($key | str substring 1..)
+    if $s == null { null } else { {id: $s.id doc: true clips: ($s.clips | each { into int })} }
+  } else {
+    let q = $b.cards | get -o $key
+    if $q == null or $q.re != "" { null } else { {id: $q.id doc: false clips: ($q.clips? | default [] | each { into int })} }
+  }
 }
 
 # Does the action named, with what was sent in a: {target, item, to, words,
@@ -167,6 +192,22 @@ export def do-it [b: record, name: string, a: record, ua: string]: nothing -> re
       }
       {}
     }
+    # An item goes into the other stack's list, and out of this one's, as
+    # one list of ids to another (n3 #7081). A thread's own card moving to
+    # another thread becomes that thread's, as n3.move makes it.
+    "move" if $k != null => {
+      let t = list-of $b $to
+      if $t == null or $to == $p.key { return {error: "Move to a document or a thread"} }
+      let c = $b.cards | get -o $k.id
+      if not ($t.doc) and not $doc and $c != null and $c.re == $p.id {
+        .append n3.move --meta {card: ($k.id | into int) to: ($to | into int)} | ignore
+        return {}
+      }
+      .append n3.stack.update --meta {id: ($t.id | into int) clips: ($t.clips | append ($k.id | into int) | uniq) wake: true at: $at} | ignore
+      .append n3.stack.drop --meta {id: ($p.id | into int) clip: ($k.id | into int) ua: $ua at: $at} | ignore
+      if $doc and ($p.clips | where $it != ($k.id | into int) | is-empty) { do $tag $p.key cleared true; return {go: $to} }
+      {}
+    }
     "move" => {
       if $doc {
         let s = $b.stacks | get -o ($to | str replace -r '^s' '')
@@ -185,13 +226,17 @@ export def do-it [b: record, name: string, a: record, ua: string]: nothing -> re
         if $card == $p.id { {go: $to} } else { {} }
       }
     }
+    "add" if $k != null => {
+      let t = list-of $b $to
+      if $t == null { return {error: "Add to a document or a thread"} }
+      .append n3.stack.update --meta {id: ($t.id | into int) clips: ($t.clips | append ($k.id | into int) | uniq) wake: true at: $at} | ignore
+      {}
+    }
     "add" => {
       let s = $b.stacks | get -o ($to | str replace -r '^s' '')
       if $s == null { return {error: "Add to a document"} }
       let had = $s.clips | each { into int }
-      if $k != null and $k.kind != first {
-        .append n3.stack.update --meta {id: $s.id clips: ($had | append ($k.id | into int) | uniq) wake: true at: $at} | ignore
-      } else if $doc {
+      if $doc {
         .append n3.stack.update --meta {id: $s.id clips: ($had | append ($p.clips | where $it not-in $had)) wake: true at: $at} | ignore
       } else {
         .append n3.task --meta {task: ($p.id | into int) stack: ($s.id | into string) out: false} | ignore
@@ -240,7 +285,8 @@ export def do-it [b: record, name: string, a: record, ua: string]: nothing -> re
         if $t != null { .append n3.clear --meta {task: $t undo: false at: $at} | ignore }
       } else {
         .append n3.clear --meta {task: ($p.id | into int) undo: false ua: $ua at: $at} | ignore
-        let last = $b.cards | values | where {|c| ($c.id | into string) == $p.id or $c.re == $p.id } | sort-by id | last
+        let q = $b.cards | get $p.id
+        let last = [$q] | append (fold own $b $q) | last
         if not ($last.kind == response and $last.status == settled) {
           .append n3.request --meta {text: "Clear if settled." re: ($p.id | into int) ua: $ua at: $at} | ignore
         }

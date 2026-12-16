@@ -43,8 +43,13 @@ def covers [b: record]: nothing -> list {
   }
 }
 
+# A thread's first card and what its list holds (n3 #7081): its cards, and
+# a clip added to it, drawn as a clip.
 def thread-cards [b: record, id: string]: nothing -> list {
-  $b.cards | values | where {|c| ($c.id | into string) == $id or $c.re == $id } | sort-by id | each {|c|
+  let q = $b.cards | get -o $id
+  if $q == null { return [] }
+  [$q] | append (fold listed $b $q) | each {|c|
+    if $c.kind? == null { return {id: $c.id label: "Clip" html: (clip-text $c | view clip-html ($c.type? | default ''))} }
     let who = if $c.kind == request { "You" } else { "Engine" }
     let steps = $c.steps | each {|s| $"<li>(if $s.done { '&#10003;' } else { '&#9744;' }) ($s.label | view esc-html)</li>" } | str join ""
     let pics = $c.images | each {|u| $"<img class=\"sent\" src=\"($u)\" alt=\"sent with it\">" } | str join ""
@@ -120,7 +125,7 @@ def fold-page [b: record, q: record]: nothing -> any {
   let f = $q.fold? | default null
   if $f == null { return null }
   let s = $b.stacks | get -o ($f.stack | into string)
-  let rs = $b.cards | values | where re == ($q.id | into string)
+  let rs = fold own $b $q
   let turns = fold turns $q $rs | where at <= $f.upto | length
   let cards = ($rs | where id <= $f.upto | length) + 1
   let html = $s.clips? | default [] | each {|i| $b | fold item $i } | compact | each {|c| clip-text $c | view clip-html ($c.type? | default '') } | str join ""
@@ -260,7 +265,7 @@ def touches [b: record, at: string]: nothing -> closure {
   }
   if $card != null {
     let t = if $card.re == "" { $n } else { $card.re }
-    let ids = $b.cards | values | where {|c| ($c.id | into string) == $t or $c.re == $t } | get id | each { into string }
+    let ids = [$t] | append ($b.cards | get -o $t | get -o clips | default [] | each { into string })
     let mine = {|x| ($x | default "" | into string) in $ids }
     return {|f| let m = $f.meta? | default {}; match $f.topic {
       "n3.request" => { do $mine $m.re? }
@@ -269,6 +274,8 @@ def touches [b: record, at: string]: nothing -> closure {
       "n3.answer" => { do $mine $m.card? }
       "n3.move" => { (do $mine $m.card?) or (do $mine $m.to?) }
       "n3.title" => { ($m.task? | default "" | into string) == $t }
+      # a change to the thread's list (n3 #7081)
+      "n3.stack.update" | "n3.stack.drop" => { ($m.id? | default "" | into string) == $t }
       # its fold, and an edit of the fold's clip (n3 #6731)
       "n3.fold" => { ($m.task? | default "" | into string) == $t }
       "n3.clip" | "n3.clip.update" => { let fs = $b.cards | get -o $t | get -o fold.stack; $fs != null and (($m.stack? | default "" | into string) == ($fs | into string) or ($m.id? | default 0 | into int) in ($b.stacks | get -o ($fs | into string) | get -o clips | default [])) }

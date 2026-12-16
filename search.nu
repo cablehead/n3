@@ -2,6 +2,7 @@
 # engine search all call find, below. The columns actor calls index each
 # time it redraws a column, so the index is always current.
 use columns.nu
+use fold.nu
 
 # A thread or document changed this many days ago ranks as it matches.
 # Newer ones rank higher, and older ones lower.
@@ -27,10 +28,9 @@ export def index [b: record, ids?: list<string>, --table: string = "n3_search"]:
     for id in $ids { stor open | query db $"DELETE FROM ($table) WHERE doc = ?" -p [$id] | ignore }
   }
   let want = {|id| $ids == null or $id in $ids }
-  let threads = $b.cards | values | group-by {|c| if $c.re == "" { $c.id | into string } else { $c.re | into string } }
-  for t in ($threads | transpose id cards | where {|t| do $want $t.id }) {
-    let q = $b.cards | get -o $t.id
-    if $q == null { continue }
+  # A thread is found by what its list holds (n3 #7081).
+  for q in ($b.cards | values | where re == "" | where {|q| do $want ($q.id | into string) }) {
+    let t = {id: ($q.id | into string) cards: ([$q] | append (fold listed $b $q | where {|c| $c.kind? != null }))}
     let title = $"#($t.id) ($q.text | lines | get 0? | default '' | str substring 0..<80)"
     for c in $t.cards { put $table $t.id $t.id $title $c.text }
     # A thread's fold is found as the thread (n3 #6731).

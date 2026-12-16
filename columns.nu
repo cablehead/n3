@@ -80,7 +80,7 @@ export def rows [b: record, col_tpl: any, doc_tpl: any, --only: list<string>]: n
     let k = $t.request.id | into string
     # A fork's first card holds no words, so its first follow-up names it, and
     # until then where it forked.
-    let ask = first-line ([$t.request] | append $t.responses | where {|c| $c.kind == request and $c.text != "" } | get 0?.text | default $"Fork of ($t.request.from_label? | default '')")
+    let ask = first-line ([$t.request] | append $t.responses | where {|c| $c.kind? == request and $c.text != "" } | get 0?.text | default $"Fork of ($t.request.from_label? | default '')")
     let t = $t | insert tags (own-tags $b $k) | insert reach (thread-tags $b $t) | insert hold (hold-note $b $k) | insert title ($b.titles? | default {} | get -o $k | default $ask)
     {id: $k kind: task ms: $t.since_ms tags: $t.reach html: ({col: {kind: task ms: $t.since_ms t: $t}} | .mj render $col_tpl)
      meta: {lane: $t.lane cleared: $t.request.cleared stacks: $t.stacks ask: $ask}}
@@ -111,7 +111,7 @@ export def title-ask [b: record, k: string]: nothing -> any {
   let q = $b.cards | get -o $k
   # The Shared stack keeps its name.
   if $q == null or $q.re != "" or $q.cleared or ($q.shared? | default false) or ((fold stacks-of $b $q) | is-not-empty) { return null }
-  let cs = $b.cards | values | where {|c| ($c.id | into string) == $k or $c.re == $k } | where status != "in-flight" | sort-by id
+  let cs = [$q] | append (fold own $b $q) | where status != "in-flight"
   let n = $cs | length
   let lines = $cs | enumerate | each {|e|
     let who = if $e.item.kind == "request" { "PERSON" } else { "ENGINE" }
@@ -204,7 +204,7 @@ export def cover [first: record]: nothing -> any {
   if $page == null { null } else { {src: $page scan: (($page | path basename) =~ '^new-page-\d+\.png$')} }
 }
 
-def ms-at [at: string]: nothing -> int { try { $at | into datetime | into int | $in // 1000000 } catch { 0 } }
+export def ms-at [at: string]: nothing -> int { try { $at | into datetime | into int | $in // 1000000 } catch { 0 } }
 
 # A thread or a document as the Penstar's list and the iPhone's home show it
 # (n3 #5824, #5964), from fold tasks' thread or from a stack:
@@ -222,9 +222,10 @@ def ms-at [at: string]: nothing -> int { try { $at | into datetime | into int | 
 #   n      a document's clips
 export def thread-entry [b: record, t: record]: nothing -> record {
   let k = $t.request.id | into string
-  let last = $t.responses | last | default $t.request
+  # its last card, as a clip added to the thread is no one's word (n3 #7081)
+  let last = $t.responses | where {|c| $c.kind? != null } | last | default $t.request
   # a fork's first words are the first written in it
-  let words = [$t.request] | append $t.responses | where kind == request | get text | where {|x| $x | str trim | is-not-empty } | get 0? | default ""
+  let words = [$t.request] | append $t.responses | where {|c| $c.kind? == request } | get text | where {|x| $x | str trim | is-not-empty } | get 0? | default ""
   let name = $b.titles? | default {} | get -o $k | default ($words | lines | where {|l| $l | str trim | is-not-empty } | get 0? | default "" | str trim | str substring 0..<80)
   {kind: thread key: $k id: $k name: $name at: $last.at ms: (ms-at $last.at) last: $last lane: $t.lane cover: (cover $t.request) n: 0}
 }
