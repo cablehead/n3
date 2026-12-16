@@ -34,7 +34,11 @@
       "repo": "cablehead/n3",
       "tag": "n3-mermaid-v0.1.0",
       "file": "n3-mermaid-v0.1.0-{target}",
-      "sha256": {}
+      "sha256": {
+        "darwin-arm64": "f2de6396980f38d76ed5adcd42e80ea178c0d9ecaf09c3fbd32e1b9999dea385",
+        "linux-amd64": "331eacc69ab1b368232f935cadae7024556667ae9c9d6b7bbceeee5e6c84e198",
+        "linux-arm64": "e5832426702d14bb2c0367ea1bb145d6ecfce4e9d3aea5d4067a84ba387c5b88"
+      }
     }
   }
 }
