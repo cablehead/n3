@@ -47,6 +47,9 @@
   form.words input { flex: 1; min-width: 0; font: inherit; font-size: 24px; color: #000; background: #fff; border: 2px solid #000; border-radius: 6px; padding: 4px 12px; }
   form.words button { font: inherit; font-size: 20px; color: #000; background: #fff; border: 2px solid #000; border-radius: 6px; padding: 4px 20px; }
   #flow > .none { margin: 0; padding: 16px; font-size: 24px; }
+  /* A row Find found (n3 #5757): its name, and under it the words around
+     the ones found. */
+  .found .said { display: block; font-size: 16px; line-height: 1.4; }
   /* Threads and documents are covers, three across and three down, so a
      page holds nine (n3 #5824). A cover is the page the Penstar sent to start the thread,
      cropped to its ink, or the thread's name in the serif when it was typed.
@@ -115,7 +118,16 @@
   #doc a { color: #000; }
   #doc .who { font: 700 16px/1.4 system-ui, sans-serif; margin: 0 0 4px; }
   #doc .steps { list-style: none; padding: 0; font-size: 18px; }
-  #doc .choices { font-size: 18px; }
+  /* An ask's choices (n3 #5757): a row each, big enough for the pen, the
+     one tapped black until the answered ask draws; once answered, every
+     choice, the one picked checked. */
+  #doc .choices { display: grid; gap: 12px; margin: 16px 0; padding: 0; list-style: none; font: 18px/1.4 system-ui, sans-serif; break-inside: avoid; }
+  #doc .choices button { font: 20px/1.3 system-ui, sans-serif; color: #000; background: #fff; border: 2px solid #000; border-radius: 6px; padding: 14px 16px; text-align: left; }
+  #doc .choices button:disabled { border-style: dashed; color: #666; }
+  #doc .choices button[aria-pressed="true"] { color: #fff; background: #000; border-style: solid; }
+  #doc .choices.closed { gap: 4px; }
+  #doc .choices .chosen { font-weight: 700; }
+  #doc .typed { font: 18px/1.4 system-ui, sans-serif; }
   /* A chess position (view.nu chess-game), black on white: the dark squares
      a grey far from white, a white piece in its outline, a black one solid.
      Two sit side by side on a page. */
@@ -162,7 +174,7 @@
   {% if read %}<a href="/">n3</a>{% endif %}
   <strong class="name">{% if read %}{{ read.name }}{% else %}n3{% endif %}</strong>
   <span class="at" id="at" role="status"></span>
-  {% if acts %}<a class="button" id="back" href="{{ back }}">Back</a>{% else %}{% if not read %}<a class="button" id="new" href="/new">New</a>{% elif read.kind != "new" %}<a class="button" id="actions" href="/{{ read.id }}/actions">Actions</a>{% endif %}<button id="fastink" hidden>Fast ink</button><button id="send" hidden>Send</button><button id="cancel" hidden>Cancel</button><span id="fastink-why" class="at" role="status"></span>{% endif %}
+  {% if back %}<a class="button" id="back" href="{{ back }}">Back</a>{% else %}{% if not read %}<a class="button" id="find" href="/find">Find</a><a class="button" id="new" href="/new">New</a>{% elif read.kind != "new" %}<a class="button" id="actions" href="/{{ read.id }}/actions">Actions</a>{% endif %}<button id="fastink" hidden>Fast ink</button><button id="send" hidden>Send</button><button id="cancel" hidden>Cancel</button><span id="fastink-why" class="at" role="status"></span>{% endif %}
   <span id="conn" class="conn" role="status" aria-live="polite"{% if still %} data-state="live"{% endif %}><span class="dot"></span><span class="word">{% if still %}live{% else %}connecting{% endif %}</span></span>
   <nav id="bar" aria-label="pages"></nav>
 </header>
@@ -299,6 +311,19 @@
     pg.layout();
   })();
 </script>
+{% elif find %}
+<main id="pages" class="list" data-kind="find">
+  <div id="flow">
+    <form class="words" action="/find" method="get" role="search"><input type="text" name="q" value="{{ find.q }}" placeholder="words to find" aria-label="Find" autocomplete="off" enterkeyhint="search"{% if not find.q and not still %} autofocus{% endif %}><button type="submit">Find</button></form>
+    {% if find.q %}{% if find.hits %}<ul class="stacks found">{% for h in find.hits %}<li><a href="{{ h.href }}"><span>{{ h.title }}<span class="said">{{ h.said }}</span></span><small>{{ h.what }}</small></a></li>{% endfor %}</ul>{% else %}<p class="none">Nothing found for “{{ find.q }}”.</p>{% endif %}{% endif %}
+    <span class="end"></span>
+  </div>
+</main>
+<script>
+  // Find (n3 #5757): the box sends its words as an address, /find?q=, so
+  // the page, and its results, are drawn by the server.
+  pager(document.getElementById('pages'), document.getElementById('flow')).layout();
+</script>
 {% else %}
 {% if read %}
 <main id="pages" data-kind="{{ read.kind }}" data-id="{{ read.id }}" data-name="{{ read.name }}">
@@ -337,13 +362,13 @@
     const paisho = window.paisho?.ink && window.paisho.strokes ? window.paisho : null;
     // on: Fast ink is on. kept: the ink taken from Pai Sho and not yet sent.
     let on = false, kept = null;
-    // Actions, or New on the list, leaves while there's ink.
-    const acts = document.getElementById('actions'), away = acts || document.getElementById('new');
+    // Actions, or Find and New on the list, leave while there's ink.
+    const acts = document.getElementById('actions'), away = [acts, document.getElementById('find'), document.getElementById('new')].filter(Boolean);
     // With ink about, a long press is ink, so the page takes no selection and
     // shows no long-press menu, and a selection made before is let go (n3
     // #5893).
     const show = now => {
-      on = now; fast.hidden = !paisho || on || !!kept; send.hidden = cancel.hidden = !(on || kept); if (away) away.hidden = on || !!kept;
+      on = now; fast.hidden = !paisho || on || !!kept; send.hidden = cancel.hidden = !(on || kept); away.forEach(a => { a.hidden = on || !!kept; });
       document.body.toggleAttribute('data-ink', on || !!kept);
       if (on || kept) getSelection()?.removeAllRanges();
     };
@@ -399,6 +424,25 @@
       const copy = svg.cloneNode(true); copy.removeAttribute('width'); copy.removeAttribute('height');
       zoomed.append(copy); pages.append(zoomed); fit();
       zoomed.addEventListener('click', ev => { if (!ev.defaultPrevented && !inked()) unzoom(); });
+    });
+    // A choice on an ask sends it, as the board's and the iPhone's do; the
+    // stream then draws the answered ask. With ink about, a tap is ink
+    // (n3 #5757).
+    doc.addEventListener('click', async e => {
+      const ch = e.target.closest('button.choice[data-answer]');
+      if (!ch || e.defaultPrevented || inked()) return;
+      const all = [...ch.parentElement.querySelectorAll('button.choice')];
+      all.forEach(b => { b.disabled = true; }); ch.setAttribute('aria-pressed', 'true');
+      at.textContent = 'sending';
+      try {
+        const r = await fetch(ch.dataset.answer, {method: 'POST', headers: {'content-type': 'application/json'}, body: '{}'});
+        if (!r.ok) throw new Error(`answer ${r.status}`);
+        pg.note = 'sent';
+      } catch (err) {
+        pg.note = `not sent: ${err.message}`;
+        all.forEach(b => { b.disabled = false; }); ch.removeAttribute('aria-pressed');
+      }
+      pg.show();
     });
     // A link to a move of a game (www/chess.js) steps the game, and here
     // turns to the page its board is on, as the flow doesn't scroll (n3

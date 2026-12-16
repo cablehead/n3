@@ -207,6 +207,8 @@ export const CATALOG = [
   {slug: "penstar-pagebar" title: "Penstar page bar" desc: "across the foot of the Penstar's top bar, a segment for each page, the page shown filled; a tap on a segment jumps to its page. With too many pages for a segment each, the bar is one outline with the page shown marked in it. A page with one page draws no segments."}
   {slug: "penstar-headings" title: "Penstar headings" desc: "a document on the Penstar in pages: each clip after the first that opens with a heading, such as a part of the day in a plan, starts a new page with its heading at the top; a clip that opens without one runs on after the clip before, under a rule. A thread's cards run on as before."}
   {slug: "penstar-overview" title: "Penstar overview" desc: "a document's first page on the Penstar: its name, then a card for each clip, two across and four down, each its first line, as many of its words as the card holds, and the page it starts on; a clip that is only a table shows the table's words. The four rows share what the name leaves of the page, so a long name keeps them on it. A tap on a card turns to that page. The clips start on the next page."}
+  {slug: "penstar-choices" title: "Penstar choices" desc: "an ask on the Penstar: each choice a row big enough for the pen, and a tap sends it, as a tap on a choice does on the board and the iPhone; the one tapped turns black, and the others dashed, until the answered ask draws. Ink sent on the page still answers it in words. Once answered, every choice shows, the one picked checked, and under them the note sent with it, or the words sent instead of a choice."}
+  {slug: "penstar-find" title: "Penstar find" desc: "Find in the top bar of the Penstar's list, beside New, opens a page with a box for words; sent, it lists each thread and document holding them all, best first, as the board's and the iPhone's search finds them: a big row each, its name, the words around the ones found, and whether it is a thread or a document, and a cleared or stashed one says so. A row opens it on its last page. Back goes back to the list."}
   {slug: "penstar-list-ink" title: "Penstar list ink" desc: "Fast ink on the Penstar's list: where Pai Sho offers it, the list's top bar has Fast ink beside New, and the pen marks up the page of the list shown, which Send files as a new request; while it's on, Send and Cancel stand in its place, and New leaves until the ink is sent or cancelled."}
   {slug: "stack-diff" title: "document diff" desc: "two documents compared, clip by clip: in a changed clip, the words taken out struck through and the words put in marked; a clip in only one of them shown whole, put in or taken out."}
   {slug: "tabs" title: "tabs" desc: "one tab per document shown, with its open threads counted, then one per thread in no document, by its name; the tab of the column you're in is marked on the board."}
@@ -732,6 +734,52 @@ export def stories [slug: string]: nothing -> list {
     "penstar-overview" => [
       {label: "a document opened on its first page: its overview under its name of two lines, a card for each of its six clips, the last a table's" penstar: {|b| $"/($b + 7)" } frames: {|b| moving $b }}
       {label: "the fourth card tapped: the page its clip starts on" penstar: {|b| $"/($b + 7)" } tap: ".overview li:nth-child(4) a" frames: {|b| moving $b }}
+    ]
+    "penstar-choices" => [
+      {label: "an ask on the Penstar: each choice a row big enough for the pen" penstar: {|b| $"/($b + 1)" } frames: {|b| [
+        (req "Which light bulbs fit the hall fixture?" 40)
+        (resp ($b + 1) "**The hall fixture takes E12 or E14 bulbs, up to 40 W.** A 4 W LED candle bulb gives the same light. Which should I order?" 35 --status "" --choices ["E12 LED candle, 4 W" "E14 LED candle, 4 W" "Wait until I check the old bulb"])
+      ] }}
+      {label: "a choice tapped: it turns black and the others dashed, until the answered ask draws" penstar: {|b| $"/($b + 1)" } tap: "#doc button.choice" frames: {|b| [
+        (req "Which light bulbs fit the hall fixture?" 40)
+        (resp ($b + 1) "**The hall fixture takes E12 or E14 bulbs, up to 40 W.** A 4 W LED candle bulb gives the same light. Which should I order?" 35 --status "" --choices ["E12 LED candle, 4 W" "E14 LED candle, 4 W" "Wait until I check the old bulb"])
+      ] }}
+      {label: "answered with a choice: every choice, the one picked checked" penstar: {|b| $"/($b + 1)" } frames: {|b| [
+        (req "Which light bulbs fit the hall fixture?" 40)
+        (resp ($b + 1) "**The hall fixture takes E12 or E14 bulbs, up to 40 W.** A 4 W LED candle bulb gives the same light. Which should I order?" 35 --status "" --choices ["E12 LED candle, 4 W" "E14 LED candle, 4 W" "Wait until I check the old bulb"])
+        {topic: "n3.answer" meta: {card: ($b + 2) answer: "E12 LED candle, 4 W" images: []}}
+      ] }}
+      {label: "answered with a choice and a note typed with it on the board: the note under the choices" penstar: {|b| $"/($b + 1)" } frames: {|b| [
+        (req "Which light bulbs fit the hall fixture?" 40)
+        (resp ($b + 1) "**The hall fixture takes E12 or E14 bulbs, up to 40 W.** A 4 W LED candle bulb gives the same light. Which should I order?" 35 --status "" --choices ["E12 LED candle, 4 W" "E14 LED candle, 4 W" "Wait until I check the old bulb"])
+        {topic: "n3.answer" meta: {card: ($b + 2) answer: "E12 LED candle, 4 W\nA pack of two, warm white." images: []}}
+      ] }}
+      {label: "answered in words instead of a choice: the words under the card" penstar: {|b| $"/($b + 1)" } frames: {|b| [
+        (req "Which light bulbs fit the hall fixture?" 40)
+        (resp ($b + 1) "**The hall fixture takes E12 or E14 bulbs, up to 40 W.** A 4 W LED candle bulb gives the same light. Which should I order?" 35 --status "" --choices ["E12 LED candle, 4 W" "E14 LED candle, 4 W" "Wait until I check the old bulb"])
+        {topic: "n3.answer" meta: {card: ($b + 2) answer: "Neither, the old one is a GU10." images: []}}
+      ] }}
+    ]
+    "penstar-find" => [
+      {label: "the list on the Penstar: Find beside New in its top bar" penstar: {|b| "/" } frames: {|b| [
+        (req "Which light bulbs fit the hall fixture?" 40)
+        {topic: "n3.title" meta: {task: ($b + 1) name: "Hall fixture bulbs"}}
+        (req "What time does the library open on Sunday?" 20)
+      ] }}
+      {label: "Find opened: a box for words, and Back to the list" penstar: {|b| "/find" } frames: {|b| [
+        (req "Which light bulbs fit the hall fixture?" 40)
+      ] }}
+      {label: "words sent: each thread and document holding them all, best first, its name, the words around them and what it is" penstar: {|b| "/find?q=bulb" } frames: {|b| [
+        (req "Which light bulbs fit the hall fixture?" 40)
+        {topic: "n3.title" meta: {task: ($b + 1) name: "Hall fixture bulbs"}}
+        (resp ($b + 1) "**The hall fixture takes an E12 bulb, up to 40 W.** A 4 W LED candle bulb gives the same light." 35)
+        {topic: "n3.clip" meta: {type: "Markdown" text: "## Bulbs\n\nThe hall fixture takes E12 bulbs, up to 40 W. The porch takes a bulb rated for the cold." at: (ago 20)}}
+        {topic: "n3.stack" meta: {name: "House notes" clips: [($b + 3)] at: (ago 19)}}
+        (req "Order a spare bulb for the porch light" 60)
+      ] }}
+      {label: "words nothing holds: it says so, under the box" penstar: {|b| "/find?q=quokka" } frames: {|b| [
+        (req "Which light bulbs fit the hall fixture?" 40)
+      ] }}
     ]
     "penstar-list-ink" => [
       {label: "the list on the Penstar, where Pai Sho offers Fast ink: Fast ink beside New" penstar: {|b| "/" } ink: false frames: {|b| [

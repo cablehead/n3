@@ -492,7 +492,7 @@ def penstar_read(b, port):
     # a thread reads with its answers, and marks on it are a follow-up
     pg.goto(f"http://127.0.0.1:{port}/{t}"); pg.wait_for_selector("#doc")
     assert "An answer the Penstar shows." in pg.inner_text("#doc"), "the thread's answer isn't shown"
-    assert "(picked: This)" in pg.inner_text("#doc"), "the thread's answered ask isn't shown with its pick"
+    assert pg.evaluate("[...document.querySelectorAll('#doc ol.choices.closed li.chosen')].map(l => l.textContent.trim())") == ["\u2611 This"], "the thread's answered ask isn't shown with its pick"
     # the picture sent with the request stays on page 1, with its card and the answer (n3 #3325)
     pg.wait_for_function("document.querySelector('#doc img.sent').complete")
     pic = pg.evaluate("""() => { const p = document.getElementById('pages').getBoundingClientRect(), r = document.querySelector('#doc img.sent').getBoundingClientRect();
@@ -3085,7 +3085,8 @@ def acts_iphone(b, port):
     http(port, f"/clips/{x}", {"clip_text": "## A clip with two versions"})
     pg.goto(f"http://127.0.0.1:{port}/{s}")
     sheet(f"#c-{x} .acts-act")
-    assert rows() == ["Edit", "Fork", "Move to…", "Add to…", "Bookmark", "Drop clip", "Cancel"], f"a clip's sheet: {rows()}"
+    # the sheet fills after it opens, so its rows are waited for whole
+    until(lambda: rows() == ["Edit", "Fork", "Move to…", "Add to…", "Bookmark", "Drop clip", "Cancel"], f"a clip's sheet: {rows()}")
     tap("Edit")
     until(lambda: pg.evaluate(f"(() => {{ const f = document.querySelector('#c-{x} form'); return !!f && !f.hidden && document.activeElement === f.querySelector('textarea'); }})()"), "Edit didn't open the clip's editor, ready for words")
     assert pg.query_selector(f"#c-{x} .ver-step") is not None, "the iPhone's clip has no arrows for its versions"
@@ -3112,7 +3113,8 @@ def acts_iphone(b, port):
     r = respond(port, t, {"text": "A card to fork.", "status": "done"})
     pg.goto(f"http://127.0.0.1:{port}/{t}")
     sheet(f"#c-{r} .acts-act")
-    assert rows() == ["Annotate", "Fork", "Move to…", "Add to…", "Bookmark", "Cancel"], f"a card's sheet: {rows()}"
+    # the sheet fills after it opens, so its rows are waited for whole
+    until(lambda: rows() == ["Annotate", "Fork", "Move to…", "Add to…", "Bookmark", "Cancel"], f"a card's sheet: {rows()}")
     tap("Fork")
     f = until(lambda: next((str(c["id"]) for c in cards(port) if str(c.get("from") or "") == r), None), "Fork on the iPhone made no thread")
     at(pg, f"/{f}", "Fork didn't open the new thread")
@@ -4555,6 +4557,65 @@ def penstar_ask(b, port):
 
 
 CHECKS["penstar.ask"] = penstar_ask
+
+
+def penstar_choices(b, port):
+    # An ask on the Penstar shows each choice as a row for the pen, and a tap
+    # sends it as the board's and the iPhone's do; with ink about, a tap is
+    # ink and sends nothing; answered, every choice shows, the one picked
+    # checked (n3 #5757).
+    t = request(port, f"Penstar choices {time.time()}")
+    k = respond(port, t, {"text": "Which bulb should I order?", "status": "", "choices": ["E12 candle", "E14 candle"]})
+    ctx = b.new_context(user_agent=PENSTAR_UA, viewport={"width": 930, "height": 1240}); ctx.add_init_script(PAISHO)
+    pg = ctx.new_page(); pg.goto(f"http://127.0.0.1:{port}/{t}?p=Infinity"); pg.wait_for_selector("#doc button.choice")
+    rows = pg.evaluate("[...document.querySelectorAll('#doc .choices button.choice')].map(b => [b.textContent, b.getBoundingClientRect().height])")
+    assert [r[0] for r in rows] == ["E12 candle", "E14 candle"] and all(r[1] >= 44 for r in rows), f"the ask's choices aren't rows for the pen: {rows}"
+    # with Fast ink on, a tap on a choice is ink
+    pg.click("#fastink"); pg.wait_for_selector("#send", state="visible", timeout=4000)
+    pg.click("#doc button.choice >> nth=0"); pg.wait_for_timeout(800)
+    assert next(c for c in cards(port) if str(c["id"]) == k)["answer"] == "", "a tap on a choice under Fast ink sent it"
+    pg.click("#cancel"); pg.wait_for_selector("#fastink", state="visible", timeout=4000)
+    pg.click("#doc button.choice >> nth=1")
+    until(lambda: next(c for c in cards(port) if str(c["id"]) == k)["answer"] == "E14 candle", f"the tap sent no answer: {next(c for c in cards(port) if str(c['id']) == k)}", timeout=10)
+    pg.wait_for_selector("#doc ol.choices.closed", timeout=15000)
+    shown = pg.evaluate("[...document.querySelectorAll('#doc ol.choices.closed li')].map(l => [l.textContent.trim(), l.classList.contains('chosen')])")
+    assert shown == [["\u2610 E12 candle", False], ["\u2611 E14 candle", True]], f"the answered ask doesn't show the pick checked: {shown}"
+    assert pg.query_selector("#doc button.choice") is None, "the answered ask still offers its choices"
+    ctx.close()
+
+
+def penstar_find(b, port):
+    # The Penstar's list has Find beside New, leaving while there's ink; it
+    # opens a box, and the words sent list each thread and document holding
+    # them all, a row each with its name, the words around them and what it
+    # is, opening it on its last page; words nothing holds say so (n3 #5757).
+    stamp = f"{time.time():.0f}"
+    t = request(port, f"a thread about wombatkiln {stamp}")
+    request(port, f"a thread about something else {stamp}")
+    c = json.loads(http(port, "/clips", {"text": f"## Kiln\n\nThe wombatkiln fires at noon."}))["id"]
+    s = str(json.loads(http(port, "/stacks", {"name": f"Penstar find {stamp}", "clips": [int(c)]}))["id"])
+    ctx = b.new_context(user_agent=PENSTAR_UA, viewport={"width": 930, "height": 1240}); ctx.add_init_script(PAISHO)
+    pg = ctx.new_page(); pg.goto(f"http://127.0.0.1:{port}/"); pg.wait_for_selector("#fastink", state="visible", timeout=8000)
+    bar = pg.evaluate("[...document.querySelectorAll('header .button')].filter(a => !a.hidden).map(a => a.id)")
+    assert bar == ["find", "new"], f"the list's top bar doesn't have Find beside New: {bar}"
+    pg.click("#fastink"); pg.wait_for_selector("#send", state="visible", timeout=4000)
+    assert pg.is_hidden("#find"), "Find stays while there's ink"
+    pg.click("#cancel"); pg.wait_for_selector("#find", state="visible", timeout=4000)
+    pg.click("#find"); at(pg, "/find", "Find didn't open its page")
+    pg.wait_for_selector("form.words input[name=q]")
+    pg.fill("form.words input[name=q]", "wombatkiln"); pg.press("form.words input[name=q]", "Enter")
+    pg.wait_for_url(lambda u: "q=wombatkiln" in u, timeout=8000); pg.wait_for_selector("ul.found")
+    rows = pg.evaluate("[...document.querySelectorAll('ul.found a')].map(a => ({href: a.getAttribute('href'), said: a.querySelector('.said').textContent, what: a.querySelector('small').textContent}))")
+    assert sorted(r["href"] for r in rows) == sorted([f"/{t}?p=Infinity", f"/{s}?p=Infinity"]), f"Find didn't list the thread and the document with the word: {rows}"
+    assert all("wombatkiln" in r["said"] for r in rows) and {r["what"] for r in rows} == {"thread", "document"}, f"a row doesn't show the words found or what it is: {rows}"
+    pg.click(f'ul.found a[href="/{t}?p=Infinity"]'); at(pg, f"/{t}", "a row didn't open its thread")
+    pg.goto(f"http://127.0.0.1:{port}/find?q=zqxwvy"); pg.wait_for_selector("#flow > p.none")
+    assert "zqxwvy" in pg.text_content("#flow > p.none") and pg.query_selector("ul.found") is None, "words nothing holds don't say so"
+    ctx.close()
+
+
+CHECKS["penstar.choices"] = penstar_choices
+CHECKS["penstar.find"] = penstar_find
 CHECKS["acts.same"] = acts_same
 CHECKS["acts.iphone"] = acts_iphone
 CHECKS["clear.doc.settled"] = clear_doc_settled

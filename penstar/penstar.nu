@@ -48,10 +48,49 @@ def thread-cards [b: record, id: string]: nothing -> list {
     let who = if $c.kind == request { "You" } else { "Engine" }
     let steps = $c.steps | each {|s| $"<li>(if $s.done { '&#10003;' } else { '&#9744;' }) ($s.label | view esc-html)</li>" } | str join ""
     let pics = $c.images | each {|u| $"<img class=\"sent\" src=\"($u)\" alt=\"sent with it\">" } | str join ""
-    let choices = if ($c.choices | is-empty) { "" } else { $"<p class=\"choices\">Choices: ($c.choices | each { view esc-html } | str join ' | ')(if $c.answer != '' { ' (picked: ' + ($c.answer | view esc-html) + ')' } else { '' })</p>" }
+    let choices = if ($c.choices | is-empty) { "" } else { choices $c }
     let html = ($c.text | view clip-html ($c.type? | default '')) + (if $steps == "" { "" } else { $"<ul class=\"steps\">($steps)</ul>" }) + $pics + $choices
     {id: $c.id label: $"($who), (hhmm $c.at)" html: $html}
   }
+}
+
+# An ask's choices (n3 #5757). Open, a row each, big enough for the pen; a
+# tap sends it as the board's and the iPhone's do (/answer/<ask>?c=), and
+# ink sent on the page still answers it in words. Answered, every choice,
+# the one picked checked, and under them the note sent with it, or the
+# words sent instead of a choice.
+def choices [c: record]: nothing -> string {
+  if $c.answer == "" {
+    let rows = $c.choices | enumerate | each {|x| $"<button type=\"button\" class=\"choice\" data-answer=\"/answer/($c.id)?c=($x.index)\">($x.item | view esc-html)</button>" } | str join ""
+    return $"<div class=\"choices\" role=\"group\" aria-label=\"choices\">($rows)</div>"
+  }
+  let picked = $c.answer | split row "\n" | first
+  let note = $c.answer | split row "\n" | skip 1 | str join "\n" | str trim
+  if $picked not-in $c.choices { return $"<p class=\"typed\">Your answer: ($c.answer | view esc-html)</p>" }
+  let rows = $c.choices | each {|ch| if $ch == $picked { $"<li class=\"chosen\">&#9745; ($ch | view esc-html)</li>" } else { $"<li>&#9744; ($ch | view esc-html)</li>" } } | str join ""
+  $"<ol class=\"choices closed\" aria-label=\"your answer\">($rows)</ol>" + (if $note == "" { "" } else { $"<p class=\"typed\">($note | view esc-html)</p>" })
+}
+
+# Find (n3 #5757), which the list's top bar opens: a box for words, and once
+# sent, each thread and document holding them all, best first, as the
+# board's and the iPhone's search finds them (search.nu). A row is its name,
+# the words around the ones found, and what it is; a cleared or stashed one
+# says so. A row opens it on its last page, as a cover does.
+export def found [b: record, q: string, search: closure]: nothing -> record {
+  let q = $q | str trim
+  let hits = if $q == "" { [] } else {
+    do $search $q | uniq-by target | each {|r|
+      let doc = $r.target | str starts-with "s"
+      let id = $r.target | str replace -r '^s' ''
+      if ($doc and ($b.stacks | get -o $id) == null) or (not $doc and ($b.cards | get -o $id) == null) { return null }
+      let gone = $r.gone? | default false
+      let what = if $doc { if $gone { "document, stashed" } else { "document" } } else if $gone { "thread, cleared" } else { "thread" }
+      let name = if $doc { ($b.stacks | get $id).name } else { $b.titles? | default {} | get -o $id | default (($b.cards | get $id).text | lines | get 0? | default "" | str substring 0..<80) }
+      let said = gist $r.snippet | $"($in.head) ($in.words)" | str replace -ra '\s+' ' ' | str trim
+      {href: $"/($id)?p=Infinity" title: $name said: $said what: $what}
+    } | compact
+  }
+  {read: {kind: find id: "" name: "Find"} find: {q: $q hits: $hits} back: "/"}
 }
 
 # A clip's text: its own on /design's made-up board, else from the store.
@@ -145,13 +184,17 @@ export def actions [b: record, n: string, q: record, recent?: closure]: nothing 
 def lean []: record -> record { transpose k v | where v != null | reduce --fold {} {|e, acc| $acc | insert $e.k $e.v } }
 
 # A page as the Penstar draws it, at an address: a thread, a document, the
-# list, or a thread's or document's Actions (/<n>/actions?p=&c=&a=&of=).
-# /design draws its stories with it, still: with no stream.
-export def draw [b: record, at: string, --still]: nothing -> any {
+# list, a thread's or document's Actions (/<n>/actions?p=&c=&a=&of=), or
+# Find (/find?q=), which searches with search. /design draws its stories
+# with it, still: with no stream.
+export def draw [b: record, at: string, --still, --search: closure]: nothing -> any {
   let a = $at | parse -r '^/(?<n>\d+)/actions(?:\?(?<q>.*))?$' | get 0?
+  let f = $at | parse -r '^/find(?:\?q=(?<q>.*))?$' | get 0?
   let shows = if $a != null {
     let q = $a.q | default "" | split row "&" | parse "{k}={v}" | reduce --fold {} {|x, acc| $acc | upsert $x.k ($x.v | url decode) }
     actions $b $a.n $q
+  } else if $f != null and $search != null {
+    found $b ($f.q | default "" | url decode) $search
   } else { shows $b ($at | parse -r '^/(?<n>\d+)' | get 0?.n) }
   if $shows == null { return null }
   $shows | insert after "" | insert still $still | .mj ($TPL | path join index.html)
@@ -161,8 +204,9 @@ export def page [b: record, n: any]: nothing -> string {
   shows $b $n | insert after "" | .mj ($TPL | path join index.html)
 }
 
-# recent is the board's list of changes, which Recent picks from (serve.nu).
-export def route [req: record, recent?: closure]: nothing -> any {
+# recent is the board's list of changes, which Recent picks from, and
+# search the board's search, which Find asks (serve.nu).
+export def route [req: record, recent?: closure, --search: closure]: nothing -> any {
   let n = $req.path | parse -r '^/(?<n>\d+)(?:/\d+)?$' | get 0?.n
   let a = $req.path | parse -r '^/(?<n>\d+)/actions$' | get 0?.n
   # The newest frame before the fold, which the page's stream reads after, so
@@ -176,6 +220,7 @@ export def route [req: record, recent?: closure]: nothing -> any {
   let shows = match [$req.method (if $n == null { $req.path } else { "/" })] {
     ["GET" "/"] => { shows (fold board) $n }
     ["GET" "/new"] => { {read: {kind: new id: "" name: "New request"} sections: []} }
+    ["GET" "/find"] => { if $search == null { return null }; found (fold board) ($req.query.q? | default "") $search }
     ["GET" "/count"] => { return (open --raw ($TPL | path join count.html) | metadata set { merge {'http.response': {headers: {'content-type': 'text/html; charset=utf-8' 'cache-control': 'no-store'}}} }) }
     _ => { return null }
   }
