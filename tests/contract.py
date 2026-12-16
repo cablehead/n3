@@ -184,6 +184,16 @@ def share_target(b, port):
     images = card.get("images") or []
     assert len(images) == 1 and images[0].endswith("/IMG_0001.jpeg"), images
     assert urllib.request.urlopen(f"http://127.0.0.1:{port}{images[0]}", timeout=30).read() == photo, "the shared file changed on the way"
+    # Follow up in the Cmd+U menu, with a share picked, starts a new thread
+    # sent from that share, as it does from a document's clip (n3 #7081)
+    pg = page(b, port, f"{root['id']}/{card['id']}")
+    pg.click(f"#c-{card['id']} .card-head .who"); pg.wait_for_timeout(300)
+    pg.keyboard.press("ControlOrMeta+u"); pg.wait_for_timeout(500); pg.keyboard.type("heron contract: about this share"); pg.wait_for_timeout(300)
+    until(lambda: pg.evaluate("[...document.querySelectorAll('#niri-menu .choice')].some((e) => e.textContent.startsWith('Follow up'))"), "the Shared stack's Actions menu offers no Follow up for typed words")
+    pg.evaluate("[...document.querySelectorAll('#niri-menu .choice')].find((e) => e.textContent.startsWith('Follow up')).click()")
+    a = until(lambda: next((c for c in cards(port) if c["text"] == "heron contract: about this share"), None), "Follow up on a share wasn't stored")
+    assert not a.get("re") and a.get("focus") == f"/{root['id']}/{card['id']}", f"Follow up on a share filed re {a.get('re')!r}, focus {a.get('focus')!r}"
+    pg.close()
     # a file whose bytes all read as text, as a shared note's do
     note = f"a note shared as a file {time.time()}\n".encode()
     body = (f"--{boundary}\r\nContent-Disposition: form-data; name=\"{field}\"; filename=\"note.txt\"\r\nContent-Type: text/plain\r\n\r\n").encode() + note + f"\r\n--{boundary}--\r\n".encode()

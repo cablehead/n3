@@ -734,12 +734,10 @@
       // the menu works them.
       const acts0 = c?.querySelector('.sv-thread-acts');
       // A thread takes a follow-up when it's finished or moving (data-follow).
-      // In a document, Follow up starts a new thread in the document, its
-      // place the picked clip.
-      const fu = !chs.length && acts0?.hasAttribute('data-follow') ? c.dataset.thread : '';
-      const doc = c?.dataset.lane === 'stack' && !chs.length;
-      if (fu && t) rows.push({label: `Follow up \u201c${cut(t)}\u201d`, run: () => send(key, (images) => json(`/followup/${fu}`, {[`fu${fu}`]: t, [`fu${fu}_images`]: images}))});
-      if (doc && t) rows.push({label: `Follow up \u201c${cut(t)}\u201d`, run: () => askNew(t)});
+      // A document and the Shared stack take none: Follow up there starts a
+      // new thread, its place the picked clip or share (n3 #7081).
+      const fu = acts0?.hasAttribute('data-follow') ? c.dataset.thread : '';
+      if (t && !chs.length && (fu || ['stack', 'shared'].includes(c?.dataset.lane))) rows.push({label: `Follow up \u201c${cut(t)}\u201d`, run: () => (fu ? send(key, (images) => json(`/followup/${fu}`, {[`fu${fu}`]: t, [`fu${fu}_images`]: images})) : askNew(t))});
       // Move to…, Add to…, Tag…, Sleep… and Rename… (n3 #5757) each list the
       // server's rows to pick from, or take the words typed: the same rows
       // the iPhone's sheet shows (acts.nu). What you type narrows the rows,
