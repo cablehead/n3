@@ -4604,6 +4604,27 @@ def term_wheel(b, port):
     # (needs: ghostty)
     t = request(port, "A thread under the wheel.")
     pg = page(b, port, f"#col-{t}")
+    # the engine's column: a program that asks for the mouse gets the wheel.
+    # It goes before the drop-down's 300 rows: after a burst like that, the
+    # page's stream can stop passing the terminals' changes on until the page
+    # reloads (n3 #6990), which is a fault of its own, apart from the wheel.
+    erows = "document.querySelector('#engine-col ghostty-term .win')?.innerText || ''"
+    pg.keyboard.press("Shift+L")
+    until(lambda: pg.evaluate("!!document.querySelector('#engine-col ghostty-term[term]')"), "the engine's column never opened its terminal", timeout=10)
+    until(lambda: "Nushell" in pg.evaluate(erows), "the engine's terminal doesn't show nu's banner", timeout=15)
+    pg.click("#engine-col .engine-term")
+    http(port, "/term/engine/input", {"t": "text", "s": r"""^sh -c 'printf "\033[?1000h\033[?1006h"; stty raw -echo; dd bs=64 count=1 2>/dev/null | tr "\033" E; stty sane; printf "\033[?1000l\033[?1006l\r\n"'""" + "\r"})
+    try: until(lambda: pg.evaluate("!!document.querySelector('#engine-col ghostty-term.grabbed')"), "", timeout=10)
+    except AssertionError: raise AssertionError(f"the engine's terminal doesn't know its program asked for the mouse: the plugin says mouse {json.loads(http(port, '/term/engine/win?top=0&h=1')).get('mouse')}, its last rows {pg.evaluate(erows).strip()[-200:]!r}")
+    r = pg.locator("#engine-col ghostty-term").bounding_box()
+    pg.mouse.move(r["x"] + r["width"] / 2, r["y"] + r["height"] / 2)
+    pg.mouse.wheel(0, -20)
+    until(lambda: "E[<64;" in pg.evaluate(erows), f"the wheel over the engine's terminal didn't reach its program, which asked for the mouse: its last rows {pg.evaluate(erows).strip()[-200:]!r}", timeout=10)
+    assert not pg.evaluate("document.querySelector('#engine-col ghostty-term').classList.contains('unstuck')"), "the wheel that went to the program scrolled the engine's terminal too"
+    # the drop-down: the wheel scrolls back through what scrolled off, once
+    # Cmd and Enter give the board its keys back
+    pg.keyboard.press("ControlOrMeta+Enter")
+    until(lambda: not pg.evaluate("!!document.querySelector('#engine-col ghostty-term')?.classList.contains('focused') || !!document.activeElement?.closest?.('#engine-col')"), "Cmd and Enter don't unfocus the engine's terminal")
     rows = "document.querySelector('#term-drop ghostty-term .win')?.innerText || ''"
     pg.keyboard.press("Control+Backquote")
     until(lambda: "Nushell" in pg.evaluate(rows), "the terminal doesn't show nu's banner", timeout=15)
@@ -4621,20 +4642,6 @@ def term_wheel(b, port):
     pg.click("#term-drop ghostty-term .follow")
     until(lambda: (lambda s: abs(s["top"] - s["max"]) < 2 and not s["unstuck"])(pg.evaluate(sc)), f"the drop-down's button doesn't bring it back to the live output: {pg.evaluate(sc)}")
     pg.keyboard.press("Control+Backquote")
-    # the engine's column: a program that asks for the mouse gets the wheel
-    erows = "document.querySelector('#engine-col ghostty-term .win')?.innerText || ''"
-    pg.keyboard.press("Shift+L")
-    until(lambda: pg.evaluate("!!document.querySelector('#engine-col ghostty-term[term]')"), "the engine's column never opened its terminal", timeout=10)
-    until(lambda: "Nushell" in pg.evaluate(erows), "the engine's terminal doesn't show nu's banner", timeout=15)
-    pg.click("#engine-col .engine-term")
-    http(port, "/term/engine/input", {"t": "text", "s": r"""^sh -c 'printf "\033[?1000h\033[?1006h"; stty raw -echo; dd bs=64 count=1 2>/dev/null | tr "\033" E; stty sane; printf "\033[?1000l\033[?1006l\r\n"'""" + "\r"})
-    try: until(lambda: pg.evaluate("!!document.querySelector('#engine-col ghostty-term.grabbed')"), "", timeout=10)
-    except AssertionError: raise AssertionError(f"the engine's terminal doesn't know its program asked for the mouse: the plugin says mouse {json.loads(http(port, '/term/engine/win?top=0&h=1')).get('mouse')}, its last rows {pg.evaluate(erows).strip()[-200:]!r}")
-    r = pg.locator("#engine-col ghostty-term").bounding_box()
-    pg.mouse.move(r["x"] + r["width"] / 2, r["y"] + r["height"] / 2)
-    pg.mouse.wheel(0, -20)
-    until(lambda: "E[<64;" in pg.evaluate(erows), f"the wheel over the engine's terminal didn't reach its program, which asked for the mouse: its last rows {pg.evaluate(erows).strip()[-200:]!r}", timeout=10)
-    assert not pg.evaluate("document.querySelector('#engine-col ghostty-term').classList.contains('unstuck')"), "the wheel that went to the program scrolled the engine's terminal too"
     pg.close()
 
 
