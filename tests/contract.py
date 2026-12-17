@@ -2869,6 +2869,7 @@ def find_fts(b, port):
     pg = page(b, port)
     pg.keyboard.press("/"); pg.wait_for_timeout(300); pg.keyboard.type("zebracontract")
     until(lambda: pg.evaluate(f"[...document.querySelectorAll('#niri-menu .choice')].some((e) => e.textContent.includes('#{t} '))"), "Find stack didn't list the thread")
+    until(lambda: pg.evaluate(f"[...document.querySelectorAll('#niri-menu .choice')].some((e) => e.textContent.includes('#{t} ') && /\\d+[smhd] .*ago: /.test(e.textContent))"), "Find stack didn't say how long ago the thread changed")
     pg.close()
 
 

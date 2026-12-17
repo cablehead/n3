@@ -792,7 +792,7 @@
           const f = document.getElementById('filter-chips')?.dataset.f;
           fetch(`/search?q=${encodeURIComponent(t)}${f === undefined ? '' : `&f=${encodeURIComponent(f)}`}`).then((r) => r.json()).then((hits) => {
             if (mode !== 'find' || mIn.value.trim() !== asked) return;
-            rows = hits.map((h) => ({label: (h.gone ? (h.target.startsWith('s') ? 'stashed: ' : 'cleared: ') : '') + (h.dropped ? 'put back: ' : '') + h.title, note: h.snippet, run: () => reach(h)}));
+            rows = hits.map((h) => ({label: (h.gone ? (h.target.startsWith('s') ? 'stashed: ' : 'cleared: ') : '') + (h.dropped ? 'put back: ' : '') + h.title, note: h.ago ? `${h.ago}: ${h.snippet}` : h.snippet, run: () => reach(h)}));
             sel = 0; draw();
           }).catch(() => {});
         }

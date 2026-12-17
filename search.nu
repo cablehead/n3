@@ -3,6 +3,7 @@
 # time it redraws a column, so the index is always current.
 use columns.nu
 use fold.nu
+use view.nu
 
 # A thread or document changed this many days ago ranks as it matches.
 # Newer ones rank higher, and older ones lower.
@@ -100,11 +101,14 @@ export def find [q: string, --f: any, --table: string = "n3_search", --cols: any
   | each {|g|
     let top = $g.items.0
     let tags = $rows | get -o $top.doc | get -o tags | default []
+    # When it last changed, which the menu shows beside it (n3 #838).
+    let ms = $rows | get -o $top.doc | get -o ms | default 0
+    let ago = if $ms > 0 { view ago-text $ms } else { "" }
     let now = $g.items | where target == $top.doc | get 0?
     if not ($top.doc | str starts-with "s") {
-      return {target: $top.doc title: $top.title snippet: ($top.snip | str replace -a "\n" " ") gone: ("cleared" in $tags)}
+      return {target: $top.doc title: $top.title snippet: ($top.snip | str replace -a "\n" " ") gone: ("cleared" in $tags) ago: $ago}
     }
-    let base = {target: $top.doc snippet: (($now | default $top).snip | str replace -a "\n" " ") gone: ("stashed" in $tags)}
+    let base = {target: $top.doc snippet: (($now | default $top).snip | str replace -a "\n" " ") gone: ("stashed" in $tags) ago: $ago}
     if $now != null { return ($base | insert title $top.title) }
     let old = $g.items | each {|r| $r.target | parse -r '^s\d+(?<m>[@!])(?<c>\d+)\.(?<v>\d+)$' | get 0 | merge {snip: $r.snip} }
     let pick = if $top.kind == "!" { let c = $old.0.c; $old | where c == $c | sort-by {|x| $x.v | into int } | last } else { $old | sort-by {|x| $x.v | into int } | last }
