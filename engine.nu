@@ -276,16 +276,24 @@ export def reload [] { stop; start }
 # engine in one would end at the next reload, and where something already
 # runs in the engine's terminal, which would take the keys. Run from the
 # engine's terminal, it says the engine is there already, and types nothing.
-# With --pipeline, the command is the harness in its headless mode, and the
-# line is engine feed | <command> | engine show (n3 #7098).
+# With --pipeline, the command is an adapter in adapters/ or a command that
+# speaks the neutral pipeline format, and the line is
+# engine feed | <command> | engine show (n3 #7098).
 export def --wrapped relaunch [
   --folder: path  # the folder to start the engine in, where it started somewhere other than this one
-  --pipeline  # run the command as the harness of a pipeline, engine feed | <command> | engine show (n3 #7098)
+  --pipeline  # run the command as the adapter of a pipeline, engine feed | <command> | engine show (n3 #7098)
   ...command  # the command that starts the engine, as the person typed it, its flags too
 ] {
   let command = $command | each { into string }
   let s = settings
   if ($command | is-empty) { error make --unspanned {msg: "engine relaunch <command>: give the command that starts the engine"} }
+  let command = if $pipeline {
+    let first = $command.0
+    let cand = $s.here | path join adapters $first
+    if (not ($first | str contains '/')) and ($first not-in ['.' '..']) and (($cand | path type) == file) and ((do { ^test -x $cand } | complete | get exit_code) == 0) {
+      [$cand] | append ($command | skip 1)
+    } else { $command }
+  } else { $command }
   let folder = if $folder == null { $s.here } else { $folder | path expand }
   if ($folder | path type) != dir { error make --unspanned {msg: $"engine relaunch --folder ($folder): no such folder"} }
   let missing = [[nu_plugin_ghostty $s.ghostty] [nu-plugin-server $s.plugin_server]] | where {|m| $m.1 | is-empty } | each { get 0 }
@@ -608,18 +616,17 @@ def task-of [item: record]: nothing -> any {
   if ($task | into string) =~ '^\d+$' { $task | into int } else { null }
 }
 
-# The engine as a pipeline (n3 #7098): engine feed hands the harness each
-# event as a line of JSON on its standard input, the harness answers in its
-# headless mode, and engine show draws what it does in the engine's terminal
-# and moves the cursor once a turn is done:
+# The engine as a pipeline (n3 #7098): engine feed hands an adapter each
+# event as a neutral JSON line on its standard input, the adapter runs the
+# harness and writes neutral JSON lines, and engine show draws what it does
+# in the engine's terminal and moves the cursor once a turn is done:
 #
-#   engine feed | <harness, reading and writing JSON lines> | engine show
+#   engine feed | <adapter> | engine show
 #
-# It follows the board's events from the cursor, as engine wait does, and
-# never ends: each event, with its thread and the reminder, goes out as the
-# harness's user line, the frame's id first, so engine show knows which
-# events a turn took in. It never moves the cursor, so whatever the harness
-# didn't finish comes again when the pipeline starts again.
+# adapters/README.md documents the JSON lines in and out. feed follows the
+# board's events from the cursor, as engine wait does, and never ends. It
+# never moves the cursor, so whatever the harness didn't finish comes again
+# when the pipeline starts again.
 export def feed [] {
   let s = settings
   let file = cursor-file $s
@@ -629,50 +636,60 @@ export def feed [] {
   follow-events $sock $cursor | lines | each {|l|
     let ev = $l | from json
     let item = event-item $s $ev | merge {frame: $ev.id}
-    let text = if (task-of $item) == null { $item | to json -r } else { $"($item | to json -r)\n\n(thread (task-of $item))" }
-    print ({type: user message: {role: user content: $text}} | to json -r)
+    let prompt = if (task-of $item) == null { $item | to json -r } else { $"($item | to json -r)\n\n(thread (task-of $item))" }
+    let text = $item.text? | default ($item.answer? | default "") | into string
+    print ({
+      kind: event
+      frame: ($ev.id | into string)
+      type: ($item.type | into string)
+      id: ($item.id? | default "" | into string)
+      re: ($item.re? | default "" | into string)
+      text: $text
+      prompt: $prompt
+    } | to json -r)
   } | ignore
 }
 
-# Draws the harness's JSON lines in the engine's terminal: each event it took
-# in, each reply's text, and each tool it calls, a line each. The harness
-# echoes each user line as it takes it in (its replay of user lines); on each
-# turn's result, the cursor moves past the last event taken in, so one turn
-# can answer several events, and an event fed but never answered comes again.
+# Draws an adapter's neutral JSON lines in the engine's terminal: each event
+# taken in, each reply's text, each tool it calls, and each summary of its
+# context. On done, the cursor moves past the last taken frame, so one turn
+# can answer several events, and an event taken in but never finished comes
+# again. Non-JSON lines are printed verbatim.
 export def show [] {
   # the process's own standard input, a line at a time as it comes: nu -c
   # hands a command its standard input only whole, with --stdin
   ^cat | lines | generate {|l, st|
     let d = try { $l | from json } catch { print $l; return {next: $st} }
-    match ($d.type? | default "") {
-      "user" => {
-        let c = $d.message?.content? | default ""
-        let text = if ($c | describe) == string { $c } else { $c | where type? == text | get -o text | default [] | str join "\n" }
-        let item = try { $text | lines | first | from json } catch { null }
-        if ($d.isReplay? | default false) and ($item | describe | str starts-with record) and ($item.frame? | default null) != null {
-          let what = $item.text? | default ($item.answer? | default "") | str replace -a "\n" " " | str substring 0..<100
-          print $"\n── ($item.type) #($item.id)(if ($item.re? | default '') != '' { $' on #($item.re)' } else { '' }): ($what)"
-          return {next: {last: $item.frame}}
+    if not ($d | describe | str starts-with record) { print $l; return {next: $st} }
+    match ($d.kind? | default "") {
+      "taken" => {
+        let frame = $d.frame? | default "" | into string
+        if $frame != "" {
+          let what = $d.text? | default "" | into string | str replace -a "\n" " " | str substring 0..<100
+          let re = $d.re? | default "" | into string
+          print $"\n── ($d.type? | default 'event') #($d.id? | default '')(if $re != '' { $' on #($re)' } else { '' }): ($what)"
+          return {next: {last: $frame}}
         }
         {next: $st}
       }
-      "assistant" => {
-        for c in ($d.message?.content? | default []) {
-          if $c.type == text { print ($c.text | str trim) }
-          if $c.type == tool_use {
-            let i = $c.input? | default {}
-            let what = $i.description? | default ($i.command? | default ($i.file_path? | default ($i | to json -r))) | into string | str replace -a "\n" " "
-            print $"  · ($c.name) ($what | str substring 0..<120)"
-          }
-        }
+      "text" => {
+        let text = $d.text? | default "" | into string | str trim
+        if $text != "" { print $text }
         {next: $st}
       }
-      "system" => {
-        if $d.subtype? == compact_boundary { print $"── the context was summarised: ($d.compact_metadata?.pre_tokens? | default '?') tokens to ($d.compact_metadata?.post_tokens? | default '?')" }
+      "tool" => {
+        let detail = $d.detail? | default "" | into string | str replace -a "\n" " " | str substring 0..<120
+        print $"  · ($d.name? | default 'tool')(if $detail != '' { $' ($detail)' } else { '' })"
         {next: $st}
       }
-      "result" => {
-        if ($d.subtype? | default success) != success { print $"── the turn ended: ($d.subtype)" }
+      "compact" => {
+        let before = $d.before? | default "?"
+        let after = $d.after? | default "?"
+        print $"── the context was summarised: ($before) tokens to ($after)"
+        {next: $st}
+      }
+      "done" => {
+        if not ($d.ok? | default true) { print $"── the turn ended: ($d.reason? | default 'error')" }
         if $st.last != null {
           let file = cursor-file (settings)
           let now = if ($file | path exists) { open --raw $file | str trim } else { "" }

@@ -1,0 +1,202 @@
+#!/usr/bin/env python3
+"""Pipeline adapter for the claude CLI (see adapters/README.md)."""
+import collections
+import json
+import os
+import signal
+import subprocess
+import sys
+import threading
+
+
+def emit(obj):
+    sys.stdout.write(json.dumps(obj) + "\n")
+    sys.stdout.flush()
+
+
+def terminate_child(proc):
+    if proc.poll() is not None:
+        return
+    try:
+        proc.terminate()
+    except OSError:
+        return
+    try:
+        proc.wait(timeout=2)
+    except subprocess.TimeoutExpired:
+        try:
+            proc.kill()
+            proc.wait(timeout=2)
+        except OSError:
+            pass
+
+
+def tool_detail(inp):
+    if isinstance(inp, dict):
+        for key in ("description", "command", "file_path"):
+            val = inp.get(key)
+            if val is not None and str(val):
+                return str(val)
+        return json.dumps(inp, separators=(",", ":")) if inp else ""
+    return str(inp)
+
+
+def replay_content(msg):
+    c = (msg or {}).get("content", "")
+    if isinstance(c, str):
+        return c
+    if isinstance(c, list):
+        return "\n".join(
+            b.get("text", "")
+            for b in c
+            if isinstance(b, dict) and b.get("type") == "text"
+        )
+    return ""
+
+
+def main():
+    cmd = [
+        os.environ.get("N3_CLAUDE", "claude"),
+        "--print",
+        "--input-format", "stream-json",
+        "--output-format", "stream-json",
+        "--verbose",
+        "--replay-user-messages",
+        *sys.argv[1:],
+    ]
+    proc = subprocess.Popen(
+        cmd,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        text=True,
+        bufsize=1,
+    )
+
+    def on_signal(signum, _frame):
+        sys.exit(128 + signum)
+
+    signal.signal(signal.SIGTERM, on_signal)
+    signal.signal(signal.SIGINT, on_signal)
+
+    pending = collections.deque()
+    lock = threading.Lock()
+
+    def feed_stdin():
+        try:
+            for raw in sys.stdin:
+                line = raw.strip()
+                if not line:
+                    continue
+                try:
+                    ev = json.loads(line)
+                except ValueError:
+                    continue
+                if not isinstance(ev, dict) or ev.get("kind") != "event":
+                    continue
+                prompt = ev.get("prompt")
+                if prompt is None:
+                    prompt = ev.get("text", "")
+                meta = {
+                    "frame": str(ev.get("frame") or ""),
+                    "type": str(ev.get("type") or "request"),
+                    "id": str(ev.get("id") or ""),
+                    "re": str(ev.get("re") or ""),
+                    "text": str(ev.get("text") or ""),
+                }
+                with lock:
+                    pending.append((prompt, meta))
+                msg = {"type": "user", "message": {"role": "user", "content": prompt}}
+                try:
+                    proc.stdin.write(json.dumps(msg) + "\n")
+                    proc.stdin.flush()
+                except BrokenPipeError:
+                    break
+        finally:
+            try:
+                proc.stdin.close()
+            except OSError:
+                pass
+
+    reader = threading.Thread(target=feed_stdin, daemon=True)
+    reader.start()
+
+    try:
+        for raw in proc.stdout:
+            try:
+                d = json.loads(raw)
+            except ValueError:
+                sys.stdout.write(raw)
+                sys.stdout.flush()
+                continue
+            if not isinstance(d, dict):
+                sys.stdout.write(raw)
+                sys.stdout.flush()
+                continue
+
+            dtype = d.get("type", "")
+            if dtype == "user" and d.get("isReplay"):
+                content = replay_content(d.get("message"))
+                meta = None
+                with lock:
+                    for i, (p, m) in enumerate(pending):
+                        if p == content:
+                            meta = m
+                            del pending[i]
+                            break
+                    if meta is None and content:
+                        try:
+                            first = json.loads(content.splitlines()[0])
+                        except ValueError:
+                            first = None
+                        if isinstance(first, dict) and first.get("frame"):
+                            frame = str(first["frame"])
+                            for i, (_, m) in enumerate(pending):
+                                if m["frame"] == frame:
+                                    meta = m
+                                    del pending[i]
+                                    break
+                    if meta is None and pending:
+                        _, meta = pending.popleft()
+                if meta and meta.get("frame"):
+                    emit({"kind": "taken", **meta})
+
+            elif dtype == "assistant":
+                blocks = (d.get("message") or {}).get("content") or []
+                if isinstance(blocks, list):
+                    for block in blocks:
+                        if not isinstance(block, dict):
+                            continue
+                        btype = block.get("type")
+                        if btype == "text":
+                            text = str(block.get("text") or "").strip()
+                            if text:
+                                emit({"kind": "text", "text": text})
+                        elif btype == "tool_use":
+                            emit({
+                                "kind": "tool",
+                                "name": str(block.get("name") or ""),
+                                "detail": tool_detail(block.get("input") or {}),
+                            })
+
+            elif dtype == "system" and d.get("subtype") == "compact_boundary":
+                cm = d.get("compact_metadata") or {}
+                out = {"kind": "compact"}
+                if cm.get("pre_tokens") is not None:
+                    out["before"] = cm["pre_tokens"]
+                if cm.get("post_tokens") is not None:
+                    out["after"] = cm["post_tokens"]
+                emit(out)
+
+            elif dtype == "result":
+                sub = str(d.get("subtype") or "success")
+                emit({"kind": "done", "ok": sub == "success", "reason": sub})
+
+        return proc.wait()
+    except BrokenPipeError:
+        return 0
+    finally:
+        terminate_child(proc)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

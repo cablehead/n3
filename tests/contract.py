@@ -4795,8 +4795,26 @@ def engine_relaunch(b, port):
     for d in (local, store): shutil.rmtree(d, ignore_errors=True)
     k = free_port()
     # its shells' line editor in vi mode, as a person's config may have it
+    fake_agy = os.path.join(WORK, f"fake-agy-{os.getpid()}")
+    with open(fake_agy, "w") as f:
+        f.write(
+            f"#!{sys.executable}\n"
+            "import json, sys\n"
+            "idx = 0\n"
+            "for line in sys.stdin:\n"
+            "    try: d = json.loads(line)\n"
+            "    except ValueError: continue\n"
+            "    if d.get('event') != 'user': continue\n"
+            "    first = json.loads((d.get('message') or {}).get('content', '').splitlines()[0])\n"
+            "    print(json.dumps({'event': 'step_update', 'step_update': {'step_index': idx, 'state': 'DONE', 'step_type': 'user_input'}}), flush=True)\n"
+            "    idx += 1\n"
+            "    print(json.dumps({'event': 'step_update', 'step_update': {'step_index': idx, 'state': 'DONE', 'step_type': 'agent_response', 'text_delta': f\"Agy answered #{first.get('id')}.\"}}), flush=True)\n"
+            "    idx += 1\n"
+            "    print(json.dumps({'event': 'result', 'result': {'status': 'SUCCESS'}}), flush=True)\n"
+        )
+    os.chmod(fake_agy, 0o755)
     env = {**os.environ, "N3_PORT": str(k), "N3_STORE": store, "N3_LOCAL": local, "N3_TLS": "", "N3_HTTP_NU": HTTP_NU,
-           "N3_TERMINAL": """nu --no-config-file --no-history -e '$env.config.edit_mode = "vi"'""", "N3_EVAL": ""}
+           "N3_TERMINAL": """nu --no-config-file --no-history -e '$env.config.edit_mode = "vi"'""", "N3_EVAL": "", "N3_AGY": fake_agy}
     nu = shutil.which("nu") or "nu"
     engine = lambda cmd, **over: subprocess.run([nu, "--no-config-file", "-c", f"use engine.nu; engine {cmd}"], cwd=N3, env={**env, **over}, capture_output=True, text=True, timeout=120)
     # a number no other check sleeps for: the shards are threads of one
@@ -4883,6 +4901,18 @@ def engine_relaunch(b, port):
         until(lambda: f"Answered #{t}." in re.sub(r"<[^>]+>", "", json.loads(http(k, "/term/engine/win?top=0&h=500")).get("html", "")), "the engine's terminal didn't show the pipeline's reply")
         http(k, "/term/engine/input", {"t": "text", "s": "\u0003"})
         until(lambda: not harness(), "Ctrl-C didn't end the relaunched pipeline", timeout=10)
+        # --pipeline resolves a bare adapter name to adapters/<name>
+        time.sleep(1)
+        agy_proc = lambda: subprocess.run(["pgrep", "-f", f"fake-agy-{os.getpid()}.*{secs}$"], capture_output=True, text=True).stdout.split()
+        r = engine(f"relaunch --pipeline agy {secs}")
+        assert r.returncode == 0 and agy_proc(), f"engine relaunch --pipeline agy failed: {r.stdout[-300:]!r} {r.stderr[-400:]!r}"
+        assert os.path.join(N3, "adapters", "agy") in r.stdout, f"engine relaunch --pipeline didn't resolve bare adapter name: {r.stdout[-300:]!r}"
+        c1 = open(kcursor).read().strip()
+        t2 = request(k, "a request for the relaunched adapter")
+        until(lambda: open(kcursor).read().strip() > c1, "the relaunched adapter never answered a request")
+        until(lambda: f"Agy answered #{t2}." in re.sub(r"<[^>]+>", "", json.loads(http(k, "/term/engine/win?top=0&h=500")).get("html", "")), "the engine's terminal didn't show the adapter's reply")
+        http(k, "/term/engine/input", {"t": "text", "s": "\u0003"})
+        until(lambda: not agy_proc(), "Ctrl-C didn't end the relaunched adapter", timeout=10)
         http(k, "/term/input", {"t": "text", "s": "\u0003"})
         until(lambda: not minerun(), "Ctrl-C typed in the drop-down after engine reload didn't reach its command", timeout=10)
     finally:
@@ -4890,6 +4920,8 @@ def engine_relaunch(b, port):
         server, plugin = os.environ["N3_PLUGIN_SERVER"], os.environ["N3_GHOSTTY"]
         subprocess.run([server, plugin, "--stop"], env={**os.environ, "NU_PLUGIN_SERVER_SOCKET": os.path.join(local, "terminal.sock")}, capture_output=True)
         shutil.rmtree(local, ignore_errors=True)
+        try: os.remove(fake_agy)
+        except FileNotFoundError: pass
 
 
 CHECKS["engine.relaunch"] = engine_relaunch
@@ -4942,17 +4974,101 @@ def engine_pipeline(b, port):
         until(lambda: f"Answered #{t}." in shown(os.path.join(local, "two.out")), "an event the harness never finished didn't come again after a restart")
         until(lambda: at() > c0, "the cursor didn't move once the harness ended its turn")
         end(p)
-        # engine show draws each reply, tool and summary, and moves the cursor
-        # only on a result, past the last event taken in
-        lines = [{"type": "user", "isReplay": True, "message": {"role": "user", "content": json.dumps({"type": "request", "id": "1", "re": "", "text": "x", "frame": "zzzzzzzzzzzzzzzzzzzzzzzzz"}) + "\n\nTHREAD #1"}},
-                 {"type": "assistant", "message": {"content": [{"type": "text", "text": "A reply."}, {"type": "tool_use", "name": "Read", "input": {"file_path": "/a/file"}}]}},
-                 {"type": "system", "subtype": "compact_boundary", "compact_metadata": {"pre_tokens": 40652, "post_tokens": 13536}}]
+        # engine show draws neutral lines (taken, text, tool, compact, done
+        # and verbatim non-JSON), and moves the cursor only on done, past the
+        # last event taken in
+        lines = [
+            json.dumps({"kind": "taken", "frame": "zzzzzzzzzzzzzzzzzzzzzzzzz", "type": "request", "id": "1", "re": "", "text": "x"}),
+            json.dumps({"kind": "text", "text": "A reply."}),
+            json.dumps({"kind": "tool", "name": "Read", "detail": "/a/file"}),
+            json.dumps({"kind": "compact", "before": 40652, "after": 13536}),
+            "plain note",
+        ]
         before = at()
-        r = subprocess.run([nu, "--no-config-file", "-c", "use engine.nu; engine show"], cwd=N3, env=env, input="\n".join(json.dumps(l) for l in lines) + "\n", capture_output=True, text=True, timeout=60)
-        assert "A reply." in r.stdout and "· Read /a/file" in r.stdout and "40652 tokens to 13536" in r.stdout, f"engine show didn't draw the reply, the tool and the summary: {r.stdout!r} {r.stderr[-300:]!r}"
-        assert at() == before, "engine show moved the cursor without a result"
-        r = subprocess.run([nu, "--no-config-file", "-c", "use engine.nu; engine show"], cwd=N3, env=env, input="\n".join(json.dumps(l) for l in lines + [{"type": "result", "subtype": "success"}]) + "\n", capture_output=True, text=True, timeout=60)
+        r = subprocess.run([nu, "--no-config-file", "-c", "use engine.nu; engine show"], cwd=N3, env=env, input="\n".join(lines) + "\n", capture_output=True, text=True, timeout=60)
+        assert "A reply." in r.stdout and "· Read /a/file" in r.stdout and "40652 tokens to 13536" in r.stdout and "plain note" in r.stdout, f"engine show didn't draw the reply, tool, summary and plain line: {r.stdout!r} {r.stderr[-300:]!r}"
+        assert at() == before, "engine show moved the cursor without done"
+        r = subprocess.run([nu, "--no-config-file", "-c", "use engine.nu; engine show"], cwd=N3, env=env, input="\n".join(lines + [json.dumps({"kind": "done", "ok": True, "reason": "success"})]) + "\n", capture_output=True, text=True, timeout=60)
         assert at() == "zzzzzzzzzzzzzzzzzzzzzzzzz", f"engine show didn't move the cursor past the event its turn took in: {at()}"
+        r = subprocess.run([nu, "--no-config-file", "-c", "use engine.nu; engine show"], cwd=N3, env=env, input=json.dumps({"kind": "done", "ok": False, "reason": "error_max_turns"}) + "\n", capture_output=True, text=True, timeout=60)
+        assert "the turn ended: error_max_turns" in r.stdout, f"engine show didn't draw a failed done line: {r.stdout!r}"
+
+        # adapters/claude translates neutral events <-> claude stream-json
+        fake_claude = os.path.join(local, "fake-claude")
+        with open(fake_claude, "w") as f:
+            f.write(
+                f"#!{sys.executable}\n"
+                "import json, sys\n"
+                "assert '--print' in sys.argv and '--replay-user-messages' in sys.argv and '--extra-flag' in sys.argv\n"
+                "for raw in sys.stdin:\n"
+                "    d = json.loads(raw)\n"
+                "    assert d.get('type') == 'user'\n"
+                "    print(json.dumps({**d, 'isReplay': True}), flush=True)\n"
+                "    print(json.dumps({'type': 'assistant', 'message': {'content': [{'type': 'text', 'text': 'Claude reply.'}, {'type': 'tool_use', 'name': 'Read', 'input': {'file_path': '/c/file'}}]}}), flush=True)\n"
+                "    print(json.dumps({'type': 'system', 'subtype': 'compact_boundary', 'compact_metadata': {'pre_tokens': 40652, 'post_tokens': 13536}}), flush=True)\n"
+                "    print(json.dumps({'type': 'result', 'subtype': 'success'}), flush=True)\n"
+            )
+        os.chmod(fake_claude, 0o755)
+        ev_c = {"kind": "event", "frame": "f-claude-1", "type": "request", "id": "42", "re": "", "text": "hello claude", "prompt": "full prompt"}
+        r = subprocess.run([os.path.join(N3, "adapters", "claude"), "--extra-flag"], cwd=N3, env={**env, "N3_CLAUDE": fake_claude}, input=json.dumps(ev_c) + "\n", capture_output=True, text=True, timeout=30)
+        assert r.returncode == 0, f"adapters/claude failed: {r.stderr!r}"
+        got_c = [json.loads(l) for l in r.stdout.splitlines() if l.strip()]
+        assert got_c == [
+            {"kind": "taken", "frame": "f-claude-1", "type": "request", "id": "42", "re": "", "text": "hello claude"},
+            {"kind": "text", "text": "Claude reply."},
+            {"kind": "tool", "name": "Read", "detail": "/c/file"},
+            {"kind": "compact", "before": 40652, "after": 13536},
+            {"kind": "done", "ok": True, "reason": "success"},
+        ], f"adapters/claude output mismatch: {got_c!r}"
+
+        # adapters/agy translates neutral events <-> agy stream-json: FIFO
+        # taken, buffered agent_response text, single tool per step_index,
+        # done, and unfinished turn cursor safety
+        fake_agy = os.path.join(local, "fake-agy")
+        with open(fake_agy, "w") as f:
+            f.write(
+                f"#!{sys.executable}\n"
+                "import json, os, sys\n"
+                "assert '--input-format' in sys.argv and '--output-format' in sys.argv and '--extra-flag' in sys.argv\n"
+                "unfinished = bool(os.environ.get('N3_FAKE_UNFINISHED'))\n"
+                "print(json.dumps({'event': 'init', 'init': {'model': 'test'}}), flush=True)\n"
+                "idx = 0\n"
+                "for raw in sys.stdin:\n"
+                "    d = json.loads(raw)\n"
+                "    assert d.get('event') == 'user'\n"
+                "    content = d['message']['content']\n"
+                "    print(json.dumps({'event': 'step_update', 'step_update': {'step_index': idx, 'state': 'DONE', 'step_type': 'user_input'}}), flush=True); idx += 1\n"
+                "    print(json.dumps({'event': 'step_update', 'step_update': {'step_index': idx, 'state': 'DONE', 'step_type': 'agent_response'}}), flush=True); idx += 1\n"
+                "    print(json.dumps({'event': 'step_update', 'step_update': {'step_index': idx, 'state': 'ACTIVE', 'step_type': 'tool', 'tool_name': 'run_command', 'tool_info': {'name': 'run_command', 'parameters': {'CommandLine': 'ls -la'}}}}), flush=True)\n"
+                "    print(json.dumps({'event': 'step_update', 'step_update': {'step_index': idx, 'state': 'DONE', 'step_type': 'tool', 'tool_name': 'run_command', 'tool_info': {'name': 'run_command', 'parameters': {'CommandLine': 'ls -la'}}}}), flush=True); idx += 1\n"
+                "    print(json.dumps({'event': 'step_update', 'step_update': {'step_index': idx, 'state': 'ACTIVE', 'step_type': 'agent_response', 'text_delta': 'Got '}}), flush=True)\n"
+                "    print(json.dumps({'event': 'step_update', 'step_update': {'step_index': idx, 'state': 'DONE', 'step_type': 'agent_response', 'text_delta': content + '\\n'}}), flush=True); idx += 1\n"
+                "    if not unfinished:\n"
+                "        print(json.dumps({'event': 'result', 'result': {'status': 'SUCCESS'}}), flush=True)\n"
+            )
+        os.chmod(fake_agy, 0o755)
+        evs_a = [
+            {"kind": "event", "frame": "f-agy-1", "type": "request", "id": "51", "re": "", "text": "first", "prompt": "one"},
+            {"kind": "event", "frame": "f-agy-2", "type": "followup", "id": "52", "re": "51", "text": "second", "prompt": "two"},
+        ]
+        r = subprocess.run([os.path.join(N3, "adapters", "agy"), "--extra-flag"], cwd=N3, env={**env, "N3_AGY": fake_agy}, input="\n".join(json.dumps(e) for e in evs_a) + "\n", capture_output=True, text=True, timeout=30)
+        assert r.returncode == 0, f"adapters/agy failed: {r.stderr!r}"
+        got_a = [json.loads(l) for l in r.stdout.splitlines() if l.strip()]
+        assert got_a == [
+            {"kind": "taken", "frame": "f-agy-1", "type": "request", "id": "51", "re": "", "text": "first"},
+            {"kind": "tool", "name": "run_command", "detail": "ls -la"},
+            {"kind": "text", "text": "Got one"},
+            {"kind": "done", "ok": True, "reason": "success"},
+            {"kind": "taken", "frame": "f-agy-2", "type": "followup", "id": "52", "re": "51", "text": "second"},
+            {"kind": "tool", "name": "run_command", "detail": "ls -la"},
+            {"kind": "text", "text": "Got two"},
+            {"kind": "done", "ok": True, "reason": "success"},
+        ], f"adapters/agy output mismatch: {got_a!r}"
+        before_u = at()
+        ev_u = {"kind": "event", "frame": "zzzzzzzzzzzzzzzzzzzzzzzzzz", "type": "request", "id": "53", "re": "", "text": "unfinished", "prompt": "half"}
+        r = subprocess.run(["sh", "-c", f"{os.path.join(N3, 'adapters', 'agy')} --extra-flag | {eng('show')}"], cwd=N3, env={**env, "N3_AGY": fake_agy, "N3_FAKE_UNFINISHED": "1"}, input=json.dumps(ev_u) + "\n", capture_output=True, text=True, timeout=60)
+        assert "Got half" in r.stdout and "· run_command ls -la" in r.stdout, f"adapters/agy | engine show didn't draw unfinished turn: {r.stdout!r} {r.stderr!r}"
+        assert at() == before_u, f"adapters/agy moved cursor on unfinished turn: {at()} vs {before_u}"
     finally:
         shutil.rmtree(local, ignore_errors=True)
 

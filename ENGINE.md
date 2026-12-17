@@ -37,7 +37,7 @@ nu -c "use engine.nu; engine relaunch <the command that started the engine>"
 
 An engine started in another folder passes it with `--folder`, before the command: `engine relaunch --folder <that folder> <the command>`, so it starts again where it started, with that folder's own rules.
 
-An engine whose harness has a headless mode can run as a pipeline instead, with `--pipeline`, before the command: `engine relaunch --pipeline <the harness in its headless mode>`. It types `engine feed | <the command> | engine show`, as [Watching](#watching) says, and `--folder` works with it the same way.
+An engine whose harness has a headless mode can run as a pipeline instead, with `--pipeline`, before the command: `engine relaunch --pipeline <adapter or command> [flags...]`. When the first word names an executable in `adapters/`, it resolves to that adapter; otherwise it runs the command as given. It types `engine feed | <the command> | engine show`, as [Watching](#watching) says, and `--folder` works with it the same way.
 
 `engine relaunch` types `cd` into this folder, or the one `--folder` names, and the command into the engine's terminal, the board's last column, and returns once the command runs there, with the terminal's last rows. The drop-down that Ctrl and the backquote show is the person's own, and it types nothing there. It refuses while something else runs in the engine's terminal, and where nu-plugin-server doesn't hold it. On a refusal, the engine starts its waiter again and tells the person why. Once it returns, the old session runs nothing more, so two waiters never split the events, and tells the person the terminal it started in can close. If the harness asks something as it starts (a folder to trust, a sign-in), the last rows show it: tell the person to answer it in the engine's terminal, the board's last column, where a click lets them type, or Engine at the top of the iPhone's pages. The engine in its terminal starts from the top of this file. Run there, `engine relaunch` says the engine is there already, and types nothing.
 
@@ -51,15 +51,15 @@ In the engine's terminal, the engine runs its harness in the harness's plainest 
 nu -c "use engine.nu; engine wait"
 ```
 
-An engine running as a pipeline needs no waiter: the board's events come to it on its standard input.
+An engine running as a pipeline needs no waiter: the board's events come to it on its standard input through an adapter in `adapters/`.
 
 ```
-engine feed | <the harness in its headless mode> | engine show
+engine feed | adapters/<name> [flags...] | engine show
 ```
 
-- `engine feed` follows the same events from the cursor, and hands each to the harness as a line of JSON, a user message holding what `engine wait` would print: the event, its thread and the reminder, with the event's frame id in `frame`. It never moves the cursor.
-- The harness runs in its headless mode: JSON lines in and out, keeping its session from one line to the next, and echoing each line as it takes it in. An event that arrives while the harness is busy waits, and is answered in the same turn. It runs without the tool that pauses a turn for the person's pick, so it asks in plain text and ends its turn: a decision still goes to the person as an ask card through `engine answer`, and no event ever waits on it. When its context fills, it summarises on its own and keeps its session; start again from the top of this file then, as after any summary.
-- `engine show` draws in the engine's terminal each event the harness took in, each reply and each tool it calls, a line each, and each summary of its context. When a turn ends, it moves the cursor past the events that turn took in, so an event the harness took in but never finished comes again when the pipeline starts again.
+- `engine feed` follows the same events from the cursor, and hands each to the adapter as a neutral `event` JSON line holding the event's `frame`, `type`, `id`, `re`, short `text`, and full `prompt` (the event JSON, its thread and the reminder). It never moves the cursor.
+- An adapter in `adapters/` (`adapters/claude`, `adapters/agy`, or another script following `adapters/README.md`) translates `event` lines into the harness's own headless JSON stream and translates the harness's output back into neutral JSON lines: `taken`, `text`, `tool`, `compact`, and `done`. The harness keeps its session from one line to the next, runs without the tool that pauses a turn for the person's pick (a decision still goes to the person as an ask card through `engine answer`), and summarises on its own when its context fills; start again from the top of this file after any summary.
+- `engine show` draws in the engine's terminal each `taken` event, `text` reply, `tool` call, `compact` summary, and any non-JSON line verbatim. When `done` arrives, it moves the cursor past the last `taken` frame, so an event the harness took in but never finished comes again when the pipeline starts again.
 
 | type | what it is | the engine answers on |
 |---|---|---|

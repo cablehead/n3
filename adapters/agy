@@ -1,0 +1,184 @@
+#!/usr/bin/env python3
+"""Pipeline adapter for the agy CLI (see adapters/README.md)."""
+import collections
+import json
+import os
+import signal
+import subprocess
+import sys
+import threading
+
+
+def emit(obj):
+    sys.stdout.write(json.dumps(obj) + "\n")
+    sys.stdout.flush()
+
+
+def terminate_child(proc):
+    if proc.poll() is not None:
+        return
+    try:
+        proc.terminate()
+    except OSError:
+        return
+    try:
+        proc.wait(timeout=2)
+    except subprocess.TimeoutExpired:
+        try:
+            proc.kill()
+            proc.wait(timeout=2)
+        except OSError:
+            pass
+
+
+def tool_detail(params):
+    if isinstance(params, dict):
+        for key in ("CommandLine", "Path", "toolSummary", "Query", "Prompt"):
+            val = params.get(key)
+            if val is not None and str(val):
+                return str(val)
+        return json.dumps(params, separators=(",", ":")) if params else ""
+    return str(params)
+
+
+def main():
+    cmd = [
+        os.environ.get("N3_AGY", "agy"),
+        "--input-format", "stream-json",
+        "--output-format", "stream-json",
+        *sys.argv[1:],
+    ]
+    proc = subprocess.Popen(
+        cmd,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        text=True,
+        bufsize=1,
+    )
+
+    def on_signal(signum, _frame):
+        sys.exit(128 + signum)
+
+    signal.signal(signal.SIGTERM, on_signal)
+    signal.signal(signal.SIGINT, on_signal)
+
+    pending = collections.deque()
+    lock = threading.Lock()
+
+    def feed_stdin():
+        try:
+            for raw in sys.stdin:
+                line = raw.strip()
+                if not line:
+                    continue
+                try:
+                    ev = json.loads(line)
+                except ValueError:
+                    continue
+                if not isinstance(ev, dict) or ev.get("kind") != "event":
+                    continue
+                prompt = ev.get("prompt")
+                if prompt is None:
+                    prompt = ev.get("text", "")
+                meta = {
+                    "frame": str(ev.get("frame") or ""),
+                    "type": str(ev.get("type") or "request"),
+                    "id": str(ev.get("id") or ""),
+                    "re": str(ev.get("re") or ""),
+                    "text": str(ev.get("text") or ""),
+                }
+                with lock:
+                    pending.append(meta)
+                msg = {"event": "user", "message": {"content": prompt}}
+                try:
+                    proc.stdin.write(json.dumps(msg) + "\n")
+                    proc.stdin.flush()
+                except BrokenPipeError:
+                    break
+        finally:
+            try:
+                proc.stdin.close()
+            except OSError:
+                pass
+
+    reader = threading.Thread(target=feed_stdin, daemon=True)
+    reader.start()
+
+    text_buf = {}
+    seen_tools = set()
+    seen_user = set()
+
+    try:
+        for raw in proc.stdout:
+            try:
+                d = json.loads(raw)
+            except ValueError:
+                sys.stdout.write(raw)
+                sys.stdout.flush()
+                continue
+            if not isinstance(d, dict):
+                sys.stdout.write(raw)
+                sys.stdout.flush()
+                continue
+
+            ev_name = d.get("event", "")
+            if ev_name == "step_update":
+                su = d.get("step_update") if isinstance(d.get("step_update"), dict) else d
+                idx = su.get("step_index")
+                stype = su.get("step_type", "")
+                state = su.get("state", "")
+
+                if stype == "user_input" and state == "DONE" and idx not in seen_user:
+                    seen_user.add(idx)
+                    meta = None
+                    with lock:
+                        if pending:
+                            meta = pending.popleft()
+                    if meta and meta.get("frame"):
+                        emit({"kind": "taken", **meta})
+
+                elif stype == "agent_response":
+                    delta = su.get("text_delta")
+                    if delta:
+                        text_buf.setdefault(idx, []).append(str(delta))
+                    if state == "DONE":
+                        chunks = text_buf.pop(idx, [])
+                        text = "".join(chunks).strip()
+                        if text:
+                            emit({"kind": "text", "text": text})
+
+                elif stype == "tool" and state in ("ACTIVE", "DONE") and idx not in seen_tools:
+                    seen_tools.add(idx)
+                    info = su.get("tool_info") or {}
+                    name = str(su.get("tool_name") or info.get("name") or "")
+                    params = info.get("parameters") or {}
+                    emit({
+                        "kind": "tool",
+                        "name": name,
+                        "detail": tool_detail(params),
+                    })
+
+            elif ev_name == "result":
+                for idx in list(text_buf.keys()):
+                    text = "".join(text_buf.pop(idx)).strip()
+                    if text:
+                        emit({"kind": "text", "text": text})
+                seen_tools.clear()
+                seen_user.clear()
+                res = d.get("result") if isinstance(d.get("result"), dict) else d
+                status = str(res.get("status") or "UNKNOWN")
+                emit({
+                    "kind": "done",
+                    "ok": status == "SUCCESS",
+                    "reason": status.lower(),
+                })
+
+        return proc.wait()
+    except BrokenPipeError:
+        return 0
+    finally:
+        terminate_child(proc)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
