@@ -3423,9 +3423,14 @@ def live_column(b, port):
 def live_move(b, port):
     a = request(port, "a thread that moves to the front")
     z = request(port, "a newer thread")
-    pg = page(b, port, f"#col-{z}")
+    # its own threads and document alone, by a tag of its own: another
+    # check's document, made a moment later on the same board, would come
+    # first (n3 #7098)
+    tag = f"livemove{os.getpid()}"
+    for t in (a, z): http(port, "/tag", {"target": t, "tag": tag})
+    pg = page(b, port, f"?f={tag},-cleared,-stashed#col-{z}")
     first = lambda: pg.evaluate("document.querySelector('#niri-cols > .niri-col:not(.gone)')?.dataset.thread")
-    until(lambda: first() == z, f"the newer thread isn't first when the page opens: {first()}", timeout=15)
+    until(lambda: first() == z, f"the newer thread isn't first when the page opens: {first()}")
     pg.evaluate("window.__dup = 0; setInterval(() => { const ids = [...document.querySelectorAll('[id^=nc-]')].map(e => e.id); if (ids.length !== new Set(ids).size) window.__dup++; }, 16)")
     respond(port, a, {"text": "A new card.", "status": "done"})
     until(lambda: first() == a, "the thread with the new card didn't move to the front", timeout=5)
@@ -3437,8 +3442,9 @@ def live_move(b, port):
     # the place you scrolled it to (n3 #3252) is scroll.rules'
     clips = [json.loads(http(port, "/clips", {"text": f"## Clip {i}\n\n" + "A line of the clip. " * 40}))["id"] for i in range(8)]
     s = json.loads(http(port, "/stacks", {"name": "A document that moves", "clips": clips}))["id"]
+    http(port, "/tag", {"target": f"s{s}", "tag": tag})
     until(lambda: pg.evaluate(f"!!document.querySelector('#nc-s{s} .stack-clips')"), "the document wasn't drawn")
-    request(port, "a thread newer than the document")
+    http(port, "/tag", {"target": request(port, "a thread newer than the document"), "tag": tag})
     until(lambda: first() != f"s{s}", f"a thread newer than the document isn't first: {first()}")
     http(port, f"/clips/{clips[-1]}", {"clip_text": "## Clip 7\n\nIt changed.", "quiet": True})
     until(lambda: first() == f"s{s}", "the document with a changed clip didn't move to the front", timeout=5)
@@ -3452,9 +3458,13 @@ def row_still(b, port):
     o = request(port, "the oldest thread, last in the row")
     a = request(port, "an older thread that gets a new card")
     z = request(port, "the thread being read")
-    pg = page(b, port, f"#col-{z}")
+    # its own threads alone, by a tag of its own: another check's document,
+    # made a moment later on the same board, would come first (n3 #7098)
+    tag = f"rowstill{os.getpid()}"
+    for t in (o, a, z): http(port, "/tag", {"target": t, "tag": tag})
+    pg = page(b, port, f"?f={tag},-cleared,-stashed#col-{z}")
     first = lambda: pg.evaluate("document.querySelector('#niri-cols > .niri-col:not(.gone)')?.dataset.thread")
-    until(lambda: first() == z, "the thread being read isn't first")
+    until(lambda: first() == z, f"the thread being read isn't first when the page opens: {first()}")
     pg.wait_for_timeout(800)
     left = f"Math.round(document.querySelector('#nc-{z}').getBoundingClientRect().left)"
     gap = pg.evaluate("parseFloat(getComputedStyle(document.getElementById('niri-cols')).columnGap)")
