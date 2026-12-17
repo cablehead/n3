@@ -276,8 +276,11 @@ export def reload [] { stop; start }
 # engine in one would end at the next reload, and where something already
 # runs in the engine's terminal, which would take the keys. Run from the
 # engine's terminal, it says the engine is there already, and types nothing.
+# With --pipeline, the command is the harness in its headless mode, and the
+# line is engine feed | <command> | engine show (n3 #7098).
 export def --wrapped relaunch [
   --folder: path  # the folder to start the engine in, where it started somewhere other than this one
+  --pipeline  # run the command as the harness of a pipeline, engine feed | <command> | engine show (n3 #7098)
   ...command  # the command that starts the engine, as the person typed it, its flags too
 ] {
   let command = $command | each { into string }
@@ -301,7 +304,13 @@ export def --wrapped relaunch [
   # an engine already in the engine's terminal has nothing to move
   let sh = do $shell
   if $sh != null and (under $sh | where pid == $nu.pid | is-not-empty) { print "the engine already runs in the engine's terminal"; return }
-  let line = $"cd ($folder | shell-word); ($command | each { shell-word } | str join ' ')"
+  let cmd = $command | each { shell-word } | str join ' '
+  let line = if $pipeline {
+    # feed and show run on this folder's engine.nu, wherever the harness
+    # runs, with this board's settings, which the terminal's shell may lack
+    let n3 = {|c| [/usr/bin/env $"N3_PORT=($s.port)" $"N3_STORE=($s.store)" $"N3_LOCAL=($s.local)" $"N3_URL=($s.url)" $"N3_TLS=($s.tls)" $nu.current-exe -c $"use ($s.here | path join engine.nu); engine ($c)"] | each { shell-word } | str join ' ' }
+    $"cd ($folder | shell-word); (do $n3 feed) | ($cmd) | (do $n3 show)"
+  } else { $"cd ($folder | shell-word); ($cmd)" }
   let opened = try { http post --insecure --content-type application/json $"($s.url)/term/engine/open" {} } catch {
     error make --unspanned {msg: "the board has no terminal: it didn't load nu_plugin_ghostty. Run engine reload, then engine relaunch again."}
   }
@@ -528,51 +537,155 @@ export def procs []: nothing -> table {
 # The engine follows the board's own stream from a cursor, the id of the last
 # event it was handed, kept in local/cursor-<port> (n3 #812). Each wait reads
 # on from just after it, so nothing is seen twice.
-def next-event [s: record]: nothing -> record {
-  let file = $s.local | path join $"cursor-($s.port)"
-  let sock = $s.store | path join sock
-  # With no cursor yet, start from the newest event, so only what comes next
-  # counts.
-  let cursor = if ($file | path exists) { open --raw $file | str trim } else {
-    ^curl -s --max-time 5 --unix-socket $sock "http://localhost/?last=1" | from json | get id
-  }
-  let ev = ^python3 -I -c '
-import json, subprocess, sys, time
-sock, cursor = sys.argv[1], sys.argv[2]
-# The stream ends when the board restarts (engine reload), so follow it again.
+def cursor-file [s: record]: nothing -> string { $s.local | path join $"cursor-($s.port)" }
+
+# With no cursor yet, start from the newest event, so only what comes next
+# counts.
+def first-cursor [s: record]: nothing -> string {
+  ^curl -s --max-time 5 --unix-socket ($s.store | path join sock) "http://localhost/?last=1" | from json | get id
+}
+
+# The board's requests, follow-ups and answers after the cursor, a frame of
+# JSON a line, as they come. The stream ends when the board restarts (engine
+# reload), so it follows it again from the last one it passed on.
+def follow-events [sock: string, cursor: string, --once] {
+  ^python3 -I -u -c '
+import json, os, select, subprocess, sys, time
+sock, cursor, once = sys.argv[1], sys.argv[2], sys.argv[3] == "once"
+# it ends with the nu that started it, which a kill of that nu alone would
+# otherwise leave it outliving, following the board for no one
+parent = os.getppid()
+def lines(p):
+    while True:
+        if os.getppid() != parent: p.kill(); sys.exit(0)
+        if not select.select([p.stdout], [], [], 1)[0]: continue
+        line = p.stdout.readline()
+        if not line: return
+        yield line
 while True:
     p = subprocess.Popen(["curl", "-sN", "--unix-socket", sock, f"http://localhost/?follow=true&after={cursor}"], stdout=subprocess.PIPE)
-    for line in p.stdout:
+    for line in lines(p):
         try: f = json.loads(line)
         except Exception: continue
         if f.get("topic") in ("n3.request", "n3.answer"):
-            print(json.dumps(f), flush=True); p.kill(); sys.exit(0)
+            cursor = f["id"]
+            print(json.dumps(f), flush=True)
+            if once: p.kill(); sys.exit(0)
     time.sleep(1)
-' $sock $cursor | from json
-  $ev.id | save -f $file
-  $ev
+' $sock $cursor (if $once { "once" } else { "all" })
+}
+
+def next-event [s: record]: nothing -> record {
+  let file = cursor-file $s
+  let cursor = if ($file | path exists) { open --raw $file | str trim } else { first-cursor $s }
+  follow-events --once ($s.store | path join sock) $cursor | from json
 }
 
 export def wait [] {
   let s = settings
   let ev = next-event $s
+  ($ev.id | save -f (cursor-file $s))
+  let item = event-item $s $ev
+  print ($item | to json -r)
+  if (task-of $item) != null { print ""; print (thread (task-of $item)) }
+}
+
+# What the engine is handed for one of the board's events, a request, a
+# follow-up or an answer, as engine wait prints it and engine feed sends it.
+def event-item [s: record, ev: record]: nothing -> record {
   let m = $ev.meta? | default {}
   let cards = http get --insecure $"($s.url)/cards.json"
-  let item = if $ev.topic == "n3.answer" {
+  if $ev.topic == "n3.answer" {
     let c = $cards | where id == ($m.card | into int) | get 0?
     {type: answer id: ($m.card | into string) re: ($c.re? | default "") answer: $m.answer images: ($m.images? | default [])}
   } else {
     let c = $cards | where {|c| $c.kind == request and $c.at == ($m.at? | default "") and $c.text == ($m.text? | default "") } | get 0?
     {type: (if ($m.re? | default null) == null { "request" } else { "followup" }) id: ($c.id? | default "" | into string) re: ($m.re? | default "" | into string) text: ($m.text? | default "") images: ($m.images? | default []) page: ($m.page? | default "")}
   }
-  print ($item | to json -r)
+}
+def task-of [item: record]: nothing -> any {
   let task = if $item.re != "" { $item.re } else { $item.id }
-  if ($task | into string) =~ '^\d+$' {
-    print ""
-    thread ($task | into int)
-  }
+  if ($task | into string) =~ '^\d+$' { $task | into int } else { null }
 }
 
+# The engine as a pipeline (n3 #7098): engine feed hands the harness each
+# event as a line of JSON on its standard input, the harness answers in its
+# headless mode, and engine show draws what it does in the engine's terminal
+# and moves the cursor once a turn is done:
+#
+#   engine feed | <harness, reading and writing JSON lines> | engine show
+#
+# It follows the board's events from the cursor, as engine wait does, and
+# never ends: each event, with its thread and the reminder, goes out as the
+# harness's user line, the frame's id first, so engine show knows which
+# events a turn took in. It never moves the cursor, so whatever the harness
+# didn't finish comes again when the pipeline starts again.
+export def feed [] {
+  let s = settings
+  let file = cursor-file $s
+  let sock = $s.store | path join sock
+  if not ($file | path exists) { first-cursor $s | save -f $file }
+  let cursor = open --raw $file | str trim
+  follow-events $sock $cursor | lines | each {|l|
+    let ev = $l | from json
+    let item = event-item $s $ev | merge {frame: $ev.id}
+    let text = if (task-of $item) == null { $item | to json -r } else { $"($item | to json -r)\n\n(thread (task-of $item))" }
+    print ({type: user message: {role: user content: $text}} | to json -r)
+  } | ignore
+}
+
+# Draws the harness's JSON lines in the engine's terminal: each event it took
+# in, each reply's text, and each tool it calls, a line each. The harness
+# echoes each user line as it takes it in (its replay of user lines); on each
+# turn's result, the cursor moves past the last event taken in, so one turn
+# can answer several events, and an event fed but never answered comes again.
+export def show [] {
+  # the process's own standard input, a line at a time as it comes: nu -c
+  # hands a command its standard input only whole, with --stdin
+  ^cat | lines | generate {|l, st|
+    let d = try { $l | from json } catch { print $l; return {next: $st} }
+    match ($d.type? | default "") {
+      "user" => {
+        let c = $d.message?.content? | default ""
+        let text = if ($c | describe) == string { $c } else { $c | where type? == text | get -o text | default [] | str join "\n" }
+        let item = try { $text | lines | first | from json } catch { null }
+        if ($d.isReplay? | default false) and ($item | describe | str starts-with record) and ($item.frame? | default null) != null {
+          let what = $item.text? | default ($item.answer? | default "") | str replace -a "\n" " " | str substring 0..<100
+          print $"\n── ($item.type) #($item.id)(if ($item.re? | default '') != '' { $' on #($item.re)' } else { '' }): ($what)"
+          return {next: {last: $item.frame}}
+        }
+        {next: $st}
+      }
+      "assistant" => {
+        for c in ($d.message?.content? | default []) {
+          if $c.type == text { print ($c.text | str trim) }
+          if $c.type == tool_use {
+            let i = $c.input? | default {}
+            let what = $i.description? | default ($i.command? | default ($i.file_path? | default ($i | to json -r))) | into string | str replace -a "\n" " "
+            print $"  · ($c.name) ($what | str substring 0..<120)"
+          }
+        }
+        {next: $st}
+      }
+      "system" => {
+        if $d.subtype? == compact_boundary { print $"── the context was summarised: ($d.compact_metadata?.pre_tokens? | default '?') tokens to ($d.compact_metadata?.post_tokens? | default '?')" }
+        {next: $st}
+      }
+      "result" => {
+        if ($d.subtype? | default success) != success { print $"── the turn ended: ($d.subtype)" }
+        if $st.last != null {
+          let file = cursor-file (settings)
+          let now = if ($file | path exists) { open --raw $file | str trim } else { "" }
+          if $st.last > $now { $st.last | save -f $file }
+        }
+        {next: {last: null}}
+      }
+      _ => {next: $st}
+    }
+  } {last: null} | ignore
+}
+
+# ------------------------------------------------------------- the thread
 # ------------------------------------------------------------- the thread
 
 const REMINDER = "
@@ -601,6 +714,7 @@ export def thread [
   task: int
 ] {
   let s = settings
+  mut out = []
   let cards = http get --insecure $"($s.url)/cards.json"
   let re = $cards | where id == $task | get 0?.re? | default "" | into string
   let root = if $re =~ '^\d+$' { $re | into int } else { $task }
@@ -608,26 +722,27 @@ export def thread [
   # A cleared thread says so: a Clear files "Clear if settled." on a thread
   # already cleared, and one brought back since stays on the board (n3 #5845).
   let cleared = $thread | where id == $root | get 0?.cleared? | default false
-  print $"THREAD #($root) \(($thread | length) cards(if $cleared { ', cleared' } else { '' })\)"
+  $out ++= [$"THREAD #($root) \(($thread | length) cards(if $cleared { ', cleared' } else { '' })\)"]
   # A folded thread names its fold, which its column draws above the latest
   # turn (n3 #6731).
   let due = try { http get --insecure $"($s.url)/folds/($root)" } catch { {folded: null due: false} }
-  if $due.folded != null { print $"\(folded up to card #($due.folded) into document #($due.stack); its column shows the cards after it\)" }
-  if $due.due { print $"\(turn ($due.turns): fold turns 1 to ($due.turns - 1) as part of the answer, with fold: in engine answer\)" }
+  if $due.folded != null { $out ++= [$"\(folded up to card #($due.folded) into document #($due.stack); its column shows the cards after it\)"] }
+  if $due.due { $out ++= [$"\(turn ($due.turns): fold turns 1 to ($due.turns - 1) as part of the answer, with fold: in engine answer\)"] }
   for c in $thread {
-    print $"\n[(if $c.kind == request { 'PERSON' } else { 'ENGINE' }) #($c.id)](if ($c.status? | default '') != '' { $' ($c.status)' } else { '' })"
-    if ($c.from? | default null) != null and $c.id == $root { print $"\(forked from (if ($cards | any {|x| $x.id == $c.from }) { 'card' } else { 'clip' }) #($c.from)\)" }
+    $out ++= [$"\n[(if $c.kind == request { 'PERSON' } else { 'ENGINE' }) #($c.id)](if ($c.status? | default '') != '' { $' ($c.status)' } else { '' })"]
+    if ($c.from? | default null) != null and $c.id == $root { $out ++= [$"\(forked from (if ($cards | any {|x| $x.id == $c.from }) { 'card' } else { 'clip' }) #($c.from)\)"] }
     let at = if ($c.focus? | default "") != "" { $"($c.focus)(if ($c.about? | default false) { ', asked about it' } else { '' })" } else { $c.page? | default "" }
-    if $at != "" { print $"\(sent from ($at)\)" }
-    if ($c.ua? | default "") != "" { print $"\(sent with ($c.ua)\)" }
-    print ($c.text? | default "" | str trim)
-    if ($c.diff? | default "") != "" { print $"```diff\n($c.diff)\n```" }
-    if ($c.images? | default [] | is-not-empty) { print $"\(attached: ($c.images | str join ' ')\)" }
-    if ($c.choices? | default [] | is-not-empty) { print $"\(choices: ($c.choices | str join ' | ')\)" }
-    if ($c.answer? | default "" | is-not-empty) { print $"\(the person picked: ($c.answer)\)" }
-    if ($c.answer_images? | default [] | is-not-empty) { print $"\(attached to the answer: ($c.answer_images | str join ' ')\)" }
+    if $at != "" { $out ++= [$"\(sent from ($at)\)"] }
+    if ($c.ua? | default "") != "" { $out ++= [$"\(sent with ($c.ua)\)"] }
+    $out ++= [($c.text? | default "" | str trim)]
+    if ($c.diff? | default "") != "" { $out ++= [$"```diff\n($c.diff)\n```"] }
+    if ($c.images? | default [] | is-not-empty) { $out ++= [$"\(attached: ($c.images | str join ' ')\)"] }
+    if ($c.choices? | default [] | is-not-empty) { $out ++= [$"\(choices: ($c.choices | str join ' | ')\)"] }
+    if ($c.answer? | default "" | is-not-empty) { $out ++= [$"\(the person picked: ($c.answer)\)"] }
+    if ($c.answer_images? | default [] | is-not-empty) { $out ++= [$"\(attached to the answer: ($c.answer_images | str join ' ')\)"] }
   }
-  print $REMINDER
+  $out ++= [$REMINDER]
+  $out | str join "\n"
 }
 
 # Every thread not cleared whose last card is in flight, oldest first: work

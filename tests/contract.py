@@ -4859,6 +4859,20 @@ def engine_relaunch(b, port):
         ran(engine(f"relaunch --folder {local} /bin/sleep {secs}"), "with --folder", local)
         http(k, "/term/engine/input", {"t": "text", "s": "\u0003"})
         until(lambda: not sleeps(), "Ctrl-C didn't reach the command relaunched with --folder", timeout=10)
+        # --pipeline runs the command as the harness between engine feed and
+        # engine show, with this board's settings, and a request is answered
+        # through it (n3 #7098)
+        time.sleep(1)
+        harness = lambda: subprocess.run(["pgrep", "-f", f"harness.py {secs}$"], capture_output=True, text=True).stdout.split()
+        r = engine(f"relaunch --pipeline {sys.executable} -I {N3}/tests/harness.py {secs}")
+        assert r.returncode == 0 and harness(), f"engine relaunch --pipeline failed, or its harness isn't running: {r.stdout[-300:]!r} {r.stderr[-400:]!r}"
+        kcursor = os.path.join(local, f"cursor-{k}")
+        c0 = until(lambda: os.path.exists(kcursor) and open(kcursor).read().strip(), "engine relaunch --pipeline's feed started no cursor")
+        t = request(k, "a request for the relaunched pipeline")
+        until(lambda: open(kcursor).read().strip() > c0, "the relaunched pipeline never answered a request")
+        until(lambda: f"Answered #{t}." in re.sub(r"<[^>]+>", "", json.loads(http(k, "/term/engine/win?top=0&h=500")).get("html", "")), "the engine's terminal didn't show the pipeline's reply")
+        http(k, "/term/engine/input", {"t": "text", "s": "\u0003"})
+        until(lambda: not harness(), "Ctrl-C didn't end the relaunched pipeline", timeout=10)
         http(k, "/term/input", {"t": "text", "s": "\u0003"})
         until(lambda: not minerun(), "Ctrl-C typed in the drop-down after engine reload didn't reach its command", timeout=10)
     finally:
@@ -4869,6 +4883,71 @@ def engine_relaunch(b, port):
 
 
 CHECKS["engine.relaunch"] = engine_relaunch
+
+
+def engine_pipeline(b, port):
+    # The engine as a pipeline (n3 #7098): engine feed hands each of the
+    # board's events to the harness as a JSON line, from the cursor, and never
+    # moves it; engine show draws what the harness does and moves the cursor
+    # past the events a turn took in once it ends, so one the harness took in
+    # but never finished comes again when the pipeline starts again. A
+    # stand-in harness, tests/harness.py, answers.
+    local = f"/tmp/n3p-{os.getpid()}-{port}"
+    shutil.rmtree(local, ignore_errors=True); os.makedirs(local)
+    env = {**os.environ, "N3_PORT": str(port), "N3_URL": f"http://127.0.0.1:{port}", "N3_STORE": STORES[port], "N3_LOCAL": local, "N3_TLS": ""}
+    cursor = os.path.join(local, f"cursor-{port}")
+    at = lambda: open(cursor).read().strip()
+    nu = shutil.which("nu") or "nu"
+    eng = lambda c: f"{nu} --no-config-file -c 'use engine.nu; engine {c}'"
+    followers = lambda c: subprocess.run(["pgrep", "-f", f"after={c}"], capture_output=True, text=True).stdout.split()
+    try:
+        # engine feed starts the cursor where there is none, at the newest
+        # event, and its follower ends with it
+        try: subprocess.run([nu, "--no-config-file", "-c", "use engine.nu; engine feed"], cwd=N3, env=env, capture_output=True, text=True, timeout=4)
+        except subprocess.TimeoutExpired: pass
+        c0 = until(lambda: os.path.exists(cursor) and at(), "engine feed started no cursor")
+        until(lambda: not followers(c0), "engine feed's follower outlived it", timeout=10)
+        def pipe(out, **over):
+            started = at()
+            p = subprocess.Popen(["sh", "-c", f"{eng('feed')} | {sys.executable} -I tests/harness.py | {eng('show')}"], cwd=N3, env={**env, **over},
+                                    stdout=open(out, "w"), stderr=subprocess.STDOUT, start_new_session=True)
+            p.started = started
+            return p
+        def end(p):
+            os.killpg(p.pid, signal.SIGTERM); p.wait(timeout=10)
+            until(lambda: not followers(p.started), "the pipeline's follower outlived it", timeout=10)
+        shown = lambda out: open(out).read()
+        # a harness that takes the event in but never ends its turn: the cursor stays
+        p = pipe(os.path.join(local, "one.out"), N3_FAKE_UNFINISHED="1")
+        t = request(port, f"a request the pipeline takes in {time.time()}")
+        until(lambda: f"Answered #{t}." in shown(os.path.join(local, "one.out")), "engine show never drew the harness's reply")
+        out = shown(os.path.join(local, "one.out"))
+        assert f"── request #{t}: a request the pipeline takes in" in out, f"engine show didn't draw the event the harness took in: {out[-400:]!r}"
+        assert f"Bash look at #{t} with its thread" in out, f"engine feed didn't send the event with its thread: {out[-400:]!r}"
+        time.sleep(1)
+        assert at() == c0, "the cursor moved though the harness never ended its turn"
+        end(p)
+        # started again, the event comes again, and once its turn ends the cursor moves past it
+        p = pipe(os.path.join(local, "two.out"))
+        until(lambda: f"Answered #{t}." in shown(os.path.join(local, "two.out")), "an event the harness never finished didn't come again after a restart")
+        until(lambda: at() > c0, "the cursor didn't move once the harness ended its turn")
+        end(p)
+        # engine show draws each reply, tool and summary, and moves the cursor
+        # only on a result, past the last event taken in
+        lines = [{"type": "user", "isReplay": True, "message": {"role": "user", "content": json.dumps({"type": "request", "id": "1", "re": "", "text": "x", "frame": "zzzzzzzzzzzzzzzzzzzzzzzzz"}) + "\n\nTHREAD #1"}},
+                 {"type": "assistant", "message": {"content": [{"type": "text", "text": "A reply."}, {"type": "tool_use", "name": "Read", "input": {"file_path": "/a/file"}}]}},
+                 {"type": "system", "subtype": "compact_boundary", "compact_metadata": {"pre_tokens": 40652, "post_tokens": 13536}}]
+        before = at()
+        r = subprocess.run([nu, "--no-config-file", "-c", "use engine.nu; engine show"], cwd=N3, env=env, input="\n".join(json.dumps(l) for l in lines) + "\n", capture_output=True, text=True, timeout=60)
+        assert "A reply." in r.stdout and "· Read /a/file" in r.stdout and "40652 tokens to 13536" in r.stdout, f"engine show didn't draw the reply, the tool and the summary: {r.stdout!r} {r.stderr[-300:]!r}"
+        assert at() == before, "engine show moved the cursor without a result"
+        r = subprocess.run([nu, "--no-config-file", "-c", "use engine.nu; engine show"], cwd=N3, env=env, input="\n".join(json.dumps(l) for l in lines + [{"type": "result", "subtype": "success"}]) + "\n", capture_output=True, text=True, timeout=60)
+        assert at() == "zzzzzzzzzzzzzzzzzzzzzzzzz", f"engine show didn't move the cursor past the event its turn took in: {at()}"
+    finally:
+        shutil.rmtree(local, ignore_errors=True)
+
+
+CHECKS["engine.pipeline"] = engine_pipeline
 
 
 def penstar_pagebar(b, port):
