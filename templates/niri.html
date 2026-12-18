@@ -719,8 +719,9 @@
       const chs = card ? [...card.querySelectorAll(':scope > .choices > .choice[data-answer]')] : [];
       const key = `col:${menuFor}`;
       rows = [];
-      // What you type puts the rows it names first (a choice, an action),
-      // then the rows that send your words (n2 #12562).
+      // Once you type, Enter sends your words and nothing else (n3 #982):
+      // the rows that send them come first, and a row your words name (a
+      // choice, an action, a squash merge) runs only when you pick it.
       const hit = (label) => t && label.toLowerCase().includes(t.toLowerCase());
       const cut = (x) => (x.length > 40 ? x.slice(0, 39).trimEnd() + '\u2026' : x);
       const named = [];
@@ -812,9 +813,9 @@
       // state and data-checks. While its checks run it offers the merge for
       // when they pass (n3 #405); with a check failed, neither.
       const pr = c?.dataset.lane === 'stack' ? c.querySelector('[data-pr][data-state=open]:not([data-scheduled]):is([data-checks=green], [data-checks=running])') : null;
-      // What you type goes with it, as a note on a choice does, and puts the
-      // row ahead of Fork (n3 #411).
-      if (pr) { const m = pr.dataset.checks === 'green' ? `Squash merge ${pr.dataset.pr}` : `Squash merge ${pr.dataset.pr} when its checks pass`; if (t) rows.unshift({label: `${m} + \u201c${cut(t)}\u201d`, run: () => askNew(`${m}, ${t}`)}); else acts.unshift({label: m, run: () => askNew(m)}); }
+      // What you type goes with it, as a note on a choice does (n3 #411),
+      // in a row after Follow up, so Enter never merges (n3 #982).
+      if (pr) { const m = pr.dataset.checks === 'green' ? `Squash merge ${pr.dataset.pr}` : `Squash merge ${pr.dataset.pr} when its checks pass`; if (t) rows.push({label: `${m} + \u201c${cut(t)}\u201d`, run: () => askNew(`${m}, ${t}`)}); else acts.unshift({label: m, run: () => askNew(m)}); }
       for (const x of ACTIONS) {
         if (x.menu === false || (x.applies && !x.applies(c))) continue;
         if (x.rows) { acts.push(...x.rows(c)); continue; }
@@ -822,7 +823,7 @@
       }
       for (const r of acts) r.key ||= ACTIONS.find((x) => x.key && labelOf(x, c) === r.label)?.key;
       // What a search names goes first.
-      if (t) { named.push(...[...mine, ...acts].filter((r) => (!r.keep || r.found) && hit(r.label))); rows = [...named, ...rows]; }
+      if (t) { named.push(...[...mine, ...acts].filter((r) => (!r.keep || r.found) && hit(r.label))); rows = [...rows, ...named]; }
       else {
         // Grouped, nearest first (n3 #478, #487): the picked clip or card,
         // then its document or thread, each headed by its name, then the rows

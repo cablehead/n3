@@ -1102,6 +1102,9 @@ def followup_menu(b, port):
     pg.keyboard.press("ControlOrMeta+u"); pg.wait_for_timeout(500); pg.keyboard.type(text); pg.keyboard.press("Enter")
     until(lambda: any(c["text"] == text and str(c.get("re")) == t for c in cards(port)), "no follow-up stored in the thread")
     until(lambda: pg.evaluate(f"(document.getElementById('nc-{t}')?.textContent || '').includes({json.dumps(text)})"), "the follow-up isn't in the thread's column")
+    # Once you type, Enter sends your words, even when they name a row (n3 #982)
+    pg.keyboard.press("ControlOrMeta+u"); pg.wait_for_timeout(500); pg.keyboard.type("Rename"); pg.wait_for_timeout(300); pg.keyboard.press("Enter")
+    until(lambda: any(c["text"] == "Rename" and str(c.get("re")) == t for c in cards(port)), "Enter after typing an action's name didn't send the words as a follow-up")
     pg.close()
 
 
@@ -2020,7 +2023,7 @@ def keys_escape(b, port):
     pg.keyboard.press("Escape")
     until(hidden, "Escape didn't close the Filter… the chip opened")
     pg.wait_for_timeout(300)
-    pg.keyboard.press("ControlOrMeta+u"); pg.wait_for_timeout(300); pg.keyboard.type("tag"); pg.keyboard.press("Enter")
+    pg.keyboard.press("ControlOrMeta+u"); pg.wait_for_timeout(300); pg.keyboard.type("tag"); pg.wait_for_timeout(300); pg.evaluate("(s) => [...document.querySelectorAll('#niri-menu .choice')].find((e) => e.textContent.trim().startsWith(s))?.click()", "Tag")
     until(lambda: head().startswith("Tag thread"), f"Tag… picked in the menu didn't open its list: {head()!r}")
     pg.keyboard.press("Escape")
     until(lambda: not hidden() and not head().startswith("Tag"), "Escape in a list picked in the menu didn't go back to its actions")
@@ -2921,7 +2924,7 @@ def recent_undo(b, port):
     pg.evaluate("([p, x]) => fetch(p, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(x)})", [f"/stacks/{s}", {"drop": int(cs[1])}])
     until(lambda: str(cs[1]) not in clips(), "the clip wasn't dropped")
     rows = lambda: pg.evaluate("[...document.querySelectorAll('#niri-menu .choice .lbl')].map((e) => e.firstChild.textContent)")
-    pg.keyboard.press("ControlOrMeta+u"); pg.wait_for_timeout(300); pg.keyboard.type("recent"); pg.keyboard.press("Enter")
+    pg.keyboard.press("ControlOrMeta+u"); pg.wait_for_timeout(300); pg.keyboard.type("recent"); pg.wait_for_timeout(300); pg.evaluate("(s) => [...document.querySelectorAll('#niri-menu .choice')].find((e) => e.textContent.trim().startsWith(s))?.click()", "Recent")
     got = until(lambda: len(rows()) >= 2 and rows(), "Recent… listed no changes")
     assert got[0].startswith(f"Dropped clip #{cs[1]}") and got[1].startswith(f"Cleared #{t}"), f"Recent… listed {got}"
     assert not any("Edited" in r for r in got), f"Recent… listed the engine's rewrite: {got}"
@@ -2955,7 +2958,7 @@ def drafts_column(b, port):
     pg.keyboard.press("ControlOrMeta+u"); pg.wait_for_timeout(300)
     assert box() == "", f"another column's menu opened with {box()!r}"
     # words that found a row are a search, not a draft
-    pg.keyboard.type("find stack"); pg.keyboard.press("Enter"); pg.wait_for_timeout(300)
+    pg.keyboard.type("find stack"); pg.wait_for_timeout(300); pg.evaluate("(s) => [...document.querySelectorAll('#niri-menu .choice')].find((e) => e.textContent.trim().startsWith(s))?.click()", "Find stack"); pg.wait_for_timeout(300)
     pg.keyboard.press("Escape"); pg.wait_for_timeout(200)
     assert box() == "", f"leaving Find stack brought back {box()!r}"
     pg.keyboard.press("Escape"); pg.wait_for_timeout(300)
@@ -4345,7 +4348,13 @@ def pr_document(b, port):
     assert f'"[wombat.rs](/{s["id"]}/{s["clips"][3]})": 2' in tm and f'"[README.md](/{s["id"]}/{s["clips"][4]})": 1' in tm, f"the treemap says {tm!r}"
     pg = page(b, port, str(s["id"]))
     until(lambda: "in document zoo #7" in pg.evaluate(f"document.getElementById('nc-{t}')?.innerText || ''"), "the thread that opened the PR doesn't say it is in the PR's document")
-    # the menu's squash merge, with what you typed and without
+    # Enter after typing sends just your words, as a thread in the document,
+    # never a merge (n3 #982)
+    pg.keyboard.press("ControlOrMeta+u"); pg.wait_for_timeout(500); pg.keyboard.type("how do I try it"); pg.wait_for_timeout(300); pg.keyboard.press("Enter")
+    until(lambda: any(c["text"] == "how do I try it" for c in cards(port)), "Enter after typing on the PR's document didn't send the words as a thread")
+    assert not any(c["text"].startswith("Squash merge zoo #7, how do I try it") for c in cards(port)), "Enter after typing on the PR's document sent a squash merge"
+    # the menu's squash merge, with what you typed and without, each picked
+    pg.keyboard.press("Escape"); pg.wait_for_timeout(300)
     pg.keyboard.press("ControlOrMeta+u"); pg.wait_for_timeout(500); pg.keyboard.type("after the release"); pg.wait_for_timeout(300)
     ok = pg.evaluate("() => { const r = [...document.querySelectorAll('#niri-menu .choice')].find((e) => e.textContent.trim().startsWith('Squash merge zoo #7 + ')); if (r) r.click(); return !!r; }")
     assert ok, "the menu offers no squash merge with what you typed"
