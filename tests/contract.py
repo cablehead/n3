@@ -1104,7 +1104,7 @@ def followup_menu(b, port):
     until(lambda: pg.evaluate(f"(document.getElementById('nc-{t}')?.textContent || '').includes({json.dumps(text)})"), "the follow-up isn't in the thread's column")
     # Once you type, Enter sends your words, even when they name a row (n3 #982)
     respond(port, t, {"text": "Done again.", "status": "done"})
-    until(lambda: pg.evaluate(f"!!document.querySelector('#nc-{t} .sv-thread-acts[data-follow]')"), "the thread didn't take a follow-up again once answered")
+    until(lambda: pg.evaluate(f"(document.getElementById('nc-{t}')?.textContent || '').includes('Done again.') && !!document.querySelector('#nc-{t} .sv-thread-acts[data-follow]')"), "the thread didn't take a follow-up again once answered")
     pg.keyboard.press("ControlOrMeta+u"); pg.wait_for_timeout(500); pg.keyboard.type("Rename")
     until(lambda: (pg.evaluate("document.querySelector('#niri-menu .choice.picked')?.textContent || ''")).startswith("Follow up"), "typed words that name a row didn't leave Follow up picked")
     pg.keyboard.press("Enter")
