@@ -40,6 +40,9 @@ const shows = (() => {
 const termEl = (src, pane, term, again) => {
   const t = document.createElement('ghostty-term');
   t.setAttribute('src', src); t.setAttribute('pane', pane); t.setAttribute('term', term);
+  // On a Mac, left Option sends Alt (zellij's Alt-hjkl) and right Option
+  // still types a layout's glyphs; a plugin before option-as-alt ignores it
+  t.setAttribute('option-as-alt', 'left');
   t.addEventListener('ghostty-ended', (e) => e.detail.note.append(` ${again}`));
   return t;
 };
