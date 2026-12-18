@@ -12,6 +12,11 @@
 .nav-top { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin: 0; }
 .nav-top .brand { font-weight: 700; color: var(--neutral-1-on); }  .nav-status { display: inline-flex; align-items: center; gap: 2px; vertical-align: middle; }
 nav summary .nav-status { margin-left: 8px; }
+/* This host's own pills (local-bar in serve.nu): a number each, its meaning in the title. */
+.local-bar { display: inline-flex; gap: 4px; margin-right: 6px; }
+.local-bar:empty { display: none; }
+.local-pill { font-size: var(--font-size--1); line-height: 1; padding: 4px 8px; border-radius: 999px; border: var(--border-width-1) solid var(--neutral-5); color: var(--neutral-1-dim); white-space: nowrap; font-variant-numeric: tabular-nums; }
+#settings menu .local-bar { padding: var(--size--1) 0; margin: 0; }
 /* Notifications: a bell in the connection's colours. While it is on, a paper
    plane beside it sends a test notification. */
 /* Recording your screen (n2 #12623). While a take runs, the record button

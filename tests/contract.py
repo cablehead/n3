@@ -16,7 +16,7 @@ on macOS. The results go to WORK_DIR/results.json, in contract.json's
 order, each with the board it ran on, and what each check touched goes to
 WORK_DIR/touched.json, which tests/inventory.py reads.
 """
-import collections, glob, hashlib, json, os, platform, re, shutil, signal, socket, sqlite3, subprocess, sys, threading, time, traceback, urllib.error, urllib.parse, urllib.request, zlib
+import base64, collections, glob, hashlib, json, os, platform, re, shutil, signal, socket, sqlite3, subprocess, sys, threading, time, traceback, urllib.error, urllib.parse, urllib.request, zlib
 from playwright.sync_api import sync_playwright
 
 N3, WORK = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2])
@@ -4378,6 +4378,30 @@ def pr_document(b, port):
 
 
 CHECKS["pr.document"] = pr_document
+
+
+def bar_local(b, port):
+    # A host's script appends n3.local-bar frames; the bar shows the newest
+    sock = os.path.join(STORES[port], "sock")
+    def frame(pills):
+        subprocess.run(["curl", "-s", "--unix-socket", sock, "-X", "POST", "-H", "xs-meta: " + base64.b64encode(json.dumps({"pills": pills}).encode()).decode(), "http://l/append/n3.local-bar?ttl=last:1"], capture_output=True, check=True)
+    pills = lambda pg: pg.evaluate("[...document.querySelectorAll('#local-bar .local-pill')].map((p) => [p.textContent, p.title])")
+    request(port, "a thread under the top bar")
+    pg = page(b, port)
+    assert pills(pg) == [] and pg.evaluate("document.getElementById('local-bar')?.getBoundingClientRect().width") == 0, "with no frame, the slot isn't empty or takes room"
+    frame([{"text": "12G", "title": "disk <free>"}])
+    until(lambda: pills(pg) == [["12G", "disk <free>"]], "an open page didn't take a new frame's pill, with its title")
+    frame([{"text": "9G", "title": "disk"}, {"text": "3 h", "title": "hours"}])
+    until(lambda: [t for t, _ in pills(pg)] == ["9G", "3 h"], "a newer frame didn't replace the pills")
+    assert pg.evaluate("document.getElementById('local-bar').nextElementSibling?.id") == "conn", "the pills aren't beside the connection's dot"
+    pg.close()
+    pg = page(b, port)
+    assert [t for t, _ in pills(pg)] == ["9G", "3 h"], "a fresh page didn't draw the newest frame's pills"
+    pg.set_viewport_size({"width": 390, "height": 700}); pg.wait_for_timeout(500)
+    pg.click("#settings > summary"); pg.wait_for_timeout(300)
+    assert pg.evaluate("!!document.getElementById('local-bar').closest('#settings')"), "on a narrow screen the pills aren't in the menu"
+    pg.close()
+CHECKS["bar.local"] = bar_local
 
 
 # a stand-in for Haiku, which flags only the planted home address

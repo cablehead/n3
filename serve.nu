@@ -229,7 +229,7 @@ def design-page [b: record, slug: string, --bare]: nothing -> string {
   {
     title: $"n3 design: ($entry.title)" description: $entry.desc current: "/design/" rev: $CSS_REV pages: [] nav_rev: "" brand: "n3"
     brand_css: ($b.brand.css? | default "") brand_pick: (if $b.brand?.hue? == null { null } else { $b.brand | select hue chroma } | to json -r) own_stream: true datastar: $DATASTAR_ROCKET_JS_PATH icons: (view icons) sid: "" page_script: "" term_css: $TERM_CSS
-    glance: "" brand_link: "<a id=\"brand-name\" href=\"/\" class=\"brand\">n3</a> <a href=\"/design/\">design</a>" disk: "" rename_area: "" rename_box: ""
+    glance: "" brand_link: "<a id=\"brand-name\" href=\"/\" class=\"brand\">n3</a> <a href=\"/design/\">design</a>" local_bar: (local-bar) rename_area: "" rename_box: ""
     catalog: ($design.CATALOG) slug: $slug entry: $entry stories: $stories bare: $bare
     slugs: ($design.CATALOG | get slug | to json -r) slug_js: ($slug | to json -r)
   } | .mj render $design_tpl
@@ -242,9 +242,19 @@ def diff-page [b: record, ia: int, ib: int]: nothing -> string {
   {
     title: $"n3: ($a.name) and ($z.name)" description: "two documents compared" current: "" rev: $CSS_REV pages: [] nav_rev: "" brand: "n3"
     brand_css: ($b.brand.css? | default "") brand_pick: (if $b.brand?.hue? == null { null } else { $b.brand | select hue chroma } | to json -r) own_stream: true datastar: $DATASTAR_ROCKET_JS_PATH icons: (view icons) sid: "" page_script: "" term_css: $TERM_CSS
-    glance: "" brand_link: "<a id=\"brand-name\" href=\"/\" class=\"brand\">n3</a>" disk: "" rename_area: "" rename_box: ""
+    glance: "" brand_link: "<a id=\"brand-name\" href=\"/\" class=\"brand\">n3</a>" local_bar: (local-bar) rename_area: "" rename_box: ""
     a: $a b: $z cards: (diff-html $a $z)
   } | .mj render $diff_tpl
+}
+# This host's own pills in the top bar, beside the connection's status: the
+# newest frame on n3.local-bar, appended by a script under local/ with
+# --meta {pills: [{text, title}]}. A host with no such script draws an empty
+# slot. The stream sends the slot again on each new frame.
+def local-bar [frame?: record]: nothing -> string {
+  let last = if $frame == null { .last n3.local-bar } else { $frame }
+  let pills = if $last == null { [] } else { $last.meta?.pills? | default [] }
+  let inner = $pills | each {|p| $'<span class="local-pill" title="($p.title? | default "" | into string | view esc-html)">($p.text? | default "" | into string | view esc-html)</span>' } | str join
+  $'<span id="local-bar" class="local-bar">($inner)</span>'
 }
 def page [fq: any = null, path: string = "/"]: nothing -> string {
   let f = filter-of $fq
@@ -260,7 +270,7 @@ def page [fq: any = null, path: string = "/"]: nothing -> string {
     title: $name description: "" current: "/" rev: $CSS_REV pages: [] nav_rev: "" brand: $name
     brand_css: $brand.html brand_pick: (if $brand.meta.hue? == null { null } else { $brand.meta | select hue chroma } | to json -r) own_stream: false datastar: $DATASTAR_ROCKET_JS_PATH icons: (view icons) sid: "" page_script: "/static/push.js" term_css: $TERM_CSS
     glance: (glance $v) request_area: (view busy-area input) request_box: (view send-box input "/request?focus=" "New request")
-    brand_link: $"<a id=\"brand-name\" href=\"/\" class=\"brand\">($name)</a>" disk: "" rename_area: "" rename_box: ""
+    brand_link: $"<a id=\"brand-name\" href=\"/\" class=\"brand\">($name)</a>" local_bar: (local-bar) rename_area: "" rename_box: ""
     live: $v.cols tabs_html: $v.tabs sse: $"/sse?f=(filter-key $fq | url encode)&v=($vid)&at=($at | url encode)" view: $vid around: $AROUND filter_html: (chips $f (names-of $r))
     term: $TERM_ON
   } | .mj render $page_tpl
@@ -525,7 +535,7 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
         }
         {out: $out next: ($st | merge {order: $order full: $v.full near: $v.near focus: $focus})}
       } {order: ($v.rows | get id) full: $v.full near: $v.near focus: $at wide: [] seq: 0 fk: $fk} | prepend [(do $whole $v $first $fk)] | view settled
-      } { .bus sub "n3.beat" | each {|e| {beat: ($e.value.n? | default "")} | to datastar-patch-signals } } ...$term
+      } { .bus sub "n3.beat" | each {|e| {beat: ($e.value.n? | default "")} | to datastar-patch-signals } } { .cat --follow --new | where topic == "n3.local-bar" | each {|fr| local-bar $fr | to datastar-patch-elements } } ...$term
       | prepend ({beat: $"open:($BOOT)"} | to datastar-patch-signals) | to sse
     }
     # f is the filter as the page's address has it, null for the usual one.

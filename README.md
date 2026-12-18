@@ -147,7 +147,7 @@ A clip's text is the content of its frame in the store's CAS. Editing a clip app
 
 `engine.nu` holds the engine's commands, including `engine start`, `engine wait`, `engine answer`, `engine thread` and `engine reload`. `engine wait` follows the store from a cursor in `local/cursor-<port>`. It returns the next `n3.request` or `n3.answer` with its thread context, then moves the cursor past it so no event arrives twice.
 
-Machine-specific files stay in `local/`, which git ignores. That folder holds `local/README.md`, `local/memories.md`, host scripts and server logs.
+Machine-specific files stay in `local/`, which git ignores. That folder holds `local/README.md`, `local/memories.md`, host scripts and server logs. A host script can put its own pills in the top bar, beside the connection's dot, by appending to the store's `n3.local-bar` topic with `--ttl last:1 --meta {pills: [{text, title}]}`; the bar shows the newest frame's pills, and an open page takes a new one at once.
 
 The engine answers tasks with `POST /respond/<task>` and updates existing cards with `POST /cards/<id>`. It manages clips, stacks, tags and task links through these routes.
 
