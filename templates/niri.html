@@ -728,7 +728,7 @@
       if (chs.length) {
         const id = card.id.slice(2);
         for (const ch of chs) if (hit(ch.dataset.v)) named.push({label: ch.dataset.v, run: () => send(key, (images) => window.n3Answer(ch, '', images))});
-        if (t) rows.push({label: `Send \u201c${cut(t)}\u201d`, run: () => send(key, (images) => json(`/answer/${id}`, {[`ans${id}`]: t, [`ans${id}_images`]: images}))});
+        if (t) rows.push({label: `Send \u201c${cut(t)}\u201d`, send: true, run: () => send(key, (images) => json(`/answer/${id}`, {[`ans${id}`]: t, [`ans${id}_images`]: images}))});
         for (const ch of chs) rows.push({label: ch.dataset.v + (t ? ` + \u201c${cut(t)}\u201d` : ''), run: () => send(key, (images) => window.n3Answer(ch, t, images))});
       }
       // The thread's own controls are hidden on the column (n2 #12494), and
@@ -738,7 +738,7 @@
       // A document and the Shared stack take none: Follow up there starts a
       // new thread, its place the picked clip or share (n3 #7081).
       const fu = acts0?.hasAttribute('data-follow') ? c.dataset.thread : '';
-      if (t && !chs.length && (fu || ['stack', 'shared'].includes(c?.dataset.lane))) rows.push({label: `Follow up \u201c${cut(t)}\u201d`, run: () => (fu ? send(key, (images) => json(`/followup/${fu}`, {[`fu${fu}`]: t, [`fu${fu}_images`]: images})) : askNew(t))});
+      if (t && !chs.length && (fu || ['stack', 'shared'].includes(c?.dataset.lane))) rows.push({label: `Follow up \u201c${cut(t)}\u201d`, send: true, run: () => (fu ? send(key, (images) => json(`/followup/${fu}`, {[`fu${fu}`]: t, [`fu${fu}_images`]: images})) : askNew(t))});
       // Move to…, Add to…, Tag…, Sleep… and Rename… (n3 #5757) each list the
       // server's rows to pick from, or take the words typed: the same rows
       // the iPhone's sheet shows (acts.nu). What you type narrows the rows,
@@ -843,7 +843,9 @@
         rows = grouped;
       }
       if (t) rows.push({line: true}, {label: `Proofread \u201c${cut(t)}\u201d`, keep: true, run: () => proofread(t)});
-      sel = Math.max(0, rows.findIndex((r) => r.run));
+      // Typed, Enter sends your words or, where nothing would send them,
+      // runs nothing until you pick a row (n3 #982).
+      sel = t ? rows.findIndex((r) => r.send) : Math.max(0, rows.findIndex((r) => r.run));
       const q = card ? [...card.querySelectorAll('.text strong')].pop()?.textContent.trim() : '';
       const head = menuEl.querySelector(':scope > p'); head.hidden = !q; head.textContent = q ? `#${c.dataset.thread} asks: ${q}` : '';
       draw();
