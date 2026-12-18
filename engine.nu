@@ -1046,7 +1046,7 @@ export def clip [
 #   engine pr owner/name 213 --update 334 --description 336   take on a document made before
 #
 # The status clip's <p data-pr data-state data-checks> is what the board's
-# Cmd+K menu reads to offer its squash merge (n3 #343, #405). A merge waiting
+# Actions menu (Cmd+U) reads to offer its squash merge (n3 #343, #405). A merge waiting
 # on the checks (--schedule) shows on it, and the menu offers no second one
 # (n3 #471), until the PR merges or closes. A refresh rewrites its clips
 # quietly: a file's clip in place, a new one for a file new to the PR, none
