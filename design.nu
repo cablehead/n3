@@ -468,6 +468,18 @@ export def stories [slug: string]: nothing -> list {
         (resp ($b + 1) "<p><strong>Maia 1100 against Maia 1900 is furthest from even, at 204 points.</strong> Click Elo to sort by it.</p>\n<table><thead><tr><th data-type=\"string\">first</th><th data-type=\"string\">second</th><th data-type=\"float\">Elo</th></tr></thead><tbody>\n<tr><td>Maia 1400</td><td>Maia 1500</td><td data-value=\"-21.4\">-21</td></tr>\n<tr><td>Stockfish 1400</td><td>Rodent 1400</td><td data-value=\"142.2\">+142</td></tr>\n<tr><td>Maia 1100</td><td>Maia 1900</td><td data-value=\"-204.1\">-204</td></tr>\n</tbody></table>" 6 --type html)
       ] }}
       {label: "a diagram: one the board can draw" html: (lint-code diagram)}
+      {label: "a diff clip: one three-backtick diff fence and nothing else, drawn as a diff; a four-backtick fence shows as plain code" frames: {|b| [
+        {topic: "n3.clip" meta: {type: "Markdown" text: "```diff\ndiff --git a/src/sync.rs b/src/sync.rs\n--- a/src/sync.rs\n+++ b/src/sync.rs\n@@ -1,3 +1,4 @@\n use crate::store;\n+use crate::protocol;\n```" at: (ago 30)}}
+        {topic: "n3.stack" meta: {name: "sync.rs, changed" clips: [($b + 1)] at: (ago 30)}}
+      ] }}
+      {label: "a drawing in an html clip: one img of an SVG data address, with its width and height, since the clip is read as Markdown too; never inline SVG with a style block" frames: {|b| [
+        {topic: "n3.clip" meta: {type: "html" text: "<p>Two parts, joined:</p>\n<img src=\"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNjAiIGhlaWdodD0iNjAiPjxyZWN0IHg9IjIiIHk9IjIiIHdpZHRoPSI3MCIgaGVpZ2h0PSI1NiIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJibGFjayIvPjxyZWN0IHg9Ijg4IiB5PSIyIiB3aWR0aD0iNzAiIGhlaWdodD0iNTYiIGZpbGw9Im5vbmUiIHN0cm9rZT0iYmxhY2siLz48cGF0aCBkPSJNNzIgMzAgSDg4IiBzdHJva2U9ImJsYWNrIi8+PC9zdmc+\" width=\"160\" height=\"60\" alt=\"two boxes joined by a line\">" at: (ago 20)}}
+        {topic: "n3.stack" meta: {name: "A drawing" clips: [($b + 1)] at: (ago 20)}}
+      ] }}
+      {label: "a picture on a card: uploaded first, then its address in the text as an image link that says what it shows, so a failed upload never leaves a broken image" frames: {|b| [
+        (req "What does the stack tabs strip look like now?" 7)
+        (resp ($b + 1) "The strip scrolls sideways once the tabs outgrow it.\n\n![The stack tabs strip, scrolled part way](/static/design-sample.png)" 6)
+      ] }}
       {label: "a chess position: a FEN in a chess fence, drawn as a board with its caption; two sit side by side when they fit" frames: {|b| [
         (req "Show me the Scotch and the French Advance." 8)
         (resp ($b + 1) $CHESS_SAMPLE 6)
