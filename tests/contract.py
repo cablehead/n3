@@ -401,6 +401,10 @@ def penstar_actions(b, port):
     assert q.get("c") == [t] and q.get("p") == ["1"], f"Actions didn't carry the page shown and the card at its top ({t}): {pg.url}"
     want = [a["label"] for a in acts_of(port, t) if a["of"] == "stack" and a["pick"] != "box"] + [a["label"] for a in acts_of(port, t, t) if a["of"] == "item" and a["pick"] != "edit"]
     assert rows() == want and "Clear thread" in want and "Fork" in want, f"the thread's actions: {rows()} {want}"
+    # each group is a column of its own, so they fit on one page (n3 #889)
+    lefts = pg.eval_on_selector_all("#flow > h2", "els => els.map((e) => Math.round(e.getBoundingClientRect().left))")
+    assert len(lefts) == 2 and 0 < lefts[1] - lefts[0] < 930, f"the Actions page's two groups aren't side by side: {lefts}"
+    assert pg.inner_text("#at") == "page 1 of 1", f"the Actions page isn't one page: {pg.inner_text('#at')}"
     pg.click("#back"); at(pg, f"/{t}", "Back didn't go back to the thread")
     # Rename's box holds the name, and Save goes back with the new one
     acts(); tap("Rename…")

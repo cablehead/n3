@@ -35,6 +35,10 @@
   #flow li { break-inside: avoid; }
   #flow > h2 { break-after: avoid; }
   #flow > h2 { margin: 0; padding: 24px 16px 8px; font-size: 18px; border-bottom: 1px solid #000; }
+  /* Actions (n3 #889): each group of rows is a column of its own, two to a
+     page, so a stack's rows and its card's fit on one page. */
+  #pages.list[data-target] #flow:has(> h2 ~ h2) { column-width: calc(var(--w) / 2 - 1px); column-gap: 2px; column-rule: 2px solid #000; }
+  #pages.list[data-target] #flow > h2 ~ h2 { break-before: column; }
   .stacks { list-style: none; margin: 0; padding: 0; }
   .stacks :is(a, button) { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 16px; border-bottom: 1px solid #000; text-decoration: none; font-size: 24px; }
   /* An action is a row of the list, a button (n3 #4662). */
