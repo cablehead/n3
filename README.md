@@ -136,12 +136,25 @@ Every write appends a frame on an `n3.*` topic.
 | `n3.sleep`, `n3.wake` | `{task, until?}` |
 | `n3.clip` | `{type, stack?, at}` |
 | `n3.clip.update` | `{id, at}` |
+| `n3.render` | `{clip, render, at}` |
 | `n3.stack` | `{name, clips, at}` |
 | `n3.stack.update` | `{id, name?, clips?, at}` |
 
 A clip's text is the content of its frame in the store's CAS. Editing a clip appends a new frame with the new text so earlier versions stay in the store. An `n3.stack` frame whose name is already in use adds its clips to that stack.
 
 `n3.sleep` and `n3.wake` are legacy frames from before Sleep became a stash. `fold.nu` reads them as stashing until a time or unstashing. An older `closed` field on `n3.stack.update` is read as stashing the document.
+
+### Clip types
+
+A clip is its text and its type. A type is a folder under `types/` holding its renders, and each render is a file holding one Nushell closure that takes the clip and returns its HTML. Markdown and html are the built-in types, each with a `default` render and a `source` render that shows the text as written.
+
+```
+types/
+  markdown/  default.nu  source.nu
+  html/      default.nu  source.nu
+```
+
+A clip is drawn with the render it names, set by an `n3.render` frame (`POST /render`), so every view of it follows one change. A clip that names none is drawn with the render the place drawing it asks for, and otherwise with `default`. A name its type lacks draws `default` too. A host keeps its own types in `local/types/mod.nu`, whose `local-types` returns a record of renders by type, merged over the built-in ones (`types/mod.nu`).
 
 ### The engine
 
@@ -159,6 +172,7 @@ The engine answers tasks with `POST /respond/<task>` and updates existing cards 
 | `POST /stacks/<id>` | `{name?, clips?}` |
 | `POST /tasks/<id>` | `{stack}` or `{stack, out: true}` |
 | `POST /tag` | `{target, tag, on?}` |
+| `POST /render` | `{clip, render}` |
 | `GET /clips.json` | `?only=<ids>` |
 | `GET /stacks.json` | |
 

@@ -1,10 +1,9 @@
 # What the board's templates need, built from the folded board.
 use http-nu/html [ICONIFY SCRIPT-ICONIFY]
 use fold.nu
-use chess.nu
-const HERE = path self .
-
-export def esc-html []: string -> string { str replace -a '&' '&amp;' | str replace -a '<' '&lt;' | str replace -a '>' '&gt;' | str replace -a '"' '&quot;' }
+use markdown.nu [diff-html]
+export use markdown.nu [esc-html]
+use types
 
 export def send-box [sig: string, url: string, placeholder: string, --label: string = "Send", --area]: nothing -> string {
   let busy = $"($sig)_busy"
@@ -24,156 +23,6 @@ def ms-of [at: string]: nothing -> int { try { $at | into datetime | into int | 
 export def ago-text [ms: int]: nothing -> string {
   let s = [0 ((((date now | into int) // 1000000) - $ms) // 1000)] | math max
   if $s < 60 { $"($s)s ago" } else if $s < 3600 { $"($s // 60)m ago" } else if $s < 86400 { $"($s // 3600)h ago" } else { $"($s // 86400)d (($s // 3600) mod 24)h ago" }
-}
-
-# A ```mermaid fence in a card's Markdown becomes an SVG, or a treemap's HTML,
-# drawn on the server by tools/n3-mermaid (built to bin/) or the program
-# N3_MERMAID names.
-def diff-html [d: string]: nothing -> string {
-  let lines = $d | lines
-  let kind = {|l|
-    if ($l | str starts-with "+++") or ($l | str starts-with "---") or ($l | str starts-with "diff ") or ($l | str starts-with "index ") { "file" } else if ($l | str starts-with "@@") { "hunk" } else if ($l | str starts-with "+") { "added" } else if ($l | str starts-with "-") { "removed" } else { "" }
-  }
-  let ks = $lines | each {|l| do $kind $l }
-  let body = $lines | zip $ks | each {|p| $"<span class=\"($p.1)\">($p.0 | esc-html)</span>" } | str join ""
-  $"<figure class=\"diff\"><figcaption><span class=\"added\">+($ks | where $it == added | length)</span> <span class=\"removed\">&minus;($ks | where $it == removed | length)</span></figcaption><pre><code>($body)</code></pre></figure>"
-}
-
-# A ```chess fence (n3 #5856) draws a board, read by chess fence: a
-# position, or a game played from it or from the start. A game draws every
-# position, the last one shown, and its Back, Forward and moves step through
-# them (www/chess.js). A comment in braces after a move, as PGN writes one,
-# shows under the board while that move's position does, after the move's
-# name, and its move is marked in the list (n3 #6202). The pieces are the
-# chess glyphs, each with U+FE0E so no browser draws a pawn as an emoji. A
-# fence that isn't a position, or holds a move that can't be played, shows
-# as its source.
-const CHESS_GLYPHS = {K: "♔" Q: "♕" R: "♖" B: "♗" N: "♘" P: "♙" k: "♚" q: "♛" r: "♜" b: "♝" n: "♞" p: "♟"}
-def board-html [s: record, --hidden]: nothing -> string {
-  let squares = 0..7 | each {|r|
-    let row = 0..7 | each {|f|
-      let p = $s.board | get ($r * 8 + $f)
-      let piece = if $p == "" { "" } else { $"<i class=\"(if $p in [K Q R B N P] { 'w' } else { 'b' })\" data-p=\"($p)\">($CHESS_GLYPHS | get $p)\u{FE0E}</i>" }
-      $"<span class=\"sq(if ($f + $r) mod 2 == 1 { ' dark' } else { '' })\">($piece)</span>"
-    }
-    $"<b>(8 - $r)</b>($row | str join '')"
-  }
-  let files = [a b c d e f g h] | each { $"<b>($in)</b>" } | str join ""
-  let label = $"(chess fen $s | split row ' ' | first), (if $s.turn == 'w' { 'White' } else { 'Black' }) to move"
-  $"<div class=\"board\"(if $hidden { ' hidden' } else { '' }) role=\"img\" aria-label=\"($label | esc-html)\">($squares | str join '')<b></b>($files)</div>"
-}
-# A fence drawn, with the name of each of its moves (chess move-name), the
-# first move's first, for the links in its card to find (md-html). `game` is
-# its index among the card's fences.
-def chess-game [src: string, game: int]: nothing -> record<html: string, names: list<string>> {
-  let f = chess fence $src
-  if $f == null { return {html: $"<pre>($src | esc-html)</pre>" names: []} }
-  let caption = $f.caption | if $in == "" or $in =~ '[.!?:]$' { $in } else { $in + "." } | esc-html
-  if ($f.sans | is-empty) {
-    return {html: $"<figure class=\"chess\">(board-html $f.positions.0)(if $caption == '' { '' } else { $'<figcaption>($caption)</figcaption>' })</figure>" names: []}
-  }
-  let sans = $f.sans
-  let n = $sans | length
-  let notes = $f.notes
-  let noted = $notes | get ply
-  let boards = $f.positions | enumerate | each {|e| board-html $e.item --hidden=($e.index != $n) } | str join ""
-  # Each move is a button, numbered as a game is written: 1.e4 e5 2.Nf3, or
-  # 4...Nf6 for a game that starts with black's move.
-  let plies = $sans | enumerate | each {|e|
-    let before = $f.positions | get $e.index
-    let num = if $before.turn == "w" { $"($before.full)." } else if $e.index == 0 { $"($before.full)..." } else { "" }
-    $"<button type=\"button\" data-ply=\"($e.index + 1)\"(if ($e.index + 1) in $noted { ' data-noted' } else { '' })(if $e.index + 1 == $n { ' aria-current="step"' } else { '' })>($num)($e.item | esc-html)</button>"
-  } | str join " "
-  # A game with comments names the move shown under its board, with that
-  # move's comment if it has one. Every position's line sits in one place,
-  # which keeps the tallest one's height, so stepping through never moves
-  # Back and Forward, or a Penstar page's flow.
-  let said = if ($notes | is-empty) { "" } else {
-    let ps = 0..$n | each {|i|
-      let name = if $i == 0 { "Start" } else {
-        let before = $f.positions | get ($i - 1)
-        $"($before.full)(if $before.turn == 'w' { '.' } else { '...' })($sans | get ($i - 1))"
-      }
-      let c = $notes | where ply == $i | get 0?.text
-      $"<p data-note-ply=\"($i)\"(if $i == $n { ' data-shown' } else { '' })><b>($name | esc-html)</b>(if $c == null { '' } else { ' ' + ($c | esc-html) })</p>"
-    } | str join ""
-    $"<div class=\"notes\" aria-live=\"polite\">($ps)</div>"
-  }
-  let step = "<div class=\"step\"><button type=\"button\" class=\"back\">Back</button><button type=\"button\" class=\"fwd\" disabled>Forward</button></div>"
-  let start = $"<button type=\"button\" data-ply=\"0\"(if 0 in $noted { ' data-noted' } else { '' })>Start</button>"
-  {html: $"<chess-moves data-game=\"($game)\" data-ignore-morph><figure class=\"chess\">($boards)($said)($step)<figcaption>(if $caption == '' { '' } else { $caption + ' ' })<span class=\"moves\">($start) ($plies)</span></figcaption></figure></chess-moves>" names: $f.names}
-}
-
-# A link in a card's text whose target names a move, [7.Bxe4](#7.Bxe4) or
-# [23...Kb7](#23...Kb7), steps a game of the same card to it (www/chess.js):
-# the nearest game above the link with that move, or else the nearest below.
-# It is marked with the game and the move's ply; a link naming no move of
-# the card's games stays as written. `parts` is the card's HTML cut at its
-# fences, so part i comes before game i (n3 #6202).
-def move-links [parts: list<string>, games: list<record>]: nothing -> list<string> {
-  $parts | enumerate | each {|p|
-    let order = ($games | enumerate | where index < $p.index | get index | reverse) ++ ($games | enumerate | where index >= $p.index | get index)
-    $p.item | parse --regex 'href="#(?<t>\d+\.[^"]*)"' | get t | uniq | reduce --fold $p.item {|t, html|
-      let name = chess name-of ($t | url decode)
-      let hit = $order | each {|g| {g: $g ply: (($games | get $g).names | enumerate | where item == $name | get 0?.index)} } | where ply != null | get 0?
-      if $hit == null { $html } else { $html | str replace -a $'href="#($t)"' $'href="#($t)" data-game="($hit.g)" data-move-ply="($hit.ply + 1)"' }
-    }
-  }
-}
-
-# A clip may hold HTML of its own (--trusted), since only the person and the
-# engine write clips (n3 #340).
-def md-html [--trusted]: string -> string {
-  let src = $in
-  # A fence opens and closes at a line's start. Inside, every line of a diff
-  # starts with its mark, so a fence in the text it shows can't end it.
-  let diffs = $src | parse --regex '(?ms)^```diff\n(?<d>.*?)\n```$' | get d
-  let src = $diffs | enumerate | reduce --fold $src {|d, acc| $acc | str replace $"```diff\n($d.item)\n```" $"N3DIFF($d.index)" }
-  # A chess fence inside a longer one (```` or ~~~) is shown as written, so a
-  # card can show how to write one.
-  let kept = $src | parse --regex '(?ms)^(?<f>(````+|~~~+)[^\n]*\n.*?\n\2[ \t]*$)' | get f
-  let src = $kept | enumerate | reduce --fold $src {|k, acc| $acc | str replace $k.item $"N3KEEP($k.index)K" }
-  let boards = $src | parse --regex '(?ms)^```chess\n(?<d>.*?)\n```$' | get d
-  let src = $boards | enumerate | reduce --fold $src {|d, acc| $acc | str replace $"```chess\n($d.item)\n```" $"\n\nN3CHESS($d.index)\n\n" }
-  let src = $kept | enumerate | reduce --fold $src {|k, acc| $acc | str replace $"N3KEEP($k.index)K" $k.item }
-  let html = $src | md-mermaid $trusted
-  let html = $diffs | enumerate | reduce --fold $html {|d, acc| $acc | str replace $"<p>N3DIFF($d.index)</p>" (diff-html $d.item) }
-  let games = $boards | enumerate | each {|d| chess-game $d.item $d.index }
-  let cut = $html | split row -r '<p>N3CHESS\d+</p>'
-  let html = if ($games | is-empty) { $html } else if ($cut | length) != ($games | length) + 1 {
-    $games | enumerate | reduce --fold $html {|g, acc| $acc | str replace $"<p>N3CHESS($g.index)</p>" $g.item.html }
-  } else {
-    move-links $cut $games | enumerate | each {|p| $p.item + ($games | get -o $p.index | get -o html | default "") } | str join ""
-  }
-  # A picture whose file is a video plays where it sits, with a link to
-  # download it (n3 #1133).
-  $html | str replace -a -r '(?:<p>)?<img src="([^"]+\.(?:mp4|webm|mov))"[^>]*>(?:</p>)?' (video-html '$1')
-}
-
-# A redraw leaves the player alone (data-ignore-morph), as its state is the
-# player's own (n3 #1875). templates/cards.html draws the same player for a
-# video sent with a request.
-export def video-html [url: string]: nothing -> string {
-  $"<figure class=\"video\"><media-controller data-ignore-morph><video slot=\"media\" src=\"($url)#t=0.1\" playsinline preload=\"metadata\"></video><media-control-bar><media-play-button></media-play-button><media-time-range></media-time-range><media-time-display showduration></media-time-display><media-fullscreen-button></media-fullscreen-button></media-control-bar></media-controller><figcaption><a href=\"($url)\" download>download</a></figcaption></figure>"
-}
-
-def md-mermaid [trusted: bool]: string -> string {
-  let chunks = $in | split row "```mermaid"
-  let diagrams = $chunks | skip 1 | each {|c| $c | split row "```" | first | str trim }
-  let rests = $chunks | skip 1 | each {|c| $c | split row "```" | skip 1 | str join "```" }
-  let md = $rests | enumerate | reduce --fold ($chunks | first) {|r, acc| $"($acc)\n\nN3DIAGRAM($r.index)\n\n($r.item)" }
-  let mermaid = $env.N3_MERMAID? | default ($HERE | path join bin n3-mermaid)
-  let drawn = if $trusted { {__html: $md} | .md } else { $md | .md }
-  $diagrams | enumerate | reduce --fold ($drawn | get __html) {|d, html|
-    # With no drawer installed, the diagram shows as its source.
-    let run = if ($mermaid | path exists) { do { $d.item | ^$mermaid $"d-($d.item | hash md5 | str substring 0..<10)" } | complete } else { {exit_code: 1 stdout: ""} }
-    # Mermaid draws at width 100% with its own width as a max-width. The
-    # diagram takes that width as its own, so it can sit beside another (n3
-    # #2761), and common.css shrinks it to fit a narrower card.
-    let svg = $run.stdout | str replace -r '^<svg([^>]*?) width="100%"([^>]*?) style="max-width: ([\d.]+)px;"' '<svg$1 width="$3"$2'
-    let out = if $run.exit_code == 0 and ($svg | str starts-with "<") { $"<figure class=\"diagram\">($svg)</figure>" } else { $"<pre>($d.item | esc-html)</pre>" }
-    $html | str replace $"<p>N3DIAGRAM($d.index)</p>" $out
-  }
 }
 
 # An old request's page: the column and card picked then, as ?column=<task or
@@ -201,7 +50,7 @@ def focus-from [c: record]: nothing -> record {
 
 def card-view [c: record, edit?: record]: nothing -> record {
   let ms = ms-of $c.at
-  let body = if $c.kind == response { {html: ($c.text | clip-html ($c.type? | default ''))} } else if ($c.diff? | default "") != "" { {html: $"<p>($c.text | esc-html)</p>(diff-html $c.diff)"} } else { {text_html: ($c.text | esc-html)} }
+  let body = if $c.kind == response { {html: ($c | types draw)} } else if ($c.diff? | default "") != "" { {html: $"<p>($c.text | esc-html)</p>(diff-html $c.diff)"} } else { {text_html: ($c.text | esc-html)} }
   $c | merge $body | merge {
     ms: $ms ago: (ago-text $ms) steps_done: ($c.steps | where done | length)
     uploads: ($c.images? | default [] | append ($c.answer_images? | default []) | each {|u| let name = $u | path basename; {url: $u name: $name size: "" kind: (if ($name | str downcase) =~ '\.(png|jpe?g|gif|webp)$' { "image" } else if ($name | str downcase) =~ '\.(mp4|webm|mov)$' { "video" } else { "file" })} })
@@ -310,9 +159,10 @@ def clip-card [c: record]: nothing -> record {
     page: (if $c.source? == null { "" } else { $"/($c.source)" })
     page_href: (if $c.source? == null { "" } else { $"/($c.source)" })
     page_label: (if $c.source? == null { "" } else { $"#($c.source)" })
-    # Only a clip made as html, such as a PR's status, draws its HTML. Any
-    # other shows HTML as text, as examples in a clip must (n3 #15110).
-    html: ($text | clip-html ($c.type? | default '')) raw: ($text | esc-html | str replace -a "\n" "&#10;")
+    # A render of its type draws it (types/). By default only a clip made
+    # as html, such as a PR's status, draws its HTML. Any other shows HTML
+    # as text, as examples in a clip must (n3 #15110).
+    html: ($c | upsert text $text | types draw) raw: ($text | esc-html | str replace -a "\n" "&#10;")
   }
 }
 
@@ -353,10 +203,8 @@ export def clip-version [n: int]: record -> record {
   let note = $"<p class=\"ver-note\">Version ($n) of ($vs | length)($made)</p>"
   let many = $d | lines | where {|l| $l =~ '^[+-]' } | length
   let changes = if $d == "" { "" } else { $"<details class=\"ver-changes\"(if $many <= 8 { ' open' } else { '' })><summary>What changed from version ($n - 1)</summary>(diff-html $d)</details>" }
-  {n: $n of: ($vs | length) html: ($now | clip-html ($c.type? | default '')) changes: $changes note: $note}
+  {n: $n of: ($vs | length) html: ($c | upsert text $now | types draw) changes: $changes note: $note}
 }
-
-export def clip-html [type: string = '']: string -> string { if $type == 'html' { md-html --trusted } else { md-html } }
 
 export def counts [ts: list]: nothing -> record {
   {needs: ($ts | where lane == needs | length) finished: ($ts | where lane == finished | length) moving: ($ts | where lane == moving | length) snoozed: ($ts | where lane == snoozed | length)}

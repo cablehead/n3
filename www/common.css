@@ -382,6 +382,8 @@ pre code :is([class~=function], [class~=entity]) { color: var(--primary-8); }
 pre code [class~=type]:not([class~=storage]) { color: var(--secondary-8); }
 pre code [class~=comment] { color: var(--neutral-2-dim); }
 pre code [class~=invalid] { color: var(--error-8); }
+/* A clip drawn by its source render (types/) wraps its long lines. */
+pre.source { white-space: pre-wrap; overflow-wrap: anywhere; }
 figure.diff pre code { display: inline-block; min-width: 100%; }
 figure.diff pre code > span { display: block; color: inherit; }
 figure.diff pre code > span:empty::before { content: " "; }
@@ -389,7 +391,7 @@ figure.diff pre code > span.added { background: var(--ok-3); }
 figure.diff pre code > span.removed { background: var(--error-3); }
 figure.diff pre code > span.hunk { color: var(--info-8); }
 figure.diff pre code > span.file { color: var(--neutral-1-dim); font-weight: 600; }
-/* A chess position (view.nu chess-html): 64 squares in a frame, the ranks
+/* A chess position (markdown.nu board-html): 64 squares in a frame, the ranks
    and files named along two sides, and the pieces as the chess glyphs, a
    white piece in its outline and a black one solid. The dark squares are a
    grey four steps from the light ones on a screen of 16 greys, so they part

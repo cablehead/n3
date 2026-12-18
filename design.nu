@@ -7,6 +7,7 @@
 use fold.nu
 use view.nu
 use terminal.nu
+use types
 
 const HERE = path self .
 const START = path self templates/getting-started.md
@@ -190,6 +191,7 @@ export const CATALOG = [
   {slug: "markdown" title: "markdown" desc: "everything a card can say: headings, lists, links, code, a table, a quote, a diagram, a chess position, and a game you step through, with comments on its moves and links to them; a click on a table's header sorts it."}
   {slug: "pr-card" title: "pr card" desc: "a pull request's document: its status clip, with one badge for its state and its lines added and removed, then a treemap of its new lines by file, each box a link to that file's diff."}
   {slug: "document" title: "document" desc: "a stack: a column of clips, each edited in place, with its tags."}
+  {slug: "types" title: "clip types" desc: "a clip is its text and its type. A type is a folder of renders under types/, each a closure from the clip to its HTML. A clip is drawn by the render it names (POST /render), and otherwise by its type's default. A host's own types, in local/types/, show here too. Each story is named for its type and render."}
   {slug: "clear" title: "clear" desc: "Clear on a column: it fades at once, then the server's update removes it and the next column glides into its place. With the live stream down, no update comes, and it pulses where it stood. The footer under the column you're on says what was cleared, with Undo beside Actions, for five seconds."}
   {slug: "footer" title: "footer" desc: "the bar under the board's columns, and in it, under the column you're on and lined up with its cards: where you are at the left, as the column's place in the row and its status; Actions and its keys at the right; and beside Actions, what you can do just now, such as Undo after a Clear. They move with the column as the row slides."}
   {slug: "far" title: "far column" desc: "a column more than 5 columns from the middle of your screen: it keeps its place in the row, empty, and the stream fills it in once you move or scroll near it."}
@@ -544,6 +546,7 @@ export def stories [slug: string]: nothing -> list {
         (resp ($b + 1) "**Half of the new lines are tests: the server's new module comes with its own.**\n\n```mermaid\ntreemap-beta\n\"Server\"\n    \"sync.rs\": 310\n    \"store.rs\": 140\n    \"protocol.rs\": 60\n\"Tests\"\n    \"sync_tests.rs\": 420\n    \"store_tests.rs\": 180\n\"App\"\n    \"SyncView.swift\": 70\n\"Docs\"\n    \"README.md\": 20\n```" 6)
       ] }}
     ]
+    "types" => (type-stories)
     "document" => [
       {label: "a document: its name, its clips in order, and its tags" frames: {|b| [
         {topic: "n3.clip" meta: {type: "Markdown" text: "## Dates and numbers\n\nDanish writes 1.234,5 where English writes 1,234.5, and dates differ the same way.\n\n| project | formatting |\n|---|---|\n| Symfony | ICU |\n| Fluent | `NUMBER()` |\n| gettext | none |" at: (ago 30)}}
@@ -1064,6 +1067,30 @@ export def stories [slug: string]: nothing -> list {
     ]
     _ => []
   }
+}
+
+# What each built-in render draws, said on its story; another type's
+# render is named only.
+const RENDERS = {
+  markdown: {default: "the text drawn as Markdown, any HTML in it shown as text, as examples in a clip must" source: "the text as written"}
+  html: {default: "the text drawn as Markdown with its HTML drawn too, as a pull request's status draws its badges" source: "the text as written, HTML and all"}
+}
+const TYPE_SAMPLE = "## A heading\n\n**A bold lead-in**, a [link](https://github.com/cablehead/n3), and <span class=\"badge st-ok\">a badge</span> written in HTML."
+
+# One story for each render of each type, the clip naming its render in an
+# n3.render frame, as POST /render appends one, then a clip naming a render
+# its type lacks.
+def type-stories []: nothing -> list {
+  let clip = {|b, type, render| [
+    {topic: "n3.clip" meta: {type: $type text: $TYPE_SAMPLE at: (ago 10)}}
+    {topic: "n3.stack" meta: {name: $"($type), ($render)" clips: [($b + 1)] at: (ago 10)}}
+  ] | append (if $render == "default" { [] } else { [{topic: "n3.render" meta: {clip: ($b + 1) render: $render at: (ago 5)}}] }) }
+  types | transpose type renders | each {|t|
+    $t.renders | columns | sort-by {|r| $r != "default" } | each {|r|
+      let says = $RENDERS | get -o $t.type | get -o $r
+      {label: $"($t.type), ($r)(if $says == null { '' } else { ': ' + $says })" frames: {|b| do $clip $b $t.type $r }}
+    }
+  } | flatten | append {label: "a clip naming a render its type lacks, here html's chart: its type's default" frames: {|b| do $clip $b html chart }}
 }
 
 export const FILTERS = [

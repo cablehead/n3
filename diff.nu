@@ -1,7 +1,7 @@
 # Two documents compared (n3 #2716). Their clips are paired by heading and
 # then by order, and git diff finds every difference: between the clips,
 # between the blocks of a pair, and between the words of a pair of blocks.
-use view.nu [clip-html esc-html]
+use markdown.nu [md-html esc-html]
 
 # An item is a line to git diff, so a newline inside one is kept apart as
 # \u{1}.
@@ -123,9 +123,9 @@ def clip-diff [a: string, b: string]: nothing -> record {
 }
 
 def marked-html [d: record]: nothing -> string {
-  let html = $d.md | clip-html | str replace -a $DEL.0 "<del>" | str replace -a $DEL.1 "</del>" | str replace -a $INS.0 "<ins>" | str replace -a $INS.1 "</ins>"
+  let html = $d.md | md-html | str replace -a $DEL.0 "<del>" | str replace -a $DEL.1 "</del>" | str replace -a $INS.0 "<ins>" | str replace -a $INS.1 "</ins>"
   $d.kept | enumerate | reduce --fold $html {|e, h|
-    $h | str replace $"<p>N3DIFFBLOCK($e.index)</p>" $"<div class=\"diff-block\" data-change=\"($e.item.side)\">($e.item.raw | clip-html)</div>"
+    $h | str replace $"<p>N3DIFFBLOCK($e.index)</p>" $"<div class=\"diff-block\" data-change=\"($e.item.side)\">($e.item.raw | md-html)</div>"
   }
 }
 
@@ -145,11 +145,11 @@ export def stack-diff [a: list<record>, b: list<record>]: nothing -> list<record
     let x = if $p.a? == null { null } else { $a | get $p.a }
     let y = if $p.b? == null { null } else { $b | get $p.b }
     if $x == null {
-      {change: added b: $y.id text: $y.text html: ($y.text | clip-html)}
+      {change: added b: $y.id text: $y.text html: ($y.text | md-html)}
     } else if $y == null {
-      {change: removed a: $x.id text: $x.text html: ($x.text | clip-html)}
+      {change: removed a: $x.id text: $x.text html: ($x.text | md-html)}
     } else if ($x.text | str trim) == ($y.text | str trim) {
-      {change: same a: $x.id b: $y.id text: $y.text html: ($y.text | clip-html)}
+      {change: same a: $x.id b: $y.id text: $y.text html: ($y.text | md-html)}
     } else {
       {change: changed a: $x.id b: $y.id text: $y.text html: (marked-html (clip-diff $x.text $y.text))}
     }

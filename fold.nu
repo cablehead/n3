@@ -45,6 +45,8 @@
 #   n3.clip         {type, stack?, source?, at}  content: the text; source:
 #                                       the task it was made from
 #   n3.clip.update  {id, at, type?}     content: the new text
+#   n3.render       {clip, render, at}  the render the clip is drawn with
+#                                       (types/), "" for its type's default
 #   n3.stack        {name, clips, task?, of?, at}  task: the thread that made it,
 #                                       which is in it; a stack named as one already is,
 #                                       that one (Stacks2: one name, one stack)
@@ -303,6 +305,14 @@ export def step [f: record]: record -> record {
       # was upkeep (n3 #4081).
       if ($m.still? | default false) { return $b }
       $b.stacks | values | where {|s| $c.id in $s.clips } | reduce --fold $b {|s, acc| $acc | put-stack ($s | update at ($m.at? | default $s.at)) | if (woke $m) { wake $"s($s.id)" } else { $in } }
+    }
+    # One frame switches every view of the clip, as one tag does.
+    "n3.render" => {
+      let k = $m.clip? | default "" | into string
+      let c = $b.clips | get -o $k
+      if $c == null { return $b }
+      let r = $m.render? | default "" | into string | str trim
+      $b | update clips { upsert $k (if $r == "" { $c | reject -o render } else { $c | upsert render $r }) }
     }
     "n3.stack" => {
       let name = $m.name? | default "" | str trim

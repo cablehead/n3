@@ -15,6 +15,7 @@ use diff.nu
 use columns.nu
 use search.nu
 use shapes.nu
+use types
 use penstar/penstar.nu
 use iphone/iphone.nu
 use terminal.nu
@@ -834,7 +835,7 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
       let old = .cas $clip.hash
       let src = $b | get -o source
       let type = $b | get -o type
-      if $type != null and $type not-in [Markdown html] { return ("A clip's type is Markdown or html" | metadata set { merge {'http.response': {status: 400}} }) }
+      if $type != null and (shapes type-problems $type | is-not-empty) { return (shapes type-problems $type | first | metadata set { merge {'http.response': {status: 400}} }) }
       $text | .append n3.clip.update --meta ({id: ($id | into int) ua: (ua-of $req) at: (now)} | if $src != null { insert source $src } else { $in } | if $type != null { insert type $type } else { $in } | if ($b.still? | default false) { insert still true } else { insert wake true }) | ignore
       if not ($b.quiet? | default false) and $old != $text {
         let bd = board
@@ -852,7 +853,7 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
           for s in $ss { .append n3.task --meta {task: $tid stack: ($s.id | into string) out: false} | ignore }
         }
       }
-      $text | view clip-html ($clip.type? | default '')
+      $clip | upsert text $text | types draw
     }
     ["POST" "/stacks"] => {
       let b = $raw | from json
@@ -920,6 +921,15 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
       let by = [stashed cleared] | where {|g| ($docs | is-not-empty) and ($docs | all {|s| $g in (columns own-tags $b $s) }) }
       let hid = do $own ($root.id | into string) | append ($by | each {|g| $docs | each {|s| {target: $s act: ($undo | get $g)} } } | flatten)
       {thread: ($root.id | into string) card: ($c.id | into string) hid: $hid} | to json -r
+    }
+    # The render a clip is drawn with (types/), by name: one frame, and every
+    # view of the clip follows. An empty name is its type's default again.
+    ["POST" "/render"] => {
+      let m = try { $raw | from json } catch { {} } | default {}
+      let clip = (board).clips | get -o ($m.clip? | default "" | into string)
+      if $clip == null or ($m.render? | describe) not-in [string nothing] { return ("A render needs a clip and a render's name" | metadata set { merge {'http.response': {status: 400}} }) }
+      .append n3.render --meta {clip: $clip.id render: ($m.render? | default "" | str trim) ua: (ua-of $req) at: (now)} | ignore
+      ok
     }
     # Sleep and Wake send their tag in the address, and the page's menu sends
     # JSON, so both are read (n3 #804).

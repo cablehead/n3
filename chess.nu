@@ -1,4 +1,4 @@
-# Chess positions for a card's chess fence (view.nu chess-game, n3 #5856): a
+# Chess positions for a card's chess fence (markdown.nu chess-game, n3 #5856): a
 # FEN read into a position, and moves in SAN played on it, each checked as a
 # legal move. A board is 64 squares, a8 first and h1 last, each "" or a piece
 # as FEN writes it: K Q R B N P for white, k q r b n p for black.

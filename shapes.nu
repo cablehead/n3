@@ -11,7 +11,13 @@
 # The statuses the fold reads: an ask has none, and the others close or
 # hold its thread (fold.nu, tasks).
 export const STATUSES = ["" "done" "in-flight" "snoozed" "settled"]
-export const TYPES = ["Markdown" "html"]
+const HERE = path self .
+
+# A card's or clip's type names a folder of renders, in types/ or this
+# host's local/types/ (types/mod.nu), its case ignored.
+export def types []: nothing -> list<string> {
+  [($HERE | path join types) ($HERE | path join local types)] | where {|d| $d | path exists } | each {|d| ls $d | where type == dir | get name | path basename } | flatten | uniq
+}
 
 # record, list, string, bool, ... as Nushell describes a value, with a
 # table counted as a list.
@@ -28,6 +34,11 @@ def text-problems [t: any]: nothing -> list<string> {
 
 def status-problems [s: any]: nothing -> list<string> {
   if $s in $STATUSES { [] } else { [$"status must be one of done, in-flight, snoozed, settled, or empty for an ask, not ($s | to nuon)"] }
+}
+
+export def type-problems [t: any]: nothing -> list<string> {
+  let ts = types
+  if ($t | kind) == "string" and ($t | str downcase) in $ts { [] } else { [$"type must be one of ($ts | str join ', '), not ($t | to nuon)"] }
 }
 
 # A step is {label, done}: what it is, and whether it's done.
@@ -68,7 +79,7 @@ export def card []: any -> list<string> {
   [
     (unknown $c [text type status steps choices])
     (if "text" in ($c | columns) { text-problems $c.text } else { ["a card needs text"] })
-    (if "type" in ($c | columns) and $c.type not-in $TYPES { [$"type must be Markdown or html, not ($c.type | to nuon)"] } else { [] })
+    (if "type" in ($c | columns) { type-problems $c.type } else { [] })
     (if "status" in ($c | columns) { status-problems $c.status } else { [] })
     (if "steps" in ($c | columns) { steps-problems $c.steps } else { [] })
     (if "choices" in ($c | columns) { choices-problems $c.choices } else { [] })

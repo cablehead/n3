@@ -12,6 +12,7 @@
 # lasted, as its Last-Event-ID in local/server.log.
 use ../fold.nu
 use ../view.nu
+use ../types
 use ../columns.nu
 use ../acts.nu
 
@@ -49,12 +50,12 @@ def thread-cards [b: record, id: string]: nothing -> list {
   let q = $b.cards | get -o $id
   if $q == null { return [] }
   [$q] | append (fold listed $b $q) | each {|c|
-    if $c.kind? == null { return {id: $c.id label: "Clip" html: (clip-text $c | view clip-html ($c.type? | default ''))} }
+    if $c.kind? == null { return {id: $c.id label: "Clip" html: ($c | upsert text (clip-text $c) | types draw)} }
     let who = if $c.kind == request { "You" } else { "Engine" }
     let steps = $c.steps | each {|s| $"<li>(if $s.done { '&#10003;' } else { '&#9744;' }) ($s.label | view esc-html)</li>" } | str join ""
     let pics = $c.images | each {|u| $"<img class=\"sent\" src=\"($u)\" alt=\"sent with it\">" } | str join ""
     let choices = if ($c.choices | is-empty) { "" } else { choices $c }
-    let html = ($c.text | view clip-html ($c.type? | default '')) + (if $steps == "" { "" } else { $"<ul class=\"steps\">($steps)</ul>" }) + $pics + $choices
+    let html = ($c | types draw) + (if $steps == "" { "" } else { $"<ul class=\"steps\">($steps)</ul>" }) + $pics + $choices
     {id: $c.id label: $"($who), (hhmm $c.at)" html: $html}
   }
 }
@@ -128,7 +129,7 @@ def fold-page [b: record, q: record]: nothing -> any {
   let rs = fold own $b $q
   let turns = fold turns $q $rs | where at <= $f.upto | length
   let cards = ($rs | where id <= $f.upto | length) + 1
-  let html = $s.clips? | default [] | each {|i| $b | fold item $i } | compact | each {|c| clip-text $c | view clip-html ($c.type? | default '') } | str join ""
+  let html = $s.clips? | default [] | each {|i| $b | fold item $i } | compact | each {|c| $c | upsert text (clip-text $c) | types draw } | str join ""
   {upto: $f.upto turns: $turns cards: $cards html: $html}
 }
 
@@ -141,7 +142,7 @@ export def shows [b: record, n: any, --all]: nothing -> record {
     let clips = $stack.clips | each {|i| $b | fold item $i } | compact | each {|c|
       let text = clip-text $c
       # v, the clip's version, which Ask names (n3 #5893); a card has one
-      {id: $c.id label: "" html: ($text | view clip-html ($c.type? | default '')) v: ([($c.versions? | default [] | length) 1] | math max) gist: (gist $text)}
+      {id: $c.id label: "" html: ($c | upsert text $text | types draw) v: ([($c.versions? | default [] | length) 1] | math max) gist: (gist $text)}
     }
     {read: {kind: stack id: $stack.id name: $stack.name} sections: $clips}
   } else if $t != null {

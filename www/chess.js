@@ -1,4 +1,4 @@
-// A chess fence of moves (view.nu chess-game, n3 #5856) holds every position
+// A chess fence of moves (markdown.nu chess-game, n3 #5856) holds every position
 // of its game, drawn by the server, with the last one shown. Back, Forward and
 // a tap on a move in the caption show another: the page only picks which
 // board shows, as the server worked out each position. A move's comment, if
@@ -29,7 +29,7 @@ class ChessMoves extends HTMLElement {
 }
 if (!customElements.get('chess-moves')) customElements.define('chess-moves', ChessMoves);
 
-// A link in a card's text to one of its game's moves (view.nu move-links
+// A link in a card's text to one of its game's moves (markdown.nu move-links
 // marks it with the game and the ply) steps that game to the move and brings
 // its board into view. The game is the one of that index nearest the link:
 // in its own card, as each card's games are numbered from 0. A page that

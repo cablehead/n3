@@ -933,7 +933,7 @@ def lint-pr []: string -> list<string> {
 }
 
 # a link to a move, [7.Bxe4](#7.Bxe4): it names a move of one of the card's
-# games, which the board steps to (view.nu move-links, n3 #6202). The games
+# games, which the board steps to (markdown.nu move-links, n3 #6202). The games
 # are read by a nu of their own, as engine update would shadow the update
 # chess.nu uses.
 def lint-moves []: string -> list<string> {
