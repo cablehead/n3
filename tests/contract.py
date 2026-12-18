@@ -4676,8 +4676,12 @@ def term_focus(b, port):
     assert st()["here"], "Cmd and Enter unfocused the engine's terminal and left its column"
     pg.keyboard.press("ControlOrMeta+Enter")
     until(lambda: st()["focused"], "Cmd and Enter on the engine's terminal, not focused, don't focus it")
-    pg.keyboard.press("Control+Enter")
-    until(lambda: not st()["focused"], "Ctrl and Enter don't unfocus the engine's terminal")
+    # on a Mac, Ctrl and Enter go to the terminal and only Cmd and Enter give the keys back
+    pg.evaluate("Object.defineProperty(navigator, 'platform', {get: () => 'MacIntel'})")
+    pg.keyboard.press("Control+Enter"); pg.wait_for_timeout(500)
+    assert st()["focused"], "on a Mac, Ctrl and Enter unfocused the engine's terminal rather than reaching it"
+    pg.keyboard.press("Meta+Enter")
+    until(lambda: not st()["focused"], "on a Mac, Cmd and Enter don't unfocus the engine's terminal")
     pg.keyboard.press("H")
     until(lambda: st()["thread"] == last and not st()["here"], "H from the engine's terminal doesn't go back to the last thread")
     # a click in it focuses it, and a click outside it unfocuses it

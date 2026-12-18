@@ -107,8 +107,8 @@ document.addEventListener('focusin', (e) => e.target.closest?.('ghostty-term')?.
 // #6918). Focused, its terminal takes every key, Escape too. Unfocused, the
 // board's keys work. A click or a tap in the column focuses it, and once its
 // program ended starts a new one; on the board, so does Enter while it is the
-// column you're on (niri.html). Cmd or Ctrl and Enter focus it from there
-// and unfocus it, and a click outside it unfocuses it.
+// column you're on (niri.html). Cmd and Enter (Ctrl on a host without Cmd)
+// focus it from there and unfocus it, and a click outside it unfocuses it.
 class N3Engine extends HTMLElement {
   connectedCallback() {
     const box = this.querySelector('.engine-term');
@@ -148,7 +148,10 @@ class N3Engine extends HTMLElement {
     this.enter = async () => { if (!term() || term().ended) await open(); term()?.park?.(); };
     this.addEventListener('click', this.enter);
     this.toggle = (e) => {
-      if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
+      // Cmd on a Mac, where Ctrl and Enter go to the terminal's program; Ctrl
+      // where there's no Cmd key
+      const mac = /Mac|iPhone|iPad/.test(navigator.platform);
+      if (e.key !== 'Enter' || !(mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) || e.altKey || e.shiftKey) return;
       const on = this.contains(document.activeElement);
       if (!on && !(this.classList.contains('here') && !e.target.closest?.('input, textarea, select, [contenteditable]'))) return;
       // before the page's own keys, which send Cmd and Enter to a card (cards.js)
