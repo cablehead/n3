@@ -2050,6 +2050,35 @@ def keys_escape(b, port):
     pg.close()
 
 
+def find_mid(b, port):
+    # / opens Find stack in the middle of the board, over a dimmed board, on
+    # a wide window and a narrow one; a press on the dimmed board or Escape
+    # closes it, and Cmd+U still opens at the column's foot (n3 #1668).
+    t = request(port, "a thread to search from")
+    respond(port, t, {"text": "Done.", "status": "done"})
+    pg = page(b, port, f"#col-{t}")
+    st = """(() => { const m = document.getElementById('niri-menu'), s = document.getElementById('niri-scrim'), r = m.getBoundingClientRect();
+      return {open: !m.hidden, mid: m.classList.contains('mid'), slot: !!m.closest('.menu-slot'), scrim: !!s && !s.hidden && getComputedStyle(s).backgroundColor !== 'rgba(0, 0, 0, 0)',
+              typing: document.activeElement === m.querySelector('input'), off: Math.abs(r.left - (innerWidth - r.right)), top: r.top / innerHeight, w: innerWidth}; })()"""
+    shut = lambda: (lambda x: not x["open"] and not x["scrim"])(pg.evaluate(st))
+    for w, h in ((1300, 800), (390, 844)):
+        pg.set_viewport_size({"width": w, "height": h})
+        pg.keyboard.press("/"); rows_in(pg)
+        x = pg.evaluate(st)
+        assert x["w"] == w and x["mid"] and not x["slot"] and x["scrim"] and x["typing"], f"/ didn't open Find stack in the middle over a dimmed board at {w}px: {x}"
+        assert x["off"] <= 2 and x["top"] < 0.4, f"Find stack isn't centred in the top part of the board at {w}px: {x}"
+        pg.mouse.click(4, h // 2)
+        until(shut, f"a press on the dimmed board didn't close Find stack at {w}px")
+        pg.keyboard.press("/"); rows_in(pg)
+        pg.keyboard.press("Escape")
+        until(shut, f"Escape didn't close Find stack at {w}px")
+    pg.set_viewport_size({"width": 1300, "height": 800})
+    pg.keyboard.press("ControlOrMeta+u"); rows_in(pg)
+    x = pg.evaluate(st)
+    assert x["slot"] and not x["mid"] and not x["scrim"], f"Cmd+U didn't open the Actions menu at the column's foot: {x}"
+    pg.close()
+
+
 def menu_server(b, port):
     # The menu's rows are the server's (menu.nu), drawn once: Cmd+U starts
     # the slide at once, a sliver with no rows, and the rows finish it. With
@@ -3176,6 +3205,7 @@ def find_filter(b, port):
     pg = page(b, port, "?f=wombatcontracttag")
     pg.keyboard.press("/"); pg.wait_for_timeout(300); pg.keyboard.type("wombatcontract gamma"); rows_in(pg)
     until(lambda: order("Hidden by the filter", f"#{new} "), f"Find stack didn't list the hidden thread alone: {listed()}")
+    assert pg.evaluate("document.getElementById('niri-menu').classList.contains('mid')"), "/ didn't list the hidden threads in the middle of the board (find.mid)"
     pg.keyboard.press("Enter")
     until(lambda: pg.evaluate("document.querySelector('.niri-col.here')?.dataset.thread") == new, "picking a thread the tag's filter hides didn't open it")
     assert "f=" not in pg.url, f"the page kept the filter that hides the thread: {pg.url}"
@@ -4466,7 +4496,7 @@ def pages_draw(b, port):
 
 CHECKS = {"eval.route": eval_route, "board.draws": board_draws, "pages.draw": pages_draw, "share.target": share_target, "share.screenshots": share_screenshots, "paisho.ink": paisho_ink, "penstar.fastink": penstar_fastink, "penstar.page": penstar_page, "penstar.count": penstar_count, "penstar.read": penstar_read, "penstar.actions": penstar_actions, "penstar.tables": penstar_tables, "penstar.headings": penstar_headings, "penstar.end": penstar_end, "penstar.new": penstar_new, "penstar.listink": penstar_listink, "penstar.covers": penstar_covers, "penstar.live": penstar_live, "iphone.page": iphone_page, "request.ua": request_ua, "iphone.search": iphone_search, "iphone.home.rows": iphone_home_rows, "penstar.covers.docs": penstar_covers_docs, "respond.inflight": respond_inflight, "card.shape": card_shape, "penstar.zoom": penstar_zoom, "penstar.turn": penstar_turn,
           "followup.menu": followup_menu, "footer.here": footer_here, "footer.wide": footer_wide, "menu.room": menu_room, "scroll.rules": scroll_rules, "menu.ghost": menu_ghost, "menu.slide": menu_slide, "clear.note": clear_note, "clear.place": clear_place, "clear.fade": clear_fade, "activity.returns": activity_returns, "keys.stash": keys_stash, "menu.server": menu_server, "tag.filter": tag_filter, "tag.prefix": tag_prefix, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
-          "board.idle": board_idle, "board.quiet": board_quiet, "focus.document": focus_document, "focus.inplace": focus_inplace, "focus.still": focus_still, "stack.diff": stack_diff, "tab.focus": tab_focus, "tabs.glide": tabs_glide, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "keys.tag": keys_tag, "add.menu": add_menu, "doc.card": doc_card, "paste.menu": paste_menu, "box.one": box_one, "keys.head": keys_head, "find.fts": find_fts, "find.filter": find_filter, "find.engine": find_engine, "drafts.column": drafts_column, "recent.undo": recent_undo, "engine.inflight": engine_inflight, "find.gone": find_gone, "find.last20": find_last20, "keys.escape": keys_escape, "board.name": board_name, "drop.clip": drop_clip, "stack.ids": stack_ids, "bookmark": bookmark, "numbers.made": numbers_made, "rename.doc": rename_doc, "menu.scroll": menu_scroll, "menu.hover": menu_hover, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "column.kept": column_kept, "clip.far": clip_far, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "edit.vim": edit_vim, "thread.tab": thread_tab,
+          "board.idle": board_idle, "board.quiet": board_quiet, "focus.document": focus_document, "focus.inplace": focus_inplace, "focus.still": focus_still, "stack.diff": stack_diff, "tab.focus": tab_focus, "tabs.glide": tabs_glide, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "keys.tag": keys_tag, "add.menu": add_menu, "doc.card": doc_card, "paste.menu": paste_menu, "box.one": box_one, "keys.head": keys_head, "find.fts": find_fts, "find.filter": find_filter, "find.engine": find_engine, "drafts.column": drafts_column, "recent.undo": recent_undo, "engine.inflight": engine_inflight, "find.gone": find_gone, "find.last20": find_last20, "keys.escape": keys_escape, "find.mid": find_mid, "board.name": board_name, "drop.clip": drop_clip, "stack.ids": stack_ids, "bookmark": bookmark, "numbers.made": numbers_made, "rename.doc": rename_doc, "menu.scroll": menu_scroll, "menu.hover": menu_hover, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "column.kept": column_kept, "clip.far": clip_far, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "edit.vim": edit_vim, "thread.tab": thread_tab,
           "doc.title": doc_title, "doc.projected": doc_projected, "live.column": live_column, "live.move": live_move, "row.still": row_still, "view.gap": view_gap, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "clip.still": clip_still, "clip.retype": clip_retype, "clip.types": clip_types, "design.draws": design_draws, "chart.palette": chart_palette, "board.window": board_window, "board.slide": board_slide, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "chess.board": chess_board, "chess.moves": chess_moves, "chess.phone": chess_phone, "chess.notes": chess_notes, "treemap.zoom": treemap_zoom, "treemap.links": treemap_links, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "card.html": card_html, "table.typed": table_typed, "start.kept": start_kept, "start.stopped": start_stopped, "start.log": start_log, "setup.fetch": setup_fetch, "real.store": real_store, "real.apart": real_apart}
 
 

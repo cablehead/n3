@@ -105,6 +105,10 @@
   #niri-foot { anchor-name: --foot; }
   #filter-add { anchor-name: --chip; }
   #niri-foot > #niri-menu.from-chip { position-anchor: --chip; top: anchor(bottom); bottom: auto; left: anchor(left); right: auto; width: min(28rem, calc(100vw - 2 * var(--size-1))); max-height: 70dvh; border-radius: 0 0 8px 8px; }
+  /* / opens Find stack in the middle of the board, over all the columns, as
+     ? opens the keys (n3 #1668), on a dimmed board that a click closes. */
+  #niri-foot > #niri-menu.mid { z-index: 51; top: 20dvh; bottom: auto; left: 50%; right: auto; transform: translateX(-50%); width: min(36rem, calc(100vw - 2 * var(--size-1))); max-height: 60dvh; border-radius: 8px; }
+  #niri-scrim { position: fixed; inset: 0; z-index: 50; background: rgb(0 0 0 / 0.35); }
   #niri-foot > #niri-menu.opening { max-height: 0.75rem; }
   #niri-menu .send-chips:not(:empty) { padding: 12px var(--mi) 0; }
   /* The typing line stays at the top while the rows scroll under it. */
@@ -593,6 +597,12 @@
     // type is a note: alone, the first row sends it; on a choice, it goes
     // with the choice. With no ask, it searches the rows.
     const menuEl = document.getElementById('niri-menu');
+    // The dimmed board behind the middle menu: a press on it closes the menu
+    // and gives the focus back to where it was before.
+    const scrimEl = Object.assign(document.createElement('div'), {id: 'niri-scrim', hidden: true});
+    document.body.append(scrimEl);
+    let before = null;
+    scrimEl.addEventListener('mousedown', (e) => { e.preventDefault(); close(); });
     let slides = 0;
     // After a Clear, the footer says what left the row, with Undo to bring
     // it back, beside Actions, until the next Clear or for five seconds (n3
@@ -763,6 +773,7 @@
       if (menuEl.hidden) return;
       const c = slotCol(); if (c) held = menuEl.scrollTop + room(c);
       menuEl.hidden = true; menuEl.classList.remove('from-chip');
+      const wasMid = menuEl.classList.contains('mid'); menuEl.classList.remove('mid'); scrimEl.hidden = true;
       // The menu stays drawn while it slides away, and its box kept the
       // focus till then, so a key pressed then, such as T just after
       // Escape, was typed into the closed menu instead of opening its list
@@ -772,6 +783,8 @@
       if (!mode) draftSet(menuFor, t.trim() ? t : '');
       mode = ''; entered = false; clearTimeout(slowT); menuEl.classList.remove('opening', 'slow');
       holdDraft();
+      if (wasMid && before?.isConnected && before !== document.body) before.focus({preventScroll: true});
+      before = null;
     };
     // A row that opens one of the menu's modes, such as Rename… or Sleep…,
     // takes the box for its own words, so what you typed waits as the draft,
@@ -787,11 +800,13 @@
     };
     // The menu opens in the slot at the foot of the column you're on, or
     // over the footer when there is none, or under the filter chip that
-    // opened it (n3 #4603).
-    const seat = (chip) => {
-      const to = (!chip && colOf(here)?.querySelector(':scope > .menu-slot')) || footEl;
+    // opened it (n3 #4603), or, for / , in the middle of the board (n3 #1668).
+    const seat = (chip, mid) => {
+      const to = (!chip && !mid && colOf(here)?.querySelector(':scope > .menu-slot')) || footEl;
       if (menuEl.parentElement !== to) to.append(menuEl);
       menuEl.classList.toggle('from-chip', !!chip);
+      menuEl.classList.toggle('mid', !!mid);
+      scrimEl.hidden = !mid;
     };
     // A redraw that takes out the column the open menu is in, as a Clear
     // does, takes the menu with it, so it comes back at once in the column
@@ -808,7 +823,9 @@
       if (within) return build(true);
       // It starts to slide up at once, a sliver, and its rows finish the
       // slide; a sliver still waiting for them after half a second flashes.
-      seat(chip); rowsEl().replaceChildren(); menuEl.querySelector('#menu-head').hidden = true;
+      const mid = m === 'find' && !chip;
+      if (mid) before = document.activeElement;
+      seat(chip, mid); rowsEl().replaceChildren(); menuEl.querySelector('#menu-head').hidden = true;
       menuEl.classList.add('opening'); clearTimeout(slowT); slowT = setTimeout(() => menuEl.classList.add('slow'), 500);
       menuEl.hidden = false; menuFor = here; if (!m) draftSet(here, '');
       build(true); const c = slotCol(); if (c) { held = Math.min(menuEl.scrollHeight, cap(c)); hold(); }
