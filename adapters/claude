@@ -1,202 +1,118 @@
-#!/usr/bin/env python3
-"""Pipeline adapter for the claude CLI (see adapters/README.md)."""
-import collections
-import json
-import os
-import signal
-import subprocess
-import sys
-import threading
+#!/usr/bin/env nu
+# Pipeline adapter for the claude CLI (see adapters/README.md).
 
+def tool-detail [inp: any]: nothing -> string {
+  if ($inp | describe | str starts-with record) {
+    for key in [description command file_path] {
+      let val = $inp | get -o $key
+      if $val != null and ($val | into string | is-not-empty) {
+        return ($val | into string)
+      }
+    }
+    if ($inp | is-empty) { "" } else { $inp | to json -r }
+  } else {
+    $inp | into string
+  }
+}
 
-def emit(obj):
-    sys.stdout.write(json.dumps(obj) + "\n")
-    sys.stdout.flush()
+def replay-content [msg: any]: nothing -> string {
+  if not ($msg | describe | str starts-with record) { return "" }
+  let c = $msg | get -o content | default ""
+  let kind = $c | describe
+  if $kind == string {
+    $c
+  } else if ($kind | str starts-with list) or ($kind | str starts-with table) {
+    $c | where {|b| ($b | describe | str starts-with record) and ($b.type? | default "") == "text" } | each {|b| $b.text? | default "" | into string } | str join "\n"
+  } else {
+    ""
+  }
+}
 
+def take-pending [content: string]: nothing -> any {
+  let exact = stor open | query db "select * from pending where prompt = ? order by seq limit 1" -p [$content]
+  let picked = if ($exact | is-not-empty) {
+    $exact | first
+  } else {
+    let line1 = $content | lines | get -o 0 | default ""
+    let parsed = try { $line1 | from json } catch { null }
+    let frame = if ($parsed | describe | str starts-with record) { $parsed.frame? | default "" | into string } else { "" }
+    let by_frame = if $frame != "" {
+      stor open | query db "select * from pending where frame = ? order by seq limit 1" -p [$frame]
+    } else { [] }
+    if ($by_frame | is-not-empty) {
+      $by_frame | first
+    } else {
+      let fifo = stor open | query db "select * from pending order by seq limit 1"
+      if ($fifo | is-not-empty) { $fifo | first } else { null }
+    }
+  }
+  if $picked != null {
+    stor open | query db "delete from pending where seq = ?" -p [$picked.seq] | ignore
+  }
+  $picked
+}
 
-def terminate_child(proc):
-    if proc.poll() is not None:
-        return
-    try:
-        proc.terminate()
-    except OSError:
-        return
-    try:
-        proc.wait(timeout=2)
-    except subprocess.TimeoutExpired:
-        try:
-            proc.kill()
-            proc.wait(timeout=2)
-        except OSError:
-            pass
+def --wrapped main [...flags: string] {
+  let claude = $env.N3_CLAUDE? | default "claude"
+  stor create -t pending -c {seq: int, prompt: str, frame: str, type: str, id: str, re: str, text: str} | ignore
 
-
-def tool_detail(inp):
-    if isinstance(inp, dict):
-        for key in ("description", "command", "file_path"):
-            val = inp.get(key)
-            if val is not None and str(val):
-                return str(val)
-        return json.dumps(inp, separators=(",", ":")) if inp else ""
-    return str(inp)
-
-
-def replay_content(msg):
-    c = (msg or {}).get("content", "")
-    if isinstance(c, str):
-        return c
-    if isinstance(c, list):
-        return "\n".join(
-            b.get("text", "")
-            for b in c
-            if isinstance(b, dict) and b.get("type") == "text"
-        )
-    return ""
-
-
-def main():
-    cmd = [
-        os.environ.get("N3_CLAUDE", "claude"),
-        "--print",
-        "--input-format", "stream-json",
-        "--output-format", "stream-json",
-        "--verbose",
-        "--replay-user-messages",
-        *sys.argv[1:],
-    ]
-    proc = subprocess.Popen(
-        cmd,
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        text=True,
-        bufsize=1,
-    )
-
-    def on_signal(signum, _frame):
-        sys.exit(128 + signum)
-
-    signal.signal(signal.SIGTERM, on_signal)
-    signal.signal(signal.SIGINT, on_signal)
-
-    pending = collections.deque()
-    lock = threading.Lock()
-
-    def feed_stdin():
-        try:
-            for raw in sys.stdin:
-                line = raw.strip()
-                if not line:
-                    continue
-                try:
-                    ev = json.loads(line)
-                except ValueError:
-                    continue
-                if not isinstance(ev, dict) or ev.get("kind") != "event":
-                    continue
-                prompt = ev.get("prompt")
-                if prompt is None:
-                    prompt = ev.get("text", "")
-                meta = {
-                    "frame": str(ev.get("frame") or ""),
-                    "type": str(ev.get("type") or "request"),
-                    "id": str(ev.get("id") or ""),
-                    "re": str(ev.get("re") or ""),
-                    "text": str(ev.get("text") or ""),
-                }
-                with lock:
-                    pending.append((prompt, meta))
-                msg = {"type": "user", "message": {"role": "user", "content": prompt}}
-                try:
-                    proc.stdin.write(json.dumps(msg) + "\n")
-                    proc.stdin.flush()
-                except BrokenPipeError:
-                    break
-        finally:
-            try:
-                proc.stdin.close()
-            except OSError:
-                pass
-
-    reader = threading.Thread(target=feed_stdin, daemon=True)
-    reader.start()
-
-    try:
-        for raw in proc.stdout:
-            try:
-                d = json.loads(raw)
-            except ValueError:
-                sys.stdout.write(raw)
-                sys.stdout.flush()
-                continue
-            if not isinstance(d, dict):
-                sys.stdout.write(raw)
-                sys.stdout.flush()
-                continue
-
-            dtype = d.get("type", "")
-            if dtype == "user" and d.get("isReplay"):
-                content = replay_content(d.get("message"))
-                meta = None
-                with lock:
-                    for i, (p, m) in enumerate(pending):
-                        if p == content:
-                            meta = m
-                            del pending[i]
-                            break
-                    if meta is None and content:
-                        try:
-                            first = json.loads(content.splitlines()[0])
-                        except ValueError:
-                            first = None
-                        if isinstance(first, dict) and first.get("frame"):
-                            frame = str(first["frame"])
-                            for i, (_, m) in enumerate(pending):
-                                if m["frame"] == frame:
-                                    meta = m
-                                    del pending[i]
-                                    break
-                    if meta is None and pending:
-                        _, meta = pending.popleft()
-                if meta and meta.get("frame"):
-                    emit({"kind": "taken", **meta})
-
-            elif dtype == "assistant":
-                blocks = (d.get("message") or {}).get("content") or []
-                if isinstance(blocks, list):
-                    for block in blocks:
-                        if not isinstance(block, dict):
-                            continue
-                        btype = block.get("type")
-                        if btype == "text":
-                            text = str(block.get("text") or "").strip()
-                            if text:
-                                emit({"kind": "text", "text": text})
-                        elif btype == "tool_use":
-                            emit({
-                                "kind": "tool",
-                                "name": str(block.get("name") or ""),
-                                "detail": tool_detail(block.get("input") or {}),
-                            })
-
-            elif dtype == "system" and d.get("subtype") == "compact_boundary":
-                cm = d.get("compact_metadata") or {}
-                out = {"kind": "compact"}
-                if cm.get("pre_tokens") is not None:
-                    out["before"] = cm["pre_tokens"]
-                if cm.get("post_tokens") is not None:
-                    out["after"] = cm["post_tokens"]
-                emit(out)
-
-            elif dtype == "result":
-                sub = str(d.get("subtype") or "success")
-                emit({"kind": "done", "ok": sub == "success", "reason": sub})
-
-        return proc.wait()
-    except BrokenPipeError:
-        return 0
-    finally:
-        terminate_child(proc)
-
-
-if __name__ == "__main__":
-    sys.exit(main())
+  ^cat | lines | enumerate | each {|e|
+    let line = $e.item | str trim
+    let ev = if ($line | is-empty) { null } else { try { $line | from json } catch { null } }
+    if ($ev | describe | str starts-with record) and ($ev.kind? | default "") == "event" {
+      let prompt = $ev.prompt? | default ($ev.text? | default "") | into string
+      stor insert -t pending -d {
+        seq: $e.index
+        prompt: $prompt
+        frame: ($ev.frame? | default "" | into string)
+        type: ($ev.type? | default "request" | into string)
+        id: ($ev.id? | default "" | into string)
+        re: ($ev.re? | default "" | into string)
+        text: ($ev.text? | default "" | into string)
+      } | ignore
+      {type: "user", message: {role: "user", content: $prompt}} | to json -r
+    } else { null }
+  } | compact | to text
+  | ^$claude --print --input-format stream-json --output-format stream-json --verbose --replay-user-messages ...$flags
+  | lines | each {|raw|
+    let d = try { $raw | from json } catch { null }
+    if not ($d | describe | str starts-with record) {
+      print $raw
+    } else {
+      let dtype = $d.type? | default ""
+      if $dtype == "user" and ($d.isReplay? | default false) {
+        let content = replay-content ($d.message? | default {})
+        let meta = take-pending $content
+        if $meta != null and ($meta.frame | is-not-empty) {
+          print ({kind: "taken", frame: $meta.frame, type: $meta.type, id: $meta.id, re: $meta.re, text: $meta.text} | to json -r)
+        }
+      } else if $dtype == "assistant" {
+        let blocks = $d.message?.content? | default []
+        let bkind = $blocks | describe
+        if ($bkind | str starts-with list) or ($bkind | str starts-with table) {
+          for block in $blocks {
+            if not ($block | describe | str starts-with record) { continue }
+            let btype = $block.type? | default ""
+            if $btype == "text" {
+              let text = $block.text? | default "" | into string | str trim
+              if ($text | is-not-empty) {
+                print ({kind: "text", text: $text} | to json -r)
+              }
+            } else if $btype == "tool_use" {
+              print ({kind: "tool", name: ($block.name? | default "" | into string), detail: (tool-detail ($block.input? | default {}))} | to json -r)
+            }
+          }
+        }
+      } else if $dtype == "system" and ($d.subtype? | default "") == "compact_boundary" {
+        let cm = $d.compact_metadata? | default {}
+        let out = {kind: "compact"}
+        let out = if ($cm.pre_tokens? != null) { $out | insert before $cm.pre_tokens } else { $out }
+        let out = if ($cm.post_tokens? != null) { $out | insert after $cm.post_tokens } else { $out }
+        print ($out | to json -r)
+      } else if $dtype == "result" {
+        let sub = $d.subtype? | default "success" | into string
+        print ({kind: "done", ok: ($sub == "success"), reason: $sub} | to json -r)
+      }
+    }
+  } | ignore
+}

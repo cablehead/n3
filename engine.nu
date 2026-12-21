@@ -550,43 +550,37 @@ def cursor-file [s: record]: nothing -> string { $s.local | path join $"cursor-(
 # With no cursor yet, start from the newest event, so only what comes next
 # counts.
 def first-cursor [s: record]: nothing -> string {
-  ^curl -s --max-time 5 --unix-socket ($s.store | path join sock) "http://localhost/?last=1" | from json | get id
+  try { ^curl -s --max-time 5 --unix-socket ($s.store | path join sock) "http://localhost/?last=1" | from json | get id } catch { "" }
 }
 
-# The board's requests, follow-ups and answers after the cursor, a frame of
-# JSON a line, as they come. The stream ends when the board restarts (engine
-# reload), so it follows it again from the last one it passed on.
-def follow-events [sock: string, cursor: string, --once] {
-  ^python3 -I -u -c '
-import json, os, select, subprocess, sys, time
-sock, cursor, once = sys.argv[1], sys.argv[2], sys.argv[3] == "once"
-# it ends with the nu that started it, which a kill of that nu alone would
-# otherwise leave it outliving, following the board for no one
-parent = os.getppid()
-def lines(p):
-    while True:
-        if os.getppid() != parent: p.kill(); sys.exit(0)
-        if not select.select([p.stdout], [], [], 1)[0]: continue
-        line = p.stdout.readline()
-        if not line: return
-        yield line
-while True:
-    p = subprocess.Popen(["curl", "-sN", "--unix-socket", sock, f"http://localhost/?follow=true&after={cursor}"], stdout=subprocess.PIPE)
-    for line in lines(p):
-        try: f = json.loads(line)
-        except Exception: continue
-        if f.get("topic") in ("n3.request", "n3.answer"):
-            cursor = f["id"]
-            print(json.dumps(f), flush=True)
-            if once: p.kill(); sys.exit(0)
-    time.sleep(1)
-' $sock $cursor (if $once { "once" } else { "all" })
+# The board's requests, follow-ups and answers after the cursor, as they come.
+# Each curl runs with a short timeout so a killed nu leaves no stray follower,
+# and the loop reconnects after a timeout or board restart (engine reload).
+def follow-events [sock: string, cursor: string, on_event?: closure] {
+  mut cur = $cursor
+  loop {
+    let t0 = date now
+    mut found = null
+    let url = if $cur == "" { "http://localhost/?follow=true" } else { $"http://localhost/?follow=true&after=($cur)" }
+    try {
+      for l in (^curl -sN --max-time 3 --unix-socket $sock $url | lines) {
+        let f = try { $l | from json } catch { continue }
+        if ($f.topic? | default "") in ["n3.request" "n3.answer"] {
+          $cur = ($f.id | into string)
+          if $on_event == null { $found = $f; break }
+          do $on_event $f
+        }
+      }
+    } catch { null }
+    if $found != null { return $found }
+    if ((date now) - $t0) < 1sec { sleep 1sec }
+  }
 }
 
 def next-event [s: record]: nothing -> record {
   let file = cursor-file $s
   let cursor = if ($file | path exists) { open --raw $file | str trim } else { first-cursor $s }
-  follow-events --once ($s.store | path join sock) $cursor | from json
+  follow-events ($s.store | path join sock) $cursor
 }
 
 export def wait [] {
@@ -633,8 +627,7 @@ export def feed [] {
   let sock = $s.store | path join sock
   if not ($file | path exists) { first-cursor $s | save -f $file }
   let cursor = open --raw $file | str trim
-  follow-events $sock $cursor | lines | each {|l|
-    let ev = $l | from json
+  follow-events $sock $cursor {|ev|
     let item = event-item $s $ev | merge {frame: $ev.id}
     let prompt = if (task-of $item) == null { $item | to json -r } else { $"($item | to json -r)\n\n(thread (task-of $item))" }
     let text = $item.text? | default ($item.answer? | default "") | into string
@@ -647,7 +640,7 @@ export def feed [] {
       text: $text
       prompt: $prompt
     } | to json -r)
-  } | ignore
+  }
 }
 
 # Draws an adapter's neutral JSON lines in the engine's terminal: each event
