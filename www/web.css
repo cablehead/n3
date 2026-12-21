@@ -197,7 +197,10 @@ html.fold {
 .niri-col .card > .choices > .choice { display: list-item; list-style: disc inside; border: 0; background: none; box-shadow: none; padding: 0; pointer-events: none; }
 /* --foot is the room under a column's cards, which the Actions menu reaches
    over as it opens (templates/niri.html). */
-.niri-col, .engine-col { --foot: var(--size-2); z-index: 1; overflow-y: auto; min-height: 0; margin: 0 0 var(--size--1); padding: var(--size--1) var(--size--1) var(--foot); border-radius: 0 0 8px 8px; background: var(--neutral-2); }
+.niri-col, .engine-col, .welcome-col { --foot: var(--size-2); z-index: 1; overflow-y: auto; min-height: 0; margin: 0 0 var(--size--1); padding: var(--size--1) var(--size--1) var(--foot); border-radius: 0 0 8px 8px; background: var(--neutral-2); }
+.welcome-col > .card { border: var(--border-width-1) solid var(--neutral-4); border-radius: 6px; }
+.welcome-col table { display: table; width: 100%; }
+.welcome-col td:first-child { white-space: nowrap; }
 /* A column is narrow, so its replies and follow-ups run its full width (n2
    #12209). */
 .niri-col .card:is(.response, .request.followup) { margin-left: 0; }

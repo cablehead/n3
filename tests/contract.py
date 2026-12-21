@@ -5537,7 +5537,31 @@ def fold_penstar(b, port):
     ctx.close()
 
 
+def board_welcome(b, port):
+    # a brand-new board with no threads or documents draws its starter welcome
+    # card; the first request replaces it, and clearing that thread leaves
+    # No open threads. (n3 #7529)
+    store, log = os.path.join(WORK, "welcome"), os.path.join(WORK, "welcome.log")
+    shutil.rmtree(store, ignore_errors=True)
+    p = start(store, log); k = p.port
+    try:
+        until(lambda: 'id="welcome"' in http(k, "/"), "a brand-new board didn't draw the welcome card")
+        body = http(k, "/")
+        assert "Start a thread" in body and "No open threads." not in body, "the welcome card is missing or still says No open threads."
+        t = request(k, "first thread on a new board")
+        until(lambda: f'id="nc-{t}"' in http(k, "/"), "the first thread didn't replace the welcome card")
+        assert 'id="welcome"' not in http(k, "/"), "the welcome card stayed after the first thread arrived"
+        http(k, f"/clear/{t}", {})
+        until(lambda: "No open threads." in http(k, "/"), "clearing the only thread didn't show No open threads.")
+        assert 'id="welcome"' not in http(k, "/"), "the welcome card came back after clearing a thread"
+        design = http(k, "/design/welcome")
+        assert 'id="welcome"' in design and "No open threads." in design, "/design/welcome didn't draw both states"
+    finally:
+        p.terminate(); p.wait()
+
+
 CHECKS["fold.route"] = fold_route
+CHECKS["board.welcome"] = board_welcome
 CHECKS["fold.draw"] = fold_draw
 CHECKS["fold.edit"] = fold_edit
 CHECKS["fold.menu"] = fold_menu

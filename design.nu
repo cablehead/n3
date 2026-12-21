@@ -218,6 +218,7 @@ export const CATALOG = [
   {slug: "settings" title: "settings" desc: "settings: one card per section, each setting named on the left with its control on the right, two cards to a row when there's room."}
   {slug: "terminal" title: "terminal" desc: "the drop-down terminal, yours for your own commands: Ctrl and the backquote slide it over the top of the board, and away. It runs while it's away, and every page shows the same one."}
   {slug: "engine-terminal" title: "engine's terminal" desc: "the terminal the engine runs in, apart from your drop-down: the board's last column, at the right end of the row beside the threads, shows it live. It is selected or focused: focused, it takes every key, to answer what the engine's harness asks; selected, the board's keys work, and D doubles its width. L from the last thread selects it, and Enter or a click focuses it. It runs while nothing shows it, and every page shows the same one, at the size of the page that showed it last. On the iPhone, Engine at the top of every page opens it as a page of its own, where a tap types into it."}
+  {slug: "welcome" title: "welcome" desc: "a brand-new board with no threads or documents yet: a starter card naming Actions and the main keys sits beside the engine's terminal until the first thread arrives; once threads exist and none match the filter, the board says No open threads."}
 ]
 
 # A made-up board for the actions' stories: a finished thread, its title
@@ -1041,6 +1042,14 @@ export def stories [slug: string]: nothing -> list {
         (req "Which projects key messages by name?" 20 --page $"/stacks/($b + 2)/")
         (req "can you see this crazy flickering?" 8)
       ] }}
+    ]
+    "welcome" => [
+      {label: "a brand-new board, beside the engine's terminal" frames: {|b| [] } tail: (engine-sample)}
+      {label: "once threads exist, none open under the filter" focus: {|b| "-cleared,-stashed"} frames: {|b| [
+        (req "Set up the board." 20)
+        (resp ($b + 1) "Ready." 18)
+        {topic: "n3.tag" meta: {target: $"($b + 1)" tag: cleared on: true}}
+      ] } tail: (engine-sample)}
     ]
     _ => []
   }
