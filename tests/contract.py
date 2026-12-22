@@ -3363,7 +3363,7 @@ def acts_iphone(b, port):
     pg.goto(f"http://127.0.0.1:{port}/{s}")
     sheet(f"#c-{x} .acts-act")
     # the sheet fills after it opens, so its rows are waited for whole
-    until(lambda: rows() == ["Edit", "Fork", "Move to…", "Add to…", "Bookmark", "Drop clip", "Cancel"], f"a clip's sheet: {rows()}")
+    until(lambda: rows() == ["Edit", "Fork", "Move to…", "Add to…", "Bookmark", "Render…", "Drop clip", "Cancel"], f"a clip's sheet: {rows()}")
     tap("Edit")
     until(lambda: pg.evaluate(f"(() => {{ const f = document.querySelector('#c-{x} form'); return !!f && !f.hidden && document.activeElement === f.querySelector('textarea'); }})()"), "Edit didn't open the clip's editor, ready for words")
     assert pg.query_selector(f"#c-{x} .ver-step") is not None, "the iPhone's clip has no arrows for its versions"
