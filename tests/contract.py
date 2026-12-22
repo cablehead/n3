@@ -5034,10 +5034,11 @@ def engine_pipeline(b, port):
         r = subprocess.run([nu, "--no-config-file", "-c", "use engine.nu; engine show"], cwd=N3, env=env, input="\n".join(lines) + "\n", capture_output=True, text=True, timeout=60)
         assert "A reply." in r.stdout and "· Read /a/file" in r.stdout and "40652 tokens to 13536" in r.stdout and "plain note" in r.stdout, f"engine show didn't draw the reply, tool, summary and plain line: {r.stdout!r} {r.stderr[-300:]!r}"
         assert at() == before, "engine show moved the cursor without done"
+        r = subprocess.run([nu, "--no-config-file", "-c", "use engine.nu; engine show"], cwd=N3, env=env, input="\n".join(lines + [json.dumps({"kind": "done", "ok": False, "reason": "error_max_turns"})]) + "\n", capture_output=True, text=True, timeout=60)
+        assert "the turn ended: error_max_turns" in r.stdout, f"engine show didn't draw a failed done line: {r.stdout!r}"
+        assert at() == before, f"engine show moved the cursor on done with ok false: {at()} vs {before}"
         r = subprocess.run([nu, "--no-config-file", "-c", "use engine.nu; engine show"], cwd=N3, env=env, input="\n".join(lines + [json.dumps({"kind": "done", "ok": True, "reason": "success"})]) + "\n", capture_output=True, text=True, timeout=60)
         assert at() == "zzzzzzzzzzzzzzzzzzzzzzzzz", f"engine show didn't move the cursor past the event its turn took in: {at()}"
-        r = subprocess.run([nu, "--no-config-file", "-c", "use engine.nu; engine show"], cwd=N3, env=env, input=json.dumps({"kind": "done", "ok": False, "reason": "error_max_turns"}) + "\n", capture_output=True, text=True, timeout=60)
-        assert "the turn ended: error_max_turns" in r.stdout, f"engine show didn't draw a failed done line: {r.stdout!r}"
 
         # adapters/claude translates neutral events <-> claude stream-json
         fake_claude = os.path.join(local, "fake-claude")
@@ -5120,6 +5121,183 @@ def engine_pipeline(b, port):
 
 
 CHECKS["engine.pipeline"] = engine_pipeline
+
+
+def engine_wait(b, port):
+    # engine wait follows the board's events from the cursor, prints the next
+    # event JSON and its thread, and moves the cursor past it.
+    local = f"/tmp/n3w-{os.getpid()}-{port}"
+    shutil.rmtree(local, ignore_errors=True); os.makedirs(local)
+    env = {**os.environ, "N3_PORT": str(port), "N3_URL": f"http://127.0.0.1:{port}", "N3_STORE": STORES[port], "N3_LOCAL": local, "N3_TLS": ""}
+    cursor = os.path.join(local, f"cursor-{port}")
+    nu = shutil.which("nu") or "nu"
+    sock = os.path.join(STORES[port], "sock")
+    try:
+        r0 = subprocess.run(["curl", "-s", "--unix-socket", sock, "http://localhost/?last=1"], capture_output=True, text=True, timeout=10)
+        c0 = json.loads(r0.stdout)["id"]
+        open(cursor, "w").write(c0)
+        msg1 = f"engine wait queued event {time.time()}"
+        t1 = request(port, msg1)
+        r = subprocess.run([nu, "--no-config-file", "-c", "use engine.nu; engine wait"], cwd=N3, env=env, capture_output=True, text=True, timeout=30)
+        assert r.returncode == 0, f"engine wait failed: {r.stderr[-300:]!r}"
+        first = json.loads(r.stdout.splitlines()[0])
+        assert first["type"] == "request" and first["id"] == str(t1) and first["text"] == msg1, f"engine wait returned wrong item: {first!r}"
+        assert f"THREAD #{t1}" in r.stdout, f"engine wait omitted thread printout: {r.stdout[-300:]!r}"
+        c1 = open(cursor).read().strip()
+        assert c1 > c0, f"engine wait didn't move cursor: {c1!r} vs {c0!r}"
+        # also wait for a request that arrives after engine wait starts
+        msg2 = f"engine wait live event {time.time()}"
+        made = []
+        def send_later():
+            time.sleep(0.4)
+            made.append(request(port, msg2))
+        th = threading.Thread(target=send_later, daemon=True); th.start()
+        r2 = subprocess.run([nu, "--no-config-file", "-c", "use engine.nu; engine wait"], cwd=N3, env=env, capture_output=True, text=True, timeout=30)
+        th.join(timeout=10)
+        assert r2.returncode == 0, f"engine wait (live) failed: {r2.stderr[-300:]!r}"
+        second = json.loads(r2.stdout.splitlines()[0])
+        assert made and second["id"] == str(made[0]) and second["text"] == msg2, f"engine wait (live) returned wrong item: {second!r}"
+        c2 = open(cursor).read().strip()
+        assert c2 > c1, f"engine wait (live) didn't advance cursor: {c2!r} vs {c1!r}"
+    finally:
+        shutil.rmtree(local, ignore_errors=True)
+
+
+CHECKS["engine.wait"] = engine_wait
+
+
+def agy_quota(b, port):
+    # adapters/agy quota recovery: fail over to fallback model when primary
+    # hits quota, replay interrupted event, return to primary after reset,
+    # post snooze card and sleep until reset when both buckets are exhausted,
+    # and exit cleanly on non-quota errors.
+    import datetime, math
+    local = f"/tmp/n3q-{os.getpid()}-{port}"
+    shutil.rmtree(local, ignore_errors=True); os.makedirs(local)
+    state_path = os.path.join(local, "state.json")
+    fake_agy = os.path.join(local, "fake-agy")
+    iso = lambda ts: datetime.datetime.fromtimestamp(ts, tz=datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    with open(fake_agy, "w") as f:
+        f.write(
+            f"#!{sys.executable}\n"
+            "import datetime, json, os, sys, time\n"
+            "state_path = os.environ['FAKE_AGY_STATE']\n"
+            "def load(): return json.load(open(state_path))\n"
+            "def fmt(ts): return datetime.datetime.fromtimestamp(ts, tz=datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')\n"
+            "if len(sys.argv) >= 2 and sys.argv[1] == 'usage':\n"
+            "    st = load(); now = time.time()\n"
+            "    g_rem = 1.0 if (st['g_reset'] and now >= st['g_reset']) else st['g_rem']\n"
+            "    c_rem = 1.0 if (st['c_reset'] and now >= st['c_reset']) else st['c_rem']\n"
+            "    g_b = {'id': 'gemini-5h', 'name': 'Five Hour Limit Remaining', 'window': '5h', 'remaining_fraction': g_rem}\n"
+            "    if st['g_reset']: g_b['reset_time'] = fmt(st['g_reset'])\n"
+            "    c_b = {'id': '3p-5h', 'name': 'Five Hour Limit Remaining', 'window': '5h', 'remaining_fraction': c_rem}\n"
+            "    if st['c_reset']: c_b['reset_time'] = fmt(st['c_reset'])\n"
+            "    print(json.dumps({'command': {'name': 'usage', 'data': {'groups': [{'name': 'Gemini Models', 'buckets': [g_b]}, {'name': 'Claude and GPT models', 'buckets': [c_b]}]}}}), flush=True)\n"
+            "    sys.exit(0)\n"
+            "assert '--fallback-model' not in sys.argv, f'fallback flag leaked: {sys.argv}'\n"
+            "if os.environ.get('FAKE_AGY_BAD'):\n"
+            "    sys.stderr.write('unknown option --bogus\\n'); sys.stderr.flush(); sys.exit(2)\n"
+            "model = 'primary'\n"
+            "for i, a in enumerate(sys.argv):\n"
+            "    if a == '--model' and i + 1 < len(sys.argv): model = sys.argv[i + 1]\n"
+            "idx = 0\n"
+            "for raw in sys.stdin:\n"
+            "    d = json.loads(raw)\n"
+            "    content = d['message']['content']\n"
+            "    print(json.dumps({'event': 'step_update', 'step_update': {'step_index': idx, 'state': 'DONE', 'step_type': 'user_input'}}), flush=True); idx += 1\n"
+            "    st = load(); now = time.time()\n"
+            "    is_3p = 'claude' in model or 'gpt' in model\n"
+            "    rem = (1.0 if (st['c_reset'] and now >= st['c_reset']) else st['c_rem']) if is_3p else (1.0 if (st['g_reset'] and now >= st['g_reset']) else st['g_rem'])\n"
+            "    if rem <= 0:\n"
+            "        print(json.dumps({'event': 'result', 'result': {'status': 'ERROR', 'error': 'HTTP 429 RESOURCE_EXHAUSTED: Individual quota reached'}}), flush=True)\n"
+            "        sys.exit(1)\n"
+            "    if is_3p and st.get('wait_for_g_reset') and st['g_reset']:\n"
+            "        wait = st['g_reset'] - time.time() + 0.15\n"
+            "        if wait > 0: time.sleep(wait)\n"
+            "    print(json.dumps({'event': 'step_update', 'step_update': {'step_index': idx, 'state': 'DONE', 'step_type': 'agent_response', 'text_delta': f'{model}:{content}'}}), flush=True); idx += 1\n"
+            "    print(json.dumps({'event': 'result', 'result': {'status': 'SUCCESS'}}), flush=True)\n"
+        )
+    os.chmod(fake_agy, 0o755)
+    env = {
+        **os.environ,
+        "N3_PORT": str(port),
+        "N3_URL": f"http://127.0.0.1:{port}",
+        "N3_TLS": "",
+        "N3_AGY": fake_agy,
+        "N3_AGY_RESET_BUFFER": "0",
+        "FAKE_AGY_STATE": state_path,
+    }
+    try:
+        # 1. Failover to fallback model, replay interrupted event, then return to primary after reset
+        g_reset = math.ceil(time.time()) + 1
+        json.dump({"g_rem": 0.0, "g_reset": g_reset, "c_rem": 1.0, "c_reset": 0, "wait_for_g_reset": True}, open(state_path, "w"))
+        p = subprocess.Popen(
+            [os.path.join(N3, "adapters", "agy"), "--fallback-model", "claude-sonnet-5-5-high"],
+            cwd=N3, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1,
+        )
+        ev1 = {"kind": "event", "frame": "f-q1", "type": "request", "id": "101", "re": "", "text": "one", "prompt": "one"}
+        p.stdin.write(json.dumps(ev1) + "\n"); p.stdin.flush()
+        lines1 = []
+        deadline = time.time() + 15
+        while time.time() < deadline:
+            ln = p.stdout.readline()
+            assert ln, f"adapters/agy exited early: {p.stderr.read()!r}"
+            lines1.append(ln.strip())
+            if "returning to primary" in ln:
+                break
+        assert any("done" in l and '"ok": false' in l.lower() and '"quota"' in l for l in lines1), f"missing quota done line: {lines1!r}"
+        assert any("claude-sonnet-5-5-high:one" in l for l in lines1), f"interrupted event wasn't replayed on fallback: {lines1!r}"
+        assert any("returning to primary" in l for l in lines1), f"didn't switch back to primary after reset: {lines1!r}"
+        ev2 = {"kind": "event", "frame": "f-q2", "type": "request", "id": "102", "re": "", "text": "two", "prompt": "two"}
+        p.stdin.write(json.dumps(ev2) + "\n"); p.stdin.flush()
+        p.stdin.close()
+        rest = p.stdout.read().splitlines()
+        rc = p.wait(timeout=15)
+        assert rc == 0, f"adapters/agy exited {rc}: {p.stderr.read()!r}"
+        assert any("primary:two" in l for l in rest), f"second event didn't run on primary after switch-back: {rest!r}"
+
+        # 2. Both buckets exhausted: posts snoozed card on interrupted task, sleeps until reset, replays
+        t_sleep = request(port, f"quota sleep task {time.time()}")
+        g_reset2 = math.ceil(time.time()) + 2
+        c_reset2 = math.ceil(time.time()) + 30
+        json.dump({"g_rem": 0.0, "g_reset": g_reset2, "c_rem": 0.0, "c_reset": c_reset2, "wait_for_g_reset": False}, open(state_path, "w"))
+        ev3 = {"kind": "event", "frame": "f-q3", "type": "request", "id": str(t_sleep), "re": "", "text": "sleep", "prompt": "sleep"}
+        r = subprocess.run(
+            [os.path.join(N3, "adapters", "agy"), "--fallback-model", "claude-sonnet-5-5-high"],
+            cwd=N3, env=env, input=json.dumps(ev3) + "\n", capture_output=True, text=True, timeout=20,
+        )
+        assert r.returncode == 0, f"adapters/agy sleep recovery failed ({r.returncode}): {r.stderr!r}"
+        assert "sleeping until" in r.stdout, f"missing sleeping status line: {r.stdout!r}"
+        assert "primary:sleep" in r.stdout, f"didn't replay event after waking: {r.stdout!r}"
+        snoozed = until(
+            lambda: [c for c in cards(port) if str(c.get("re")) == str(t_sleep) and c.get("status") == "snoozed"],
+            "adapters/agy posted no snoozed card on the interrupted task",
+        )
+        assert "quota" in snoozed[0]["text"].lower() and iso(g_reset2) in snoozed[0]["text"], f"snoozed card text unexpected: {snoozed[0]['text']!r}"
+
+        # 2b. --fallback-model none skips fallback even when 3p has quota, sleeps until primary reset
+        g_reset3 = math.ceil(time.time()) + 1
+        json.dump({"g_rem": 0.0, "g_reset": g_reset3, "c_rem": 1.0, "c_reset": 0, "wait_for_g_reset": False}, open(state_path, "w"))
+        ev_nf = {"kind": "event", "frame": "f-q4", "type": "request", "id": "104", "re": "", "text": "nofb", "prompt": "nofb"}
+        r_nf = subprocess.run(
+            [os.path.join(N3, "adapters", "agy"), "--fallback-model", "none"],
+            cwd=N3, env={**env, "N3_URL": ""}, input=json.dumps(ev_nf) + "\n", capture_output=True, text=True, timeout=15,
+        )
+        assert r_nf.returncode == 0, f"adapters/agy --fallback-model none failed ({r_nf.returncode}): {r_nf.stderr!r}"
+        assert "sleeping until" in r_nf.stdout and "primary:nofb" in r_nf.stdout and "claude-sonnet" not in r_nf.stdout, f"--fallback-model none unexpected output: {r_nf.stdout!r}"
+
+        # 3. Non-quota error exits with child's status without looping
+        json.dump({"g_rem": 1.0, "g_reset": 0, "c_rem": 1.0, "c_reset": 0, "wait_for_g_reset": False}, open(state_path, "w"))
+        r_err = subprocess.run(
+            [os.path.join(N3, "adapters", "agy"), "--fallback-model", "claude-sonnet-5-5-high"],
+            cwd=N3, env={**env, "FAKE_AGY_BAD": "1"}, input=json.dumps(ev1) + "\n", capture_output=True, text=True, timeout=15,
+        )
+        assert r_err.returncode == 2, f"non-quota error didn't exit with child code 2: {r_err.returncode} {r_err.stderr!r}"
+    finally:
+        shutil.rmtree(local, ignore_errors=True)
+
+
+CHECKS["agy.quota"] = agy_quota
 
 
 def penstar_pagebar(b, port):

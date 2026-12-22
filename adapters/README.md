@@ -39,12 +39,12 @@ The adapter writes one JSON object per line to `engine show`, with `kind` set to
 - `text`: assistant reply text to print.
 - `tool`: a tool call with `name` and an optional short `detail`.
 - `compact`: a context summary boundary. `before` and `after` are optional token counts or strings.
-- `done`: the turn ended. `ok` is a boolean and `reason` is a short status string. `engine show` advances the cursor past the last `taken` frame only when `done` arrives, so an event taken in but never finished comes again on restart.
+- `done`: the turn ended. `ok` is a boolean and `reason` is a short status string. `engine show` advances the cursor past the last `taken` frame only when `done` arrives with `ok` true, so an event taken in but never finished or whose turn failed comes again on restart.
 
 ## Included adapters
 
 - `adapters/claude`: wraps `claude` (override with `N3_CLAUDE`) with `--print --input-format stream-json --output-format stream-json --verbose --replay-user-messages` and any extra flags passed to the adapter.
-- `adapters/agy`: wraps `agy` (override with `N3_AGY`) with `--input-format stream-json --output-format stream-json` and any extra flags passed to the adapter.
+- `adapters/agy`: wraps `agy` (override with `N3_AGY`) with `--input-format stream-json --output-format stream-json` and any extra flags passed to the adapter. When the active model's quota runs out, it checks `agy usage --json` and fails over to `--fallback-model` (or `N3_AGY_FALLBACK_MODEL`, default `claude-sonnet-5-5-high`, or `none` to disable), replays any interrupted events, and returns to the primary model once its reset time passes. When no bucket has quota left, it posts a snoozed card on the interrupted task, sleeps until the earliest reset time plus `N3_AGY_RESET_BUFFER` seconds (default `30`), and replays the interrupted events.
 
 ## Writing a new adapter
 

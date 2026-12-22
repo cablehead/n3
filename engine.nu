@@ -560,7 +560,7 @@ def follow-events [sock: string, cursor: string, on_event?: closure] {
   mut cur = $cursor
   loop {
     let t0 = date now
-    mut found = null
+    mut found: any = null
     let url = if $cur == "" { "http://localhost/?follow=true" } else { $"http://localhost/?follow=true&after=($cur)" }
     try {
       for l in (^curl -sN --max-time 3 --unix-socket $sock $url | lines) {
@@ -645,9 +645,9 @@ export def feed [] {
 
 # Draws an adapter's neutral JSON lines in the engine's terminal: each event
 # taken in, each reply's text, each tool it calls, and each summary of its
-# context. On done, the cursor moves past the last taken frame, so one turn
-# can answer several events, and an event taken in but never finished comes
-# again. Non-JSON lines are printed verbatim.
+# context. On done with ok true, the cursor moves past the last taken frame, so
+# one turn can answer several events, and an event taken in but never finished
+# or whose turn failed comes again. Non-JSON lines are printed verbatim.
 export def show [] {
   # the process's own standard input, a line at a time as it comes: nu -c
   # hands a command its standard input only whole, with --stdin
@@ -682,8 +682,9 @@ export def show [] {
         {next: $st}
       }
       "done" => {
-        if not ($d.ok? | default true) { print $"── the turn ended: ($d.reason? | default 'error')" }
-        if $st.last != null {
+        let ok = $d.ok? | default true
+        if not $ok { print $"── the turn ended: ($d.reason? | default 'error')" }
+        if $ok and $st.last != null {
           let file = cursor-file (settings)
           let now = if ($file | path exists) { open --raw $file | str trim } else { "" }
           if $st.last > $now { $st.last | save -f $file }
