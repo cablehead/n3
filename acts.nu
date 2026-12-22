@@ -14,6 +14,7 @@
 # each say after `say:`, which is how tests/inventory.py reads the rows.
 use fold.nu
 use columns.nu
+use types
 
 # A name cut to fit a row, its cut marked.
 def cut []: string -> string { if ($in | str length) > 40 { ($in | str substring 0..<39 | str trim) + "…" } else { $in } }
@@ -68,6 +69,9 @@ export def list [b: record, target: string, item: any = null]: nothing -> list {
       (if $k.kind not-in [first fold] { {name: move label: "Move to…" of: item pick: list} })
       (if $k.kind != first { {name: add label: "Add to…" of: item pick: list} })
       {name: bookmark label: "Bookmark" of: item pick: ""}
+      # A clip is drawn by one of its type's renders (types/), and every
+      # view of it follows the one picked.
+      (if ($b.clips | get -o $k.id) != null { {name: render label: "Render…" of: item pick: list} })
       # Every stack is a list of ids, so a thread's card drops as a
       # document's clip does (n3 #7081). Its first card goes with the thread.
       (if $k.kind not-in [first fold] { {name: drop label: "Drop clip" of: item pick: ""} })
@@ -133,9 +137,23 @@ export def picks [b: record, name: string, target: string, item: any = null, --r
       let after = $b | fold tasks | where {|t| $t.lane in [moving needs] and ($t.request.id | into string) != $p.id and not $t.request.cleared } | each {|t| let e = columns thread-entry $b $t; {label: $"Until #($e.id) finishes: ($e.name | cut)" after: $e.id} }
       $now | append $times | append $after
     }
+    "render" if $k != null => {
+      let c = $b.clips | get -o $k.id
+      if $c == null { return [] }
+      let now = $c.render? | default "default"
+      render-names $c | each {|r| {label: $"Render as ($r)" to: $r} | if $r == $now { insert note "now" | insert off true } else { $in } }
+    }
     "recent" => { if $recent == null { [] } else { do $recent | each {|r| {label: $r.what note: (if $r.undone { $"($r.ago), undone" } else { $r.ago }) to: $r.frame off: $r.undone} } } }
     _ => []
   }
+}
+
+# The renders a clip's type offers, default first. A type with no folder
+# draws as Markdown, as types draw does.
+def render-names [c: record]: nothing -> list {
+  let all = types
+  let t = $all | get -o ($c.type? | default "" | str downcase) | default $all.markdown
+  $t | columns | where $it != default | sort | prepend default
 }
 
 # The stacks an item can go to: every document and thread but those that
@@ -248,6 +266,13 @@ export def do-it [b: record, name: string, a: record, ua: string]: nothing -> re
       {go: (made $f | into string)}
     }
     "bookmark" => { .append n3.bookmark --meta {clip: ($k.id | into int) wake: true at: $at} | ignore; {} }
+    # default is the type's own, which the frame names as "".
+    "render" => {
+      let c = $b.clips | get -o $k.id
+      if $c == null or $to not-in (render-names $c) { return {error: "Pick one of the clip's renders"} }
+      .append n3.render --meta {clip: $c.id render: (if $to == default { "" } else { $to }) ua: $ua at: $at} | ignore
+      {}
+    }
     "drop" => { .append n3.stack.drop --meta {id: ($p.id | into int) clip: ($k.id | into int) ua: $ua at: $at} | ignore; {} }
     "takeout" => {
       if $to not-in $p.stacks { return {error: "The thread isn't in that document"} }

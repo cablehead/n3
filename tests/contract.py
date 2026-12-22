@@ -3217,7 +3217,7 @@ def acts_same(b, port):
     assert plain(th, "thread") == plain(dc, "document"), f"a thread and a document don't have the same actions: {th} {dc}"
     assert own(acts_of(port, t, r)) == ["Annotate", "Fork", "Move to…", "Add to…", "Bookmark", "Drop clip"], f"a card's own actions: {own(acts_of(port, t, r))}"
     assert own(acts_of(port, t, t)) == ["Annotate", "Fork", "Bookmark"], f"a thread's first card moves with its thread: {own(acts_of(port, t, t))}"
-    assert own(acts_of(port, f"s{s}", x)) == ["Edit", "Fork", "Move to…", "Add to…", "Bookmark", "Drop clip"], f"a clip's own actions: {own(acts_of(port, f's{s}', x))}"
+    assert own(acts_of(port, f"s{s}", x)) == ["Edit", "Fork", "Move to…", "Add to…", "Bookmark", "Render…", "Drop clip"], f"a clip's own actions: {own(acts_of(port, f's{s}', x))}"
     w = request(port, "a thread the engine is working on")
     respond(port, w, {"text": "Working.", "status": "in-flight"})
     assert "Annotate" not in own(acts_of(port, w, w)), "a card is annotated while the engine works on its thread"
@@ -3715,6 +3715,18 @@ def clip_types(b, port):
     http(port, "/render", {"clip": int(c), "render": ""})
     until(lambda: pg.evaluate(drawn), "an empty render's name didn't bring the default back")
     assert named() is None, f"the clip still names {named()!r} as its render"
+    # Render… in the Actions menu lists the type's renders, the one drawn
+    # marked now, and one click switches it, as POST /render does.
+    pg.click(f"#c-{c} .card-head .who"); pg.wait_for_timeout(300)
+    menu_click(pg, "Render\u2026")
+    row = lambda r: f"[...document.querySelectorAll('#niri-menu .choice')].find((e) => e.textContent.trim().startsWith('Render as {r}'))"
+    until(lambda: pg.evaluate(f"!!({row('default')}) && ({row('default')}).textContent.includes('now') && !({row('source')}).textContent.includes('now')"), "Render… didn't list default, marked now, and source")
+    with pg.expect_request(lambda q: q.method == "POST" and "/acts/" in q.url) as sent:
+        pg.evaluate(f"({row('source')}).click()")
+    assert sent.value.url.endswith("/acts/render") and json.loads(sent.value.post_data) == {"target": f"s{s}", "item": str(c), "to": "source"}, f"Render as source wrote {sent.value.url} {sent.value.post_data}"
+    until(lambda: pg.evaluate(shown) and not pg.evaluate(drawn), "Render as source in the menu didn't switch the clip")
+    assert named() == "source", f"the menu's Render as source named {named()!r}"
+    http(port, "/render", {"clip": int(c), "render": ""})
     code, _ = post_status(port, "/render", {"clip": 999999, "render": "source"})
     assert code == 400, f"a render for no clip answered {code}"
     pg.close()
