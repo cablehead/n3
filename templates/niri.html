@@ -59,10 +59,20 @@
      (n3 #4774). WebKit can't animate to a natural height, so the slide runs
      on the menu's cap. It starts and ends as tall as the column's padding,
      which its margin reaches over, so it covers the padding from the first
-     frame and takes no room from the cards until it rises past it. */
-  .menu-slot > #niri-menu { transition: max-height 0.18s ease-out, display 0.18s allow-discrete; }
-  .menu-slot > #niri-menu[hidden] { max-height: var(--foot); }
+     frame and takes no room from the cards until it rises past it. Only
+     the close holds its display, so it stays drawn as it slides down: an
+     open shows it at once, as WebKit can hold an opening display at none a
+     frame, and the box you type into can't take the focus. */
+  .menu-slot > #niri-menu { transition: max-height 0.18s ease-out; }
+  .menu-slot > #niri-menu[hidden] { max-height: var(--foot); transition: max-height 0.18s ease-out, display 0.18s allow-discrete; }
   @starting-style { .menu-slot > #niri-menu { max-height: var(--foot); } }
+  /* Cmd+U starts the slide at once, a sliver, before the server's rows
+     come, and they finish it. A sliver still waiting after half a second
+     flashes, as a send in flight does. */
+  .menu-slot > #niri-menu.opening { max-height: calc(var(--foot) + 0.75rem); }
+  #niri-menu.opening { overflow: hidden; }
+  #niri-menu.opening > :is(#menu-head, #menu-rows) { visibility: hidden; }
+  @media (prefers-reduced-motion: no-preference) { #niri-menu.slow { animation: busy-pulse 1.1s ease-in-out infinite; } }
   /* With no column to open in, it opens over the footer. */
   #niri-foot > #niri-menu { position: fixed; z-index: 2; left: var(--size-1); right: var(--size-1); bottom: anchor(--foot top); max-height: 40dvh; }
   /* No counts here: A goes to the nearest column that could use you instead
@@ -95,6 +105,7 @@
   #niri-foot { anchor-name: --foot; }
   #filter-add { anchor-name: --chip; }
   #niri-foot > #niri-menu.from-chip { position-anchor: --chip; top: anchor(bottom); bottom: auto; left: anchor(left); right: auto; width: min(28rem, calc(100vw - 2 * var(--size-1))); max-height: 70dvh; border-radius: 0 0 8px 8px; }
+  #niri-foot > #niri-menu.opening { max-height: 0.75rem; }
   #niri-menu .send-chips:not(:empty) { padding: 12px var(--mi) 0; }
   /* The typing line stays at the top while the rows scroll under it. */
   #niri-menu .send-box { margin: 0; position: sticky; top: 0; z-index: 1; background: var(--neutral-3); }
@@ -124,7 +135,7 @@
     headers (431), so the board refused the stream after a restart. -#}
 <div id="niri" data-view="{{ view }}" data-around="{{ around }}" data-init="@get('{{ sse }}', {openWhenHidden: true, filterSignals: {include: /^$/}})">{{ live | safe }}</div>
 <div id="niri-keys" hidden role="dialog" aria-label="keyboard shortcuts"></div>
-<footer id="niri-foot" class="board-foot"><div id="niri-menu" hidden><form class="send-box" onsubmit="return false"><div class="send-chips"></div><input placeholder="Type a follow-up, a note, or search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="the menu: a note, or a search"></form><p hidden></p><div class="choices" role="listbox"></div></div><div class="nf-here"><span class="nf-place"></span><div class="undo-note" hidden></div><button type="button" class="act nf-menu">Actions <kbd>⌘</kbd><kbd>U</kbd></button></div></footer>
+<footer id="niri-foot" class="board-foot"><div id="niri-menu" hidden><form class="send-box" onsubmit="return false"><div class="send-chips"></div><input placeholder="Type a follow-up, a note, or search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="the menu: a note, or a search"></form><p id="menu-head" hidden></p><div id="menu-rows" class="choices" role="listbox"></div></div><div class="nf-here"><span class="nf-place"></span><div class="undo-note" hidden></div><button type="button" class="act nf-menu">Actions <kbd>⌘</kbd><kbd>U</kbd></button></div></footer>
 {#- The board's terminals, when it has them (www/term.js): the drop-down
     (n3 #5693), which Ctrl and the backquote slide over the board, and the
     engine's, the row's last column (n3 #6918). Each is nu_plugin_ghostty's
@@ -304,9 +315,6 @@
     // Scrolling never picks a card: only a click, J or K does (n2 #13893,
     // #13929, #14033).
     let cardPick = '';
-    // Reads the actions on the column you're on, and the card picked in it,
-    // before the menu opens, so it opens with all its rows (warm, below).
-    let warm = () => {};
     const pickedCard = () => {
       const c = colOf(here); if (!c) return null;
       const k = cardPick && c.querySelector(`#${cardPick}`); if (k) return k;
@@ -367,7 +375,7 @@
     box.addEventListener('scrollend', (e) => { if (e.target.id === 'niri-cols' && (slideTo === null || Math.abs(e.target.scrollLeft - slideTo) < 1)) slid(); }, true);
     // A new pick is noted as your place in its column.
     let noted = '';
-    const markCard = () => { warm(); const k = pickedCard(); for (const x of box.querySelectorAll(':is(.card, .stack-head).picked')) if (x !== k) x.classList.remove('picked'); k?.classList.add('picked'); keepSpot(); if (here + k?.id !== noted) { noted = here + k?.id; notePlace(colOf(here)); } };
+    const markCard = () => { const k = pickedCard(); for (const x of box.querySelectorAll(':is(.card, .stack-head).picked')) if (x !== k) x.classList.remove('picked'); k?.classList.add('picked'); keepSpot(); if (here + k?.id !== noted) { noted = here + k?.id; notePlace(colOf(here)); } };
     const remember = () => { seenAt = {}; for (const c of cols()) seenAt[c.dataset.thread] = at(c); markCard(); };
     const still = window.matchMedia('(prefers-reduced-motion: reduce)');
     const glide = () => {
@@ -507,7 +515,6 @@
       if (!b) return; if (e.shiftKey) focusOn(b.dataset.id, true); else go(b.dataset.id);
     });
     const mark = (scroll, slide, near) => {
-      setTimeout(() => warm());
       const all = cols();
       // The column you were in has gone (cleared), so the one now in its
       // place takes over and you stay where you were (n2 #11782): it is held
@@ -606,7 +613,7 @@
     const ride = () => { hold(); if (slides) requestAnimationFrame(ride); };
     menuEl.addEventListener('transitionrun', (e) => { if (e.target === menuEl && !slides++) requestAnimationFrame(ride); });
     for (const t of ['transitionend', 'transitioncancel']) menuEl.addEventListener(t, (e) => { if (e.target === menuEl) slides = Math.max(0, slides - 1); });
-    const mIn = menuEl.querySelector('input:not([type=hidden])'), mList = menuEl.querySelector('.choices'), mForm = menuEl.querySelector('form');
+    const mIn = menuEl.querySelector('input:not([type=hidden])'), mForm = menuEl.querySelector('form');
     // Pictures pasted or dropped on the menu's box go with what you send (n2
     // #12613). They are held for the column the menu is open on, as part of
     // its draft (send-files.js, data-draft), unless one of the menu's modes
@@ -630,231 +637,75 @@
       try { const r = await go(p.urls); p.done(!!r?.ok); } catch { p.done(false); }
     };
     // mode is the list open in the menu, if any, and straight whether a key
-    // or the filter chip opened it (see open).
-    let rows = [], sel = 0, mode = '', straight = false, recent = null, known = [], pickRow = null, picks = null;
-    // Proofread (n3 #1414): your words go to the proofread action, and its
-    // edit streams into the menu. Enter puts the edit in the box in place of
-    // yours, and Keep mine leaves yours.
-    let proof = null;
-    const proofread = async (t) => {
-      const me = proof = {t, edit: '', done: false}; build();
-      const fail = () => { me.edit = 'Proofread failed'; me.done = true; };
-      try {
-        const r = await fetch('/proofread', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({text: t})});
-        const rd = r.body.getReader(), dec = new TextDecoder(); let buf = '';
-        for (;;) {
-          const {value, done} = await rd.read(); if (done) break;
-          buf += dec.decode(value, {stream: true});
-          for (let i; (i = buf.indexOf('\n')) >= 0; buf = buf.slice(i + 1)) {
-            const line = buf.slice(0, i).trim(); if (!line) continue;
-            const m = JSON.parse(line);
-            if (m.error) fail(); else if (m.done) { me.edit = m.text || me.edit; me.done = true; } else me.edit += m.text;
-            if (proof === me && !menuEl.hidden) build();
-          }
-        }
-        if (!me.done) fail();
-      } catch { fail(); }
-      if (proof === me && !menuEl.hidden) build();
-    };
+    // or the filter chip opened it (see open). pickRow is the action a pick
+    // lists the rows of, and proofFor the words Proofread was picked for.
+    let mode = '', straight = false, pickRow = null, proofFor = null;
     const put = (i, t) => { i.value = t; i.dispatchEvent(new Event('input', {bubbles: true})); };
-    // The actions on the column and on the card or clip picked in it are
-    // the server's one list for every device (acts.nu, n3 #5757). The rows
-    // read last for a column draw at once, and are read again each time the
-    // menu opens. A row posts what was picked to /acts/<name>; one that
-    // needs something picked opens its rows first (pick).
-    const actsRows = new Map(), actsReading = new Set();
-    // Any card picked counts, the thread's first too, but not the head,
-    // which picks the thread whole.
+    // The rows are the server's (menu.nu, and the actions on a stack are
+    // acts.nu's, n3 #5757): the menu posts what is picked and what is typed,
+    // and the page's stream patches its rows in. Each row names in data-do
+    // the control it works, with what the server put on it; one marked
+    // data-typed sends the words in the box, as they are when it runs, so a
+    // row drawn a key ago sends all you typed. Any card picked
+    // counts, the thread's first too, but not the head, which picks the
+    // thread whole.
     const itemOf = (c) => {
       if (!c || c.querySelector(':scope > .stack-head.picked')) return '';
       const k = clipOf(c) || (kindOf(c) === 'thread' ? pickedCard() : null);
       return k && c.contains(k) && /^c-\d+$/.test(k.id) ? k.id.slice(2) : '';
     };
-    const actsKey = (c) => `${c.dataset.thread}|${itemOf(c)}`;
-    const readActs = (c) => {
-      const key = actsKey(c), [target, item] = key.split('|'); if (actsReading.has(key)) return;
-      actsReading.add(key);
-      fetch(`/acts.json?${new URLSearchParams({target, item})}`).then((r) => r.json()).then((l) => {
-        // The open menu is drawn again only when its rows changed, so a read
-        // that brings the same rows leaves it still as it slides in.
-        const same = JSON.stringify(actsRows.get(key)) === JSON.stringify(l);
-        actsRows.set(key, l); if (!same && !menuEl.hidden && !mode) build();
-      }).catch(() => {}).finally(() => actsReading.delete(key));
-    };
-    warm = () => { const c = colOf(here); if (c && !actsRows.has(actsKey(c))) readActs(c); };
-    const postAct = (c, r, extra = {}) => fetch(`/acts/${r.name}`, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({target: c.dataset.thread, ...(r.of === 'item' ? {item: itemOf(c)} : {}), ...extra})})
+    const acted = (name, body) => fetch(`/acts/${name}`, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(body)})
       .then((x) => x.json()).then((out) => { if (out.go) drawn(out.go, () => go(out.go)); }).catch(() => {});
-    const pickBody = (p) => p.sleep ? {...window.n3Sleep.body(p.sleep)} : {to: p.to, on: p.on, after: p.after};
-    const pickAct = (r) => {
-      pickRow = r; picks = null; open('pick');
-      if (r.pick === 'words') { put(mIn, r.value || ''); mIn.select(); return; }
-      const c = colOf(here); if (!c) return;
-      fetch(`/acts.json?${new URLSearchParams({pick: r.name, target: c.dataset.thread, item: r.of === 'item' ? itemOf(c) : ''})}`).then((x) => x.json()).then((l) => { if (pickRow === r) { picks = l; if (mode === 'pick') build(); } }).catch(() => {});
+    const postAct = (c, r, extra = {}) => acted(r.name, {target: c.dataset.thread, ...(r.of === 'item' ? {item: itemOf(c)} : {}), ...extra});
+    // A row that needs something picked opens its rows in the menu; one that
+    // takes words starts the box at its value.
+    const pickAct = (r) => { pickRow = r; open('pick'); if (r.value !== undefined) { put(mIn, r.value); mIn.select(); } };
+    const key = () => `col:${menuFor}`;
+    const does = {
+      act: (d, t) => acted(d.name, {...JSON.parse(d.body), ...('typed' in d ? {words: t} : {}), ...(d.sleep ? window.n3Sleep.body(d.sleep) : {})}),
+      pick: (d) => pickAct({name: d.name, of: d.of, value: d.value}),
+      edit: () => pickedCard()?.querySelector('[data-edit-url]')?.click(),
+      fork: () => pickedCard()?.querySelector('.fork-act')?.click(),
+      copy: () => pickedCard()?.querySelector('.copy-act')?.click(),
+      clear: () => { const c = colOf(here); if (c) clear(c); },
+      followup: (d, t) => send(key(), (images) => json(`/followup/${d.to}`, {[`fu${d.to}`]: t, [`fu${d.to}_images`]: images})),
+      ask: (d, t) => askNew([d.words, 'typed' in d ? t : ''].filter(Boolean).join(', ')),
+      say: (d, t) => send(key(), (images) => json(`/answer/${d.card}`, {[`ans${d.card}`]: t, [`ans${d.card}_images`]: images})),
+      answer: (d, t) => { const ch = document.querySelector(`#c-${d.card} > .choices > .choice[data-answer$="?c=${d.c}"]`); if (ch) send(key(), (images) => window.n3Answer(ch, 'typed' in d ? t : '', images)); },
+      go: (d) => go(d.to),
+      new: () => newTask(),
+      mode: (d) => open(d.mode),
+      keys: () => keysShow(),
+      // The address carries the filter, so Back undoes a change (n3 #541).
+      filter: (d) => filterTo(d.f === undefined ? null : d.f.split(',').filter(Boolean)),
+      undo: (d) => fetch(`/undo/${d.frame}`, {method: 'POST'}).then(() => build(true)),
+      reach: (d) => reach(JSON.parse(d.hit)),
+      // Proofread (n3 #1414): its edit streams into the menu, Enter puts it
+      // in the box in place of your words, and Keep mine leaves yours.
+      proof: () => { proofFor = mIn.value.trim(); build(); },
+      put: (d) => { if (d.put === undefined) return; proofFor = null; put(mIn, d.put); },
+      unproof: () => { proofFor = null; build(); },
     };
-    // A key opens an action's rows straight, once the column's rows are read.
-    const actNamed = (c, name) => {
-      const r = actsRows.get(`${c.dataset.thread}|`)?.find((x) => x.name === name && x.of === 'stack');
-      if (r) return pickAct(r);
-      fetch(`/acts.json?${new URLSearchParams({target: c.dataset.thread})}`).then((x) => x.json()).then((l) => { actsRows.set(`${c.dataset.thread}|`, l); const r = l.find((x) => x.name === name && x.of === 'stack'); if (r) pickAct(r); }).catch(() => {});
-    };
-    const actRow = (c, r) => {
-      const pick = r.pick === 'list' || r.pick === 'words';
-      const run = r.pick === 'edit' ? () => pickedCard()?.querySelector('[data-edit-url]')?.click()
-        : r.name === 'fork' ? () => pickedCard()?.querySelector('.fork-act')?.click()
-        : pick ? () => pickAct(r) : r.name === 'clear' ? () => clear(c) : () => postAct(c, r, {to: r.to});
-      return {name: r.name, label: r.label, key: r.name === 'edit' ? '\u2318\u21b5' : undefined, keep: pick, found: pick, run};
-    };
-    const build = () => {
+    // A post goes once for each change, numbered so the stream sends only
+    // the newest; open sends it again, for a board that changed meanwhile.
+    // While one is out, the newest change waits for its answer, so fast
+    // typing posts what is typed by then, not each key. Proofread's post
+    // stays out while its edit streams, so it holds up none.
+    let mseq = 0, asked = '', out = false, queued = null;
+    const rowsEl = () => menuEl.querySelector('#menu-rows');
+    const build = (again = false) => {
       holdDraft();
-      const c = cols().find((x) => x.dataset.thread === here), t = mIn.value.trim();
-      if (proof && proof.t === t) {
-        rows = [{head: proof.done ? 'Proofread' : 'Proofreading\u2026'}, {label: proof.edit || '\u2026', keep: true, run: () => { if (!proof?.done) return; const e = proof.edit; proof = null; put(mIn, e); }}, {label: 'Keep mine', keep: true, run: () => { proof = null; build(); }}];
-        sel = 1; menuEl.querySelector(':scope > p').hidden = true; draw(); return;
-      }
-      proof = null;
-      // The column's open ask, if it has one: a choice answers it, with what
-      // you typed as its note. Only the column's last card can be one: an
-      // older ask nobody answered was passed by, and what you type follows
-      // up at the end (n3 #6122, #6731).
-      const last = c ? [...c.querySelectorAll(':scope > .thread-cards > .card')].pop() : null;
-      const card = last?.matches('.ask:not(.answered)') ? last : null;
-      const chs = card ? [...card.querySelectorAll(':scope > .choices > .choice[data-answer]')] : [];
-      const key = `col:${menuFor}`;
-      rows = [];
-      // Once you type, Enter sends your words and nothing else (n3 #982):
-      // the rows that send them come first, and a row your words name (a
-      // choice, an action, a squash merge) runs only when you pick it.
-      const hit = (label) => t && label.toLowerCase().includes(t.toLowerCase());
-      const cut = (x) => (x.length > 40 ? x.slice(0, 39).trimEnd() + '\u2026' : x);
-      const named = [];
-      if (chs.length) {
-        const id = card.id.slice(2);
-        for (const ch of chs) if (hit(ch.dataset.v)) named.push({label: ch.dataset.v, run: () => send(key, (images) => window.n3Answer(ch, '', images))});
-        if (t) rows.push({label: `Send \u201c${cut(t)}\u201d`, send: true, run: () => send(key, (images) => json(`/answer/${id}`, {[`ans${id}`]: t, [`ans${id}_images`]: images}))});
-        for (const ch of chs) rows.push({label: ch.dataset.v + (t ? ` + \u201c${cut(t)}\u201d` : ''), run: () => send(key, (images) => window.n3Answer(ch, t, images))});
-      }
-      // The thread's own controls are hidden on the column (n2 #12494), and
-      // the menu works them.
-      const acts0 = c?.querySelector('.sv-thread-acts');
-      // A thread takes a follow-up when it's finished or moving (data-follow).
-      // A document and the Shared stack take none: Follow up there starts a
-      // new thread, its place the picked clip or share (n3 #7081).
-      const fu = acts0?.hasAttribute('data-follow') ? c.dataset.thread : '';
-      if (t && !chs.length && (fu || ['stack', 'shared'].includes(c?.dataset.lane))) rows.push({label: `Follow up \u201c${cut(t)}\u201d`, send: true, run: () => (fu ? send(key, (images) => json(`/followup/${fu}`, {[`fu${fu}`]: t, [`fu${fu}_images`]: images})) : askNew(t))});
-      // On a board with no columns, what you type starts a thread (n3 #8097).
-      if (t && !c) rows.push({label: `New thread \u201c${cut(t)}\u201d`, send: true, run: () => askNew(t)});
-      // Move to…, Add to…, Tag…, Sleep… and Rename… (n3 #5757) each list the
-      // server's rows to pick from, or take the words typed: the same rows
-      // the iPhone's sheet shows (acts.nu). What you type narrows the rows,
-      // and where words of your own do something, a row sends them.
-      if (mode === 'pick' && c && pickRow) {
-        const r = pickRow, item = r.of === 'item' ? itemOf(c) : '', lc = t.toLowerCase();
-        const head = menuEl.querySelector(':scope > p'); head.hidden = false;
-        const doc = kindOf(c) === 'document', name = c.querySelector('.stack-head b')?.textContent.trim() || '';
-        const what = item ? `${doc ? 'clip' : 'card'} #${item}` : doc ? `document ${name}`.trim() : `thread #${c.dataset.thread}`;
-        head.textContent = {move: `Move ${doc && !item ? name : what} to a ${doc ? 'document' : 'thread'}`, add: `Add ${doc && !item ? name : what} to a document`, tag: `Tag ${doc ? 'document' : what}`, rename: `Rename ${what}`,
-          sleep: `${doc || c.dataset.lane === 'moving' ? 'Stash' : 'Stash or sleep'} ${what}`}[r.name] || r.label.replace(/\u2026$/, '');
-        const own = r.say && t && t !== r.value && !(picks || []).some((p) => p.to === lc) ? [{label: r.say.replace('%', cut(t)), run: () => postAct(c, r, {words: t})}] : [];
-        rows = r.pick === 'words' ? own : picks === null ? [{head: 'Reading\u2026'}] : [...own, ...picks.filter((p) => !t || hit(p.label)).map((p) => ({label: p.label, note: p.note, run: p.off ? null : () => postAct(c, r, pickBody(p))}))];
-        if (!rows.length && (picks || r.pick === 'words')) rows = [{head: t ? 'Nothing matches' : r.pick === 'words' ? 'Type the new name' : 'Nothing to pick'}];
-        sel = Math.max(0, rows.findIndex((x) => x.run)); draw(); return;
-      }
-      // Filter… changes the board's filter. The address carries it, so Back
-      // undoes a change (n3 #541). A tag picked on the usual board shows its
-      // stashed threads too (n3 #2673).
-      if (mode === 'filter') {
-        const chip = document.getElementById('filter-chips'), now = (chip?.dataset.f || '').split(',').filter(Boolean);
-        const say = (x) => { const g = x.replace(/^-/, ''), d = /^s?\d+$/.test(g) ? colOf(g)?.dataset.name || colOf(g)?.querySelector('.stack-head b')?.textContent || (g.startsWith('s') ? `document ${g.slice(1)}` : `thread #${g}`) : g; return x.startsWith('-') ? `not ${d}` : d; };
-        const usual = now.length === 2 && now.includes('-cleared') && now.includes('-stashed');
-        rows = [
-          ...now.filter((x) => !t || hit(say(x))).map((x) => ({label: `Take off: ${say(x)}`, run: () => filterTo(now.filter((y) => y !== x))})),
-          ...(usual ? [] : [{label: 'Back to the usual board', run: () => filterTo(null)}]),
-          ...known.filter((g) => !now.includes(g) && !now.includes('-' + g) && (!t || hit(g))).flatMap((g) => [{label: `Only tagged ${g}`, run: () => filterTo([...now.filter((x) => !(usual && x === '-stashed')), g])}, {label: `Hide ${g}`, run: () => filterTo([...now, '-' + g])}]),
-        ];
-        sel = 0; const head = menuEl.querySelector(':scope > p'); head.hidden = false; head.textContent = `Filter: ${chip?.textContent.replace(/\u25be/, '').trim() || 'Open'}`; draw(); return;
-      }
-      // Find stack… (n3 #197, #518): with nothing typed, the columns as they
-      // sit; typed, the search over every thread and document the filter
-      // shows, ranked, each with the passage that matched (n3 #822).
-      // Recent… (n3 #2873): the changes made on the board's pages, newest
-      // first, as the server lists them from the store. A row undoes its
-      // change, and the list is read again.
-      if (mode === 'recent') {
-        const head = menuEl.querySelector(':scope > p'); head.hidden = false; head.textContent = 'Recent: pick a change to undo it';
-        const undo = (r) => fetch(`/undo/${r.frame}`, {method: 'POST'}).then(readRecent);
-        rows = recent === null ? [{head: 'Reading\u2026'}] : recent.length === 0 ? [{head: 'No changes made on the board yet'}]
-          : recent.filter((r) => !t || hit(r.what)).map((r) => ({label: r.what, note: r.undone ? `${r.ago}, undone` : r.ago, keep: true, run: r.undone ? null : () => undo(r)}));
-        sel = rows.findIndex((r) => r.run); if (sel < 0) sel = 0; draw(); return;
-      }
-      if (mode === 'find') {
-        const words = t.match(/[\p{L}\p{N}]{2,}/gu) || [];
-        const name = (x) => x.dataset.lane === 'stack' ? `Document ${x.dataset.name || x.querySelector('.stack-head b')?.textContent || ''}` : `#${x.dataset.thread} ${cut(x.dataset.name || x.querySelector('.card .text')?.textContent.trim() || '')}`;
-        rows = words.length ? [] : cols().map((x) => ({label: name(x), run: () => go(x.dataset.thread)}));
-        sel = 0; const head = menuEl.querySelector(':scope > p'); head.hidden = false; head.textContent = 'Find stack'; draw();
-        if (words.length) {
-          const asked = t;
-          // Only what the board's filter shows (n3 #4188).
-          const f = document.getElementById('filter-chips')?.dataset.f;
-          fetch(`/search?q=${encodeURIComponent(t)}${f === undefined ? '' : `&f=${encodeURIComponent(f)}`}`).then((r) => r.json()).then((hits) => {
-            if (mode !== 'find' || mIn.value.trim() !== asked) return;
-            rows = hits.map((h) => ({label: (h.gone ? (h.target.startsWith('s') ? 'stashed: ' : 'cleared: ') : '') + (h.dropped ? 'put back: ' : '') + h.title, note: h.ago ? `${h.ago}: ${h.snippet}` : h.snippet, run: () => reach(h)}));
-            sel = 0; draw();
-          }).catch(() => {});
-        }
-        return;
-      }
-      // The column's actions, and the picked card's or clip's, are the
-      // server's rows (acts.nu); the menu has its own follow-up and Recent.
-      const list = c ? actsRows.get(actsKey(c)) : null;
-      if (c && !list) readActs(c);
-      // Move to… and Add to… act on the card or clip picked, when there is
-      // one, and on the column when not.
-      const its = (list || []).filter((r) => r.of === 'item'), mine = its.map((r) => actRow(c, r));
-      let acts = (list || []).filter((r) => r.of === 'stack' && r.pick !== 'box' && r.name !== 'recent' && !its.some((x) => x.name === r.name)).map((r) => actRow(c, r));
-      // A PR's document offers its squash merge first, from any of its clips,
-      // sent to the engine as a thread in the document, as Fork is (n3 #343).
-      // Its status clip says which PR and where it stands, in data-pr, data-
-      // state and data-checks. While its checks run it offers the merge for
-      // when they pass (n3 #405); with a check failed, neither.
-      const pr = c?.dataset.lane === 'stack' ? c.querySelector('[data-pr][data-state=open]:not([data-scheduled]):is([data-checks=green], [data-checks=running])') : null;
-      // What you type goes with it, as a note on a choice does (n3 #411),
-      // in a row after Follow up, so Enter never merges (n3 #982).
-      if (pr) { const m = pr.dataset.checks === 'green' ? `Squash merge ${pr.dataset.pr}` : `Squash merge ${pr.dataset.pr} when its checks pass`; if (t) rows.push({label: `${m} + \u201c${cut(t)}\u201d`, run: () => askNew(`${m}, ${t}`)}); else acts.unshift({label: m, run: () => askNew(m)}); }
-      for (const x of ACTIONS) {
-        if (x.menu === false || (x.applies && !x.applies(c))) continue;
-        if (x.rows) { acts.push(...x.rows(c)); continue; }
-        acts.push({label: labelOf(x, c), key: x.key, rest: typeof x.rest === 'function' ? x.rest(c) : !!x.rest, keep: x.keep, found: x.found, run: () => x.run(c)});
-      }
-      for (const r of acts) r.key ||= ACTIONS.find((x) => x.key && labelOf(x, c) === r.label)?.key;
-      // What a search names goes first.
-      if (t) { named.push(...[...mine, ...acts].filter((r) => (!r.keep || r.found) && hit(r.label))); rows = [...rows, ...named]; }
-      else {
-        // Grouped, nearest first (n3 #478, #487): the picked clip or card,
-        // then its document or thread, each headed by its name, then the rows
-        // that act on no one thing. Typing searches them all, ungrouped. The
-        // ask's choices come first, under its question, as they answer what
-        // you'd type in the box (n3 #500).
-        const k = pickedCard(), grouped = [...rows];
-        if (k?.classList.contains('card')) {
-          const cp = k.querySelector('.copy-act');
-          // Edit or Annotate first, then Copy, as Enter picks the first.
-          const own = [...mine.filter((r) => r.name === 'edit'), cp && {label: 'Copy', run: () => cp.click()}, ...mine.filter((r) => r.name !== 'edit')].filter(Boolean);
-          if (own.length) grouped.push({head: `${c?.dataset.lane === 'stack' ? 'Clip' : 'Card'} #${k.id.slice(2)}`}, ...own);
-        }
-        const col = acts.filter((r) => !r.rest);
-        if (col.length) grouped.push({head: c?.dataset.lane === 'stack' ? `Document ${c.querySelector('.stack-head b')?.textContent || ''}` : `Thread #${c?.dataset.thread}`}, ...col);
-        grouped.push({line: true}, ...acts.filter((r) => r.rest));
-        rows = grouped;
-      }
-      if (t) rows.push({line: true}, {label: `Proofread \u201c${cut(t)}\u201d`, keep: true, run: () => proofread(t)});
-      // Typed, Enter sends your words or, where nothing would send them,
-      // runs nothing until you pick a row (n3 #982).
-      sel = t ? rows.findIndex((r) => r.send) : Math.max(0, rows.findIndex((r) => r.run));
-      const q = card ? [...card.querySelectorAll('.text strong')].pop()?.textContent.trim() : '';
-      const head = menuEl.querySelector(':scope > p'); head.hidden = !q; head.textContent = q ? `#${c.dataset.thread} asks: ${q}` : '';
-      draw();
+      const c = colOf(here), k = c && pickedCard(), t = mIn.value.trim();
+      if (proofFor !== t) proofFor = null;
+      const s = {target: c ? here : '', item: c ? itemOf(c) : '', card: k?.classList.contains('card') && /^c-\d+$/.test(k.id) ? k.id.slice(2) : '', words: t, mode, pick: pickRow?.name || '', of: pickRow?.of || '',
+        f: document.getElementById('filter-chips')?.dataset.f ?? null, proof: proofFor !== null};
+      const msg = JSON.stringify(s); if (msg === asked && !again) return came();
+      menuEl.setAttribute('aria-busy', 'true');
+      if (out && !s.proof) { queued = !!queued || again; return; }
+      asked = msg; out = !s.proof;
+      fetch(`/menu/${box.dataset.view}`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({...s, seq: ++mseq})}).catch(() => { asked = ''; })
+        .finally(() => { if (s.proof) return; out = false; const q = queued; queued = null; if (q !== null) build(q); else came(); });
     };
-    let lastXY = '';
     // A search hit goes where it is (n3 #518): on the page, slid to; in a
     // stashed document, unstashed; a cleared thread, brought back. A hit on
     // words since removed opens the clip at the version that had them (n3
@@ -875,26 +726,37 @@
       if (cols().some((c) => c.dataset.thread === h.target)) { go(h.target); land(h); return; }
       bring(h.target.replace('s', ''), () => { go(h.target); land(h); });
     };
-    // The picked row stays in view as Ctrl+N and Ctrl+P move it (n3 #1370).
-    const draw = () => { mList.replaceChildren(...rows.map((r, n) => {
-      if (r.head) { const h = document.createElement('p'); h.className = 'menu-head'; h.textContent = r.head; return h; }
-      if (r.line) return document.createElement('hr');
-      const b = document.createElement('button'); b.type = 'button'; b.className = n === sel ? 'choice picked' : 'choice'; b.setAttribute('role', 'option');
-      // A row's key shows at its right, as Figma's menu does: the key to use
-      // with the menu closed (n2 #12875).
-      if (r.note) { const l = document.createElement('span'); l.className = 'lbl'; const nt = document.createElement('small'); nt.textContent = r.note; l.append(r.label, nt); b.append(l); }
-      else b.append(r.label);
-      const ks = [r.key, n === sel ? '\u21b5' : null].filter(Boolean);
-      if (ks.length) { const k = document.createElement('span'); for (const x of ks) { const kb = document.createElement('kbd'); kb.textContent = x; k.append(kb); } b.append(k); }
-      // The pointer picks a row only when it moves, as a redraw under a still
-      // pointer would otherwise take the pick back from the keys (n2 #12800).
-      b.addEventListener('click', () => run(n)); b.addEventListener('mousemove', (e) => { const xy = `${e.screenX},${e.screenY}`; if (xy === lastXY) return; lastXY = xy; if (sel !== n) { sel = n; draw(); } }); return b;
-    }));
-      // The picked row comes into view by scrolling the menu alone, as
-      // scrollIntoView would also scroll the column the menu sits in.
-      const p = mList.querySelector('.picked'), r = p?.getBoundingClientRect(), v = menuEl.getBoundingClientRect();
+    // One row is lit, with Enter's key: the server lights the one Enter
+    // runs, and the keys and the pointer move it. It stays in view as Ctrl+N
+    // and Ctrl+P move it (n3 #1370), by scrolling the menu alone, as
+    // scrollIntoView would also scroll the column the menu sits in.
+    const picked = () => rowsEl()?.querySelector('.choice.picked');
+    const inView = () => {
+      const r = picked()?.getBoundingClientRect(), v = menuEl.getBoundingClientRect();
       if (r?.top < v.top) menuEl.scrollTop -= v.top - r.top; else if (r?.bottom > v.bottom) menuEl.scrollTop += r.bottom - v.bottom;
     };
+    const light = (b) => {
+      const was = picked(); if (!b || was === b) return;
+      if (was) { was.classList.remove('picked'); const k = [...was.querySelectorAll('kbd')].find((x) => x.textContent === '\u21b5'), sp = k?.parentElement; k?.remove(); if (sp && !sp.children.length) sp.remove(); }
+      let sp = b.querySelector(':scope > span:not(.lbl)'); if (!sp) b.append(sp = document.createElement('span'));
+      b.classList.add('picked'); sp.append(Object.assign(document.createElement('kbd'), {textContent: '\u21b5'})); inView();
+    };
+    // The rows have come once they are the ones for the last post. The menu
+    // then finishes its slide with them (open), and an Enter pressed while
+    // they were on their way runs the row they light.
+    let entered = false, slowT = 0;
+    const came = () => {
+      if (menuEl.getAttribute('aria-busy') !== 'true' || out || queued !== null || +rowsEl()?.dataset.seq !== mseq) return;
+      menuEl.setAttribute('aria-busy', 'false'); clearTimeout(slowT); inView();
+      if (menuEl.classList.contains('opening')) { menuEl.classList.remove('opening', 'slow'); const c = slotCol(); if (c) { held = Math.min(menuEl.scrollHeight, cap(c)); hold(); } }
+      if (entered) { entered = false; run(picked()); }
+    };
+    new MutationObserver(came).observe(menuEl, {childList: true, subtree: true, attributes: true, attributeFilter: ['data-seq']});
+    // The pointer lights a row only when it moves, as a redraw under a still
+    // pointer would otherwise take the pick back from the keys (n2 #12800).
+    let lastXY = '';
+    menuEl.addEventListener('click', (e) => { const b = e.target.closest('#menu-rows .choice'); if (b) run(b); });
+    menuEl.addEventListener('mousemove', (e) => { const b = e.target.closest('#menu-rows .choice'), xy = `${e.screenX},${e.screenY}`; if (!b || xy === lastXY) return; lastXY = xy; light(b); });
     // What you typed goes back to the column's draft when the menu closes,
     // unless it was a search or a name for one of the menu's own modes, and
     // goes once a row has used it (n2 #12800). The box is left empty, so the
@@ -911,21 +773,20 @@
       if (menuEl.contains(document.activeElement)) document.activeElement.blur();
       const t = mIn.value; mIn.value = '';
       if (!mode) draftSet(menuFor, t.trim() ? t : '');
-      mode = '';
+      mode = ''; entered = false; clearTimeout(slowT); menuEl.classList.remove('opening', 'slow');
       holdDraft();
     };
     // A row that opens one of the menu's modes, such as Rename… or Sleep…,
     // takes the box for its own words, so what you typed waits as the draft,
     // unless it was the search that found the row.
-    const readRecent = () => fetch('/recent.json').then((r) => r.json()).then((l) => { recent = l; if (mode === 'recent' && !menuEl.hidden) build(); }).catch(() => {});
     let running = false;
-    const run = (n) => {
-      const r = rows[n]; if (!r?.run) return;
-      const was = mode, typed = mIn.value.trim();
-      if (!r.keep) { mIn.value = ''; close(); }
-      running = true; try { r.run(); } finally { running = false; }
-      const named = typeof r.label === 'string' && r.label.toLowerCase().includes(typed.toLowerCase());
-      if (r.keep && !was && mode && typed && !named) draftSet(menuFor, typed);
+    const run = (b) => {
+      const d = b?.dataset; if (!d?.do) return;
+      const was = mode, typed = mIn.value.trim(), keep = 'keep' in d, label = (b.querySelector('.lbl')?.firstChild ?? b.firstChild)?.textContent || '';
+      if (!keep) { mIn.value = ''; close(); }
+      running = true; try { does[d.do](d, typed); } finally { running = false; }
+      const named = label.toLowerCase().includes(typed.toLowerCase());
+      if (keep && !was && mode && typed && !named) draftSet(menuFor, typed);
     };
     // The menu opens in the slot at the foot of the column you're on, or
     // over the footer when there is none, or under the filter chip that
@@ -946,13 +807,14 @@
     const open = (m = '', chip) => {
       const within = !menuEl.hidden && running;
       if (!menuEl.hidden && !within) close();
-      mode = m; straight = !within; mIn.value = m ? '' : drafts[here] || '';
-      if (m === 'recent') { recent = null; readRecent(); }
-      fetch('/tags.json').then((r) => r.json()).then((g) => { known = g; if (mode === 'filter') build(); }).catch(() => {});
-      if (!m && colOf(here)) readActs(colOf(here));
-      if (within) return build();
-      seat(chip); menuEl.hidden = false; menuFor = here; if (!m) draftSet(here, '');
-      build(); const c = slotCol(); if (c) { held = Math.min(menuEl.scrollHeight, cap(c)); hold(); }
+      mode = m; straight = !within; mIn.value = m ? '' : drafts[here] || ''; proofFor = null;
+      if (within) return build(true);
+      // It starts to slide up at once, a sliver, and its rows finish the
+      // slide; a sliver still waiting for them after half a second flashes.
+      seat(chip); rowsEl().replaceChildren(); menuEl.querySelector('#menu-head').hidden = true;
+      menuEl.classList.add('opening'); clearTimeout(slowT); slowT = setTimeout(() => menuEl.classList.add('slow'), 500);
+      menuEl.hidden = false; menuFor = here; if (!m) draftSet(here, '');
+      build(true); const c = slotCol(); if (c) { held = Math.min(menuEl.scrollHeight, cap(c)); hold(); }
       mIn.focus({preventScroll: true});
     };
     document.addEventListener('click', (e) => { if (e.target.closest?.('#filter-add')) open('filter', true); });
@@ -1003,13 +865,16 @@
     // A press anywhere in the menu but its box keeps the cursor in the box,
     // so the menu stays open (n2 #12631).
     menuEl.addEventListener('mousedown', (e) => { if (e.target !== mIn) e.preventDefault(); });
-    mIn.addEventListener('input', build);
+    mIn.addEventListener('input', () => build());
     mIn.addEventListener('keydown', (e) => {
       // Ctrl+N and Ctrl+P are macOS's own keys for the next and previous line
       // in a text box (n2 #12477).
       const down = e.key === 'ArrowDown' || (e.ctrlKey && e.key === 'n'), up = e.key === 'ArrowUp' || (e.ctrlKey && e.key === 'p');
-      if (down || up) { e.preventDefault(); if (!rows.some((r) => r.run)) return; do { sel = (sel + (down ? 1 : -1) + rows.length) % rows.length; } while (!rows[sel].run); draw(); }
-      else if (e.key === 'Enter') { e.preventDefault(); run(sel); }
+      if (down || up) {
+        e.preventDefault(); const all = [...(rowsEl()?.querySelectorAll('.choice') || [])]; if (!all.some((b) => b.dataset.do)) return;
+        let i = all.indexOf(picked()); do { i = (i + (down ? 1 : -1) + all.length) % all.length; } while (!all[i].dataset.do); light(all[i]);
+      }
+      else if (e.key === 'Enter') { e.preventDefault(); if (menuEl.getAttribute('aria-busy') === 'true') entered = true; else run(picked()); }
       else if (e.key === 'Escape') { e.preventDefault(); if (mode && !straight) { mode = ''; mIn.value = drafts[menuFor] || ''; draftSet(menuFor, ''); build(); } else close(); }
     });
     mIn.addEventListener('blur', () => setTimeout(() => { if (!menuEl.contains(document.activeElement)) close(); }));
@@ -1115,11 +980,10 @@
       tell();
       c?.scrollIntoView({block: 'nearest', inline: 'nearest'});
     };
-    // The board's own actions and keys are in one list (n3 #1167): its
-    // label, its key, the columns it applies to, and what it does to one. The
-    // menu and the keys run from it, so an action does the same however it
-    // is triggered; the actions on a stack are the server's (acts.nu). rest
-    // acts on no one column; menu: false keeps a movement key out of the menu.
+    // The board's keys are in one list (n3 #1167): each one's label, the
+    // columns it applies to, and what it does to one. The menu's rows are
+    // the server's (menu.nu), and a key does what its row does. rest acts on
+    // no one column.
     const kindOf = (c) => c?.dataset.lane === 'stack' ? 'document' : 'thread';
     const tagsOf = (c) => (c?.dataset.tags || '').split(' ').filter(Boolean);
     const clipOf = (c) => { const k = c?.dataset.lane === 'stack' ? pickedCard() : null; return k?.closest('.stack-clips > .doc-card') ? k : null; };
@@ -1130,59 +994,50 @@
       const k = pickedCard(), first = c.querySelector(`#c-${c.dataset.thread}`);
       return k && c.contains(k) && /^c-\d+$/.test(k.id) && k !== first && (!first || first.compareDocumentPosition(k) & Node.DOCUMENT_POSITION_FOLLOWING) ? k : null;
     };
-    const labelOf = (x, c) => typeof x.label === 'function' ? x.label(c) : x.label;
     const ACTIONS = [
-      {label: 'Column before', key: 'H', menu: false, run: () => { const n = col(-1); if (n) go(n.dataset.thread); }},
-      {label: 'Column after', key: 'L', menu: false, run: () => { const n = col(1); if (n && n.dataset.thread !== here) go(n.dataset.thread); else if (n) toEng(); }},
-      {label: 'Next card', key: 'J', menu: false, run: () => step(1)},
-      {label: 'Card before', key: 'K', menu: false, run: () => step(-1)},
+      {label: 'Column before', key: 'H', run: () => { const n = col(-1); if (n) go(n.dataset.thread); }},
+      {label: 'Column after', key: 'L', run: () => { const n = col(1); if (n && n.dataset.thread !== here) go(n.dataset.thread); else if (n) toEng(); }},
+      {label: 'Next card', key: 'J', run: () => step(1)},
+      {label: 'Card before', key: 'K', run: () => step(-1)},
       // A goes to the nearest column that could use you (an ask waiting on
       // you, or a finished thread): to the left first, where you worked last,
       // then to the right (n2 #14845).
-      {label: 'Could use you', key: 'A', menu: false, run: () => {
+      {label: 'Could use you', key: 'A', run: () => {
         const all = cols(), i = all.findIndex((c) => c.dataset.thread === here), want = (c) => ['needs', 'finished'].includes(c.dataset.lane);
         const n = all.slice(0, Math.max(i, 0)).reverse().find(want) || all.slice(i + 1).find(want);
         if (n) go(n.dataset.thread);
       }},
       // With Shift, the first or last column or card (n2 #14197).
-      {label: 'First column', key: '\u21e7H', menu: false, run: () => { const n = col(-Infinity); if (n) go(n.dataset.thread); }},
-      {label: 'Last column', key: '\u21e7L', menu: false, run: () => { const n = col(Infinity); if (n) go(n.dataset.thread); }},
-      {label: 'Last card', key: '\u21e7J', menu: false, run: () => step(Infinity)},
-      {label: 'The whole document or thread', key: '\u21e7K', menu: false, run: () => step(-Infinity)},
-      // Stash, Clear, Tag…, Rename…, Add to…, Move to…, Bookmark, Drop clip
-      // and Take out of are the server's rows (acts.nu, n3 #5757), drawn in
-      // the menu by build; these are their keys. Clear fades the column at
-      // once (clear).
-      {say: 'Clear', key: 'C', menu: false, label: (c) => `Clear ${kindOf(c)}`, applies: (c) => c && !tagsOf(c).includes('cleared'), run: (c) => clear(c)},
-      // A thread's documents, each a row that goes to it (n3 #389).
-      {rows: (c) => [...(c?.querySelectorAll(':scope > .stack-head .badge.fork a') || [])].map((l) => ({label: `Go to document ${l.textContent}`, run: () => go(`s${l.pathname.match(/\d+/)[0]}`)}))},
+      {label: 'First column', key: '\u21e7H', run: () => { const n = col(-Infinity); if (n) go(n.dataset.thread); }},
+      {label: 'Last column', key: '\u21e7L', run: () => { const n = col(Infinity); if (n) go(n.dataset.thread); }},
+      {label: 'Last card', key: '\u21e7J', run: () => step(Infinity)},
+      {label: 'The whole document or thread', key: '\u21e7K', run: () => step(-Infinity)},
+      // Clear fades the column at once (clear). Those that act on no one
+      // column (rest) work on the engine's terminal too.
+      {say: 'Clear', key: 'C', label: (c) => `Clear ${kindOf(c)}`, applies: (c) => c && !tagsOf(c).includes('cleared'), run: (c) => clear(c)},
       // T opens the menu straight at Tag\u2026 for the column you're on (n3
       // #5540).
-      {label: 'Tag\u2026', key: 'T', menu: false, applies: (c) => !!c, run: (c) => actNamed(c, 'tag')},
-      // S opens Stash and the sleep times as a list (n3 #5542). Its label is
-      // the menu's Stash row's, so that row shows S as its key.
-      {label: (c) => `Stash ${kindOf(c)}`, say: 'Stash, or sleep\u2026', key: 'S', menu: false, applies: (c) => !!c && !tagsOf(c).includes('stashed'), run: () => pickAct({name: 'sleep', label: 'Sleep\u2026', of: 'stack', pick: 'list'})},
-      {label: (c) => `Stash ${kindOf(c)} at once`, say: 'Stash at once', key: '\u21e7S', menu: false, applies: (c) => !!c && !tagsOf(c).includes('stashed'), run: (c) => postAct(c, {name: 'stash', of: 'stack'})},
-      {label: 'Wake', key: 'W', menu: false, applies: (c) => !!c && tagsOf(c).includes('stashed'), run: (c) => postAct(c, {name: 'unstash', of: 'stack'})},
-      {label: 'Double the column\u2019s width, or undo it', key: 'D', menu: false, run: () => toggleWide()},
-      {label: 'Back, as the browser\u2019s Back button', key: 'B', menu: false, run: () => history.back()},
-      {label: 'The clip\u2019s version before', key: '[', menu: false, run: () => window.n3StepVersion?.(pickedCard(), -1)},
-      {label: 'The clip\u2019s version after', key: ']', menu: false, run: () => window.n3StepVersion?.(pickedCard(), 1)},
-      {label: 'Focus on this column', key: 'F', menu: false, run: () => focusOn(here)},
-      {label: 'Leave the focus', key: 'Esc', menu: false, run: () => focusOn('')},
+      {label: 'Tag\u2026', key: 'T', applies: (c) => !!c, run: () => pickAct({name: 'tag', of: 'stack'})},
+      // S opens Stash and the sleep times as a list (n3 #5542).
+      {label: (c) => `Stash ${kindOf(c)}`, say: 'Stash, or sleep\u2026', key: 'S', applies: (c) => !!c && !tagsOf(c).includes('stashed'), run: () => pickAct({name: 'sleep', of: 'stack'})},
+      {label: (c) => `Stash ${kindOf(c)} at once`, say: 'Stash at once', key: '\u21e7S', applies: (c) => !!c && !tagsOf(c).includes('stashed'), run: (c) => postAct(c, {name: 'stash', of: 'stack'})},
+      {label: 'Wake', key: 'W', applies: (c) => !!c && tagsOf(c).includes('stashed'), run: (c) => postAct(c, {name: 'unstash', of: 'stack'})},
+      {label: 'Double the column\u2019s width, or undo it', key: 'D', run: () => toggleWide()},
+      {label: 'Back, as the browser\u2019s Back button', key: 'B', run: () => history.back()},
+      {label: 'The clip\u2019s version before', key: '[', run: () => window.n3StepVersion?.(pickedCard(), -1)},
+      {label: 'The clip\u2019s version after', key: ']', run: () => window.n3StepVersion?.(pickedCard(), 1)},
+      {label: 'Focus on this column', key: 'F', run: () => focusOn(here)},
+      {label: 'Leave the focus', key: 'Esc', run: () => focusOn('')},
       // On the engine's terminal (onEng), Enter focuses it, and Cmd and Enter
       // focus it and give the keys back (www/term.js).
-      {label: 'Type in the engine\u2019s terminal, on its column', key: 'Enter', menu: false, run: () => engCol()?.enter?.()},
-      {label: 'Type in it, or give the keys back to the board', key: '\u2318Enter', menu: false, run: () => {}},
-      // New thread is a document's own row, as it makes a thread in it. For a
-      // thread it acts on no one thing (rest).
-      {label: 'New thread', key: 'N', rest: (c) => c?.dataset.lane !== 'stack', run: () => newTask()},
-      {label: 'Filter\u2026', rest: true, keep: true, found: true, run: () => open('filter')},
-      {label: 'Find stack\u2026', key: '/', rest: true, keep: true, found: true, run: () => open('find')},
+      {label: 'Type in the engine\u2019s terminal, on its column', key: 'Enter', run: () => engCol()?.enter?.()},
+      {label: 'Type in it, or give the keys back to the board', key: '\u2318Enter', run: () => {}},
+      {label: 'New thread', key: 'N', rest: true, run: () => newTask()},
+      {label: 'Find stack\u2026', key: '/', rest: true, run: () => open('find')},
       // R opens Recent\u2026 straight from the board (n3 #5594).
-      {label: 'Recent\u2026', key: 'R', rest: true, keep: true, found: true, run: () => open('recent')},
+      {label: 'Recent\u2026', key: 'R', rest: true, run: () => open('recent')},
       {label: 'Keyboard shortcuts', key: '?', rest: true, run: () => keysShow()},
-      {label: 'Actions', key: '\u2318U', menu: false, run: () => open()},
+      {label: 'Actions', key: '\u2318U', run: () => open()},
     ];
     // ? shows the keys in an overlay of their own, apart from the menu (n2
     // #12995). Esc, ? or a click outside closes it.

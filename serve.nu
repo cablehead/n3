@@ -20,6 +20,7 @@ use penstar/penstar.nu
 use iphone/iphone.nu
 use terminal.nu
 use acts.nu
+use menu.nu
 
 const DIR = path self .
 const TPL = path self ./templates
@@ -208,11 +209,22 @@ def glance [v: record]: nothing -> string {
 }
 def chips [f: list, names: record]: nothing -> string {
   let terms = $f | each {|x| if $x.not { $"-($x.tag)" } else { $x.tag } }
+  $'<span id="filter-chips" class="filter-chips" data-f="($terms | str join "," | view esc-html)"><button type="button" class="chip" id="filter-add" title="the filter: change it">(chip-label $f $names | view esc-html)<span aria-hidden="true">▾</span></button></span>'
+}
+# What the filter chip says: All, Open for the usual board, or its terms.
+def chip-label [f: list, names: record]: nothing -> string {
+  let terms = $f | each {|x| if $x.not { $"-($x.tag)" } else { $x.tag } }
   let say = {|g| if $g =~ '^s?\d+$' { $names | get -o $g | default $g } else { $g } }
   let extra = $terms | where $it not-in [-cleared -stashed] | each {|x| if ($x | str starts-with "-") { $"not (do $say ($x | str substring 1..))" } else { do $say $x } }
   let dropped = [cleared stashed] | where {|g| $"-($g)" not-in $terms and $g not-in $terms }
-  let label = if ($terms | is-empty) { "All" } else { $extra | append $dropped | if ($in | is-empty) { "Open" } else { str join ", " } }
-  $'<span id="filter-chips" class="filter-chips" data-f="($terms | str join "," | view esc-html)"><button type="button" class="chip" id="filter-add" title="the filter: change it">($label | view esc-html)<span aria-hidden="true">▾</span></button></span>'
+  if ($terms | is-empty) { "All" } else { $extra | append $dropped | if ($in | is-empty) { "Open" } else { str join ", " } }
+}
+# The columns a filter shows, in the board's order, as Find stack lists them.
+def menu-cols [f: list]: nothing -> list {
+  let b = board
+  board-rows $f | get shown | each {|r| if $r.kind == stack { {id: $r.id name: $"Document ($r.meta.name? | default '')"} } else {
+    {id: $r.id name: $"#($r.id) ($b.cards | get -o $r.id | get -o text | default '' | str replace -a -r '\s+' ' ' | str trim | acts cut)"}
+  } }
 }
 # A story's ids start at 900000, far past any real card's, so what a
 # button in a story sends names no card, and the board ignores it (n3 #806).
@@ -550,7 +562,15 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
         }
         {out: $out next: ($st | merge {order: $order full: $v.full near: $v.near focus: $focus})}
       } {order: ($v.rows | get id) full: $v.full near: $v.near focus: $at wide: [] seq: 0 fk: $fk} | prepend [(do $whole $v $first $fk)] | view settled
-      } { .bus sub "n3.beat" | each {|e| {beat: ($e.value.n? | default "")} | to datastar-patch-signals } } { .cat --follow --new | where topic == "n3.local-bar" | each {|fr| local-bar $fr | to datastar-patch-elements } } ...$term
+      } { .bus sub "n3.beat" | each {|e| {beat: ($e.value.n? | default "")} | to datastar-patch-signals } } { .cat --follow --new | where topic == "n3.local-bar" | each {|fr| local-bar $fr | to datastar-patch-elements } } ...$term {
+        # The Actions menu's rows for this page (POST /menu): a draw older
+        # than the last one sent came in late, and is dropped.
+        # They sit in the menu's slot in a column, which a column's redraw
+        # leaves alone (data-ignore-morph), so they replace what is there.
+        .bus sub "n3.menu" | where {|e| ($e.value.v? | default "") == $vid } | generate {|e, last| if $e.value.seq < $last { {next: $last} } else {
+          {out: [($e.value.head | to datastar-patch-elements --selector "#menu-head" --mode replace) ($e.value.rows | to datastar-patch-elements --selector "#menu-rows" --mode replace)] next: $e.value.seq}
+        } } 0 | flatten
+      }
       | prepend ({beat: $"open:($BOOT)"} | to datastar-patch-signals) | to sse
     }
     # f is the filter as the page's address has it, null for the usual one.
@@ -585,24 +605,39 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
       if $TERM_ON { terminal input (term-of $req) ($raw | into string) | ignore }
       ok
     }
-    ["POST" "/proofread"] => {
-      let text = $raw | from json | get -o text | default ""
-      if ($text | str trim) == "" { return ({error: "nothing to proofread"} | to json -r | metadata set { merge {'http.response': {status: 400}} }) }
-      let call = $text | .append proofread.call | get id
-      # The pulse lets the follow notice within half a second that the
-      # stream has ended, and stop too.
-      .cat --follow --pulse 500 --after $call
-      | where {|f| ($f.topic == "proofread.recv" and $f.meta?.call? == $call) or ($f.topic in [proofread.turn proofread.error] and ($f.meta?.frame_id? | default ($f.meta?.call_id? | default "")) == $call) }
-      | each {|f|
-          match $f.topic {
-            "proofread.recv" => { [(({text: $f.meta.text} | to json -r) + "\n")] }
-            "proofread.turn" => { [(({done: true, text: ($f.meta.text? | default "")} | to json -r) + "\n") END] }
-            _ => { [(({error: ($f.meta | to json -r)} | to json -r) + "\n") END] }
-          }
+    # The Actions menu (menu.nu): the page posts what is picked and typed,
+    # and its stream patches in the rows drawn for it. Proofread sends your
+    # words to the proofread action (n3 #1414), and its edit streams into
+    # the menu as it comes.
+    ["POST" "/menu/:id"] => {
+      let s = menu state ($raw | from json)
+      let x = {
+        recent: {|b| recent $b 30 }
+        find: {|q, f| search find $q --f (if $f == null { null } else { filter-of $f }) }
+        cols: {|f| menu-cols (filter-of $f) }
+        names: {|| names-of (board-rows (filter-of null)) }
+        chip: {|f| let f = filter-of $f; chip-label $f (names-of (board-rows $f)) }
+      }
+      let tell = {|proof| {v: $id seq: $s.seq} | merge (menu draw (board) $s $x $proof) | .bus pub "n3.menu" }
+      if not $s.proof or $s.words == "" { do $tell null; return (ok) }
+      do $tell {edit: "" done: false}
+      let call = $s.words | .append proofread.call | get id
+      let t0 = date now
+      mut edit = ""
+      # The pulse lets the follow notice a stalled action, and stop.
+      for f in (.cat --follow --pulse 500 --after $call) {
+        if $f.topic == "proofread.recv" and $f.meta?.call? == $call {
+          $edit = $edit + $f.meta.text
+          do $tell {edit: $edit done: false}
+        } else if $f.topic in [proofread.turn proofread.error] and ($f.meta?.frame_id? | default ($f.meta?.call_id? | default "")) == $call {
+          do $tell (if $f.topic == "proofread.turn" { {edit: ($f.meta.text? | default "" | if $in == "" { $edit } else { $in }) done: true} } else { {edit: "Proofread failed" done: true} })
+          break
+        } else if ((date now) - $t0) > 2min {
+          do $tell {edit: "Proofread failed" done: true}
+          break
         }
-      | flatten
-      | take until {|l| $l == END }
-      | metadata set { merge {'http.response': {headers: {content-type: "application/x-ndjson" cache-control: "no-store"}}} }
+      }
+      ok
     }
     ["POST" "/heartbeat"] => {
       let m = $raw | from json
@@ -701,7 +736,6 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
       undo $f (ua-of $req)
       ok
     }
-    ["GET" "/recent.json"] => { recent (board) 30 | to json -r | metadata set { merge {'http.response': {headers: {content-type: "application/json"}}} } }
     ["GET" "/rec"] => { {recording: (rec-running)} | to json }
     ["POST" "/rec"] => { rec-toggle | to json }
     ["GET" $t] if ($t | str starts-with "/takes/") => { .static $TAKES ($req.path | str replace "/takes/" "/") }
@@ -972,7 +1006,6 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
       if $text != "" { acts do-it (board) followup {target: $k words: $text images: (images $s $"fu($k)")} (ua-of $req) | ignore }
       {$"fu($k)": "" $"fu($k)_images": "" $"fu($k)_busy": false} | to datastar-patch-signals | to sse
     }
-    ["GET" "/tags.json"] => { let b = board; $b.tags? | default {} | values | flatten | append [stashed cleared] | uniq | sort | to json -r }
     ["GET" "/search"] => { search find ($req.query.q? | default "") --f (if ($req.query.f? == null) { null } else { filter-of $req.query.f }) | to json -r | metadata set { merge {'http.response': {headers: {content-type: "application/json"}}} } }
     ["GET" $d] if ($req.path =~ '^/diff/\d+/\d+/?$') => {
       let ids = $req.path | parse -r '^/diff/(?<a>\d+)/(?<b>\d+)' | first

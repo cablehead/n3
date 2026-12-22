@@ -149,8 +149,14 @@ def page(browser, port, hash=""):
     return pg
 
 
+# the Actions menu is open with the server's rows for what it last posted,
+# done sliding
+def rows_in(pg):
+    pg.wait_for_function("(() => { const m = document.getElementById('niri-menu'); return !m.hidden && m.getAttribute('aria-busy') === 'false' && !m.getAnimations().length; })()", timeout=8000)
+
+
 def menu_click(pg, starts):
-    pg.keyboard.press("ControlOrMeta+u"); pg.wait_for_timeout(500)
+    pg.keyboard.press("ControlOrMeta+u"); rows_in(pg)
     ok = pg.evaluate("(s) => { const r = [...document.querySelectorAll('#niri-menu .choice')].find((e) => e.textContent.trim().startsWith(s)); if (r) r.click(); return !!r; }", starts)
     if not ok: raise AssertionError(f"no menu row starting {starts!r}")
 
@@ -188,7 +194,7 @@ def share_target(b, port):
     # sent from that share, as it does from a document's clip (n3 #7081)
     pg = page(b, port, f"{root['id']}/{card['id']}")
     pg.click(f"#c-{card['id']} .card-head .who"); pg.wait_for_timeout(300)
-    pg.keyboard.press("ControlOrMeta+u"); pg.wait_for_timeout(500); pg.keyboard.type("heron contract: about this share"); pg.wait_for_timeout(300)
+    pg.keyboard.press("ControlOrMeta+u"); rows_in(pg); pg.keyboard.type("heron contract: about this share"); rows_in(pg)
     until(lambda: pg.evaluate("[...document.querySelectorAll('#niri-menu .choice')].some((e) => e.textContent.startsWith('Follow up'))"), "the Shared stack's Actions menu offers no Follow up for typed words")
     pg.evaluate("[...document.querySelectorAll('#niri-menu .choice')].find((e) => e.textContent.startsWith('Follow up')).click()")
     a = until(lambda: next((c for c in cards(port) if c["text"] == "heron contract: about this share"), None), "Follow up on a share wasn't stored")
@@ -1091,13 +1097,13 @@ def followup_menu(b, port):
     pg.keyboard.press("ControlOrMeta+k"); pg.wait_for_timeout(500)
     assert pg.evaluate("document.getElementById('niri-menu').hidden"), "Cmd+K opened the Actions menu, which only Cmd+U opens"
     assert pg.evaluate("[...document.querySelectorAll('#niri-foot .nf-menu kbd')].map((k) => k.textContent).join('')") == "\u2318U", "the footer doesn't read Actions \u2318 U"
-    pg.keyboard.press("ControlOrMeta+u"); pg.wait_for_timeout(500); pg.keyboard.type(text); pg.keyboard.press("Enter")
+    pg.keyboard.press("ControlOrMeta+u"); rows_in(pg); pg.keyboard.type(text); pg.keyboard.press("Enter")
     until(lambda: any(c["text"] == text and str(c.get("re")) == t for c in cards(port)), "no follow-up stored in the thread")
     until(lambda: pg.evaluate(f"(document.getElementById('nc-{t}')?.textContent || '').includes({json.dumps(text)})"), "the follow-up isn't in the thread's column")
     # Once you type, Enter sends your words, even when they name a row (n3 #982)
     respond(port, t, {"text": "Done again.", "status": "done"})
     until(lambda: pg.evaluate(f"(document.getElementById('nc-{t}')?.textContent || '').includes('Done again.') && !!document.querySelector('#nc-{t} .sv-thread-acts[data-follow]')"), "the thread didn't take a follow-up again once answered")
-    pg.keyboard.press("ControlOrMeta+u"); pg.wait_for_timeout(500); pg.keyboard.type("Rename")
+    pg.keyboard.press("ControlOrMeta+u"); rows_in(pg); pg.keyboard.type("Rename"); rows_in(pg)
     until(lambda: (pg.evaluate("document.querySelector('#niri-menu .choice.picked')?.textContent || ''")).startswith("Follow up"), "typed words that name a row didn't leave Follow up picked")
     pg.keyboard.press("Enter")
     until(lambda: any(c["text"] == "Rename" and str(c.get("re")) == t for c in cards(port)), "Enter after typing an action's name didn't send the words as a follow-up")
@@ -1129,12 +1135,12 @@ def menu_ghost(b, port):
     t = request(port, "a thread the menu opens in, then cleared")
     request(port, "a thread that stays")
     pg = page(b, port, f"#col-{t}")
-    pg.keyboard.press("ControlOrMeta+u"); pg.wait_for_timeout(500)
+    pg.keyboard.press("ControlOrMeta+u"); rows_in(pg)
     pg.keyboard.press("Escape"); pg.wait_for_timeout(500)
     http(port, f"/clear/{t}", {})
     until(lambda: not pg.evaluate(f"!!document.querySelector('.niri-col[data-thread=\"{t}\"]:not(.gone)')"), "the cleared column didn't leave")
     pg.wait_for_timeout(800)
-    pg.keyboard.press("ControlOrMeta+u"); pg.wait_for_timeout(600)
+    pg.keyboard.press("ControlOrMeta+u"); rows_in(pg)
     r = pg.evaluate("""() => { const m = document.getElementById('niri-menu'); return m && {hidden: m.hidden, rows: getComputedStyle(m.querySelector('.choices')).flexDirection}; }""")
     assert r is not None, "the menu lost its id with the cleared column, and with it its look"
     assert not r["hidden"] and r["rows"] == "column", f"the menu didn't open as a menu: {r}"
@@ -1406,7 +1412,7 @@ def clear_settled(b, port):
     t = request(port, "a task to clear once settled")
     respond(port, t, {"text": "Done.", "status": "done"})
     pg = page(b, port, f"#col-{t}")
-    pg.keyboard.press("ControlOrMeta+u"); pg.wait_for_timeout(500)
+    pg.keyboard.press("ControlOrMeta+u"); rows_in(pg)
     labels = pg.evaluate("[...document.querySelectorAll('#niri-menu .choice')].map((e) => e.textContent.trim())")
     assert not [l for l in labels if l.startswith("Clear if settled")], f"the menu still has a separate Clear if settled: {labels}"
     pg.keyboard.press("Escape"); pg.wait_for_timeout(300)
@@ -2019,12 +2025,52 @@ def keys_escape(b, port):
     pg.keyboard.press("Escape")
     until(hidden, "Escape didn't close the Filter… the chip opened")
     pg.wait_for_timeout(300)
-    pg.keyboard.press("ControlOrMeta+u"); pg.wait_for_timeout(300); pg.keyboard.type("tag"); pg.wait_for_timeout(300); pg.evaluate("(s) => [...document.querySelectorAll('#niri-menu .choice')].find((e) => e.textContent.trim().startsWith(s))?.click()", "Tag")
+    pg.keyboard.press("ControlOrMeta+u"); rows_in(pg); pg.keyboard.type("tag"); rows_in(pg); pg.evaluate("(s) => [...document.querySelectorAll('#niri-menu .choice')].find((e) => e.textContent.trim().startsWith(s))?.click()", "Tag")
     until(lambda: head().startswith("Tag thread"), f"Tag… picked in the menu didn't open its list: {head()!r}")
     pg.keyboard.press("Escape")
     until(lambda: not hidden() and not head().startswith("Tag"), "Escape in a list picked in the menu didn't go back to its actions")
     pg.keyboard.press("Escape")
     until(hidden, "Escape on the menu's actions didn't close it")
+    pg.close()
+
+
+def menu_server(b, port):
+    # The menu's rows are the server's (menu.nu), drawn once: Cmd+U starts
+    # the slide at once, a sliver with no rows, and the rows finish it. With
+    # the server slow, the sliver flashes after half a second, until they
+    # come, and an Enter pressed meanwhile runs the row they light.
+    t = request(port, "a thread whose menu the server draws")
+    respond(port, t, {"text": "Done.", "status": "done"})
+    # each frame from the key on: whether the menu is open, its height, its
+    # flash and its rows' words; slow holds back each post of the menu
+    watch = """(slow) => { const m = document.getElementById('niri-menu'); window.F = []; window.T0 = undefined; window.go = true;
+      if (slow && !window.slowed) { window.slowed = true; const f0 = window.fetch; window.fetch = function (u) { const a = arguments, me = this; return String(u).includes('/menu/') ? new Promise((ok) => setTimeout(() => ok(f0.apply(me, a)), 1500)) : f0.apply(me, a); }; }
+      const f = () => { if (window.T0 !== undefined) window.F.push({t: performance.now() - window.T0, open: !m.hidden, h: m.getBoundingClientRect().height, flash: getComputedStyle(m).animationName, rows: [...m.querySelectorAll('#menu-rows .choice')].map((e) => e.textContent).join('|')}); if (window.go) requestAnimationFrame(f); };
+      requestAnimationFrame(f); if (!window.keyed) { window.keyed = true; document.addEventListener('keydown', (e) => { if (e.key === 'u' && (e.metaKey || e.ctrlKey)) window.T0 = performance.now(); }, true); } }"""
+    drawn = lambda F: [r for i, r in enumerate(x["rows"] for x in F) if r and (i == 0 or r != F[i - 1]["rows"])]
+    pg = page(b, port, f"#col-{t}")
+    pg.evaluate(watch, False)
+    pg.keyboard.press("ControlOrMeta+u"); rows_in(pg); pg.wait_for_timeout(500)
+    F = pg.evaluate("window.go = false, window.F")
+    assert F and F[0]["open"] and F[0]["h"] > 0 and not F[0]["rows"], f"Cmd+U didn't start the menu's slide at once, before its rows: {F[:2]}"
+    wait = [x["h"] for x in F if not x["rows"]]
+    assert wait and max(wait) < F[-1]["h"], f"the menu didn't wait for its rows as a sliver: {max(wait or [0])} px, then {F[-1]['h']} px"
+    assert len(drawn(F)) == 1 and "Stash thread" in drawn(F)[0], f"the menu didn't draw the server's rows once: {drawn(F)}"
+    pg.keyboard.press("Escape"); until(lambda: pg.evaluate("document.getElementById('niri-menu').hidden"), "Escape didn't close the menu")
+    pg.wait_for_timeout(300)
+    pg.evaluate(watch, True)
+    pg.keyboard.press("ControlOrMeta+u"); rows_in(pg); pg.wait_for_timeout(300)
+    F = pg.evaluate("window.go = false, window.F")
+    early = [x for x in F if x["t"] < 400]
+    slow = [x for x in F if 700 < x["t"] < 1400]
+    assert early and all(x["open"] and x["h"] > 0 and not x["rows"] and x["flash"] == "none" for x in early), f"the sliver flashed, or wasn't there, before half a second: {early[:3]}"
+    assert slow and all(not x["rows"] and x["flash"] == "busy-pulse" for x in slow), f"the sliver didn't flash while the server was slow: {slow[:3]}"
+    assert F[-1]["rows"] and F[-1]["flash"] == "none", f"the menu still flashed once its rows came: {F[-1]}"
+    assert len(drawn(F)) == 1, f"the slow menu drew its rows more than once: {drawn(F)}"
+    pg.keyboard.press("Escape"); until(lambda: pg.evaluate("document.getElementById('niri-menu').hidden"), "Escape didn't close the slow menu")
+    pg.wait_for_timeout(300)
+    pg.keyboard.press("ControlOrMeta+u"); pg.keyboard.type("heron before the rows"); pg.keyboard.press("Enter")
+    until(lambda: any(c["text"] == "heron before the rows" and str(c.get("re")) == t for c in cards(port)), "an Enter pressed before the slow menu's rows came didn't send the follow-up they lit")
     pg.close()
 
 
@@ -2036,7 +2082,7 @@ def keys_stash(b, port):
     s = document(port, "S stashes this document")
     until(lambda: on_board(port, f"s{s}"), "the document isn't on the board")
     pg = page(b, port, f"#col-s{s}")
-    pg.keyboard.press("s"); pg.wait_for_timeout(400)
+    pg.keyboard.press("s"); rows_in(pg)
     r = pg.evaluate(rows)
     assert r and r[0]["text"].startswith("Stash document") and r[0]["picked"], f"S on a document didn't open a list with Stash first and picked: {r}"
     assert not any(x["text"].startswith("Sleep") for x in r), f"S on a document offered Sleep times: {r}"
@@ -2046,11 +2092,11 @@ def keys_stash(b, port):
     t = request(port, "a finished thread for S to stash")
     respond(port, t, {"text": "Done.", "status": "done"})
     pg = page(b, port, f"#col-{t}")
-    pg.keyboard.press("ControlOrMeta+u"); pg.wait_for_timeout(500)
+    pg.keyboard.press("ControlOrMeta+u"); rows_in(pg)
     hint = pg.evaluate("[...document.querySelectorAll('#niri-menu .choice')].find((e) => e.textContent.trim().startsWith('Stash thread'))?.querySelector('kbd')?.textContent")
     assert hint == "S", f"the Actions menu's Stash row doesn't show S: {hint!r}"
     pg.keyboard.press("Escape"); pg.wait_for_timeout(300)
-    pg.keyboard.press("s"); pg.wait_for_timeout(400)
+    pg.keyboard.press("s"); rows_in(pg)
     r = pg.evaluate(rows)
     assert r and r[0]["text"].startswith("Stash thread") and r[0]["picked"], f"S on a finished thread didn't open a list with Stash first and picked: {r}"
     assert len(r) > 1 and r[1]["text"].startswith("Sleep "), f"the Sleep times don't follow Stash on a finished thread: {r}"
@@ -2142,7 +2188,7 @@ def tag_prefix(b, port):
     s = request(port, "stashed: is a word that does more than tag")
     assert not on_board(port, u, "https"), "a link's scheme became a tag"
     assert on_board(port, s), "a thread that starts stashed: was stashed"
-    assert '"10"' not in http(port, "/tags.json"), "a time became a tag"
+    assert not any(r.get("to") == "10" for r in json.loads(http(port, f"/acts.json?target={t}&pick=tag"))), "a time became a tag"
 
 
 def stream_short(b, port):
@@ -2452,7 +2498,7 @@ def paste_menu(b, port):
     respond(port, t, {"text": "Done.", "status": "done"})
     pg = page(b, port, t)
     shown = lambda: pg.evaluate("(() => { const a = document.querySelector('.sf-row .request-area'); return getComputedStyle(a).display !== 'none' && a.getBoundingClientRect().width > 200; })()")
-    pg.keyboard.press("ControlOrMeta+u"); pg.wait_for_timeout(500)
+    pg.keyboard.press("ControlOrMeta+u"); rows_in(pg)
     pg.evaluate("""() => { const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='), c => c.charCodeAt(0)); const dt = new DataTransfer(); dt.items.add(new File([png], 'image.png', {type: 'image/png'})); document.querySelector('#niri-menu input:not([type=hidden])').dispatchEvent(new ClipboardEvent('paste', {clipboardData: dt, bubbles: true, cancelable: true})); }""")
     pg.wait_for_timeout(1500)
     assert not shown(), "the New box opened when the picture was pasted"
@@ -2487,7 +2533,7 @@ def box_one(b, port):
     pg.on("request", lambda r: posts.append((r.url, r.post_data)) if r.method == "POST" and re.search(r"/(followup|answer)/", r.url) else None)
     here = lambda: pg.evaluate("document.querySelector('.niri-col.here')?.dataset.thread")
     chips = lambda: pg.evaluate("document.querySelectorAll('#niri-menu .send-chips .chip').length")
-    pg.keyboard.press("ControlOrMeta+u"); pg.wait_for_timeout(500)
+    pg.keyboard.press("ControlOrMeta+u"); rows_in(pg)
     pg.evaluate(PASTE_PNG)
     until(lambda: chips() == 1 and pg.evaluate("!document.querySelector('#niri-menu .send-chips .chip.uploading')"), "the pasted picture didn't show in the menu")
     pg.keyboard.press("Escape"); pg.wait_for_timeout(300)
@@ -2495,9 +2541,9 @@ def box_one(b, port):
     # the asking thread's menu doesn't show it, and a note and a pick post
     # to the ask's own address
     pg.click(f'#stack-tabs .stack-tab[data-id="{q}"]'); until(lambda: here() == q, f"its tab didn't go to the asking thread: {here()}")
-    pg.keyboard.press("ControlOrMeta+u"); pg.wait_for_timeout(500)
+    pg.keyboard.press("ControlOrMeta+u"); rows_in(pg)
     assert chips() == 0, "the picture pasted on one thread showed in another's menu"
-    pg.keyboard.type("a note"); pg.wait_for_timeout(300)
+    pg.keyboard.type("a note"); rows_in(pg)
     pg.evaluate("[...document.querySelectorAll('#niri-menu .choice')].find((e) => e.textContent.startsWith('Right +')).click()")
     # Playwright hands over the requests seen only while it waits.
     until(lambda: pg.wait_for_timeout(100) or any(f"/answer/{k}?c=1" in u for u, _ in posts), "the pick didn't post to the ask's address")
@@ -2507,10 +2553,10 @@ def box_one(b, port):
     # back on the finished thread, the picture is there, and goes with the
     # follow-up to the thread's address
     pg.click(f'#stack-tabs .stack-tab[data-id="{a}"]'); until(lambda: here() == a, f"its tab didn't go back to the finished thread: {here()}")
-    pg.keyboard.press("ControlOrMeta+u"); pg.wait_for_timeout(500)
+    pg.keyboard.press("ControlOrMeta+u"); rows_in(pg)
     until(lambda: chips() == 1, "the picture didn't wait with its column's draft")
     text = f"a follow-up with the picture {time.time()}"
-    pg.keyboard.type(text); pg.wait_for_timeout(300)
+    pg.keyboard.type(text); rows_in(pg)
     pg.evaluate("[...document.querySelectorAll('#niri-menu .choice')].find((e) => e.textContent.startsWith('Follow up')).click()")
     until(lambda: pg.wait_for_timeout(100) or any(f"/followup/{a}" in u for u, _ in posts), "the follow-up didn't post to the thread's address")
     body = json.loads(next(d for u, d in posts if f"/followup/{a}" in u))
@@ -2633,7 +2679,7 @@ def focus_link(b, port):
     assert n.get("focus") == f"/{s}/{clip}@1" and not n.get("about"), f"N kept {n.get('focus')!r}, about {n.get('about')!r}"
     assert not on_board(port, str(n["id"]), f"s{s}"), "a thread started with N joined the document"
     pg.click(f"#c-{clip} .card-head .who"); pg.wait_for_timeout(300)
-    pg.keyboard.press("ControlOrMeta+u"); pg.wait_for_timeout(500); pg.keyboard.type("lynx contract: asked about it"); pg.wait_for_timeout(300)
+    pg.keyboard.press("ControlOrMeta+u"); rows_in(pg); pg.keyboard.type("lynx contract: asked about it"); rows_in(pg)
     until(lambda: pg.evaluate("[...document.querySelectorAll('#niri-menu .choice')].some((e) => e.textContent.startsWith('Follow up'))"), "a document's Actions menu offers no Follow up for typed words")
     pg.evaluate("[...document.querySelectorAll('#niri-menu .choice')].find((e) => e.textContent.startsWith('Follow up')).click()")
     a = until(lambda: next((c for c in cards(port) if c["text"] == "lynx contract: asked about it"), None), "the document's Follow up wasn't stored")
@@ -2661,7 +2707,7 @@ def fork_action(b, port):
     pg.go_forward(); until(lambda: here() == f, "Forward didn't go to the fork again")
     # the first words, from the Actions menu, are a follow-up on the fork;
     # the fork's own frame is not one the engine reads
-    pg.keyboard.press("ControlOrMeta+u"); pg.wait_for_timeout(500); pg.keyboard.type("okapi contract: in this direction"); pg.wait_for_timeout(300); pg.keyboard.press("Enter")
+    pg.keyboard.press("ControlOrMeta+u"); rows_in(pg); pg.keyboard.type("okapi contract: in this direction"); rows_in(pg); pg.keyboard.press("Enter")
     until(lambda: any(c.get("re") == f and c["text"] == "okapi contract: in this direction" for c in cards(port)), "the first Follow up in the fork wasn't stored on it")
     frames = [json.loads(l) for l in subprocess.run(["curl", "-s", "--unix-socket", os.path.join(STORES[port], "sock"), "http://l/"], capture_output=True, text=True).stdout.splitlines()]
     assert any(x["topic"] == "n3.fork" and x["meta"]["from"] == int(k) for x in frames), "the fork isn't an n3.fork frame"
@@ -2716,7 +2762,7 @@ def followup_moving(b, port):
     t = request(port, "heron contract: a thread with a card in flight")
     respond(port, t, {"text": "Working on it.", "status": "in-flight", "steps": [{"label": "A step", "done": False}]})
     pg = page(b, port, f"#col-{t}")
-    pg.keyboard.press("ControlOrMeta+u"); pg.wait_for_timeout(500); pg.keyboard.type("heron contract: one more thing")
+    pg.keyboard.press("ControlOrMeta+u"); rows_in(pg); pg.keyboard.type("heron contract: one more thing"); rows_in(pg)
     until(lambda: pg.evaluate("[...document.querySelectorAll('#niri-menu .choice')].some((e) => e.textContent.startsWith('Follow up'))"), "the Actions menu offers no Follow up while a card is in flight")
     pg.evaluate("[...document.querySelectorAll('#niri-menu .choice')].find((e) => e.textContent.startsWith('Follow up')).click()")
     until(lambda: any(c.get("re") == t and c["text"] == "heron contract: one more thing" for c in cards(port)), "the follow-up sent while a card was in flight wasn't stored")
@@ -2768,7 +2814,7 @@ def answer_card(b, port):
     k = respond(port, t, {"text": "And which of these?", "status": "", "choices": ["Left", "Right"]})
     note = f"okapi contract: a note typed with the pick {time.time()}"
     until(lambda: pg.evaluate(f"!!document.querySelector('#c-{k} .choices .choice')"), "the second ask wasn't drawn")
-    pg.keyboard.press("ControlOrMeta+u"); pg.wait_for_timeout(500); pg.keyboard.type(note)
+    pg.keyboard.press("ControlOrMeta+u"); rows_in(pg); pg.keyboard.type(note); rows_in(pg)
     row = "[...document.querySelectorAll('#niri-menu .choice')].find((e) => e.textContent.startsWith('Right +'))"
     until(lambda: pg.evaluate(f"!!{row}"), "the menu offers no choice with the words typed")
     pg.evaluate(f"{row}.click()")
@@ -2929,7 +2975,7 @@ def clip_joins(b, port):
 def menu_scroll(b, port):
     for i in range(30): request(port, f"yakcontract number {i}")
     pg = page(b, port)
-    pg.keyboard.press("/"); pg.wait_for_timeout(300); pg.keyboard.type("yakcontract")
+    pg.keyboard.press("/"); pg.wait_for_timeout(300); pg.keyboard.type("yakcontract"); rows_in(pg)
     until(lambda: pg.evaluate("document.querySelectorAll('#niri-menu .choice').length") >= 20, "Find stack didn't list the threads")
     for _ in range(25): pg.keyboard.press("Control+n")
     pg.wait_for_timeout(300)
@@ -2950,7 +2996,7 @@ def thread_tab(b, port):
 def find_fts(b, port):
     t = request(port, "zebracontract is the word to find")
     pg = page(b, port)
-    pg.keyboard.press("/"); pg.wait_for_timeout(300); pg.keyboard.type("zebracontract")
+    pg.keyboard.press("/"); pg.wait_for_timeout(300); pg.keyboard.type("zebracontract"); rows_in(pg)
     until(lambda: pg.evaluate(f"[...document.querySelectorAll('#niri-menu .choice')].some((e) => e.textContent.includes('#{t} '))"), "Find stack didn't list the thread")
     until(lambda: pg.evaluate(f"[...document.querySelectorAll('#niri-menu .choice')].some((e) => e.textContent.includes('#{t} ') && /\\d+[smhd] .*ago: /.test(e.textContent))"), "Find stack didn't say how long ago the thread changed")
     pg.close()
@@ -3000,13 +3046,13 @@ def recent_undo(b, port):
     pg.evaluate("([p, x]) => fetch(p, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(x)})", [f"/stacks/{s}", {"drop": int(cs[1])}])
     until(lambda: str(cs[1]) not in clips(), "the clip wasn't dropped")
     rows = lambda: pg.evaluate("[...document.querySelectorAll('#niri-menu .choice .lbl')].map((e) => e.firstChild.textContent)")
-    pg.keyboard.press("ControlOrMeta+u"); pg.wait_for_timeout(300); pg.keyboard.type("recent"); pg.wait_for_timeout(300); pg.evaluate("(s) => [...document.querySelectorAll('#niri-menu .choice')].find((e) => e.textContent.trim().startsWith(s))?.click()", "Recent")
+    pg.keyboard.press("ControlOrMeta+u"); rows_in(pg); pg.keyboard.type("recent"); rows_in(pg); pg.evaluate("(s) => [...document.querySelectorAll('#niri-menu .choice')].find((e) => e.textContent.trim().startsWith(s))?.click()", "Recent")
     got = until(lambda: len(rows()) >= 2 and rows(), "Recent… listed no changes")
     assert got[0].startswith(f"Dropped clip #{cs[1]}") and got[1].startswith(f"Cleared #{t}"), f"Recent… listed {got}"
     assert not any("Edited" in r for r in got), f"Recent… listed the engine's rewrite: {got}"
     pg.keyboard.press("Enter")
     until(lambda: clips() == [str(x) for x in cs], f"undoing the drop left the clips as {clips()}")
-    pg.keyboard.type(f"Cleared #{t}"); pg.wait_for_timeout(300); pg.keyboard.press("Enter")
+    pg.keyboard.type(f"Cleared #{t}"); rows_in(pg); pg.keyboard.press("Enter")
     until(lambda: not cleared(), "undoing the clear didn't bring the thread back")
     # Escape leaves Recent… for the menu, and again closes the menu
     shut = lambda: [pg.keyboard.press("Escape") or pg.wait_for_timeout(300) for _ in range(3) if not pg.evaluate("document.getElementById('niri-menu').hidden")]
@@ -3028,13 +3074,13 @@ def drafts_column(b, port):
     pg = page(b, port, a)
     box = lambda: pg.evaluate("document.querySelector('#niri-menu input:not([type=hidden])').value")
     marked = lambda: pg.evaluate("[...document.querySelectorAll('#stack-tabs .stack-tab[data-draft]')].map((t) => t.dataset.id)")
-    pg.keyboard.press("ControlOrMeta+u"); pg.wait_for_timeout(300); pg.keyboard.type("words for later"); pg.keyboard.press("Escape")
+    pg.keyboard.press("ControlOrMeta+u"); rows_in(pg); pg.keyboard.type("words for later"); pg.keyboard.press("Escape")
     until(lambda: a in marked(), f"the draft's tab has no pencil: {marked()}")
     pg.goto(f"http://127.0.0.1:{port}/{z}"); pg.wait_for_selector(".niri-col", timeout=15000); pg.wait_for_timeout(1200)
-    pg.keyboard.press("ControlOrMeta+u"); pg.wait_for_timeout(300)
+    pg.keyboard.press("ControlOrMeta+u"); rows_in(pg)
     assert box() == "", f"another column's menu opened with {box()!r}"
     # words that found a row are a search, not a draft
-    pg.keyboard.type("find stack"); pg.wait_for_timeout(300); pg.evaluate("(s) => [...document.querySelectorAll('#niri-menu .choice')].find((e) => e.textContent.trim().startsWith(s))?.click()", "Find stack"); pg.wait_for_timeout(300)
+    pg.keyboard.type("find stack"); rows_in(pg); pg.evaluate("(s) => [...document.querySelectorAll('#niri-menu .choice')].find((e) => e.textContent.trim().startsWith(s))?.click()", "Find stack"); pg.wait_for_timeout(300)
     pg.keyboard.press("Escape"); pg.wait_for_timeout(200)
     assert box() == "", f"leaving Find stack brought back {box()!r}"
     pg.keyboard.press("Escape"); pg.wait_for_timeout(300)
@@ -3063,7 +3109,7 @@ def find_filter(b, port):
     until(lambda: hits("-cleared,-stashed") == [new], f"the usual filter's search didn't list only the open thread: {hits('-cleared,-stashed')}")
     until(lambda: hits("") == [new, old], f"with no filter, the thread changed last didn't come first: {hits('')}")
     pg = page(b, port)
-    pg.keyboard.press("/"); pg.wait_for_timeout(300); pg.keyboard.type("wombatcontract")
+    pg.keyboard.press("/"); pg.wait_for_timeout(300); pg.keyboard.type("wombatcontract"); rows_in(pg)
     until(lambda: pg.evaluate(f"[...document.querySelectorAll('#niri-menu .choice')].some((e) => e.textContent.includes('#{new} '))"), "Find stack didn't list the open thread")
     assert not pg.evaluate(f"[...document.querySelectorAll('#niri-menu .choice')].some((e) => e.textContent.includes('#{old} '))"), "Find stack listed a cleared thread the board's filter hides"
     pg.close()
@@ -3083,13 +3129,13 @@ def find_gone(b, port):
     gone = until(lambda: next((h for h in hits("gnucontract") if h["target"] == f"s{s}" and h.get("dropped")), None), "a dropped clip's words weren't found")
     assert gone.get("dropped") and "in a dropped clip" in gone["title"], f"the dropped clip's row was {gone}"
     pg = page(b, port, f"?f=s{s}")
-    pg.keyboard.press("/"); pg.wait_for_timeout(300); pg.keyboard.type("okapicontract")
+    pg.keyboard.press("/"); pg.wait_for_timeout(300); pg.keyboard.type("okapicontract"); rows_in(pg)
     until(lambda: pg.evaluate("[...document.querySelectorAll('#niri-menu .choice')].some((e) => e.textContent.includes('words since removed'))"), "Find stack didn't list the old version")
     pg.keyboard.press("Enter")
     until(lambda: "okapicontract" in (pg.evaluate(f"document.querySelector('#c-{keep} > .text')?.textContent") or ""), "the hit didn't open the clip at its old version")
     pg.close()
     pg = page(b, port, f"?f=s{s}")
-    pg.keyboard.press("/"); pg.wait_for_timeout(300); pg.keyboard.type("gnucontract")
+    pg.keyboard.press("/"); pg.wait_for_timeout(300); pg.keyboard.type("gnucontract"); rows_in(pg)
     until(lambda: pg.evaluate("[...document.querySelectorAll('#niri-menu .choice')].some((e) => e.textContent.includes('put back: '))"), "Find stack didn't offer to put the dropped clip back")
     pg.keyboard.press("Enter")
     until(lambda: pg.evaluate(f"!!document.querySelector('#nc-s{s} > .stack-clips > .doc-card > #c-{drop}')"), "put back didn't return the clip to the document")
@@ -3775,8 +3821,8 @@ def proofread(b, port):
     # tests/haiku.sh stands in for Haiku: a fixed edit, in three pieces
     request(port, "a thread to proofread in")
     pg = page(b, port)
-    pg.keyboard.press("ControlOrMeta+u"); pg.wait_for_timeout(300)
-    pg.keyboard.type("i think this are good"); pg.wait_for_timeout(300)
+    pg.keyboard.press("ControlOrMeta+u"); rows_in(pg)
+    pg.keyboard.type("i think this are good"); rows_in(pg)
     pg.click('#niri-menu .choice:has-text("Proofread")')
     rows = lambda: pg.evaluate("[...document.querySelectorAll('#niri-menu .choice')].map(b => b.textContent)")
     until(lambda: any(r.startswith("an edit") for r in rows()), "no edit came into the menu")
@@ -4326,7 +4372,7 @@ def pages_draw(b, port):
 
 
 CHECKS = {"eval.route": eval_route, "board.draws": board_draws, "pages.draw": pages_draw, "share.target": share_target, "share.screenshots": share_screenshots, "paisho.ink": paisho_ink, "penstar.fastink": penstar_fastink, "penstar.page": penstar_page, "penstar.count": penstar_count, "penstar.read": penstar_read, "penstar.actions": penstar_actions, "penstar.tables": penstar_tables, "penstar.headings": penstar_headings, "penstar.end": penstar_end, "penstar.new": penstar_new, "penstar.listink": penstar_listink, "penstar.covers": penstar_covers, "penstar.live": penstar_live, "iphone.page": iphone_page, "request.ua": request_ua, "iphone.search": iphone_search, "iphone.home.rows": iphone_home_rows, "penstar.covers.docs": penstar_covers_docs, "respond.inflight": respond_inflight, "card.shape": card_shape, "penstar.zoom": penstar_zoom, "penstar.turn": penstar_turn,
-          "followup.menu": followup_menu, "footer.here": footer_here, "footer.wide": footer_wide, "menu.room": menu_room, "scroll.rules": scroll_rules, "menu.ghost": menu_ghost, "menu.slide": menu_slide, "clear.note": clear_note, "clear.place": clear_place, "clear.fade": clear_fade, "activity.returns": activity_returns, "keys.stash": keys_stash, "tag.filter": tag_filter, "tag.prefix": tag_prefix, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
+          "followup.menu": followup_menu, "footer.here": footer_here, "footer.wide": footer_wide, "menu.room": menu_room, "scroll.rules": scroll_rules, "menu.ghost": menu_ghost, "menu.slide": menu_slide, "clear.note": clear_note, "clear.place": clear_place, "clear.fade": clear_fade, "activity.returns": activity_returns, "keys.stash": keys_stash, "menu.server": menu_server, "tag.filter": tag_filter, "tag.prefix": tag_prefix, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
           "board.idle": board_idle, "board.quiet": board_quiet, "focus.document": focus_document, "focus.inplace": focus_inplace, "focus.still": focus_still, "stack.diff": stack_diff, "tab.focus": tab_focus, "tabs.glide": tabs_glide, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "keys.tag": keys_tag, "add.menu": add_menu, "doc.card": doc_card, "paste.menu": paste_menu, "box.one": box_one, "keys.head": keys_head, "find.fts": find_fts, "find.filter": find_filter, "find.engine": find_engine, "drafts.column": drafts_column, "recent.undo": recent_undo, "engine.inflight": engine_inflight, "find.gone": find_gone, "find.last20": find_last20, "keys.escape": keys_escape, "board.name": board_name, "drop.clip": drop_clip, "stack.ids": stack_ids, "bookmark": bookmark, "numbers.made": numbers_made, "rename.doc": rename_doc, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "column.kept": column_kept, "clip.far": clip_far, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "edit.vim": edit_vim, "thread.tab": thread_tab,
           "doc.title": doc_title, "doc.projected": doc_projected, "live.column": live_column, "live.move": live_move, "row.still": row_still, "view.gap": view_gap, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "clip.still": clip_still, "clip.retype": clip_retype, "clip.types": clip_types, "design.draws": design_draws, "chart.palette": chart_palette, "board.window": board_window, "board.slide": board_slide, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "chess.board": chess_board, "chess.moves": chess_moves, "chess.phone": chess_phone, "chess.notes": chess_notes, "treemap.zoom": treemap_zoom, "treemap.links": treemap_links, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "card.html": card_html, "table.typed": table_typed, "start.kept": start_kept, "start.stopped": start_stopped, "start.log": start_log, "setup.fetch": setup_fetch, "real.store": real_store, "real.apart": real_apart}
 
@@ -4479,12 +4525,12 @@ def pr_document(b, port):
     until(lambda: "in document zoo #7" in pg.evaluate(f"document.getElementById('nc-{t}')?.innerText || ''"), "the thread that opened the PR doesn't say it is in the PR's document")
     # Enter after typing sends just your words, as a thread in the document,
     # never a merge (n3 #982)
-    pg.keyboard.press("ControlOrMeta+u"); pg.wait_for_timeout(500); pg.keyboard.type("how do I try it"); pg.wait_for_timeout(300); pg.keyboard.press("Enter")
+    pg.keyboard.press("ControlOrMeta+u"); rows_in(pg); pg.keyboard.type("how do I try it"); rows_in(pg); pg.keyboard.press("Enter")
     until(lambda: any(c["text"] == "how do I try it" for c in cards(port)), "Enter after typing on the PR's document didn't send the words as a thread")
     assert not any(c["text"].startswith("Squash merge zoo #7, how do I try it") for c in cards(port)), "Enter after typing on the PR's document sent a squash merge"
     # the menu's squash merge, with what you typed and without, each picked
     pg.keyboard.press("Escape"); pg.wait_for_timeout(300)
-    pg.keyboard.press("ControlOrMeta+u"); pg.wait_for_timeout(500); pg.keyboard.type("after the release"); pg.wait_for_timeout(300)
+    pg.keyboard.press("ControlOrMeta+u"); rows_in(pg); pg.keyboard.type("after the release"); rows_in(pg)
     ok = pg.evaluate("() => { const r = [...document.querySelectorAll('#niri-menu .choice')].find((e) => e.textContent.trim().startsWith('Squash merge zoo #7 + ')); if (r) r.click(); return !!r; }")
     assert ok, "the menu offers no squash merge with what you typed"
     until(lambda: any(c["text"] == "Squash merge zoo #7, after the release" for c in cards(port)), "the squash merge with what you typed sent no task")
@@ -4496,7 +4542,7 @@ def pr_document(b, port):
     st = json.loads(http(port, f"/clips.json?only={doc['status']}"))[0]["text"]
     assert "data-scheduled" in st and "merges when its checks pass" in st, f"the scheduled merge isn't on the status clip: {st!r}"
     pg = page(b, port, str(s["id"]))
-    pg.keyboard.press("ControlOrMeta+u"); pg.wait_for_timeout(500)
+    pg.keyboard.press("ControlOrMeta+u"); rows_in(pg)
     rows = pg.evaluate("[...document.querySelectorAll('#niri-menu .choice')].map((e) => e.textContent.trim())")
     assert not any(r.startswith("Squash merge") for r in rows), f"the menu offers a second merge once one is scheduled: {rows}"
     pg.close()
@@ -5976,8 +6022,8 @@ def fold_menu(b, port):
     http(port, f"/followup/{t}", {f"fu{t}": "Neither, what wattage?"})
     respond(port, t, {"text": "Up to 40 W.", "status": "done"})
     pg = page(b, port, t); words = f"words past an old ask {time.time()}"
-    pg.keyboard.press("ControlOrMeta+u"); pg.wait_for_timeout(500)
-    pg.keyboard.type(words); pg.wait_for_timeout(300)
+    pg.keyboard.press("ControlOrMeta+u"); rows_in(pg)
+    pg.keyboard.type(words); rows_in(pg)
     rows = menu_labels(pg)
     assert rows and rows[0].startswith("Follow up"), f"the menu's first row on a thread past an old ask isn't Follow up: {rows}"
     pg.keyboard.press("Enter")
@@ -5987,7 +6033,7 @@ def fold_menu(b, port):
     u = request(port, f"fold menu open ask {time.time()}")
     k = respond(port, u, {"text": "**Warm light or cool?**", "choices": ["Warm", "Cool"], "status": ""})
     pg = page(b, port, u); words = f"warm, for the hall {time.time()}"
-    pg.keyboard.press("ControlOrMeta+u"); pg.wait_for_timeout(500)
+    pg.keyboard.press("ControlOrMeta+u"); rows_in(pg)
     pg.keyboard.type(words); pg.wait_for_timeout(300); pg.keyboard.press("Enter")
     until(lambda: next(c for c in cards(port) if str(c["id"]) == k)["answer"] == words, "words typed on a thread ending on its ask didn't answer it")
     pg.close()

@@ -17,7 +17,7 @@ use columns.nu
 use types
 
 # A name cut to fit a row, its cut marked.
-def cut []: string -> string { if ($in | str length) > 40 { ($in | str substring 0..<39 | str trim) + "…" } else { $in } }
+export def cut []: string -> string { if ($in | str length) > 40 { ($in | str substring 0..<39 | str trim) + "…" } else { $in } }
 
 def now [] { date now | date to-timezone UTC | format date "%Y-%m-%dT%H:%M:%S%.3fZ" }
 

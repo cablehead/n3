@@ -117,24 +117,25 @@ def commands(n3):
             for i, l in enumerate(_read(n3, "engine.nu")) if (m := re.match(r"^export def (?:--\w+ )*([\w-]+)", l))]
 
 
-# A row whose words the code makes as it draws it, named here as the person
-# would know it, each with how to tell its rows from the rest: the row's
-# words, the menu's heading, the heading above the row and what was typed.
+# A row whose words the code makes as it draws it, by the expression after
+# its label, named here as the person would know it, each with how to tell
+# its rows from the rest: the row's words, the menu's heading, the heading
+# above the row and what was typed.
 DYNAMIC = {
-    "proof.edit": ("Proofread: take the proofread words", lambda r: r["group"].startswith("Proofread") and r["label"] != "Keep mine"),
-    "ch.dataset.v +": ("An ask's choice, from the list under its question", lambda r: r.get("choice") and (not r["typed"] or r["label"].endswith("\u201d"))),
-    "ch.dataset.v": ("An ask's choice, found by what you typed", lambda r: r.get("choice") and bool(r["typed"]) and " + \u201c" not in r["label"]),
-    "r.what": ("Recent: a change to undo", lambda r: r["head"].startswith("Recent")),
-    "name(x)": ("Find stack: a column, before you type", lambda r: r["head"] == "Find stack" and not r["typed"]),
-    "(h.gone": ("Find stack: a stack its words found", lambda r: r["head"] == "Find stack" and bool(r["typed"])),
-    "`${m} +": ("Squash merge a PR, with what you typed", lambda r: r["label"].startswith("Squash merge") and " + \u201c" in r["label"]),
-    "m": ("Squash merge a PR", lambda r: r["label"].startswith("Squash merge") and " + \u201c" not in r["label"]),
+    "$edit": ("Proofread: take the proofread words", lambda r: r["group"].startswith("Proofread") and r["label"] != "Keep mine"),
+    "($e.item +": ("An ask's choice, from the list under its question", lambda r: r.get("choice") and (not r["typed"] or r["label"].endswith("\u201d"))),
+    "$e.item": ("An ask's choice, found by what you typed", lambda r: r.get("choice") and bool(r["typed"]) and " + \u201c" not in r["label"]),
+    "$r.what": ("Recent: a change to undo", lambda r: r["head"].startswith("Recent")),
+    "$c.name": ("Find stack: a column, before you type", lambda r: r["head"] == "Find stack" and not r["typed"]),
+    "($gone": ("Find stack: a stack its words found", lambda r: r["head"] == "Find stack" and bool(r["typed"])),
+    '$"($pr) +': ("Squash merge a PR, with what you typed", lambda r: r["label"].startswith("Squash merge") and " + \u201c" in r["label"]),
+    "$pr": ("Squash merge a PR", lambda r: r["label"].startswith("Squash merge") and " + \u201c" not in r["label"]),
 }
 
 
-# The menu draws the server's rows (acts.nu) with these, and the inventory
-# reads those rows from acts.nu itself (acts_rows).
-SERVER = ("r.label", "p.label", "r.say.replace(")
+# The menu draws acts.nu's rows with these, and the inventory reads those
+# rows from acts.nu itself.
+SERVER = ("$r.label", "$c.label", "($r.say")
 
 
 def _nu_head(x):
@@ -184,32 +185,35 @@ def _nu_strings(x):
     return out
 
 
-def acts_rows(n3):
-    # the rows of the server's list (acts.nu) the menu draws: each label,
-    # and each say, the row your typed words make; a label made as it is
-    # drawn reads as … for each part it makes, or thread or document for
-    # the stack's kind
+def menu_rows(n3):
+    # the rows the server draws in the menu (menu.nu), and its list of
+    # actions on a stack (acts.nu): each label, and each say, the row your
+    # typed words make; a label made as it is drawn reads as … for each part
+    # it makes, or thread or document for the stack's kind
     rows = {}
-    for i, l in enumerate(_read(n3, "acts.nu")):
-        if "pick: box" in l: continue  # the menu's own box, not a row
-        for m in re.finditer(r"\b(label|say): ", l):
-            x, where = l[m.end():], f"acts.nu:{i + 1}"
-            if x.startswith("$r.what"):
-                its = [_item("row", DYNAMIC["r.what"][0], where, dynamic="r.what")]
-            else:
-                its = []
-                for pieces in _nu_strings(_nu_head(x)):
-                    text = [p for k, p in pieces if k == "text"]
-                    if m[1] == "say": text = [s for p in text for s in p.split("%")]
-                    if len(text) == 1:
-                        its.append(_item("row", text[0], where, label=text[0])); continue
-                    kind = all(p.strip() == "$p.kind" for k, p in pieces if k == "part") and m[1] == "label"
-                    its.append(_item("row", ("thread or document" if kind else "…").join(text), where,
-                                     re="^" + ("(thread|document)" if kind else ".+").join(re.escape(s) for s in text) + "$"))
-                if not its: raise ValueError(f"{where}: a {m[1]} the inventory can't read")
-            for it in its:
-                if it["name"] in rows: rows[it["name"]]["where"] += f", {i + 1}"
-                else: rows[it["name"]] = it
+    for f in ("acts.nu", "menu.nu"):
+        for i, l in enumerate(_read(n3, f)):
+            if "pick: box" in l: continue  # the menu's own box, not a row
+            for m in re.finditer(r"\b(label|say): ", l):
+                x, where = l[m.end():], f"{f}:{i + 1}"
+                if x.startswith(SERVER): continue
+                k = next((k for k in sorted(DYNAMIC, key=len, reverse=True) if re.match(re.escape(k) + r"(?![\w.])", x)), None)
+                if k:
+                    its = [_item("row", DYNAMIC[k][0], where, dynamic=k)]
+                else:
+                    its = []
+                    for pieces in _nu_strings(_nu_head(x)):
+                        text = [p for k, p in pieces if k == "text"]
+                        if m[1] == "say": text = [s for p in text for s in p.split("%")]
+                        if len(text) == 1:
+                            its.append(_item("row", text[0], where, label=text[0])); continue
+                        kind = all(p.strip() == "$p.kind" for k, p in pieces if k == "part") and m[1] == "label"
+                        its.append(_item("row", ("thread or document" if kind else "…").join(text), where,
+                                         re="^" + ("(thread|document)" if kind else ".+").join(re.escape(s) for s in text) + "$"))
+                    if not its: raise ValueError(f"{where}: a {m[1]} the inventory can't read")
+                for it in its:
+                    if it["name"] in rows: rows[it["name"]]["where"] += f", {where}"
+                    else: rows[it["name"]] = it
     # a row read the more surely first: words before a pattern, and a
     # pattern with more words of its own before one with fewer
     return sorted(rows.values(), key=lambda it: (0, 0) if "label" in it else (1, -len(it["re"])) if "re" in it else (2, 0))
@@ -219,70 +223,22 @@ def _js(s):
     return json.loads('"' + s.replace('"', '\\"') + '"')
 
 
-def _expr(l, i):
-    # the JavaScript expression starting at l[i], up to the comma or brace
-    # that ends it: strings, templates and brackets skipped whole
-    depth, q, tpl = 0, None, []
-    j = i
-    while j < len(l):
-        ch = l[j]
-        if q:
-            if ch == "\\": j += 2; continue
-            if q == "`" and l.startswith("${", j): tpl.append(depth); depth += 1; q = None; j += 2; continue
-            if ch == q: q = None
-        elif ch in "'\"`": q = ch
-        elif ch in "([{": depth += 1
-        elif ch in ")]}":
-            if tpl and depth - 1 == tpl[-1] and ch == "}": tpl.pop(); depth -= 1; q = "`"; j += 1; continue
-            if depth == 0: break
-            depth -= 1
-        elif ch == "," and depth == 0: break
-        j += 1
-    return l[i:j].strip()
-
-
-def rows_and_keys(n3):
+def keys(n3):
+    # each key the board's list of keys has (ACTIONS), as the ? list names it
     h = _read(n3, "templates/niri.html")
     a0 = next(i for i, l in enumerate(h) if "const ACTIONS = [" in l)
     a1 = next(i for i in range(a0, len(h)) if h[i].strip() == "];")
-    rows, keys = {}, []
-    for i, l in enumerate(h):
-        acts = a0 < i < a1
-        for m in re.finditer(r"\blabel: ", l):
-            x, where = _expr(l, m.end()), f"templates/niri.html:{i + 1}"
-            if x.startswith("labelOf(") or x.startswith(SERVER): continue
-            # an action that is only a key isn't in the menu
-            if acts and "menu: false" in l[l.rfind("{", 0, m.start()):].split("run:")[0]: continue
-            t = re.fullmatch(r"(?:\(c\) => )?`((?:[^`\\]|\\.)*)`", x)
-            if re.fullmatch(r"'(?:[^'\\]|\\.)*'", x):
-                it = _item("row", _js(x[1:-1]), where, label=_js(x[1:-1]))
-            elif t and not t[1].startswith("${"):
-                parts = re.split(r"\$\{(?:[^{}]|\{[^{}]*\})*\}", t[1])
-                name = "\u2026".join(_js(p) for p in parts)
-                # a template on the kind of the column reads as either kind
-                kind = "${kindOf(c)}" in t[1]
-                if kind: name = name.replace("\u2026", "thread or document")
-                it = _item("row", name, where, re="^" + ("(thread|document)" if kind else ".+").join(re.escape(_js(p)) for p in parts) + "$")
-            else:
-                k = next((k for k in DYNAMIC if x == k or (len(k) > 3 and x.startswith(k))), None)
-                it = _item("row", DYNAMIC[k][0] if k else f"a row labelled {x}", where, dynamic=k)
-            # the same row drawn in two places is one row
-            if it["name"] in rows: rows[it["name"]]["where"] += f", {i + 1}"
-            else: rows[it["name"]] = it
-        if acts and (k := re.search(r"key: '((?:[^'\\]|\\.)*)'", l)):
-            lab = re.search(r"label: (?:\(c\) => )?['`]((?:[^'`\\]|\\.)*)['`]", l)
+    out = []
+    for i in range(a0 + 1, a1):
+        if (k := re.search(r"key: '((?:[^'\\]|\\.)*)'", h[i])):
+            lab = re.search(r"label: (?:\(c\) => )?['`]((?:[^'`\\]|\\.)*)['`]", h[i])
             say = re.sub(r"\$\{kindOf\(c\)\}", "thread or document", _js(lab[1])) if lab else "?"
-            keys.append(_item("key", f"{_js(k[1])}: {say}", f"templates/niri.html:{i + 1}", key=_js(k[1])))
-    # and the server's rows, which the menu draws as they come
-    for it in acts_rows(n3):
-        if it["name"] in rows: rows[it["name"]]["where"] += f", {it['where']}"
-        else: rows[it["name"]] = it
-    return list(rows.values()), keys
+            out.append(_item("key", f"{_js(k[1])}: {say}", f"templates/niri.html:{i + 1}", key=_js(k[1])))
+    return out
 
 
 def inventory(n3):
-    rows, keys = rows_and_keys(n3)
-    return requests(n3) + events(n3) + commands(n3) + rows + keys
+    return requests(n3) + events(n3) + commands(n3) + menu_rows(n3) + keys(n3)
 
 
 # Which item a touch is: the first of its kind that owns it, in the order
