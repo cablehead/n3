@@ -142,7 +142,9 @@
   (() => {
     const box = document.getElementById('niri');
     let here = sessionStorage.getItem('niri-here') || '';
-    const colOf = (id) => id && box.querySelector(`.niri-col[data-thread="${id}"]:not(.gone)`);
+    // null for no column, as an empty board has: '' got past the ?. of the
+    // menu and the keys, which then failed (n3 #8097).
+    const colOf = (id) => !id ? null : box.querySelector(`.niri-col[data-thread="${id}"]:not(.gone)`);
     const stackOf = (c) => !c ? [] : c.dataset.lane === 'stack' ? [c.dataset.thread] : (c.dataset.stack || '').split(' ').filter(Boolean);
     const cols = () => [...box.querySelectorAll('.niri-col:not(.gone)')];
     // The engine's terminal ends the row, after every thread (www/term.js, n3
@@ -194,10 +196,25 @@
     // after the last column: the last column goes as far right as keeps it
     // whole, so the terminal shows beside it, at the window's edge when there
     // is room for both (n3 #6918).
+    // A row whose columns all fit in the window stays where it is, and the
+    // terminal waits past the window's edge, as it does on a longer row,
+    // until you go to it (n3 #8097). past gives the scroll such a row rests
+    // at, a lone column in the middle, and keeps the terminal's place, or
+    // gives null for a longer row.
+    const past = () => {
+      const all = cols(), e = engCol(), row = all[0]?.parentElement; if (!e || !row) return null;
+      const gap = parseFloat(getComputedStyle(row).columnGap) || 0, w = all[0].offsetWidth + gap, track = wide.includes(all[0].dataset.thread) ? w / 2 : w;
+      const first = all[0].offsetLeft, span = all.at(-1).offsetLeft + all.at(-1).offsetWidth - first;
+      const rest = all.length === 1 ? Math.max(0, first + (span - row.clientWidth) / 2) : first - gap, fits = first + span + gap - rest <= row.clientWidth;
+      const at = fits ? Math.ceil((rest + row.clientWidth - first) / track) + 1 : '';
+      if (box.style.getPropertyValue('--past') !== `${at}`) box.style.setProperty('--past', at);
+      return fits ? rest : null;
+    };
     const settle = (c, smooth) => {
+      const rest = past();
       const row = c.parentElement, all = cols(), gap = parseFloat(getComputedStyle(row).columnGap) || 0, end = row.querySelector(':scope > .engine-col') || all.at(-1);
       const lo = all[0].offsetLeft - gap, hi = end.offsetLeft + end.offsetWidth + gap - row.clientWidth;
-      const place = (x) => x === all.at(-1) && x !== end ? Math.max(lo, Math.min(hi, x.offsetLeft - gap)) : Math.max(lo, Math.min(hi, x.offsetLeft + (x.offsetWidth - row.clientWidth) / 2)), left = place(c);
+      const place = (x) => rest !== null && x !== end ? rest : x === all.at(-1) && x !== end ? Math.max(lo, Math.min(hi, x.offsetLeft - gap)) : Math.max(lo, Math.min(hi, x.offsetLeft + (x.offsetWidth - row.clientWidth) / 2)), left = place(c);
       if (smooth && Math.abs(left - row.scrollLeft) >= 1) {
         sliding(left);
         const around = +box.dataset.around || 0, i = all.indexOf(c), from = all[left > row.scrollLeft ? i - around : i + around];
@@ -432,6 +449,7 @@
     // column the narrower window cuts off goes back to the middle (n2
     // #12737).
     addEventListener('resize', () => {
+      past();
       cols().forEach(keep);
       const c = box.querySelector('.niri-col.here'), row = c?.parentElement.getBoundingClientRect(), r = c?.getBoundingClientRect();
       if (c && (r.left < row.left || r.right > row.right)) settle(c, false);
@@ -506,7 +524,7 @@
     });
     const mark = (scroll, slide, near) => {
       setTimeout(() => warm());
-      const all = cols();
+      const all = cols(); past();
       // The column you were in has gone (cleared), so the one now in its
       // place takes over and you stay where you were (n2 #11782): it is held
       // where the gone one was seen, not where it was itself, a column over
@@ -739,6 +757,8 @@
       // new thread, its place the picked clip or share (n3 #7081).
       const fu = acts0?.hasAttribute('data-follow') ? c.dataset.thread : '';
       if (t && !chs.length && (fu || ['stack', 'shared'].includes(c?.dataset.lane))) rows.push({label: `Follow up \u201c${cut(t)}\u201d`, send: true, run: () => (fu ? send(key, (images) => json(`/followup/${fu}`, {[`fu${fu}`]: t, [`fu${fu}_images`]: images})) : askNew(t))});
+      // On a board with no columns, what you type starts a thread (n3 #8097).
+      if (t && !c) rows.push({label: `New thread \u201c${cut(t)}\u201d`, send: true, run: () => askNew(t)});
       // Move to…, Add to…, Tag…, Sleep… and Rename… (n3 #5757) each list the
       // server's rows to pick from, or take the words typed: the same rows
       // the iPhone's sheet shows (acts.nu). What you type narrows the rows,
@@ -1100,12 +1120,12 @@
     const wideEl = document.head.appendChild(document.createElement('style'));
     let wide = [];
     try { wide = JSON.parse(localStorage.getItem('n3-wide') || '[]'); } catch {}
-    const drawWide = () => { wideEl.textContent = wide.map((id) => `${id === 'engine' ? '#niri-cols > #engine-col' : `.niri-col[data-thread="${CSS.escape(id)}"]`} { grid-column: span 2; }`).join('\n'); };
+    const drawWide = () => { wideEl.textContent = wide.map((id) => `${id === 'engine' ? '#niri-cols > #engine-col' : `.niri-col[data-thread="${CSS.escape(id)}"]`} { grid-column-end: span 2; }`).join('\n'); };
     drawWide();
     const toggleWide = () => {
       const id = onEng ? 'engine' : here; if (!id) return;
       wide = wide.includes(id) ? wide.filter((x) => x !== id) : [...wide, id];
-      drawWide();
+      drawWide(); past();
       const c = onEng ? engCol() : colOf(here); if (c && !onEng) keep(c);
       try { localStorage.setItem('n3-wide', JSON.stringify(wide)); } catch {}
       tell();

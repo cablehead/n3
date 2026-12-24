@@ -21,9 +21,9 @@ cd n3
 
 Then the engine relaunches itself in a terminal of its own on the board with `engine relaunch`. nu-plugin-server keeps that terminal running when the board reloads, so the engine keeps running too. The terminal you started it in can close.
 
-Open the address the engine gave you. The engine runs in the board's last column, at the right end of the row. Click it to type there, as when the engine's harness asks you something.
+Open the address the engine gave you. A new board starts with one document, Getting started, which says how to ask the engine for something. The engine runs in the board's last column, at the right end of the row. Press `L` until you reach it, then click it to type there, as when the engine's harness asks you something.
 
-Press `N`, type what you want, and send it. The engine answers in a new column, first with a card saying what it is doing, then with its answer.
+Press `Cmd+U`, type what you want, and press `Enter`. The engine answers in a new column, first with a card saying what it is doing, then with its answer.
 
 ## Running n3
 
@@ -35,7 +35,7 @@ Start the board from this directory, then open `https://127.0.0.1:3093`.
 http-nu --datastar-rocket --services --tls cert.pem --store ./store 127.0.0.1:3093 serve.nu
 ```
 
-`cert.pem` holds a TLS certificate for `127.0.0.1` and its private key. Leave out `--tls cert.pem` to serve plain HTTP, which browsers also treat as secure on `127.0.0.1`. Keep `--services` so the background actors run.
+`cert.pem` holds a TLS certificate for `127.0.0.1` and its private key. Leave out `--tls cert.pem` to serve plain HTTP, which browsers also treat as secure on `127.0.0.1`. Keep `--services` so the background actors run. `N3_EMPTY=1` starts a new store without the Getting started document.
 
 You can also start n3 in the background with `engine.nu`.
 

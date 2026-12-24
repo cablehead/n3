@@ -39,6 +39,18 @@ if $TERM_ON { terminal follow }
 # serves at /ghostty/<name>, as the plugin it runs was built with them.
 let TERM_FILES = if $TERM_ON { terminal files } else { [] }
 
+# A board that never held anything starts with one document, so a newcomer
+# has a stack to read, select and ask about (n3 #8097). These are the frames
+# that give out the board's first number, so once any was written, the
+# document never comes back, cleared or not. The clip takes number 1. Neither
+# frame is a request, so the engine is asked nothing. N3_EMPTY=1 leaves a new
+# board empty, as the contract's are.
+if ($env.N3_EMPTY? | is-empty) and ([n3.request n3.fork n3.share n3.clip n3.stack] | all {|t| .cat -T $t --limit 1 | is-empty }) {
+  let text = open --raw ($DIR | path join templates getting-started.md) | if $TERM_ON { $in + (open --raw ($DIR | path join templates getting-started-terminal.md)) } else { $in }
+  $text | .append n3.clip --meta {type: "Markdown" at: (now)} | ignore
+  .append n3.stack --meta {name: "Getting started" clips: [1] at: (now)} | ignore
+}
+
 # Each actor is registered with the store only when its script has changed.
 # http-nu runs the actors only when it is started with --services.
 # An actor that stopped on an error stays stopped through a restart, so it is
@@ -134,13 +146,11 @@ def board-rows [f: list, --table: string = "n3_cols"]: nothing -> record {
     f: $f
     shown: (do $q $"SELECT * FROM ($table) WHERE ($where) ORDER BY ms DESC, rowid DESC" ($f | get tag) | each $parse)
     empty: (do $q $"SELECT 1 FROM ($table) LIMIT 1" [] | is-empty)
-    any: (do $q $"SELECT 1 FROM ($table) WHERE kind IN \('task', 'stack'\) LIMIT 1" [] | is-not-empty)
     lanes: (do $q $"SELECT json_extract\(meta, '$.lane'\) AS lane FROM ($table) WHERE kind = 'task' AND NOT COALESCE\(json_extract\(meta, '$.cleared'\), 0\)" [])
     names: (do $q $"SELECT id, json_extract\(meta, '$.name'\) AS name FROM ($table) WHERE kind = 'stack'" [] | reduce --fold {} {|r, acc| $acc | upsert $r.id $r.name })
     extra: (do $q $"SELECT * FROM ($table) WHERE id IN \('brand', 'titles'\)" [] | each $parse)
   }
 }
-const WELCOME_COL = '<section class="welcome-col" id="welcome"><article class="card response"><div class="text md"><h2>Start a thread</h2><p>Send a request through Actions and the engine answers beside you.</p><table><tbody><tr><td><kbd>⌘</kbd> <kbd>U</kbd></td><td>open Actions to send a request</td></tr><tr><td><kbd>H</kbd> <kbd>L</kbd></td><td>move between columns and the engine</td></tr><tr><td><kbd>Enter</kbd></td><td>type in the engine&#39;s terminal</td></tr><tr><td><kbd>Ctrl</kbd> <kbd>`</kbd></td><td>open your own terminal</td></tr><tr><td><kbd>?</kbd></td><td>all keyboard shortcuts</td></tr></tbody></table></div></article></section>'
 # tail goes at the end of the row: the engine's column (terminal.nu), which
 # the page lays out after every other column (web.css).
 def board-view [r: record, --around: any, --tail: string = ""]: nothing -> record {
@@ -156,7 +166,7 @@ def board-view [r: record, --around: any, --tail: string = ""]: nothing -> recor
     rows: $cs full: $full near: $near
     counts: (view counts $r.lanes)
     # No rows at all means the columns actor is still reading the store after a start.
-    cols: (if $r.empty { '<div id="niri-cols"><p class="sv-help" id="starting">Reading the board.</p></div>' } else if ($cs | is-empty) { if $r.any { $'<div id="niri-cols"><p class="sv-help">No open threads.</p>($tail)</div>' } else { $'<div id="niri-cols">($WELCOME_COL)($tail)</div>' } } else { $"<div id=\"niri-cols\">($cs | get html | str join "\n")($tail)</div>" })
+    cols: (if $r.empty { '<div id="niri-cols"><p class="sv-help" id="starting">Reading the board.</p></div>' } else if ($cs | is-empty) { $'<div id="niri-cols"><p class="sv-help">No open threads.</p>($tail)</div>' } else { $"<div id=\"niri-cols\">($cs | get html | str join "\n")($tail)</div>" })
     tabs: ({tabs: $tabs focus: ($r.f | where {|x| not $x.not and $x.tag =~ '^s?\d+$' } | get 0?.tag | default '')} | .mj render $tabs_tpl)
   }
 }

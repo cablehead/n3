@@ -3540,12 +3540,15 @@ def row_still(b, port):
     # the column you're reading holds still while a thread comes to the
     # front, off to the left of the window, and when it's cleared (n3 #3640)
     o = request(port, "the oldest thread, last in the row")
+    # a row longer than the window with the older thread cleared: a row that
+    # fits moves for no key, and its terminal waits out of view (term.past)
+    m = request(port, "a thread between them")
     a = request(port, "an older thread that gets a new card")
     z = request(port, "the thread being read")
     # its own threads alone, by a tag of its own: another check's document,
     # made a moment later on the same board, would come first (n3 #7098)
     tag = f"rowstill{os.getpid()}"
-    for t in (o, a, z): http(port, "/tag", {"target": t, "tag": tag})
+    for t in (o, m, a, z): http(port, "/tag", {"target": t, "tag": tag})
     pg = page(b, port, f"?f={tag},-cleared,-stashed#col-{z}")
     first = lambda: pg.evaluate("document.querySelector('#niri-cols > .niri-col:not(.gone)')?.dataset.thread")
     until(lambda: first() == z, f"the thread being read isn't first when the page opens: {first()}")
@@ -4692,7 +4695,8 @@ def term_focus(b, port):
     # the engine's terminal is selected or focused, as a pane of
     # nu_plugin_ghostty's panes demo (n3 #6918), and its cursor sits on the
     # row the plugin reports (n3 #6990) (needs: ghostty)
-    ts = [request(port, f"A thread before the engine's focus, {i}.") for i in range(2)]
+    # three columns, more than the window holds, so it shows beside the last
+    ts = [request(port, f"A thread before the engine's focus, {i}.") for i in range(3)]
     pg = page(b, port, f"#col-{ts[-1]}")
     erows = "document.querySelector('#engine-col ghostty-term .win')?.innerText || ''"
     st = lambda: pg.evaluate("""() => { const e = document.getElementById('engine-col'), t = e.querySelector('ghostty-term'), c = t?.querySelector('.cursor');
@@ -4804,7 +4808,7 @@ def term_wheel(b, port):
     # page's stream can stop passing the terminals' changes on until the page
     # reloads (n3 #6990), which is a fault of its own, apart from the wheel.
     erows = "document.querySelector('#engine-col ghostty-term .win')?.innerText || ''"
-    pg.keyboard.press("Shift+L")
+    pg.keyboard.press("Shift+L"); pg.keyboard.press("l")
     until(lambda: pg.evaluate("!!document.querySelector('#engine-col ghostty-term[term]')"), "the engine's column never opened its terminal", timeout=10)
     until(lambda: "Nushell" in pg.evaluate(erows), "the engine's terminal doesn't show nu's banner", timeout=15)
     pg.click("#engine-col .engine-term")
@@ -5787,31 +5791,104 @@ def fold_penstar(b, port):
     ctx.close()
 
 
-def board_welcome(b, port):
-    # a brand-new board with no threads or documents draws its starter welcome
-    # card; the first request replaces it, and clearing that thread leaves
-    # No open threads. (n3 #7529)
-    store, log = os.path.join(WORK, "welcome"), os.path.join(WORK, "welcome.log")
-    shutil.rmtree(store, ignore_errors=True)
-    p = start(store, log); k = p.port
+def board_first(b, port):
+    # a new board starts with one real document, written once (n3 #8097)
+    store = os.path.join(WORK, "first"); shutil.rmtree(store, ignore_errors=True)
+    logs = iter(range(9))
+    def board(empty=""):
+        return start(store, os.path.join(WORK, f"first-{next(logs)}.log"), env={"N3_EMPTY": empty})
+    def stop(p): p.terminate(); p.wait()
+    docs = lambda k: [(s["name"], s["clips"]) for s in json.loads(http(k, "/stacks.json"))]
+    # a board that ran, and was never used, as one from before n3 had this
+    p = board("1")
+    try: assert "No open threads." in http(p.port, "/") and docs(p.port) == [], "N3_EMPTY=1 didn't start the board empty"
+    finally: stop(p)
+    p = board(); k = p.port
     try:
-        until(lambda: 'id="welcome"' in http(k, "/"), "a brand-new board didn't draw the welcome card")
-        body = http(k, "/")
-        assert "Start a thread" in body and "No open threads." not in body, "the welcome card is missing or still says No open threads."
-        t = request(k, "first thread on a new board")
-        until(lambda: f'id="nc-{t}"' in http(k, "/"), "the first thread didn't replace the welcome card")
-        assert 'id="welcome"' not in http(k, "/"), "the welcome card stayed after the first thread arrived"
-        http(k, f"/clear/{t}", {})
+        until(lambda: len(docs(k)) == 1, f"a new board didn't start with one document: {docs(k)}")
+        s = str(json.loads(http(k, "/stacks.json"))[0]["id"])
+        assert docs(k)[0][0] == "Getting started" and len(docs(k)[0][1]) == 1, f"a new board starts with {docs(k)}"
+        assert json.loads(http(k, "/cards.json")) == [], "the first document filed a request"
+        until(lambda: on_board(k, f"s{s}"), "the first document isn't on the board")
+        pg = page(b, k)
+        until(lambda: pg.evaluate("document.querySelector('.niri-col.here')?.dataset.thread") == f"s{s}", "the first document isn't selected")
+        pg.keyboard.press("Meta+u"); until(lambda: pg.evaluate("!document.getElementById('niri-menu').hidden"), "Cmd and U opened nothing on the first document")
+        pg.keyboard.type("ermine contract: a first request"); pg.wait_for_timeout(300); pg.keyboard.press("Enter")
+        t = str(until(lambda: next((c["id"] for c in json.loads(http(k, "/cards.json")) if c["text"] == "ermine contract: a first request"), None), "what was typed on the first document started no thread"))
+        until(lambda: on_board(k, t, f"s{s}"), "the first request isn't linked to the first document")
+        pg.close()
+        http(k, f"/stacks/{s}", {"drop": docs(k)[0][1][0]})
+        until(lambda: docs(k) == [("Getting started", [])], "the first document's clip wasn't dropped")
+        http(k, "/acts/clear", {"target": f"s{s}"})
+        until(lambda: not on_board(k, f"s{s}"), "the first document wasn't cleared")
+    finally: stop(p)
+    p = board(); k = p.port
+    try:
+        pages = [http(k, "/") for _ in range(3)]
+        assert docs(k) == [("Getting started", [])], f"a restart wrote the first document again: {docs(k)}"
+        assert not any(f'id="nc-s{s}"' in x for x in pages), "a restart brought the cleared first document back"
+        design = http(k, "/design/first-run")
+        assert "Start here" in design and "No open threads." in design, "/design/first-run didn't draw both states"
+    finally: stop(p)
+
+
+def board_none(b, port):
+    # with no column, the menu failed on the column it had none of (n3 #8097)
+    store = os.path.join(WORK, "none"); shutil.rmtree(store, ignore_errors=True)
+    p = start(store, os.path.join(WORK, "none.log")); k = p.port
+    menu = lambda: not pg.evaluate("document.getElementById('niri-menu').hidden")
+    try:
+        t = request(k, "civet contract: the only thread, cleared"); until(lambda: on_board(k, t), "the thread isn't on the board"); http(k, f"/clear/{t}", {})
         until(lambda: "No open threads." in http(k, "/"), "clearing the only thread didn't show No open threads.")
-        assert 'id="welcome"' not in http(k, "/"), "the welcome card came back after clearing a thread"
-        design = http(k, "/design/welcome")
-        assert 'id="welcome"' in design and "No open threads." in design, "/design/welcome didn't draw both states"
-    finally:
-        p.terminate(); p.wait()
+        for how in ("Cmd and U", "the Actions button"):
+            pg = b.new_page(viewport={"width": 1300, "height": 800}); pg.goto(f"http://127.0.0.1:{k}/"); pg.wait_for_timeout(1500)
+            assert "No open threads." in pg.inner_text("#niri-cols"), "the board has something open"
+            if how == "Cmd and U": pg.keyboard.press("Meta+u")
+            else: pg.click(".nf-menu")
+            until(menu, f"{how} opened no menu on a board with nothing open")
+            words = f"civet contract: from an empty board, by {how}"
+            pg.keyboard.type(words); pg.wait_for_timeout(300); pg.keyboard.press("Enter")
+            t = until(lambda: next((c["id"] for c in json.loads(http(k, "/cards.json")) if c["text"] == words), None), f"what was typed after {how} on an empty board started no thread")
+            until(lambda: pg.evaluate(f"!!document.getElementById('nc-{t}')"), "the thread started on an empty board isn't on the page")
+            pg.close(); http(k, f"/clear/{t}", {})
+            until(lambda: "No open threads." in http(k, "/"), "clearing the only thread didn't show No open threads.")
+    finally: p.terminate(); p.wait()
+
+
+def term_past(b, port):
+    # the engine's terminal took the room beside a short row (n3 #8097)
+    store = os.path.join(WORK, "past"); shutil.rmtree(store, ignore_errors=True)
+    p = start(store, os.path.join(WORK, "past.log")); k = p.port
+    try:
+        ts = [request(k, "stoat contract: the only column")]
+        until(lambda: on_board(k, ts[0]), "the thread isn't on the board")
+        for w in (1400, 2560):
+            pg = page(b, k); pg.set_viewport_size({"width": w, "height": 900}); pg.reload(); pg.wait_for_timeout(1500)
+            box = lambda id: pg.evaluate(f"(() => {{ const r = document.getElementById('{id}').getBoundingClientRect(); return [r.left, r.right]; }})()")
+            here = lambda: pg.evaluate("document.querySelector('.here')?.id")
+            one, eng = box(f"nc-{ts[0]}"), box("engine-col")
+            assert eng[0] >= w, f"at {w} wide, the engine's terminal shows beside a lone column: it starts at {eng[0]}"
+            assert abs(sum(one) - w) < 3, f"at {w} wide, a lone column isn't in the middle: {one}"
+            pg.keyboard.press("l"); until(lambda: here() == "engine-col" and box("engine-col")[0] < w - 100, f"at {w} wide, L didn't bring the engine's terminal into view")
+            pg.keyboard.press("h"); until(lambda: here() == f"nc-{ts[0]}" and box("engine-col")[0] >= w, f"at {w} wide, H didn't leave the engine's terminal past the edge")
+            # D on the engine's column, past the edge, keeps its place
+            pg.keyboard.press("l"); pg.wait_for_timeout(700); pg.keyboard.press("d"); pg.wait_for_timeout(500); pg.keyboard.press("d"); pg.keyboard.press("h")
+            until(lambda: box("engine-col")[0] >= w, f"at {w} wide, D brought the engine's terminal in from past the edge")
+            pg.close()
+        # as the row grows past the window, it shows beside the last column
+        pg = page(b, k); pg.set_viewport_size({"width": 1400, "height": 900}); pg.wait_for_timeout(500)
+        for i in range(3):
+            ts.append(request(k, f"stoat contract: one more column, {i}")); until(lambda: pg.evaluate(f"!!document.getElementById('nc-{ts[-1]}')"), "the new thread isn't on the page")
+        pg.keyboard.press("Shift+H"); pg.wait_for_timeout(900); pg.keyboard.press("Shift+L")
+        until(lambda: pg.evaluate("(() => { const c = [...document.querySelectorAll('.niri-col:not(.gone)')].at(-1).getBoundingClientRect(), e = document.getElementById('engine-col').getBoundingClientRect(); return c.left >= 0 && e.left - c.right < 40 && e.right <= innerWidth; })()"), "on a row longer than the window, the engine's terminal isn't beside the last column")
+        pg.close()
+    finally: p.terminate(); p.wait()
 
 
 CHECKS["fold.route"] = fold_route
-CHECKS["board.welcome"] = board_welcome
+CHECKS["board.first"] = board_first
+CHECKS["board.none"] = board_none
+CHECKS["term.past"] = term_past
 CHECKS["fold.draw"] = fold_draw
 CHECKS["fold.edit"] = fold_edit
 CHECKS["fold.menu"] = fold_menu
@@ -5848,6 +5925,8 @@ def main():
     # serves its own
     json.dump({"base": "", "parts": {}}, open(os.path.join(WORK, "releases.json"), "w"))
     os.environ["N3_RELEASES"] = os.path.join(WORK, "releases.json")
+    # every board starts empty but board.first's
+    os.environ["N3_EMPTY"] = "1"
     real = os.path.join(WORK, "real")
     for d in [real, LOCAL, os.path.join(WORK, "draw")] + glob.glob(os.path.join(WORK, "fresh*")):
         if os.path.isdir(d): shutil.rmtree(d, ignore_errors=True)
