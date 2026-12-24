@@ -6083,7 +6083,7 @@ def board_first(b, port):
         until(lambda: on_board(k, f"s{s}"), "the first document isn't on the board")
         pg = page(b, k)
         until(lambda: pg.evaluate("document.querySelector('.niri-col.here')?.dataset.thread") == f"s{s}", "the first document isn't selected")
-        pg.keyboard.press("Meta+u"); until(lambda: pg.evaluate("!document.getElementById('niri-menu').hidden"), "Cmd and U opened nothing on the first document")
+        pg.keyboard.press("ControlOrMeta+u"); until(lambda: pg.evaluate("!document.getElementById('niri-menu').hidden"), "Cmd and U opened nothing on the first document")
         pg.keyboard.type("ermine contract: a first request"); pg.wait_for_timeout(300); pg.keyboard.press("Enter")
         t = str(until(lambda: next((c["id"] for c in json.loads(http(k, "/cards.json")) if c["text"] == "ermine contract: a first request"), None), "what was typed on the first document started no thread"))
         until(lambda: on_board(k, t, f"s{s}"), "the first request isn't linked to the first document")
@@ -6114,7 +6114,7 @@ def board_none(b, port):
         for how in ("Cmd and U", "the Actions button"):
             pg = b.new_page(viewport={"width": 1300, "height": 800}); pg.goto(f"http://127.0.0.1:{k}/"); pg.wait_for_timeout(1500)
             assert "No open threads." in pg.inner_text("#niri-cols"), "the board has something open"
-            if how == "Cmd and U": pg.keyboard.press("Meta+u")
+            if how == "Cmd and U": pg.keyboard.press("ControlOrMeta+u")
             else: pg.click(".nf-menu")
             until(menu, f"{how} opened no menu on a board with nothing open")
             words = f"civet contract: from an empty board, by {how}"
