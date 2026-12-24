@@ -76,7 +76,7 @@
 </div>
 <script src="/static/send-files.js?v={{ rev }}"></script>
 <script src="/static/conn.js?v={{ rev }}"></script>
-<script src="/static/cards.js?v={{ rev }}"></script>
+<script src="/static/cards.js?v={{ rev }}" data-vim="/static/vim.js?v={{ rev }}"></script>
 <script src="/static/sleep.js?v={{ rev }}"></script>
 <script src="/static/chess.js?v={{ rev }}"></script>
 <script src="/static/ink-crop.js?v={{ rev }}"></script>
@@ -411,7 +411,7 @@
   (() => {
     let kept = null, at = [0, 0];
     const note = () => { if (kept && document.activeElement === kept) at = [kept.selectionStart, kept.selectionEnd]; };
-    document.addEventListener('focusin', (e) => { kept = e.target.matches?.('input:not([type=hidden]), textarea') ? e.target : null; note(); });
+    document.addEventListener('focusin', (e) => { kept = e.target.matches?.('input:not([type=hidden]), textarea') ? e.target : e.target.closest?.('n3-vim') || null; note(); });
     document.addEventListener('focusout', () => { kept = null; });
     document.addEventListener('selectionchange', note);
     document.addEventListener('input', note);

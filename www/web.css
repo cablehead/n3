@@ -279,6 +279,27 @@ html.fold {
 .undo-note .what { flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .undo-note .act { flex: none; font-size: inherit; padding-right: var(--size-1); border-right: 1px solid var(--neutral-4); }
 
+/* The board's editor for a clip or an annotation, with Vim's keys (n3 #7860,
+   www/vim.js): as the textarea it stands in for (common.css), it has no box
+   of its own and grows with its text, up to most of the window, so a long
+   clip's last line, where : and / are typed, stays in sight. The editor's own stylesheet comes
+   later, so each rule here names the element as well. */
+n3-vim { display: block; min-width: 0; font-family: var(--font-mono); font-size: var(--font-size-0); color: var(--neutral-1-on); }
+n3-vim .cm-editor { max-height: 60dvh; }
+n3-vim .cm-editor.cm-focused { outline: none; }
+n3-vim .cm-editor .cm-scroller { font-family: inherit; line-height: var(--font-line-height-3); }
+n3-vim .cm-editor .cm-content { min-height: 12lh; padding: 0; caret-color: var(--neutral-1-on); }
+n3-vim .cm-editor .cm-line { padding: 0; }
+n3-vim .cm-editor .cm-cursor { border-left-color: var(--neutral-1-on); }
+n3-vim .cm-editor .cm-fat-cursor { background: var(--primary-4); }
+n3-vim .cm-editor:not(.cm-focused) .cm-fat-cursor { outline-color: var(--primary-7); }
+n3-vim .cm-editor.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, n3-vim .cm-editor .cm-selectionBackground { background: var(--info-3); }
+n3-vim .cm-editor .cm-searchMatch { background: var(--secondary-4); }
+/* Its last line: the mode, a : command or a / search as you type it, and what Vim says back. */
+n3-vim .cm-editor .cm-panels { background: none; color: var(--neutral-1-dim); border: 0; }
+n3-vim .cm-editor .cm-vim-panel { padding: var(--size--2) 0 0; font-family: inherit; font-size: var(--font-size--1); }
+n3-vim .cm-editor .cm-vim-panel input { flex: 1; min-width: 0; font: inherit; color: var(--neutral-1-on); }
+
 /* The drop-down terminal (n3 #5693): Ctrl and the backquote slide it down
    over the top of the board, and away (www/term.js). It is the terminal's own
    dark, from its palette, the colours its rows name, which the page gets the

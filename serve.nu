@@ -84,7 +84,7 @@ def text-diff [a: string, b: string]: nothing -> string {
 # It goes in their addresses, so a browser fetches them again after a change.
 # /sse sends the stylesheet links too, so an open page takes up a new
 # stylesheet when it reconnects (n3 #1454).
-let CSS_REV = [common.css web.css ios.css send-files.js conn.js cards.js sleep.js chess.js ink-crop.js term.js] | each {|f| open --raw ($DIR | path join www $f) } | append ($TERM_FILES | get body) | str join | hash md5 | str substring 0..<8
+let CSS_REV = [common.css web.css ios.css send-files.js conn.js cards.js sleep.js chess.js ink-crop.js term.js vim.js] | each {|f| open --raw ($DIR | path join www $f) } | append ($TERM_FILES | get body) | str join | hash md5 | str substring 0..<8
 # The terminal element's stylesheet goes before the board's own, whose rules
 # for it (www/common.css) give it the board's font and colours.
 let TERM_CSS = if $TERM_ON { $'<link rel="stylesheet" href="/ghostty/ghostty-term.css?v=($CSS_REV)">' } else { "" }

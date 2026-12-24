@@ -2574,13 +2574,61 @@ def annotate(b, port):
     k = respond(port, t, {"text": "The first line.\nThe second line.", "status": "done"})
     pg = page(b, port, f"#col-{t}")
     pg.click(f"#c-{k} [data-edit-url]")
-    pg.wait_for_selector(f"#c-{k} form textarea")
-    pg.fill(f"#c-{k} form textarea", "The first line.\nThe second line, which needs a source.")
+    pg.wait_for_selector(f"#c-{k} form n3-vim .cm-content")
+    pg.keyboard.type("GA"); pg.keyboard.press("Backspace"); pg.keyboard.type(", which needs a source.")
     pg.keyboard.press("ControlOrMeta+Enter")
     a = until(lambda: next((c for c in cards(port) if c.get("re") == t and c.get("from") == int(k)), None), "the annotation wasn't filed as a follow-up naming the card")
     assert a["text"] == f"Annotated card #{k}." and "+The second line, which needs a source." in a["diff"], f"the annotation was {a}"
     assert next(c for c in cards(port) if str(c["id"]) == k)["text"] == "The first line.\nThe second line.", "the annotated card changed"
     pg.close()
+
+
+def edit_vim(b, port):
+    text = "The first line.\nThe second line."
+    clip = json.loads(http(port, "/clips", {"text": text}))["id"]
+    s = str(json.loads(http(port, "/stacks", {"name": f"Vim contract {time.time()}", "clips": [int(clip)]}))["id"])
+    http(port, "/stacks", {"name": "a column beside it", "clips": [int(json.loads(http(port, "/clips", {"text": "beside"}))["id"])]})
+    pg = page(b, port, s)
+    box = f"#c-{clip} > form n3-vim"
+    opened = lambda: pg.evaluate(f"!document.querySelector('#c-{clip} > form').hidden")
+    value = lambda: pg.evaluate(f"document.querySelector('{box}').value")
+    stored = lambda: next(c for c in json.loads(http(port, f"/clips.json?only={clip}")) if str(c["id"]) == str(clip))["text"]
+    # Escape goes to the board once the editor closes, so the clip is picked by its own button each time
+    def edit(): pg.click(f"#c-{clip} [data-edit-url]"); pg.wait_for_selector(f"{box} .cm-content")
+    def ex(cmd): pg.keyboard.type(cmd); pg.keyboard.press("Enter")
+    where = lambda: pg.evaluate("[location.pathname, document.querySelector('.niri-col.here')?.dataset.thread, document.querySelector('#niri-menu').hidden]")
+    edit(); at_first = where()
+    pg.keyboard.type("ggdd"); assert value() == "The second line.", f"dd left {value()!r}"
+    pg.keyboard.type("uuu"); assert value() == text, f"u, past the first change, left {value()!r}"
+    pg.keyboard.type("ggwciwopening"); pg.keyboard.press("Escape"); assert value() == "The opening line.\nThe second line.", f"ciw left {value()!r}"
+    pg.keyboard.type("Vd"); assert value() == "The second line.", f"V and d left {value()!r}"
+    pg.keyboard.type("/line"); pg.keyboard.press("Enter"); pg.keyboard.type("x"); assert value() == "The second ine.", f"a search and x left {value()!r}"
+    # Escape, and the board's own keys, stay in the editor
+    for k in ["Escape", "Escape", "h", "l", "j", "k", "b", "Shift+H", "Shift+L", "Escape"]: pg.keyboard.press(k)
+    pg.wait_for_timeout(300)
+    assert opened() and where() == at_first, f"a key typed in the editor reached the board: {at_first} became {where()}"
+    ex(":q"); pg.wait_for_timeout(200); assert opened() and "Not saved" in pg.inner_text(box), ":q closed the editor over an unsaved change, or didn't say why not"
+    ex(":q!"); until(lambda: not opened(), ":q! didn't close the editor")
+    assert stored() == text, f":q! saved the change: {stored()!r}"
+    for cmd in (":q", ":wq", ":x"):
+        edit(); ex(cmd); until(lambda: not opened(), f"{cmd} didn't close an editor with nothing changed")
+    # each way to save
+    want = text
+    for n, cmd in enumerate((":w", ":wq", ":x", "ControlOrMeta+Enter")):
+        edit(); pg.keyboard.type(f"GoSaved {n}."); want += f"\nSaved {n}."
+        if cmd[0] == ":": pg.keyboard.press("Escape"); ex(cmd)
+        else: pg.keyboard.press(cmd)
+        until(lambda: not opened() and stored() == want, f"{cmd} didn't save the clip: {stored()!r}")
+    # a live update moves the column, and the next key goes where the cursor was, in the same mode
+    edit(); pg.keyboard.type("gg0wiA")
+    http(port, f"/clips/{clip}", {"clip_text": "Changed elsewhere.", "quiet": True}); request(port, f"a new column beside the editor {time.time()}"); pg.wait_for_timeout(800)
+    pg.keyboard.type("B"); assert value().startswith("The ABfirst line."), f"after a live update the editor held {value()!r}"
+    pg.keyboard.press("Escape"); ex(":q!"); pg.close()
+    # the editor can't load: the plain box, which Escape closes
+    pg = b.new_page(viewport={"width": 1300, "height": 800}); pg.route("**/codemirror-vim.js", lambda r: r.abort())
+    pg.goto(f"http://127.0.0.1:{port}/{s}"); pg.wait_for_selector(f"#c-{clip} [data-edit-url]"); pg.wait_for_timeout(1200)
+    pg.click(f"#c-{clip} [data-edit-url]"); pg.wait_for_selector(f"#c-{clip} > form textarea")
+    pg.keyboard.press("Escape"); until(lambda: not opened(), "Escape didn't close the plain box"); pg.close()
 
 
 def focus_link(b, port):
@@ -3171,8 +3219,8 @@ def acts_same(b, port):
     until(lambda: int(r) in next((d for d in json.loads(http(port, "/stacks.json")) if d["name"] == "Bookmarks"), {"clips": []})["clips"], "Bookmark on a thread's card didn't put it in Bookmarks")
     # Annotate opens the picked card's editor, ready for words
     menu_click(pg, "Annotate")
-    until(lambda: pg.evaluate(f"(() => {{ const f = document.querySelector('#c-{r} form'); return !!f && !f.hidden && document.activeElement === f.querySelector('textarea'); }})()"), "Annotate didn't open the card's editor")
-    pg.keyboard.press("Escape")
+    until(lambda: pg.evaluate(f"(() => {{ const f = document.querySelector('#c-{r} form'); return !!f && !f.hidden && !!f.querySelector('n3-vim')?.contains(document.activeElement); }})()"), "Annotate didn't open the card's editor")
+    pg.keyboard.type(":q"); pg.keyboard.press("Enter")
     pg.close()
     # the iPhone's sheet draws the same list
     ctx = b.new_context(user_agent=IPHONE_UA, viewport={"width": 390, "height": 844})
@@ -4202,7 +4250,7 @@ def pages_draw(b, port):
 
 CHECKS = {"eval.route": eval_route, "board.draws": board_draws, "pages.draw": pages_draw, "share.target": share_target, "share.screenshots": share_screenshots, "paisho.ink": paisho_ink, "penstar.fastink": penstar_fastink, "penstar.page": penstar_page, "penstar.count": penstar_count, "penstar.read": penstar_read, "penstar.actions": penstar_actions, "penstar.tables": penstar_tables, "penstar.headings": penstar_headings, "penstar.end": penstar_end, "penstar.new": penstar_new, "penstar.listink": penstar_listink, "penstar.covers": penstar_covers, "penstar.live": penstar_live, "iphone.page": iphone_page, "request.ua": request_ua, "iphone.search": iphone_search, "iphone.home.rows": iphone_home_rows, "penstar.covers.docs": penstar_covers_docs, "respond.inflight": respond_inflight, "card.shape": card_shape, "penstar.zoom": penstar_zoom, "penstar.turn": penstar_turn,
           "followup.menu": followup_menu, "footer.here": footer_here, "footer.wide": footer_wide, "menu.room": menu_room, "scroll.rules": scroll_rules, "menu.ghost": menu_ghost, "menu.slide": menu_slide, "clear.note": clear_note, "clear.place": clear_place, "clear.fade": clear_fade, "activity.returns": activity_returns, "keys.stash": keys_stash, "tag.filter": tag_filter, "tag.prefix": tag_prefix, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
-          "board.idle": board_idle, "board.quiet": board_quiet, "focus.document": focus_document, "focus.inplace": focus_inplace, "focus.still": focus_still, "stack.diff": stack_diff, "tab.focus": tab_focus, "tabs.glide": tabs_glide, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "keys.tag": keys_tag, "add.menu": add_menu, "doc.card": doc_card, "paste.menu": paste_menu, "box.one": box_one, "keys.head": keys_head, "find.fts": find_fts, "find.filter": find_filter, "find.engine": find_engine, "drafts.column": drafts_column, "recent.undo": recent_undo, "engine.inflight": engine_inflight, "find.gone": find_gone, "find.last20": find_last20, "keys.escape": keys_escape, "board.name": board_name, "drop.clip": drop_clip, "stack.ids": stack_ids, "bookmark": bookmark, "numbers.made": numbers_made, "rename.doc": rename_doc, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "clip.far": clip_far, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "thread.tab": thread_tab,
+          "board.idle": board_idle, "board.quiet": board_quiet, "focus.document": focus_document, "focus.inplace": focus_inplace, "focus.still": focus_still, "stack.diff": stack_diff, "tab.focus": tab_focus, "tabs.glide": tabs_glide, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "keys.tag": keys_tag, "add.menu": add_menu, "doc.card": doc_card, "paste.menu": paste_menu, "box.one": box_one, "keys.head": keys_head, "find.fts": find_fts, "find.filter": find_filter, "find.engine": find_engine, "drafts.column": drafts_column, "recent.undo": recent_undo, "engine.inflight": engine_inflight, "find.gone": find_gone, "find.last20": find_last20, "keys.escape": keys_escape, "board.name": board_name, "drop.clip": drop_clip, "stack.ids": stack_ids, "bookmark": bookmark, "numbers.made": numbers_made, "rename.doc": rename_doc, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "clip.far": clip_far, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "edit.vim": edit_vim, "thread.tab": thread_tab,
           "doc.title": doc_title, "doc.projected": doc_projected, "live.column": live_column, "live.move": live_move, "row.still": row_still, "view.gap": view_gap, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "clip.still": clip_still, "clip.retype": clip_retype, "design.draws": design_draws, "chart.palette": chart_palette, "board.window": board_window, "board.slide": board_slide, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "chess.board": chess_board, "chess.moves": chess_moves, "chess.phone": chess_phone, "chess.notes": chess_notes, "treemap.zoom": treemap_zoom, "treemap.links": treemap_links, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "card.html": card_html, "table.typed": table_typed, "start.kept": start_kept, "start.stopped": start_stopped, "start.log": start_log, "setup.fetch": setup_fetch, "real.store": real_store, "real.apart": real_apart}
 
 

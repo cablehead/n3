@@ -193,7 +193,7 @@ export const CATALOG = [
   {slug: "footer" title: "footer" desc: "the bar under the board's columns, and in it, under the column you're on and lined up with its cards: where you are at the left, as the column's place in the row and its status; Actions and its keys at the right; and beside Actions, what you can do just now, such as Undo after a Clear. They move with the column as the row slides."}
   {slug: "far" title: "far column" desc: "a column more than 5 columns from the middle of your screen: it keeps its place in the row, empty, and the stream fills it in once you move or scroll near it."}
   {slug: "annotate" title: "annotate" desc: "your marked-up copy of a card, sent back as a follow-up and kept beside it as what changed; the card stays as it was."}
-  {slug: "clip-edit" title: "clip edit" desc: "your edit of a clip, filed as a task in the clip's document, with what changed."}
+  {slug: "clip-edit" title: "clip edit" desc: "editing a clip in place, in an editor with Vim's keys on the board, and your edit, filed as a task in the clip's document, with what changed. Annotate opens a thread's card in the same editor. The iPhone's is a plain text box."}
   {slug: "in-a-document" title: "in a document" desc: "a thread that belongs to a document, and carries tags: links to each."}
   {slug: "fork" title: "fork" desc: "a new thread forked from a card or a clip: the stack it came from, up to that card or clip, shown above what is written in it."}
   {slug: "fold" title: "fold" desc: "a thread of three turns or more, folded: every turn before the latest is held in a document of the thread's own, which the engine rewrites as it answers each turn, and the column draws that document above the latest turn's cards. A line above it says what it folded, and its button shows those cards in its place, each as it was sent, and back. You edit the fold in place, and your edit reaches the engine as a follow-up in the thread. The fold's document has no column of its own. On the Penstar, the fold is the thread's first page. The board's Actions menu answers an ask only while it is the column's last card, so your words on a thread with an older ask nobody answered follow up at its end."}
@@ -683,6 +683,10 @@ export def stories [slug: string]: nothing -> list {
       ] }}
     ]
     "clip-edit" => [
+      {label: "a clip open in the editor: its last line says which mode you're in, and takes your : commands and / searches" after: "<script>addEventListener('load', () => document.querySelector('[data-edit-url]').click());</script>" frames: {|b| [
+        {topic: "n3.clip" meta: {type: "Markdown" text: "## Keys\n\nA message's key is its text or a name." at: (ago 30)}}
+        {topic: "n3.stack" meta: {name: "http-nu internationalisation" clips: [($b + 1)] at: (ago 30)}}
+      ] }}
       {label: "you edited a clip: a task in its document, with your change" frames: {|b| [
         {topic: "n3.clip" meta: {type: "Markdown" text: "## Keys\n\nA message's key is its text or a name." at: (ago 30)}}
         {topic: "n3.stack" meta: {name: "http-nu internationalisation" clips: [($b + 1)] at: (ago 30)}}

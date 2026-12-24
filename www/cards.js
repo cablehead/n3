@@ -104,8 +104,16 @@ document.addEventListener('click', (e) => {
 });
 // Edit a clip, or annotate a card (n2 #1569, n3 #1390). The editor sits
 // in the card's own empty form (cards.html), which a live update leaves
-// alone.
+// alone. It is a textarea, or <n3-vim>, an editor with Vim's keys (n3 #7860),
+// on a page whose tag for this file names it: the board's, not the iPhone's.
+// The editor loads when you first open an edit. A touch screen gets the
+// textarea, as its keyboard may have no Escape, and so does any page the
+// editor didn't reach within three seconds.
 (() => {
+  const vimSrc = matchMedia('(hover: none) and (pointer: coarse)').matches ? '' : document.currentScript?.dataset.vim;
+  let vim = null;
+  const vimReady = () => vim ??= Promise.race([import(vimSrc), new Promise((_, no) => setTimeout(no, 3000))]).then(() => true, () => { vim = null; return false; });
+  const BOX = ':is(textarea, n3-vim)';
   const key = /Mac|iPhone|iPad/.test(navigator.platform) ? 'Cmd' : 'Ctrl';
   let pointer = null, pointerAt = 0, keyAt = 0;
   const track = (e) => { pointer = e.target.closest?.('.card') || null; pointerAt = performance.now(); };
@@ -143,33 +151,45 @@ document.addEventListener('click', (e) => {
   const open = (card) => {
     const form = card.querySelector(':scope > form[data-ignore-morph]'), b = card.querySelector('[data-edit-url]');
     if (!form || !b) return false;
-    if (!form.hidden) { form.querySelector('textarea')?.focus(); return true; }
+    if (!form.hidden) { form.querySelector(BOX)?.focus(); return true; }
     const raw = card.querySelector('.copy-act')?.dataset.raw ?? '';
     const at = caret(card, raw);
     Object.assign(form.dataset, {url: b.dataset.editUrl, sig: b.dataset.editSig, mode: b.dataset.editMode ?? '', card: card.id.replace(/^c-/, ''), raw});
+    if (vimSrc && !customElements.get('n3-vim')) vimReady().then((vim) => { if (form.isConnected && form.hidden) show(form, raw, at, vim); });
+    else show(form, raw, at, !!vimSrc);
+    return true;
+  };
+  const show = (form, raw, at, vim) => {
     const save = form.dataset.mode === 'save';
-    const ta = document.createElement('textarea');
-    ta.value = raw; ta.rows = Math.min(30, raw.split('\n').length + 2);
+    const ta = document.createElement(vim ? 'n3-vim' : 'textarea');
     ta.setAttribute('aria-label', save ? 'this clip\'s text: ' + key + '+Enter saves it' : 'this card\'s text: mark it up, then ' + key + '+Enter sends your annotation');
-    const p = document.createElement('p');
-    p.innerHTML = save ? `<kbd>${key}+Enter</kbd> saves the clip; <kbd>Esc</kbd> puts it back.<button type="submit" class="act">save</button><button type="button" class="act">cancel</button>` : `<kbd>${key}+Enter</kbd> sends your annotation, kept beside this card; <kbd>Esc</kbd> puts the card back.<button type="submit" class="act">send</button><button type="button" class="act">cancel</button>`;
+    ta.value = raw;
+    const p = document.createElement('p'), k = (t) => `<kbd>${t}</kbd>`;
+    const go = vim ? `${k(':w')} or ${k(key + '+Enter')}` : k(key + '+Enter'), back = vim ? `${k(':q')} closes it, and ${k(':q!')} drops your change.` : save ? `${k('Esc')} puts it back.` : `${k('Esc')} puts the card back.`;
+    p.innerHTML = save ? `${go} saves the clip; ${back}<button type="submit" class="act">save</button><button type="button" class="act">cancel</button>` : `${go} sends your annotation, kept beside this card; ${back}<button type="submit" class="act">send</button><button type="button" class="act">cancel</button>`;
     p.querySelector('button[type=button]').addEventListener('click', () => close(form));
     form.replaceChildren(ta, p, document.createElement('output'));
     form.onsubmit = (e) => { e.preventDefault(); send(form); };
     form.hidden = false;
+    if (vim) {
+      ta.addEventListener('n3-save', () => send(form)); ta.addEventListener('n3-quit', () => close(form));
+      ta.cursorTo(at); ta.focus();
+      form.scrollIntoView({block: 'nearest'});
+      return;
+    }
+    ta.rows = Math.min(30, raw.split('\n').length + 2);
     while (ta.scrollHeight > ta.clientHeight && ta.rows < 30) ta.rows += 1;
     ta.focus({preventScroll: true}); ta.setSelectionRange(at, at);
     const line = raw.slice(0, at).split('\n').length;
     ta.scrollTop = Math.max(0, (line - 3) * ta.scrollHeight / Math.max(1, raw.split('\n').length));
     form.scrollIntoView({block: 'nearest'});
-    return true;
   };
   const close = (form) => {
     form.hidden = true; form.classList.remove('busy'); form.replaceChildren();
     (document.getElementById('sv') || form.closest('.card')?.querySelector('[data-edit-url]'))?.focus({preventScroll: true});
   };
   const send = (form) => {
-    const ta = form.querySelector('textarea'), out = form.querySelector('output');
+    const ta = form.querySelector(BOX), out = form.querySelector('output');
     if (!ta || form.classList.contains('busy')) return;
     out.removeAttribute('data-error');
     if (ta.value.trim() === form.dataset.raw.trim()) { out.textContent = form.dataset.mode === 'save' ? 'Nothing changed yet.' : 'Nothing changed yet: mark it up, then send.'; return; }
@@ -222,7 +242,7 @@ document.addEventListener('click', (e) => {
     if (!go && !['Meta', 'Control', 'Shift', 'Alt'].includes(e.key)) keyAt = performance.now();
     const form = e.target.closest?.('.card > form[data-ignore-morph]');
     if (form) {
-      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(form); }
+      if (e.key === 'Escape' && !e.target.closest('n3-vim')) { e.preventDefault(); e.stopPropagation(); close(form); }
       else if (go) { e.preventDefault(); e.stopPropagation(); send(form); }
       return;
     }
