@@ -3542,12 +3542,15 @@ def row_still(b, port):
     # the column you're reading holds still while a thread comes to the
     # front, off to the left of the window, and when it's cleared (n3 #3640)
     o = request(port, "the oldest thread, last in the row")
+    # with it, the row is longer than the window even on a board with no
+    # terminal: a row that fits has no edge to stop at
+    m = request(port, "a thread between them")
     a = request(port, "an older thread that gets a new card")
     z = request(port, "the thread being read")
     # its own threads alone, by a tag of its own: another check's document,
     # made a moment later on the same board, would come first (n3 #7098)
     tag = f"rowstill{os.getpid()}"
-    for t in (o, a, z): http(port, "/tag", {"target": t, "tag": tag})
+    for t in (o, m, a, z): http(port, "/tag", {"target": t, "tag": tag})
     pg = page(b, port, f"?f={tag},-cleared,-stashed#col-{z}")
     first = lambda: pg.evaluate("document.querySelector('#niri-cols > .niri-col:not(.gone)')?.dataset.thread")
     until(lambda: first() == z, f"the thread being read isn't first when the page opens: {first()}")
