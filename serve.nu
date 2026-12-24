@@ -569,7 +569,7 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
         # leaves alone (data-ignore-morph), so they replace what is there.
         .bus sub "n3.menu" | where {|e| ($e.value.v? | default "") == $vid } | generate {|e, last| if $e.value.seq < $last { {next: $last} } else {
           {out: [($e.value.head | to datastar-patch-elements --selector "#menu-head" --mode replace) ($e.value.rows | to datastar-patch-elements --selector "#menu-rows" --mode replace)] next: $e.value.seq}
-        } } 0 | flatten
+        } } 0 | view settled
       }
       | prepend ({beat: $"open:($BOOT)"} | to datastar-patch-signals) | to sse
     }
