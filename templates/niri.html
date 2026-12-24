@@ -869,9 +869,7 @@
     };
     const reach = (h) => {
       if (cols().some((c) => c.dataset.thread === h.target)) { go(h.target); land(h); return; }
-      if (h.target.startsWith('s')) { openStack(h.target.slice(1), () => land(h)); return; }
-      drawn(h.target, () => go(h.target));
-      fetch(`/clear/${h.target}?undo=1`, {method: 'POST'});
+      bring(h.target.replace('s', ''), () => { go(h.target); land(h); });
     };
     // The picked row stays in view as Ctrl+N and Ctrl+P move it (n3 #1370).
     const draw = () => { mList.replaceChildren(...rows.map((r, n) => {
@@ -981,10 +979,14 @@
     };
     // A document off the page is unstashed, then gone to once it's drawn (n3
     // #808).
-    const openStack = (id, then) => {
-      drawn(`s${id}`, () => { go(`s${id}`); then?.(); });
-      fetch('/tag', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({target: `s${id}`, tag: 'stashed', on: false})});
-    };
+    // A thread or document kept off the page, stashed or cleared, or a thread
+    // with every document it is in, comes back by undoing what hides it
+    // (/reach names each, n3 #531, #8110).
+    const bring = (n, then) => fetch(`/reach/${n}`).then((r) => r.json()).then((w) => {
+      const id = w.stack ? `s${w.stack}` : w.thread; if (!id) return;
+      drawn(id, () => then(w));
+      for (const h of w.hid) fetch(`/acts/${h.act}`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({target: h.target})});
+    });
     window.n3Actions = () => (menuEl.hidden ? open() : close());
     // A fork goes to its new column once it's drawn, a step Back undoes
     // (cards.js).
@@ -1258,10 +1260,9 @@
     };
     // A link to a place goes there on this page rather than leaving it (n2
     // #12485, #14813, n3 #2615): /N or /N/M, a card on this page as #c-M, or
-    // an old /requests/#t-N, /stacks/N/ or /stacks/N/#c-M. A closed document
-    // opens, and a thread kept off the page, cleared or only in stashed
-    // documents, comes back with its documents unstashed (n3 #531). Each is a
-    // step Back undoes (n3 #451).
+    // an old /requests/#t-N, /stacks/N/ or /stacks/N/#c-M. A thread or
+    // document kept off the page comes back (bring). Each is a step Back
+    // undoes (n3 #451).
     const linkPath = (a) => {
       const s = a.pathname.match(/^\/stacks\/(\d+)\/$/), c = a.hash.match(/^#c-(\d+)$/);
       if (s) return `/${s[1]}` + (c ? `/${c[1]}` : '');
@@ -1278,13 +1279,9 @@
       e.preventDefault(); e.stopPropagation(); document.querySelectorAll('.zoom').forEach((l) => l.remove());
       const [, n, k] = p.match(/^\/(\d+)(?:\/(\d+))?$/);
       if (cols().some((c) => c.dataset.thread === n || c.dataset.thread === `s${n}`)) { follow(p); return; }
-      fetch(`/reach/${n}`).then((r) => r.json()).then((w) => {
-        if (w.stack) { openStack(w.stack, () => follow(p)); return; }
-        if (!w.thread) return;
-        const to = k ? p : pathOf(w.thread, w.card !== w.thread ? w.card : '');
-        drawn(w.thread, () => follow(to));
-        if (w.cleared) fetch(`/clear/${w.thread}?undo=1`, {method: 'POST'});
-        for (const sk of w.stashed) fetch('/tag', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({target: sk, tag: 'stashed', on: false})});
+      bring(n, (w) => {
+        if (w.stack) go(`s${w.stack}`);
+        follow(k || w.stack ? p : pathOf(w.thread, w.card !== w.thread ? w.card : ''));
       });
     }, true);
     addEventListener('popstate', () => { tell(); toSpot(location.pathname); });

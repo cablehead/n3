@@ -890,16 +890,22 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
       if ($s.endpoint? | default "") != "" { .append n3.push.unsubscribe --meta {endpoint: $s.endpoint} | ignore }
       ok
     }
-    # What keeps a thread off the page, so a link to it can bring it back
-    # by undoing that (n3 #531). A document's id answers {stack}, and the
-    # page opens it (n3 #3191).
+    # What keeps a thread or document off the page, so a link or a search hit
+    # can bring it back (n3 #531, #8110): each stack to act on, with the action
+    # that undoes it. A document's tag hides a thread only when every document
+    # the thread is in has it (columns.nu's thread-tags).
     ["GET" "/reach/:id"] => {
       let b = board
-      if ($b.stacks | get -o $id) != null { return ({stack: $id} | to json -r) }
+      let undo = {stashed: unstash cleared: back}
+      let own = {|k| columns own-tags $b $k | where $it in [stashed cleared] | each {|g| {target: $k act: ($undo | get $g)} } }
+      if ($b.stacks | get -o $id) != null { return ({stack: $id hid: (do $own $"s($id)")} | to json -r) }
       let c = $b.cards | get -o $id
       if $c == null { return ({} | to json -r) }
       let root = if $c.re == "" { $c } else { $b.cards | get -o $c.re }
-      {thread: ($root.id | into string) card: ($c.id | into string) cleared: $root.cleared stashed: (fold stacks-of $b $root | where {|s| "stashed" in (columns own-tags $b $s) })} | to json -r
+      let docs = fold stacks-of $b $root
+      let by = [stashed cleared] | where {|g| ($docs | is-not-empty) and ($docs | all {|s| $g in (columns own-tags $b $s) }) }
+      let hid = do $own ($root.id | into string) | append ($by | each {|g| $docs | each {|s| {target: $s act: ($undo | get $g)} } } | flatten)
+      {thread: ($root.id | into string) card: ($c.id | into string) hid: $hid} | to json -r
     }
     # Sleep and Wake send their tag in the address, and the page's menu sends
     # JSON, so both are read (n3 #804).

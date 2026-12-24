@@ -2878,7 +2878,39 @@ def clip_link(b, port):
     until(lambda: not pg.evaluate(f"!!document.getElementById('nc-s{s}')"), "the stashed document stayed on the board")
     pg.click(f'#c-{k} a[href="/{s}/{far}"]')
     until(at_clip, "a link to a clip in a closed document didn't open it at the clip")
+    # a cleared document opens too, and so does a thread that is hidden only
+    # because its document is cleared, or cleared along with it (n3 #8110)
+    in_doc = request(port, "gnu contract: a thread in a cleared document")
+    http(port, f"/tasks/{in_doc}", {"stack": int(s)})
+    until(lambda: on_board(port, in_doc, f"s{s}"), "the thread didn't join the document")
+    k2 = respond(port, here, {"text": f"See [the document](/{s}) and [its thread](/{in_doc}).", "status": "done"})
+    shows = lambda n: pg.evaluate(f"document.querySelector('.niri-col.here')?.dataset.thread") == n
+    hidden = lambda n: not pg.evaluate(f"!!document.querySelector('#nc-{n}:not(.gone)')")
+    for own, to, want in ((False, s, f"s{s}"), (False, in_doc, in_doc), (True, in_doc, in_doc)):
+        pg.goto(f"http://127.0.0.1:{port}/{here}"); until(lambda: shows(here), "the page didn't open at the thread with the links")
+        http(port, "/tag", {"target": f"s{s}", "tag": "cleared", "on": True})
+        if own: http(port, f"/tag", {"target": in_doc, "tag": "cleared", "on": True})
+        until(lambda: hidden(f"s{s}") and hidden(in_doc), "clearing the document didn't take it and its thread off the board")
+        pg.click(f'#c-{k2} a[href="/{to}"]')
+        until(lambda: shows(want), f"a link to {want}, hidden by a cleared document, didn't open it")
     pg.close()
+
+
+def column_kept(b, port):
+    # the row of a column being redrawn was gone for a moment, so a page drawn
+    # then opened on another column (n3 #8110)
+    t = request(port, "ibex contract: a thread opened as its cards land")
+    until(lambda: on_board(port, t), "the thread isn't on the board")
+    done = threading.Event()
+    def post():
+        try:
+            for i in range(25): respond(port, t, {"text": f"Card {i}. " + "A line of the card. " * 40, "status": "done"})
+        finally: done.set()
+    w = threading.Thread(target=post); w.start(); seen = missed = 0
+    while not done.is_set() or seen < 20:
+        seen += 1; missed += f'id="nc-{t}"' not in http(port, f"/{t}")
+    w.join()
+    assert not missed, f"{missed} of {seen} pages opened as cards landed in the thread came without its column"
 
 
 def clip_joins(b, port):
@@ -4242,7 +4274,7 @@ def pages_draw(b, port):
 
 CHECKS = {"eval.route": eval_route, "board.draws": board_draws, "pages.draw": pages_draw, "share.target": share_target, "share.screenshots": share_screenshots, "paisho.ink": paisho_ink, "penstar.fastink": penstar_fastink, "penstar.page": penstar_page, "penstar.count": penstar_count, "penstar.read": penstar_read, "penstar.actions": penstar_actions, "penstar.tables": penstar_tables, "penstar.headings": penstar_headings, "penstar.end": penstar_end, "penstar.new": penstar_new, "penstar.listink": penstar_listink, "penstar.covers": penstar_covers, "penstar.live": penstar_live, "iphone.page": iphone_page, "request.ua": request_ua, "iphone.search": iphone_search, "iphone.home.rows": iphone_home_rows, "penstar.covers.docs": penstar_covers_docs, "respond.inflight": respond_inflight, "card.shape": card_shape, "penstar.zoom": penstar_zoom, "penstar.turn": penstar_turn,
           "followup.menu": followup_menu, "footer.here": footer_here, "footer.wide": footer_wide, "menu.room": menu_room, "scroll.rules": scroll_rules, "menu.ghost": menu_ghost, "menu.slide": menu_slide, "clear.note": clear_note, "clear.place": clear_place, "clear.fade": clear_fade, "activity.returns": activity_returns, "keys.stash": keys_stash, "tag.filter": tag_filter, "tag.prefix": tag_prefix, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
-          "board.idle": board_idle, "board.quiet": board_quiet, "focus.document": focus_document, "focus.inplace": focus_inplace, "focus.still": focus_still, "stack.diff": stack_diff, "tab.focus": tab_focus, "tabs.glide": tabs_glide, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "keys.tag": keys_tag, "add.menu": add_menu, "doc.card": doc_card, "paste.menu": paste_menu, "box.one": box_one, "keys.head": keys_head, "find.fts": find_fts, "find.filter": find_filter, "find.engine": find_engine, "drafts.column": drafts_column, "recent.undo": recent_undo, "engine.inflight": engine_inflight, "find.gone": find_gone, "find.last20": find_last20, "keys.escape": keys_escape, "board.name": board_name, "drop.clip": drop_clip, "stack.ids": stack_ids, "bookmark": bookmark, "numbers.made": numbers_made, "rename.doc": rename_doc, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "clip.far": clip_far, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "edit.vim": edit_vim, "thread.tab": thread_tab,
+          "board.idle": board_idle, "board.quiet": board_quiet, "focus.document": focus_document, "focus.inplace": focus_inplace, "focus.still": focus_still, "stack.diff": stack_diff, "tab.focus": tab_focus, "tabs.glide": tabs_glide, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "keys.tag": keys_tag, "add.menu": add_menu, "doc.card": doc_card, "paste.menu": paste_menu, "box.one": box_one, "keys.head": keys_head, "find.fts": find_fts, "find.filter": find_filter, "find.engine": find_engine, "drafts.column": drafts_column, "recent.undo": recent_undo, "engine.inflight": engine_inflight, "find.gone": find_gone, "find.last20": find_last20, "keys.escape": keys_escape, "board.name": board_name, "drop.clip": drop_clip, "stack.ids": stack_ids, "bookmark": bookmark, "numbers.made": numbers_made, "rename.doc": rename_doc, "menu.scroll": menu_scroll, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "column.kept": column_kept, "clip.far": clip_far, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "edit.vim": edit_vim, "thread.tab": thread_tab,
           "doc.title": doc_title, "doc.projected": doc_projected, "live.column": live_column, "live.move": live_move, "row.still": row_still, "view.gap": view_gap, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "clip.still": clip_still, "clip.retype": clip_retype, "design.draws": design_draws, "chart.palette": chart_palette, "board.window": board_window, "board.slide": board_slide, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "chess.board": chess_board, "chess.moves": chess_moves, "chess.phone": chess_phone, "chess.notes": chess_notes, "treemap.zoom": treemap_zoom, "treemap.links": treemap_links, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "card.html": card_html, "table.typed": table_typed, "start.kept": start_kept, "start.stopped": start_stopped, "start.log": start_log, "setup.fetch": setup_fetch, "real.store": real_store, "real.apart": real_apart}
 
 
