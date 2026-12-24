@@ -4551,6 +4551,12 @@ def inventory_touched(touched, whole):
 CHECKS["inventory.touched"] = inventory_touched
 
 
+def typing(pg):
+    # the drop-down's rows can show a frame before the cursor is in it, and the
+    # first key typed then went to the page (n3 #8168)
+    until(lambda: pg.evaluate("document.querySelector('#term-drop ghostty-term')?.contains(document.activeElement)"), "the drop-down shows, but typing doesn't go to it")
+
+
 def term_drop(b, port):
     # the drop-down terminal (n3 #5693), on a board that loaded
     # nu_plugin_ghostty: launch() passes it where this host has it, and a
@@ -4618,7 +4624,7 @@ def term_drop(b, port):
     first = json.loads(http(port, "/term/open", {}))["started"]
     assert json.loads(http(port, "/term/open", {}))["started"] == first, "opening the running terminal again started a new program"
     # and when another page starts a new program, a page that shows the ended one follows
-    pg.keyboard.type("expr 60 + 6"); pg.keyboard.press("Enter")
+    typing(pg); pg.keyboard.type("expr 60 + 6"); pg.keyboard.press("Enter")
     for p in (pg, pg2): until(lambda: re.search(r"^66\s*$", p.evaluate(rows), re.M), "what was typed doesn't show on both pages", timeout=10)
     pg.keyboard.type("exit"); pg.keyboard.press("Enter")
     for p in (pg, pg2): until(lambda: p.evaluate("!!document.querySelector('#term-drop ghostty-term.ended')"), "a page that shows the terminal doesn't say its program ended", timeout=10)
@@ -4947,8 +4953,11 @@ class Wire:
         except OSError: pass
 
     def reset(self, a):
-        try: a.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0)); a.close()
-        except OSError: pass
+        # its pump waits in a.recv, and Linux holds a closed socket open while a
+        # thread reads it, so no reset went out: the read ends first (n3 #8168)
+        for f in (lambda: a.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0)), lambda: a.shutdown(socket.SHUT_RD), a.close):
+            try: f()
+            except OSError: pass
 
     def cut(self):
         for a in self.open: self.reset(a)
@@ -4987,7 +4996,7 @@ def term_names(b, port):
         rows = "document.querySelector('#term-drop ghostty-term .win')?.innerText || ''"
         pg.keyboard.press("Control+Backquote")
         until(lambda: "Nushell" in pg.evaluate(rows), "the drop-down doesn't show nu's banner", timeout=15)
-        pg.keyboard.type("expr 70 + 7"); pg.keyboard.press("Enter")
+        typing(pg); pg.keyboard.type("expr 70 + 7"); pg.keyboard.press("Enter")
         until(lambda: re.search(r"^77\s*$", pg.evaluate(rows), re.M), "what was typed didn't reach the drop-down", timeout=10)
         # the plugin replaced, as an update of it does, and the engine's opened
         # first
@@ -5001,7 +5010,7 @@ def term_names(b, port):
         assert not re.search(r"^88\s*$", text("/term"), re.M), "after the plugin was replaced, the drop-down shows the engine's terminal"
         # the page left open: its drop-down holds the new terminal's rows only
         until(lambda: "Nushell" in pg.evaluate(rows) and not re.search(r"^(77|88)\s*$", pg.evaluate(rows), re.M), "a page left open while the plugin was replaced still shows the old drop-down's text, or the engine's", timeout=30)
-        pg.keyboard.type("expr 90 + 9"); pg.keyboard.press("Enter")
+        typing(pg); pg.keyboard.type("expr 90 + 9"); pg.keyboard.press("Enter")
         until(lambda: re.search(r"^99\s*$", pg.evaluate(rows), re.M), "what was typed in the page left open didn't reach the new drop-down", timeout=10)
         assert not re.search(r"^99\s*$", text("/term/engine"), re.M), "what was typed in the drop-down reached the engine's terminal"
         pg.close(); wire.s.close()
