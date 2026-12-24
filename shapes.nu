@@ -38,7 +38,7 @@ def status-problems [s: any]: nothing -> list<string> {
 
 export def type-problems [t: any]: nothing -> list<string> {
   let ts = types
-  if ($t | kind) == "string" and ($t | str downcase) in $ts { [] } else { [$"type must be one of ($ts | str join ', '), not ($t | to nuon)"] }
+  if ($t | kind) == "string" and ($t | str lowercase) in $ts { [] } else { [$"type must be one of ($ts | str join ', '), not ($t | to nuon)"] }
 }
 
 # A step is {label, done}: what it is, and whether it's done.
