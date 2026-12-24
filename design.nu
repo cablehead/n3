@@ -990,6 +990,9 @@ export def stories [slug: string]: nothing -> list {
       {label: "its program ended: the last screen stays, and a click starts a new one" tail: (engine-sample --ended) frames: {|b| [
         (req "Back up the photos to the NAS every night." 8)
       ] }}
+      {label: "this host's nu_plugin_ghostty is older than n3 needs, so the board has no terminals: the column says what gets them" tail: (terminal outdated-column) frames: {|b| [
+        (req "Back up the photos to the NAS every night." 8)
+      ] }}
       {label: "on the iPhone, Engine at the top of every page opens it alone, filling the screen; a tap types into it" html: $'<div class="phone-frame">(engine-sample)</div>'}
     ]
     "terminal" => [

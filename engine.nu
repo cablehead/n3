@@ -214,7 +214,19 @@ def --wrapped detach [log: string, ...cmd: string]: nothing -> int {
   with-env {N3_LOG: $log} { ^sh -c 'if command -v setsid > /dev/null; then set -- setsid "$@"; else set -- perl -MPOSIX -e "POSIX::setsid(); exec @ARGV or die" "$@"; fi; "$@" >> "$N3_LOG" 2>&1 < /dev/null & echo $!' sh ...$cmd } | str trim | into int
 }
 
+def warn-terminals [s: record]: nothing -> nothing {
+  let lack = terminals-lack $s
+  if $lack != "" { print $lack }
+}
+
 def alive [pid: int]: nothing -> bool { ps | where pid == $pid | is-not-empty }
+
+# What the board says where the plugin it loaded is too old for its
+# terminals (terminal.nu outdated), or "" where it isn't.
+def terminals-lack [s: record]: nothing -> string {
+  let r = try { http get --insecure --allow-errors --full --max-time 5sec $"($s.url)/term/win?top=0&h=1" } catch { return "" }
+  if $r.status == 409 { $r.body } else { "" }
+}
 
 def answering [s: record]: nothing -> bool {
   try { http head --insecure --max-time 2sec $"($s.url)/ping" | ignore; true } catch { false }
@@ -240,22 +252,26 @@ export def start [] {
   let s = settings
   let lack = lacks
   for l in ($lack | where not needed) { print $"n3 runs without ($l.part), which this machine lacks; to get it: ($l.get)" }
-  if (answering $s) { print $"n3 already on ($s.url)"; return }
+  if (answering $s) { print $"n3 already on ($s.url)"; warn-terminals $s; return }
   for l in ($lack | where needed) { error make --unspanned {msg: $"n3 needs ($l.part), which this machine lacks; to get it: ($l.get)"} }
   mkdir $s.local
   let log = $s.local | path join server.log
   cd $s.here
   let tls = if ($s.tls | is-empty) { [] } else { [--tls $s.tls] }
-  let plugin = if ($s.ghostty | is-empty) { [] } else { [--plugin (terminal-plugin $s)] }
+  # a plugin too old to open terminals by name isn't loaded, and the board
+  # says so (terminal.nu); what runs in its terminals under nu-plugin-server
+  # runs on until engine fetch replaces it and the board reloads
+  let outdated = plugin-outdated $s
+  let plugin = if ($s.ghostty | is-empty) or $outdated { [] } else { [--plugin (terminal-plugin $s)] }
   # One log, local/server.log, as JSON lines: every request, with its
   # headers, so the user agent tells your devices apart (n3 #4163). A start
   # adds to it.
   # The board is told this host's local folder, where it keeps its snapshot
   # and client log. A board started without N3_LOCAL keeps no snapshot.
-  let pid = with-env {N3_LOCAL: $s.local} { detach $log $s.http_nu --datastar-rocket --services --log-format jsonl ...$tls ...$plugin --store $s.store $"127.0.0.1:($s.port)" serve.nu }
+  let pid = with-env {N3_LOCAL: $s.local N3_GHOSTTY_OUTDATED: (if $outdated { "1" } else { "" })} { detach $log $s.http_nu --datastar-rocket --services --log-format jsonl ...$tls ...$plugin --store $s.store $"127.0.0.1:($s.port)" serve.nu }
   $pid | into string | save -f ($s.local | path join server.pid)
   for _ in 1..60 {
-    if (answering $s) { list-terminal $s; print $"n3 on ($s.url), pid ($pid), log ($log)"; return }
+    if (answering $s) { list-terminal $s; print $"n3 on ($s.url), pid ($pid), log ($log)"; warn-terminals $s; return }
     if not (alive $pid) { break }
     sleep 250ms
   }
@@ -319,6 +335,8 @@ export def --wrapped relaunch [
     let n3 = {|c| [/usr/bin/env $"N3_PORT=($s.port)" $"N3_STORE=($s.store)" $"N3_LOCAL=($s.local)" $"N3_URL=($s.url)" $"N3_TLS=($s.tls)" $nu.current-exe -c $"use ($s.here | path join engine.nu); engine ($c)"] | each { shell-word } | str join ' ' }
     $"cd ($folder | shell-word); (do $n3 feed) | ($cmd) | (do $n3 show)"
   } else { $"cd ($folder | shell-word); ($cmd)" }
+  let lack = terminals-lack $s
+  if $lack != "" { error make --unspanned {msg: $lack} }
   let opened = try { http post --insecure --content-type application/json $"($s.url)/term/engine/open" {} } catch {
     error make --unspanned {msg: "the board has no terminal: it didn't load nu_plugin_ghostty. Run engine reload, then engine relaunch again."}
   }
@@ -330,7 +348,7 @@ export def --wrapped relaunch [
   # a new terminal's shell takes keys once it has drawn its prompt: its rows
   # the same for half a second. Before that, nu still prints its banner, and
   # a Ctrl-C would reach it and its sh as a signal.
-  if $opened.fresh {
+  if (date now | into int) // 1_000_000 - $opened.started < 15_000 {
     mut last = ''
     for _ in 1..30 {
       let now = term-text $s
@@ -399,6 +417,14 @@ def term-text [s: record]: nothing -> string {
   $text | parse --regex '&#(?<n>\d+);' | get n | uniq
   | reduce --fold $text {|n, t| $t | str replace --all $"&#($n);" (char --integer ($n | into int)) }
   | str replace --all '&lt;' '<' | str replace --all '&gt;' '>' | str replace --all '&quot;' '"' | str replace --all '&amp;' '&'
+}
+
+# Whether this host's plugin is from before terminals were opened by name (n3
+# #7703, nu_plugin_ghostty v0.3.0), asked of the plugin itself.
+def plugin-outdated [s: record]: nothing -> bool {
+  if ($s.ghostty | is-empty) { return false }
+  let r = do { ^$s.http_nu eval --plugin $s.ghostty -c 'scope commands | where name == "ghostty open" | is-not-empty' } | complete
+  ($r.stdout | str trim) == "false"
 }
 
 # The terminal plugin as the board loads it. Where this host has

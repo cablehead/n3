@@ -32,8 +32,10 @@ let design_tpl = .mj compile ($TPL | path join design.html)
 let diff_tpl = .mj compile ($TPL | path join stack_diff.html)
 # The board's terminals, when http-nu loaded nu_plugin_ghostty (terminal.nu).
 let TERM_ON = terminal on
-# The engine's terminal, the board's last column (n3 #6918).
-let ENGINE_COL = if $TERM_ON { terminal column } else { "" }
+# The engine's terminal, the board's last column (n3 #6918), or why the
+# board has none, where the plugin it loaded is too old (terminal.nu).
+let ENGINE_COL = terminal shown
+let TERM_LACK = terminal outdated
 if $TERM_ON { terminal follow }
 # The plugin's element, <ghostty-term>, and its stylesheet, which the board
 # serves at /ghostty/<name>, as the plugin it runs was built with them.
@@ -320,7 +322,7 @@ def form-parts [body: binary, ctype: string]: nothing -> list {
 }
 def ua-of [req: record]: nothing -> string { $req.headers | get -o user-agent | default "" }
 # Which of the board's terminals a /term address names (terminal.nu).
-def term-of [req: record]: nothing -> string { if ($req.path | str starts-with "/term/engine/") { "engine" } else { "drop" } }
+def term-of [req: record]: nothing -> string { if ($req.path | str starts-with "/term/engine/") { "engine" } else { "quake" } }
 
 # Recent… (n3 #2873) lists the changes made on the board's pages, newest
 # first, each with an undo. A page's change is a frame whose user agent is a
@@ -561,17 +563,19 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
     # last column (n3 #6918). Opening one starts its program when none runs;
     # the page asks for its rows and posts its keys.
     ["POST" "/term/open"] | ["POST" "/term/engine/open"] => {
+      if $TERM_LACK != "" { return ($TERM_LACK | metadata set { merge {'http.response': {status: 409}} }) }
       if not $TERM_ON { return ("No terminal on this board" | metadata set { merge {'http.response': {status: 404}} }) }
       terminal start (term-of $req) | to json -r | metadata set { merge {'http.response': {headers: {content-type: "application/json"}}} }
     }
-    # What page v shows of the terminals, as each one's handle, or "" where
-    # it shows none: its stream sends the ticks of those (terminal.nu ticks).
+    # Which of the terminals page v shows: its stream sends the ticks of
+    # those (terminal.nu ticks).
     ["POST" "/term/shows/:id"] => {
       let m = $raw | from json
-      {v: ($req.path | parse -r '/(?<id>\d+)$' | get 0.id) term: ($m.term? | default "" | into string) eng: ($m.eng? | default "" | into string) seq: ($m.seq? | default 0 | into int)} | .bus pub "n3.termview"
+      {v: ($req.path | parse -r '/(?<id>\d+)$' | get 0.id) quake: ($m.quake? | default false) engine: ($m.engine? | default false) seq: ($m.seq? | default 0 | into int)} | .bus pub "n3.termview"
       ok
     }
     ["GET" "/term/win"] | ["GET" "/term/engine/win"] => {
+      if $TERM_LACK != "" { return ($TERM_LACK | metadata set { merge {'http.response': {status: 409}} }) }
       let w = if $TERM_ON { terminal window (term-of $req) $req.query } else { null }
       if $w == null { return ("No terminal" | metadata set { merge {'http.response': {status: 404}} }) }
       $w | to json -r | metadata set { merge {'http.response': {headers: {content-type: "application/json" cache-control: "no-store"}}} }

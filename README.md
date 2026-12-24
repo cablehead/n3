@@ -49,7 +49,7 @@ An LLM harness running as the engine follows [ENGINE.md](ENGINE.md). It waits fo
 
 ### Terminal
 
-The board has two terminals. Ctrl and the backquote key slide yours down over the board, for your own commands, and slide it away. The engine's is the last column of the row, and Engine at the top of every page on an iPhone opens it. Both need [nu_plugin_ghostty](https://github.com/cablehead/nu_plugin_ghostty): `engine fetch nu_plugin_ghostty` downloads its release as `local/nu_plugin_ghostty`, or build it as its README says and link it there, or name it with `N3_GHOSTTY`. Without it the board has no terminal.
+The board has two terminals. Ctrl and the backquote key slide yours down over the board, for your own commands, and slide it away. The engine's is the last column of the row, and Engine at the top of every page on an iPhone opens it. Both need [nu_plugin_ghostty](https://github.com/cablehead/nu_plugin_ghostty): `engine fetch nu_plugin_ghostty` downloads its release as `local/nu_plugin_ghostty`, or build it as its README says and link it there, or name it with `N3_GHOSTTY`. Without it the board has no terminal. With one from before v0.3.0, which opens none by name, the board has none either, and its last column says how to get the newer one.
 
 With [nu-plugin-server](https://github.com/cablehead/nu-plugin-server), `engine start` loads the plugin through it, so both terminals and what runs in them outlive a reload of the board. `engine start` finds it as `local/nu-plugin-server`, where `engine fetch nu-plugin-server` downloads its release, on the PATH, in `~/.cargo/bin`, or named by `N3_PLUGIN_SERVER`. To build it instead, with Rust 1.97.1 or later:
 

@@ -16,7 +16,7 @@ on macOS. The results go to WORK_DIR/results.json, in contract.json's
 order, each with the board it ran on, and what each check touched goes to
 WORK_DIR/touched.json, which tests/inventory.py reads.
 """
-import base64, collections, glob, hashlib, json, os, platform, re, shutil, signal, socket, sqlite3, subprocess, sys, threading, time, traceback, urllib.error, urllib.parse, urllib.request, zlib
+import base64, collections, concurrent.futures, glob, hashlib, json, os, platform, re, shutil, signal, socket, sqlite3, struct, subprocess, sys, threading, time, traceback, urllib.error, urllib.parse, urllib.request, zlib
 from playwright.sync_api import sync_playwright
 
 N3, WORK = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2])
@@ -4600,12 +4600,27 @@ def term_drop(b, port):
     until(lambda: pg.evaluate("!!document.querySelector('#term-drop ghostty-term.ended .ended-note')"), "the terminal doesn't say its program ended", timeout=10)
     pg.keyboard.press("Control+Backquote")
     until(lambda: not pg.evaluate(shown), "Ctrl and the backquote don't close an ended terminal")
+    pg2 = page(b, port, f"#col-{t}")
+    pg2.keyboard.press("Control+Backquote")
+    until(lambda: "Nushell" in pg2.evaluate(rows), "a second page doesn't show the new terminal", timeout=15)
     pg.keyboard.press("Control+Backquote")
     fresh = lambda: pg.evaluate("!!document.querySelector('#term-drop ghostty-term:not(.ended)')") and "Nushell" in pg.evaluate(rows) and not re.search(r"^7\s*$", pg.evaluate(rows), re.M)
     try: until(fresh, "", timeout=15)
     except AssertionError:
         cls, last = pg.evaluate("document.querySelector('#term-drop ghostty-term')?.className"), pg.evaluate(rows).strip()[-160:]
         raise AssertionError(f"opening the terminal after its program ended doesn't start a new one: its class is {cls!r}, its last rows {last!r}")
+    # opened again, it is left as it is, on every page
+    first = json.loads(http(port, "/term/open", {}))["started"]
+    assert json.loads(http(port, "/term/open", {}))["started"] == first, "opening the running terminal again started a new program"
+    # and when another page starts a new program, a page that shows the ended one follows
+    pg.keyboard.type("expr 60 + 6"); pg.keyboard.press("Enter")
+    for p in (pg, pg2): until(lambda: re.search(r"^66\s*$", p.evaluate(rows), re.M), "what was typed doesn't show on both pages", timeout=10)
+    pg.keyboard.type("exit"); pg.keyboard.press("Enter")
+    for p in (pg, pg2): until(lambda: p.evaluate("!!document.querySelector('#term-drop ghostty-term.ended')"), "a page that shows the terminal doesn't say its program ended", timeout=10)
+    pg2.keyboard.press("Control+Backquote"); pg2.keyboard.press("Control+Backquote")
+    for p in (pg2, pg): until(lambda: p.evaluate("document.querySelectorAll('#term-drop ghostty-term').length === 1 && !document.querySelector('#term-drop ghostty-term.ended')") and "Nushell" in p.evaluate(rows) and not re.search(r"^66\s*$", p.evaluate(rows), re.M),
+                              "a page that showed the ended terminal doesn't show the new one another page started, or still has the old one's text", timeout=15)
+    pg2.close()
     pg.close()
 
 
@@ -4632,7 +4647,7 @@ def term_engine(b, port):
     until(shows, "Shift L to the last column doesn't bring the engine's column into view beside it")
     # in view, it opens, and what is typed in it comes back on the page's own stream
     pg.evaluate("() => { const f = window.n3EngTick; window.ticks = 0; window.n3EngTick = (s) => { window.ticks++; f(s); }; }")
-    until(lambda: pg.evaluate("!!document.querySelector('#engine-col ghostty-term[term]')"), "the engine's column never opened its terminal", timeout=10)
+    until(lambda: pg.evaluate("!!document.querySelector('#engine-col ghostty-term[data-started]')"), "the engine's column never opened its terminal", timeout=10)
     until(lambda: "Nushell" in pg.evaluate(erows), "the engine's terminal doesn't show nu's banner", timeout=15)
     pg.click("#engine-col .engine-term")
     pg.keyboard.type("expr 2 + 40"); pg.keyboard.press("Enter")
@@ -4641,8 +4656,8 @@ def term_engine(b, port):
     # the drop-down is another terminal, the person's
     pg.keyboard.press("Control+Backquote")
     until(lambda: "Nushell" in pg.evaluate(drows), "the drop-down doesn't open beside the engine's column", timeout=15)
-    eh, dh = pg.evaluate("document.querySelector('#engine-col ghostty-term').getAttribute('term')"), pg.evaluate("document.querySelector('#term-drop ghostty-term').getAttribute('term')")
-    assert eh != dh, f"the drop-down and the engine's column show the same terminal, {eh}"
+    eh, dh = pg.evaluate("document.querySelector('#engine-col ghostty-term').dataset.started"), pg.evaluate("document.querySelector('#term-drop ghostty-term').dataset.started")
+    assert eh != dh, f"the drop-down and the engine's column show the same terminal, whose program started at {eh}"
     assert not re.search(r"^42\s*$", pg.evaluate(drows), re.M), "what was typed in the engine's column shows in the drop-down"
     pg.keyboard.type("expr 5 + 5"); pg.keyboard.press("Enter")
     until(lambda: re.search(r"^10\s*$", pg.evaluate(drows), re.M), "what was typed in the drop-down didn't reach it", timeout=10)
@@ -4669,7 +4684,7 @@ def term_engine(b, port):
     ph.click(".phone-head a[href='/engine']")
     at(ph, "/engine", "Engine in the iPhone's header doesn't open /engine")
     until(lambda: re.search(r"^7\s*$", ph.evaluate(erows), re.M), "the iPhone's /engine doesn't show the engine's terminal", timeout=15)
-    assert ph.evaluate("document.querySelector('#engine-col ghostty-term').getAttribute('term')") == eh, "the iPhone's /engine shows another terminal than the board's column"
+    assert ph.evaluate("document.querySelector('#engine-col ghostty-term').dataset.started") == eh, "the iPhone's /engine shows another terminal than the board's column"
     ph.tap("#engine-col .engine-term")
     ph.keyboard.type("expr 40 + 3"); ph.keyboard.press("Enter")
     until(lambda: re.search(r"^43\s*$", ph.evaluate(erows), re.M), "what was typed on the iPhone's /engine didn't come back there", timeout=10)
@@ -4707,7 +4722,7 @@ def term_focus(b, port):
     pg.keyboard.press("Shift+L")
     last = pg.evaluate("[...document.querySelectorAll('.niri-col:not(.gone)')].at(-1).dataset.thread")
     until(lambda: st()["thread"] == last, f"Shift L doesn't reach the last column, {last}: the column you're on is {st()['thread']}")
-    until(lambda: pg.evaluate("!!document.querySelector('#engine-col ghostty-term[term]')"), "the engine's column never opened its terminal", timeout=10)
+    until(lambda: pg.evaluate("!!document.querySelector('#engine-col ghostty-term[data-started]')"), "the engine's column never opened its terminal", timeout=10)
     http(port, "/term/engine/input", {"t": "text", "s": "expr 1000 + 1\r"})
     until(lambda: re.search(r"^1001\s*$", pg.evaluate(erows), re.M), "the engine's terminal didn't run what it was sent", timeout=15)
     pg.keyboard.press("L")
@@ -4805,7 +4820,7 @@ def term_wheel(b, port):
     # reloads (n3 #6990), which is a fault of its own, apart from the wheel.
     erows = "document.querySelector('#engine-col ghostty-term .win')?.innerText || ''"
     pg.keyboard.press("Shift+L")
-    until(lambda: pg.evaluate("!!document.querySelector('#engine-col ghostty-term[term]')"), "the engine's column never opened its terminal", timeout=10)
+    until(lambda: pg.evaluate("!!document.querySelector('#engine-col ghostty-term[data-started]')"), "the engine's column never opened its terminal", timeout=10)
     until(lambda: "Nushell" in pg.evaluate(erows), "the engine's terminal doesn't show nu's banner", timeout=15)
     pg.click("#engine-col .engine-term")
     http(port, "/term/engine/input", {"t": "text", "s": r"""^sh -c 'printf "\033[?1000h\033[?1006h"; stty raw -echo; dd bs=64 count=1 2>/dev/null | tr "\033" E; stty sane; printf "\033[?1000l\033[?1006l\r\n"'""" + "\r"})
@@ -4864,13 +4879,12 @@ def term_kept(b, port):
     p = start(store, os.path.join(WORK, "kept-1.log"), plugin=script); k = p.port
     try:
         first = json.loads(http(k, "/term/open", {}))
-        assert first["fresh"], "a new board's terminal wasn't new"
         until(lambda: "Nushell" in json.loads(http(k, "/term/win?top=0&h=500")).get("html", ""), "the terminal never showed nu's banner", timeout=15)
         http(k, "/term/input", {"t": "text", "s": f"^sleep {secs}\r"})
         until(running, "the command typed in the terminal never started", timeout=10)
         # and the engine's terminal (n3 #6918), another one
         eng = json.loads(http(k, "/term/engine/open", {}))
-        assert eng["fresh"] and eng["term"] != first["term"], f"the engine's terminal wasn't a new one of its own: {eng.get('term')}, the drop-down's {first['term']}"
+        assert eng["started"] > first["started"], f"the engine's terminal wasn't a new one of its own: its program started at {eng['started']}, the drop-down's at {first['started']}"
         until(lambda: "Nushell" in json.loads(http(k, "/term/engine/win?top=0&h=500")).get("html", ""), "the engine's terminal never showed nu's banner", timeout=15)
         http(k, "/term/engine/input", {"t": "text", "s": f"^sleep {secs2}\r"})
         until(running2, "the command typed in the engine's terminal never started", timeout=10)
@@ -4878,10 +4892,10 @@ def term_kept(b, port):
         p.terminate(); p.wait()
         p = start(store, os.path.join(WORK, "kept-2.log"), port=k, plugin=script)
         again = json.loads(http(k, "/term/open", {}))
-        assert again["term"] == first["term"] and not again["fresh"], f"after the restart the board opened a new terminal: {again.get('term')}, fresh {again.get('fresh')}"
+        assert again["started"] == first["started"], f"after the restart the board opened a new terminal: its program started at {again['started']}, not {first['started']}"
         assert running(), "the command started in the terminal ended with the board"
         eng2 = json.loads(http(k, "/term/engine/open", {}))
-        assert eng2["term"] == eng["term"] and not eng2["fresh"], f"after the restart the board opened a new engine's terminal: {eng2.get('term')}, fresh {eng2.get('fresh')}"
+        assert eng2["started"] == eng["started"], f"after the restart the board opened a new engine's terminal: its program started at {eng2['started']}, not {eng['started']}"
         assert running2(), "the command started in the engine's terminal ended with the board"
         http(k, "/term/engine/input", {"t": "text", "s": "\u0003"})
         until(lambda: not running2(), "Ctrl-C typed in the engine's terminal after the restart didn't reach its command", timeout=10)
@@ -4900,6 +4914,159 @@ def term_kept(b, port):
 
 
 CHECKS["term.kept"] = term_kept
+
+
+class Wire:
+    # a port that passes everything on to another, and can cut each
+    # connection with a reset, as a reload over https ends a page's stream:
+    # WebKit takes the plain end of an http stream for a clean one, which a
+    # page doesn't ask for again
+    def __init__(self, to):
+        self.to, self.open = to, []
+        self.s = socket.create_server(("127.0.0.1", 0)); self.port = self.s.getsockname()[1]
+        threading.Thread(target=self.take, daemon=True).start()
+
+    def take(self):
+        while True:
+            try: a, _ = self.s.accept()
+            except OSError: return
+            try: z = socket.create_connection(("127.0.0.1", self.to))
+            except OSError: self.reset(a); continue
+            self.open.append(a)
+            for x, y in ((a, z), (z, a)): threading.Thread(target=self.pump, args=(x, y), daemon=True).start()
+
+    def pump(self, x, y):
+        try:
+            while d := x.recv(65536): y.sendall(d)
+            y.shutdown(socket.SHUT_WR)
+        except OSError: pass
+
+    def reset(self, a):
+        try: a.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0)); a.close()
+        except OSError: pass
+
+    def cut(self):
+        for a in self.open: self.reset(a)
+        self.open.clear()
+
+
+def term_names(b, port):
+    # the board opens its terminals by name and keeps nothing about them (n3
+    # #7703), so a plugin that starts again gives each name a program of its
+    # own. A board and a plugin server of its own; its store holds the events
+    # an older n3 kept each terminal's number in, both naming terminal 1.
+    server, plugin = os.environ["N3_PLUGIN_SERVER"], os.environ["N3_GHOSTTY"]
+    sock = f"/tmp/n3n-{os.getpid()}.sock"
+    bin_ = os.path.join(WORK, "names-bin"); os.makedirs(bin_, exist_ok=True)
+    script = os.path.join(bin_, "nu_plugin_ghostty")
+    with open(script, "w") as f:
+        f.write(f"#!/bin/sh\nexport NU_PLUGIN_SERVER_SOCKET='{sock}'\nexec '{server}' '{plugin}' \"$@\"\n")
+    os.chmod(script, 0o755)
+    stop = lambda: subprocess.run([server, plugin, "--stop"], env={**os.environ, "NU_PLUGIN_SERVER_SOCKET": sock}, capture_output=True)
+    store = os.path.join(WORK, "names")
+    shutil.rmtree(store, ignore_errors=True)
+    opened = lambda path: json.loads(http(k, path, {}))["started"]
+    text = lambda path: re.sub(r"<[^>]+>", "", json.loads(http(k, f"{path}/win?top=0&h=500")).get("html", ""))
+    p = start(store, os.path.join(WORK, "names-1.log"), plugin=script); k = p.port
+    try:
+        for topic in ("term.handle", "term.engine.handle"):
+            subprocess.run(["curl", "-sf", "--unix-socket", os.path.join(store, "sock"), "-X", "POST", f"http://l/append/{topic}?ttl=last:1", "-H", f"xs-meta: {base64.b64encode(json.dumps({'h': 1}).encode()).decode()}", "--data-binary", ""], check=True, capture_output=True)
+        t = request(k, "A thread beside the terminals.")
+        # two openings at once, by two pages, give one terminal
+        with concurrent.futures.ThreadPoolExecutor(8) as ex: got = set(ex.map(lambda _: opened("/term/open"), range(8)))
+        assert len(got) == 1, f"eight openings at once of the drop-down gave {len(got)} terminals"
+        quake, eng = got.pop(), opened("/term/engine/open")
+        until(lambda: "Nushell" in text("/term") and "Nushell" in text("/term/engine"), "the terminals never showed nu's banner", timeout=15)
+        wire = Wire(k)
+        pg = page(b, wire.port, f"#col-{t}")
+        rows = "document.querySelector('#term-drop ghostty-term .win')?.innerText || ''"
+        pg.keyboard.press("Control+Backquote")
+        until(lambda: "Nushell" in pg.evaluate(rows), "the drop-down doesn't show nu's banner", timeout=15)
+        pg.keyboard.type("expr 70 + 7"); pg.keyboard.press("Enter")
+        until(lambda: re.search(r"^77\s*$", pg.evaluate(rows), re.M), "what was typed didn't reach the drop-down", timeout=10)
+        # the plugin replaced, as an update of it does, and the engine's opened
+        # first
+        wire.cut(); p.terminate(); p.wait(); stop()
+        p = start(store, os.path.join(WORK, "names-2.log"), port=k, plugin=script)
+        eng2 = opened("/term/engine/open")
+        http(k, "/term/engine/input", {"t": "text", "s": "expr 80 + 8\r"})
+        until(lambda: re.search(r"^88\s*$", text("/term/engine"), re.M), "the engine's new terminal didn't run what it was sent", timeout=15)
+        quake2 = opened("/term/open")
+        assert eng2 > eng and quake2 > quake and quake2 != eng2, f"after the plugin was replaced, the names didn't each get a new program: quake {quake} then {quake2}, engine {eng} then {eng2}"
+        assert not re.search(r"^88\s*$", text("/term"), re.M), "after the plugin was replaced, the drop-down shows the engine's terminal"
+        # the page left open: its drop-down holds the new terminal's rows only
+        until(lambda: "Nushell" in pg.evaluate(rows) and not re.search(r"^(77|88)\s*$", pg.evaluate(rows), re.M), "a page left open while the plugin was replaced still shows the old drop-down's text, or the engine's", timeout=30)
+        pg.keyboard.type("expr 90 + 9"); pg.keyboard.press("Enter")
+        until(lambda: re.search(r"^99\s*$", pg.evaluate(rows), re.M), "what was typed in the page left open didn't reach the new drop-down", timeout=10)
+        assert not re.search(r"^99\s*$", text("/term/engine"), re.M), "what was typed in the drop-down reached the engine's terminal"
+        pg.close(); wire.s.close()
+    finally:
+        p.terminate(); p.wait(); stop()
+        for ext in ("", ".pid", ".id", ".lock", ".log"):
+            try: os.remove(sock + ext)
+            except FileNotFoundError: pass
+
+
+CHECKS["term.names"] = term_names
+
+
+# nu_plugin_ghostty as it was before it opened terminals by name, as far as a
+# board that loads it sees: ghostty info took no terminal, so a board that
+# loaded this one would not parse
+OLD_PLUGIN = """import json, sys
+out = lambda m: (sys.stdout.write(json.dumps(m) + "\\n"), sys.stdout.flush())
+sys.stdout.write("\\x04json"); sys.stdout.flush()
+sig = lambda name, takes: {"sig": {"name": name, "description": "", "extra_description": "", "search_terms": [], "required_positional": [], "optional_positional": [], "rest_positional": None, "named": [],
+                           "input_output_types": [[takes, "Int"]], "allow_variants_without_examples": True, "is_filter": False, "creates_scope": False, "allows_unknown_args": False, "category": "Experimental"}, "examples": []}
+for line in sys.stdin:
+    m = json.loads(line)
+    if m == "Goodbye": break
+    if "Hello" in m: out({"Hello": {"protocol": "nu-plugin", "version": m["Hello"]["version"], "features": []}})
+    elif "Call" in m:
+        n, call = m["Call"]
+        if call == "Metadata": out({"CallResponse": [n, {"Metadata": {"version": "0.2.3"}}]})
+        elif call == "Signature": out({"CallResponse": [n, {"Signature": [sig("ghostty spawn", "Nothing"), sig("ghostty info", "Int")]}]})
+"""
+
+
+def term_outdated(b, port):
+    # n3 beside a plugin older than it needs (n3 #7703), as on a host that
+    # took n3's update and not the plugin's: engine start on a folder of its
+    # own that has one
+    bin_ = os.path.join(WORK, "outdated-bin"); os.makedirs(bin_, exist_ok=True)
+    script = os.path.join(bin_, "nu_plugin_ghostty")
+    with open(os.path.join(bin_, "old.py"), "w") as f: f.write(OLD_PLUGIN)
+    with open(script, "w") as f: f.write(f"#!/bin/sh\nexec '{sys.executable}' -I '{os.path.join(bin_, 'old.py')}'\n")
+    os.chmod(script, 0o755)
+    local = os.path.join(WORK, "outdated")
+    shutil.rmtree(local, ignore_errors=True); os.makedirs(local)
+    k = free_port()
+    env = {**os.environ, "N3_PORT": str(k), "N3_STORE": os.path.join(local, "store"), "N3_TLS": "", "N3_URL": f"http://127.0.0.1:{k}", "N3_LOCAL": local, "N3_GHOSTTY": script, "N3_PLUGIN_SERVER": "", "N3_HTTP_NU": HTTP_NU}
+    engine = lambda cmd: subprocess.run(["nu", "-c", f"use engine.nu; engine {cmd}"], cwd=N3, env=env, capture_output=True, text=True, timeout=120)
+    says = "engine fetch nu_plugin_ghostty"
+    try:
+        r = engine("start")
+        assert r.returncode == 0, f"the board doesn't start beside an old plugin: {r.stderr[-300:]!r}"
+        assert says in r.stdout, f"engine start doesn't say what gets the board its terminals: {r.stdout[-300:]!r}"
+        t = request(k, "A thread on a board with an old plugin.")
+        pg = page(b, k, f"#col-{t}")
+        assert says in pg.inner_text("#engine-col"), f"the engine's column doesn't say what gets the board its terminals: {pg.inner_text('#engine-col')!r}"
+        pg.keyboard.press("Control+Backquote")
+        assert not pg.evaluate("!!document.querySelector('ghostty-term')"), "a board whose plugin is too old drew a terminal"
+        pg.close()
+        ctx = b.new_context(user_agent=IPHONE_UA, viewport={"width": 393, "height": 852}, has_touch=True, is_mobile=True)
+        ph = ctx.new_page(); ph.goto(f"http://127.0.0.1:{k}/{t}")
+        ph.click(".phone-head a[href='/engine']")
+        until(lambda: says in ph.inner_text("#live"), "the iPhone's Engine page doesn't say what gets the board its terminals")
+        ctx.close()
+        for path in ("/term/open", "/term/engine/open"):
+            code, said = post_status(k, path, {})
+            assert code == 409 and says in said, f"POST {path} answered {code}: {said[:200]!r}"
+    finally:
+        engine("stop")
+
+
+CHECKS["term.outdated"] = term_outdated
 
 
 def engine_relaunch(b, port):
@@ -4973,9 +5140,9 @@ def engine_relaunch(b, port):
         # into a new engine's terminal, at once, as on a new machine
         pids = ran(r, "into a new terminal")
         term = json.loads(http(k, "/term/engine/open", {}))
-        assert not term["fresh"], "the engine's terminal after engine relaunch was new"
+        assert sleeps() == pids, "opening the engine's terminal after engine relaunch started a new one"
         # the drop-down's is the person's: relaunch typed nothing there
-        assert term["term"] != drop["term"], "engine relaunch typed into the drop-down's terminal"
+        assert term["started"] != drop["started"], "engine relaunch typed into the drop-down's terminal"
         text = re.sub(r"<[^>]+>", "", json.loads(http(k, "/term/win?top=0&h=500")).get("html", ""))
         assert f"sleep {secs}" not in text and minerun(), f"engine relaunch typed into the drop-down, or ended what ran there: {text[-200:]!r}"
         # a second relaunch while it runs is refused, as the command would take the keys
@@ -4985,7 +5152,7 @@ def engine_relaunch(b, port):
         assert r.returncode == 0, f"engine reload failed: {r.stderr[-400:]}"
         assert sleeps() == pids, f"the relaunched command didn't outlive engine reload: {sleeps()} after, {pids} before"
         again = json.loads(http(k, "/term/engine/open", {}))
-        assert again["term"] == term["term"] and not again["fresh"], f"after engine reload the board opened a new engine's terminal: {again}"
+        assert again["started"] == term["started"], f"after engine reload the board opened a new engine's terminal: {again}"
         http(k, "/term/engine/input", {"t": "text", "s": "\u0003"})
         until(lambda: not sleeps(), "Ctrl-C typed after engine reload didn't reach the relaunched command", timeout=10)
         # into a shell whose line editor was left in vi's normal mode, with
@@ -5874,7 +6041,14 @@ def main():
     # always has one, and a Linux host has one when /dev/dri gives it one.
     # The drop-down terminal needs nu_plugin_ghostty (N3_GHOSTTY). The skipped
     # go to WORK/skipped.json, which engine contract tells the host's board
-    # of, once (n3 #5705).
+    # of, once (n3 #5705). A plugin too old to open terminals by name (n3
+    # #7703) is none to these checks: a host that takes n3's update before the
+    # plugin's isn't kept from it, and its engine start says what to fetch.
+    ghostty = os.environ.get("N3_GHOSTTY")
+    if ghostty and "true" not in subprocess.run([HTTP_NU, "eval", "--plugin", ghostty, "-c", 'scope commands | where name == "ghostty open" | is-not-empty'], capture_output=True, text=True).stdout:
+        print("nu_plugin_ghostty here is older than n3 needs, so its checks are skipped: engine fetch nu_plugin_ghostty", flush=True)
+        outdated = True; os.environ["N3_GHOSTTY"] = ""
+    else: outdated = False
     has = {"gpu": sys.platform == "darwin" or bool(glob.glob("/dev/dri/renderD*")),
            "ghostty": bool(os.environ.get("N3_GHOSTTY")),
            "plugin-server": bool(os.environ.get("N3_PLUGIN_SERVER"))}
@@ -5882,7 +6056,7 @@ def main():
     skipped = [p for p in skipped if p["lacks"]]
     promises = [p for p in promises if p["id"] not in {s["id"] for s in skipped}]
     os.makedirs(WORK, exist_ok=True)
-    json.dump([{"id": p["id"], "lacks": p["lacks"]} for p in skipped], open(os.path.join(WORK, "skipped.json"), "w"))
+    json.dump([{"id": p["id"], "lacks": p["lacks"]} for p in skipped if not (outdated and "ghostty" in p["lacks"])], open(os.path.join(WORK, "skipped.json"), "w"))
     for p in skipped: print(f"skip {p['id']:<18} needs {', '.join(p['lacks'])}, which this host lacks", flush=True)
     os.makedirs(WORK, exist_ok=True)
     # no check downloads a release: engine start on a fresh local folder is a

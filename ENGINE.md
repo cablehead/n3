@@ -43,6 +43,16 @@ An engine whose harness has a headless mode can run as a pipeline instead, with 
 
 In the engine's terminal, the engine runs its harness in the harness's plainest terminal mode: the one that draws on the terminal's normal screen, so the conversation stays in the terminal's scrollback and the board can scroll back through it. A full-screen mode draws on the alternate screen, which keeps no scrollback. Set it in this folder's own harness settings, so the person's other sessions keep theirs.
 
+### A newer terminal plugin
+
+A plugin that starts again ends the programs in its terminals, the person's drop-down and the engine's own. So `engine update` never replaces it. When n3 needs a newer one, the board draws no terminals, and `engine start` and `engine reload` say so. What runs in the old terminals runs on, unseen, until the plugin is replaced.
+
+Ask the person first, as it ends what runs in both. An engine in the board's terminal can't replace the plugin from there, as it ends with its terminal. It hands the job to a process that outlives it, which starts it again:
+
+```
+nu -c "use engine.nu; engine spawn <task> --why 'the new terminal plugin' -- nu -c 'use engine.nu; engine fetch nu_plugin_ghostty; engine reload; engine relaunch <the command that starts the engine>'"
+```
+
 ## Watching
 
 `engine wait` follows the board's own stream of events from a cursor: the id of the last event it handed the engine, kept in `local/cursor-<port>`. It returns the next request, follow-up or answer after the cursor, with its thread and the reminder, and moves the cursor past it, so nothing comes twice. Run it with the harness's own background run (never `&` inside another command: a waiter that isn't a background task of the session is no waiter), and start it again after each:

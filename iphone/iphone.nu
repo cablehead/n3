@@ -161,7 +161,8 @@ export def draw [b: record, id: any, --sheet, --item: string = "", --pick: strin
 # as the board's page does (POST /term/shows/<v>).
 export def route [req: record, rows: closure, rev: string, search: closure]: nothing -> any {
   let term = terminal on
-  let page = {|body, sse, more| {thread: $body sse: $sse datastar: $DATASTAR_ROCKET_JS_PATH rev: $rev brand_css: (do $rows | where kind == brand | get 0?.html | default "") engine: $term compose: (compose --at $req.path) follow: ""} | merge $more | .mj ($TPL | path join index.html) }
+  let col = terminal shown
+  let page = {|body, sse, more| {thread: $body sse: $sse datastar: $DATASTAR_ROCKET_JS_PATH rev: $rev brand_css: (do $rows | where kind == brand | get 0?.html | default "") engine: ($col != "") compose: (compose --at $req.path) follow: ""} | merge $more | .mj ($TPL | path join index.html) }
   match [$req.method ($req.path | str replace -r '^/\d+(/\d+)?$' '/')] {
     ["GET" "/"] => {
       let b = fold board
@@ -169,11 +170,13 @@ export def route [req: record, rows: closure, rev: string, search: closure]: not
       let body = if $id == null { home $b $search } else { draw $b $id }
       do $page $body $"/iphone/sse?at=($id | default '')" {home: ($id == null) follow: (if $id != null { follow ($id | into string) } else { "" })}
     }
-    ["GET" "/engine"] if $term => {
+    ["GET" "/engine"] if $col != "" => {
+      # no terminal to draw where the plugin is too old: the page says so
+      if not $term { return (do $page $col "/iphone/sse?at=engine" {}) }
       let v = random int 100000000..999999999
       # nu_plugin_ghostty's element draws it, with the plugin's stylesheet
       # first, as the board's page has it (serve.nu TERM_CSS).
-      do $page (terminal column) $"/iphone/sse?at=engine&v=($v)" {view: $v term_css: $'<link rel="stylesheet" href="/ghostty/ghostty-term.css?v=($rev)">'}
+      do $page $col $"/iphone/sse?at=engine&v=($v)" {view: $v term_css: $'<link rel="stylesheet" href="/ghostty/ghostty-term.css?v=($rev)">'}
     }
     _ => null
   }
