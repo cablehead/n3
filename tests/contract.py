@@ -918,9 +918,13 @@ def iphone_home_rows(b, port):
     # the home is one list of rows, threads and documents, the newest change
     # first, each its name, its newest words, where it stands and when; a
     # thread started on the Penstar shows its cover; the search finds a
-    # document (n3 #5964); the asks come first, and the threads being worked
-    # on are one box of lines (n3 #6018)
+    # document (n3 #5964); an ask and a thread being worked on sit at their
+    # own time among them, and no open thread is left out (n3 #8046)
     stamp = f"{time.time():.0f}"
+    # an ask with more threads after it than the 15 the home once stopped at
+    ask = request(port, f"a thread that asks you on the phone {stamp}")
+    respond(port, ask, {"text": "An ask on the phone.", "choices": ["This", "That"]})
+    for n in range(16): request(port, f"filler {n} on the phone {stamp}")
     older = request(port, f"an older thread on the phone {stamp}")
     up = urllib.request.Request(f"http://127.0.0.1:{port}/upload?name=new-page-1-cover.png", data=mark_png(600, 200, (20, 20, 580, 180)), headers={"content-type": "image/png"})
     cover = json.loads(urllib.request.urlopen(up, timeout=10).read())["url"]
@@ -930,29 +934,18 @@ def iphone_home_rows(b, port):
     respond(port, inked, {"text": "The Penstar request is answered.", "status": "done"})
     d = document(port, f"Phone home wombatfig {stamp}")
     respond(port, older, {"text": "**The newest words** on the older thread.", "status": "done"})
-    # an ask, and a thread being worked on (n3 #6018)
-    ask = request(port, f"a thread that asks you on the phone {stamp}")
-    respond(port, ask, {"text": "An ask on the phone.", "choices": ["This", "That"]})
     work = request(port, f"a thread being worked on, on the phone {stamp}")
     ctx = b.new_context(user_agent=IPHONE_UA, viewport={"width": 393, "height": 852})
     pg = ctx.new_page(); pg.goto(f"http://127.0.0.1:{port}/")
     row = lambda x: f'#home-list a.thread-summary[href="/{x}"]'
-    until(lambda: all(pg.query_selector(row(x)) is not None for x in (older, inked, d, ask)), "the home doesn't list the threads and the document")
+    until(lambda: all(pg.query_selector(row(x)) is not None for x in (older, inked, d, ask, work)), "the home doesn't list every open thread and the document")
     hrefs = pg.eval_on_selector_all("#home-list a.thread-summary", "(as) => as.map((a) => a.getAttribute('href'))")
     i = lambda x: hrefs.index(f"/{x}")
-    assert i(older) < i(d) < i(inked), f"the home isn't in order of the newest change: {older} answered last, then {d} made, then {inked}: {hrefs[:6]}"
-    # every ask comes first, then one box naming each thread being worked on,
-    # a line each with its name and when, then the rest (n3 #6018)
-    until(lambda: pg.query_selector(f'#home-list .phone-working a[href="/{work}"]') is not None, "the thread being worked on isn't a line in the working box")
-    assert pg.query_selector(row(work)) is None, "the thread being worked on is a full row as well as a line in the box"
-    order = pg.evaluate("""(() => { const all = [...document.querySelector('#home-list').children], recent = all.findIndex((e) => e.matches('h2.phone-label') && e.textContent == 'Recent');
-      return all.slice(recent + 1).filter((e) => e.matches('a.thread-summary, .phone-working')).map((e) => e.classList.contains('phone-working') ? 'box' : e.dataset.lane); })()""")
-    assert order.index("box") == order.count("needs") and all(l == "needs" for l in order[:order.index("box")]), f"the asks don't all come first, then the working box: {order}"
-    line = pg.evaluate(f"""(() => {{ const w = document.querySelector('#home-list .phone-working'), a = w.querySelector('a[href="/{work}"]');
-      return {{label: w.querySelector('.phone-label').textContent, lines: w.querySelectorAll('a').length, moving: [...w.querySelectorAll('a')].every((x) => x.dataset.lane == 'moving'),
-        name: a.querySelector('.name').textContent, ago: a.querySelector('.ago')?.textContent || '', text: a.querySelector('.text')}}; }})()""")
-    assert line["label"] == f"I'm working on {line['lines']}" and line["moving"], f"the box's label doesn't count its lines, or it holds a thread not being worked on: {line}"
-    assert line["name"].strip() and (line["ago"].endswith("ago") or line["ago"] == "just now") and line["text"] is None, f"a line in the box isn't the thread's name and when: {line}"
+    assert i(work) < i(older) < i(d) < i(inked) < i(ask), f"the home isn't in order of the newest change: {work} filed last, then {older} answered, then {d} made, then {inked}, and the ask {ask} before them all: {hrefs[:24]}"
+    times = pg.evaluate("""(() => { const all = [...document.querySelector('#home-list').children], recent = all.findIndex((e) => e.matches('h2.phone-label') && e.textContent == 'Recent');
+      return all.slice(recent + 1).map((e) => +(e.querySelector('.ago')?.dataset.ms || 0)); })()""")
+    assert times == sorted(times, reverse=True), f"a row on the home isn't at its own time: {times}"
+    assert [pg.inner_text(f"{row(x)} .badge") for x in (work, ask)] == ["working", "asks you"], "the rows don't say which thread is being worked on and which asks you"
     # a row: its name, its newest words, where it stands and when
     got = pg.evaluate(f"""(() => {{ const a = document.querySelector('{row(older)}');
       return {{text: a.querySelector('.text').textContent, state: a.querySelector('.when .badge').textContent, ago: a.querySelector('.when .ago').textContent}}; }})()""")
@@ -984,9 +977,8 @@ def iphone_home_rows(b, port):
     assert not pg.is_visible("#home-list"), "the home's list still shows under the search's results"
     pg.fill("#home .phone-search input", "")
     until(lambda: pg.is_visible("#home-list"), "the home's list didn't come back when the search was cleared")
-    # a tap on a line in the working box opens its thread, as a row does
-    pg.click(f'#home-list .phone-working a[href="/{work}"] .name')
-    at(pg, f"/{work}", "tapping a line in the working box didn't open its thread")
+    pg.click(f"{row(work)} .name")
+    at(pg, f"/{work}", "tapping a row didn't open its thread")
     ctx.close()
 
 

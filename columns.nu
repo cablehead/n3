@@ -240,11 +240,11 @@ export def doc-entry [b: record, s: record]: nothing -> record {
 # The open threads and documents, the newest change first (n3 #5824, #5964).
 # A thread is open unless cleared or stashed, and leaves out the Shared stack
 # and a fork nobody has written in; a document is open unless cleared or
-# stashed, and has clips. threads keeps that many of the newest threads,
-# after skip (keys) is left out. Every open document stays: there are few,
-# and each was on the Penstar's list before.
-export def by-change [b: record, --threads: int, --skip: list<string> = []]: nothing -> list {
-  let shut = {|k| let tags = own-tags $b $k; "cleared" in $tags or "stashed" in $tags or $k in $skip }
+# stashed, and has clips. threads keeps that many of the newest threads. Every
+# open document stays: there are few, and each was on the Penstar's list
+# before.
+export def by-change [b: record, --threads: int]: nothing -> list {
+  let shut = {|k| let tags = own-tags $b $k; "cleared" in $tags or "stashed" in $tags }
   let ts = $b | fold tasks | where {|t| $t.lane != "shared" and not ($t.request.text == "" and ($t.responses | is-empty)) and not (do $shut ($t.request.id | into string)) }
   | each {|t| thread-entry $b $t } | sort-by ms --reverse | if $threads == null { $in } else { first $threads }
   let ds = $b.stacks | values | where {|s| ($s.clips | is-not-empty) and not (do $shut $"s($s.id)") and (fold fold-of $b $s.id) == null } | each {|s| doc-entry $b $s }
