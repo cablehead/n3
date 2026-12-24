@@ -3540,15 +3540,12 @@ def row_still(b, port):
     # the column you're reading holds still while a thread comes to the
     # front, off to the left of the window, and when it's cleared (n3 #3640)
     o = request(port, "the oldest thread, last in the row")
-    # a row longer than the window with the older thread cleared: a row that
-    # fits moves for no key, and its terminal waits out of view (term.past)
-    m = request(port, "a thread between them")
     a = request(port, "an older thread that gets a new card")
     z = request(port, "the thread being read")
     # its own threads alone, by a tag of its own: another check's document,
     # made a moment later on the same board, would come first (n3 #7098)
     tag = f"rowstill{os.getpid()}"
-    for t in (o, m, a, z): http(port, "/tag", {"target": t, "tag": tag})
+    for t in (o, a, z): http(port, "/tag", {"target": t, "tag": tag})
     pg = page(b, port, f"?f={tag},-cleared,-stashed#col-{z}")
     first = lambda: pg.evaluate("document.querySelector('#niri-cols > .niri-col:not(.gone)')?.dataset.thread")
     until(lambda: first() == z, f"the thread being read isn't first when the page opens: {first()}")
@@ -4695,8 +4692,7 @@ def term_focus(b, port):
     # the engine's terminal is selected or focused, as a pane of
     # nu_plugin_ghostty's panes demo (n3 #6918), and its cursor sits on the
     # row the plugin reports (n3 #6990) (needs: ghostty)
-    # three columns, more than the window holds, so it shows beside the last
-    ts = [request(port, f"A thread before the engine's focus, {i}.") for i in range(3)]
+    ts = [request(port, f"A thread before the engine's focus, {i}.") for i in range(2)]
     pg = page(b, port, f"#col-{ts[-1]}")
     erows = "document.querySelector('#engine-col ghostty-term .win')?.innerText || ''"
     st = lambda: pg.evaluate("""() => { const e = document.getElementById('engine-col'), t = e.querySelector('ghostty-term'), c = t?.querySelector('.cursor');
@@ -4808,7 +4804,7 @@ def term_wheel(b, port):
     # page's stream can stop passing the terminals' changes on until the page
     # reloads (n3 #6990), which is a fault of its own, apart from the wheel.
     erows = "document.querySelector('#engine-col ghostty-term .win')?.innerText || ''"
-    pg.keyboard.press("Shift+L"); pg.keyboard.press("l")
+    pg.keyboard.press("Shift+L")
     until(lambda: pg.evaluate("!!document.querySelector('#engine-col ghostty-term[term]')"), "the engine's column never opened its terminal", timeout=10)
     until(lambda: "Nushell" in pg.evaluate(erows), "the engine's terminal doesn't show nu's banner", timeout=15)
     pg.click("#engine-col .engine-term")
@@ -5855,40 +5851,9 @@ def board_none(b, port):
     finally: p.terminate(); p.wait()
 
 
-def term_past(b, port):
-    # the engine's terminal took the room beside a short row (n3 #8097)
-    store = os.path.join(WORK, "past"); shutil.rmtree(store, ignore_errors=True)
-    p = start(store, os.path.join(WORK, "past.log")); k = p.port
-    try:
-        ts = [request(k, "stoat contract: the only column")]
-        until(lambda: on_board(k, ts[0]), "the thread isn't on the board")
-        for w in (1400, 2560):
-            pg = page(b, k); pg.set_viewport_size({"width": w, "height": 900}); pg.reload(); pg.wait_for_timeout(1500)
-            box = lambda id: pg.evaluate(f"(() => {{ const r = document.getElementById('{id}').getBoundingClientRect(); return [r.left, r.right]; }})()")
-            here = lambda: pg.evaluate("document.querySelector('.here')?.id")
-            one, eng = box(f"nc-{ts[0]}"), box("engine-col")
-            assert eng[0] >= w, f"at {w} wide, the engine's terminal shows beside a lone column: it starts at {eng[0]}"
-            assert abs(sum(one) - w) < 3, f"at {w} wide, a lone column isn't in the middle: {one}"
-            pg.keyboard.press("l"); until(lambda: here() == "engine-col" and box("engine-col")[0] < w - 100, f"at {w} wide, L didn't bring the engine's terminal into view")
-            pg.keyboard.press("h"); until(lambda: here() == f"nc-{ts[0]}" and box("engine-col")[0] >= w, f"at {w} wide, H didn't leave the engine's terminal past the edge")
-            # D on the engine's column, past the edge, keeps its place
-            pg.keyboard.press("l"); pg.wait_for_timeout(700); pg.keyboard.press("d"); pg.wait_for_timeout(500); pg.keyboard.press("d"); pg.keyboard.press("h")
-            until(lambda: box("engine-col")[0] >= w, f"at {w} wide, D brought the engine's terminal in from past the edge")
-            pg.close()
-        # as the row grows past the window, it shows beside the last column
-        pg = page(b, k); pg.set_viewport_size({"width": 1400, "height": 900}); pg.wait_for_timeout(500)
-        for i in range(3):
-            ts.append(request(k, f"stoat contract: one more column, {i}")); until(lambda: pg.evaluate(f"!!document.getElementById('nc-{ts[-1]}')"), "the new thread isn't on the page")
-        pg.keyboard.press("Shift+H"); pg.wait_for_timeout(900); pg.keyboard.press("Shift+L")
-        until(lambda: pg.evaluate("(() => { const c = [...document.querySelectorAll('.niri-col:not(.gone)')].at(-1).getBoundingClientRect(), e = document.getElementById('engine-col').getBoundingClientRect(); return c.left >= 0 && e.left - c.right < 40 && e.right <= innerWidth; })()"), "on a row longer than the window, the engine's terminal isn't beside the last column")
-        pg.close()
-    finally: p.terminate(); p.wait()
-
-
 CHECKS["fold.route"] = fold_route
 CHECKS["board.first"] = board_first
 CHECKS["board.none"] = board_none
-CHECKS["term.past"] = term_past
 CHECKS["fold.draw"] = fold_draw
 CHECKS["fold.edit"] = fold_edit
 CHECKS["fold.menu"] = fold_menu

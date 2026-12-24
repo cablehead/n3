@@ -196,25 +196,10 @@
     // after the last column: the last column goes as far right as keeps it
     // whole, so the terminal shows beside it, at the window's edge when there
     // is room for both (n3 #6918).
-    // A row whose columns all fit in the window stays where it is, and the
-    // terminal waits past the window's edge, as it does on a longer row,
-    // until you go to it (n3 #8097). past gives the scroll such a row rests
-    // at, a lone column in the middle, and keeps the terminal's place, or
-    // gives null for a longer row.
-    const past = () => {
-      const all = cols(), e = engCol(), row = all[0]?.parentElement; if (!e || !row) return null;
-      const gap = parseFloat(getComputedStyle(row).columnGap) || 0, w = all[0].offsetWidth + gap, track = wide.includes(all[0].dataset.thread) ? w / 2 : w;
-      const first = all[0].offsetLeft, span = all.at(-1).offsetLeft + all.at(-1).offsetWidth - first;
-      const rest = all.length === 1 ? Math.max(0, first + (span - row.clientWidth) / 2) : first - gap, fits = first + span + gap - rest <= row.clientWidth;
-      const at = fits ? Math.ceil((rest + row.clientWidth - first) / track) + 1 : '';
-      if (box.style.getPropertyValue('--past') !== `${at}`) box.style.setProperty('--past', at);
-      return fits ? rest : null;
-    };
     const settle = (c, smooth) => {
-      const rest = past();
       const row = c.parentElement, all = cols(), gap = parseFloat(getComputedStyle(row).columnGap) || 0, end = row.querySelector(':scope > .engine-col') || all.at(-1);
       const lo = all[0].offsetLeft - gap, hi = end.offsetLeft + end.offsetWidth + gap - row.clientWidth;
-      const place = (x) => rest !== null && x !== end ? rest : x === all.at(-1) && x !== end ? Math.max(lo, Math.min(hi, x.offsetLeft - gap)) : Math.max(lo, Math.min(hi, x.offsetLeft + (x.offsetWidth - row.clientWidth) / 2)), left = place(c);
+      const place = (x) => x === all.at(-1) && x !== end ? Math.max(lo, Math.min(hi, x.offsetLeft - gap)) : Math.max(lo, Math.min(hi, x.offsetLeft + (x.offsetWidth - row.clientWidth) / 2)), left = place(c);
       if (smooth && Math.abs(left - row.scrollLeft) >= 1) {
         sliding(left);
         const around = +box.dataset.around || 0, i = all.indexOf(c), from = all[left > row.scrollLeft ? i - around : i + around];
@@ -449,7 +434,6 @@
     // column the narrower window cuts off goes back to the middle (n2
     // #12737).
     addEventListener('resize', () => {
-      past();
       cols().forEach(keep);
       const c = box.querySelector('.niri-col.here'), row = c?.parentElement.getBoundingClientRect(), r = c?.getBoundingClientRect();
       if (c && (r.left < row.left || r.right > row.right)) settle(c, false);
@@ -524,7 +508,7 @@
     });
     const mark = (scroll, slide, near) => {
       setTimeout(() => warm());
-      const all = cols(); past();
+      const all = cols();
       // The column you were in has gone (cleared), so the one now in its
       // place takes over and you stay where you were (n2 #11782): it is held
       // where the gone one was seen, not where it was itself, a column over
@@ -1120,12 +1104,12 @@
     const wideEl = document.head.appendChild(document.createElement('style'));
     let wide = [];
     try { wide = JSON.parse(localStorage.getItem('n3-wide') || '[]'); } catch {}
-    const drawWide = () => { wideEl.textContent = wide.map((id) => `${id === 'engine' ? '#niri-cols > #engine-col' : `.niri-col[data-thread="${CSS.escape(id)}"]`} { grid-column-end: span 2; }`).join('\n'); };
+    const drawWide = () => { wideEl.textContent = wide.map((id) => `${id === 'engine' ? '#niri-cols > #engine-col' : `.niri-col[data-thread="${CSS.escape(id)}"]`} { grid-column: span 2; }`).join('\n'); };
     drawWide();
     const toggleWide = () => {
       const id = onEng ? 'engine' : here; if (!id) return;
       wide = wide.includes(id) ? wide.filter((x) => x !== id) : [...wide, id];
-      drawWide(); past();
+      drawWide();
       const c = onEng ? engCol() : colOf(here); if (c && !onEng) keep(c);
       try { localStorage.setItem('n3-wide', JSON.stringify(wide)); } catch {}
       tell();

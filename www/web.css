@@ -305,8 +305,5 @@ n3-vim .cm-editor .cm-vim-panel input { flex: 1; min-width: 0; font: inherit; co
 .term-drop.open { translate: none; visibility: visible; transition: translate var(--anim-duration-base) var(--anim-ease-standard); }
 @media (prefers-reduced-motion: reduce) { .term-drop, .term-drop.open { transition: none; } }
 /* The engine's terminal, the board's last column (n3 #6918): laid out after
-   every other column, wherever the row's redraws leave it in the page. While
-   the other columns all fit in the window, it starts past the window's edge,
-   as it does on a longer row (n3 #8097): --past is the track it starts at
-   there, which niri.html sets. */
-#niri-cols > .engine-col { order: 1; grid-column-start: var(--past, auto); }
+   every other column, wherever the row's redraws leave it in the page. */
+#niri-cols > .engine-col { order: 1; }
