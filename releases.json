@@ -16,12 +16,12 @@
     },
     "nu_plugin_ghostty": {
       "repo": "cablehead/nu_plugin_ghostty",
-      "tag": "v0.2.3",
-      "file": "nu_plugin_ghostty-v0.2.3-{target}",
+      "tag": "v0.3.0",
+      "file": "nu_plugin_ghostty-v0.3.0-{target}",
       "sha256": {
-        "darwin-arm64": "242bbb017c2b3b57677d85c8862579b328a83e1163fdb18d6d88d112e1ea580e",
-        "linux-amd64": "00c12ef45e82c3d8b0a90c5117ab6059d9f2e1cb910414ca6fd0143a80cab2f3",
-        "linux-arm64": "1d5836bf997f6a43f06dc61b869055d11d4dd247ff214d8ba6dbb8547ccb1566"
+        "darwin-arm64": "39dbba92a75c71029febab84bb2bfda47f42a7740b902d56019c0d1b7ade5060",
+        "linux-amd64": "b85a1cceb3856193e1b026cc1dbca6cb87711e3c64af93efb686044a3d134553",
+        "linux-arm64": "c91f03a35cf7a027a46546f7241e383e947eef914e23e3792ec113feb528bcc7"
       }
     },
     "nu-plugin-server": {
