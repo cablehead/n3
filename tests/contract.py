@@ -3528,7 +3528,9 @@ def live_move(b, port):
     s = json.loads(http(port, "/stacks", {"name": "A document that moves", "clips": clips}))["id"]
     http(port, "/tag", {"target": f"s{s}", "tag": tag})
     until(lambda: pg.evaluate(f"!!document.querySelector('#nc-s{s} .stack-clips')"), "the document wasn't drawn")
-    http(port, "/tag", {"target": request(port, "a thread newer than the document"), "tag": tag})
+    # request() finds its thread by the text, so a text scroll.rules sends too
+    # tagged scroll.rules' thread when both ran on one board
+    http(port, "/tag", {"target": request(port, "a thread newer than the document that moves"), "tag": tag})
     until(lambda: first() != f"s{s}", f"a thread newer than the document isn't first: {first()}")
     http(port, f"/clips/{clips[-1]}", {"clip_text": "## Clip 7\n\nIt changed.", "quiet": True})
     until(lambda: first() == f"s{s}", "the document with a changed clip didn't move to the front", timeout=5)
