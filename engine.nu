@@ -1255,7 +1255,10 @@ export def contract [] {
     let deps = if $nu.os-info.name == linux { $" && sudo ($venv)/bin/python -m playwright install-deps webkit, with python3 and python3-venv from the system's packages first" } else { '' }
     error make --unspanned {msg: $"engine contract needs a Python with Playwright and its WebKit, N3_PYTHON or ($venv), and ($py) has none. To get it: python3 -m venv ($venv) && ($venv)/bin/pip install playwright && ($venv)/bin/python -m playwright install webkit($deps)"}
   }
-  let work = $s.local | path join contract
+  # In the folder being checked, whatever N3_LOCAL says: the engine's terminal
+  # sets it, so two runs in two worktrees shared one folder and wrote over
+  # each other's stores (n3 #8110).
+  let work = $s.here | path join local contract
   mkdir $work
   rm -f ($work | path join skipped.json)
   # The boards it starts run on the board's own http-nu, and load the
