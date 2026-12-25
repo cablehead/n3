@@ -4898,9 +4898,10 @@ def term_focus(b, port):
     pg.keyboard.press("d")
     until(lambda: st()["width"] > 1.9 * st()["col"], f"D on the engine's terminal, not focused, doesn't double its width: {st()['width']} beside a column of {st()['col']}")
     until(lambda: cols() > 1.8 * c0, f"the engine's terminal didn't take its column's doubled width: {cols()} columns, from {c0}")
-    # the terminal redraws at its new width, so only its prompt is compared
-    prompt = lambda: next((l.rstrip() for l in reversed(pg.evaluate(erows).split("\n")) if l.strip()), "")
-    assert prompt() == next((l.rstrip() for l in reversed(before.split("\n")) if l.strip()), "") and st()["here"] and not st()["focused"], f"D on the engine's terminal typed into it, or moved off it: its prompt reads {prompt()!r}"
+    # D typed nothing: nu's cursor still sits just after its bare prompt, once
+    # nu has redrawn it at the new width (its right prompt, a clock, redraws too)
+    until(lambda: at_prompt(port, "/term/engine"), f"D on the engine's terminal typed into it: its last rows {pg.evaluate(erows).strip()[-200:]!r}")
+    assert st()["here"] and not st()["focused"], f"D on the engine's terminal moved off it, or focused it: {st()}"
     pg.keyboard.press("d")
     until(lambda: abs(st()["width"] - st()["col"]) < 2, "D again doesn't put the engine's terminal back to one column's width")
     until(lambda: cols() == c0, f"the engine's terminal didn't take its width back: {cols()} columns, from {c0}")
