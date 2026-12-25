@@ -17,6 +17,7 @@ order, each with the board it ran on, and what each check touched goes to
 WORK_DIR/touched.json, which tests/inventory.py reads.
 """
 import base64, collections, concurrent.futures, glob, hashlib, json, os, platform, re, shutil, signal, socket, sqlite3, struct, subprocess, sys, threading, time, traceback, urllib.error, urllib.parse, urllib.request, zlib
+from html import unescape
 from playwright.sync_api import sync_playwright
 
 N3, WORK = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2])
@@ -4656,10 +4657,29 @@ def inventory_touched(touched, whole):
 CHECKS["inventory.touched"] = inventory_touched
 
 
-def typing(pg):
-    # the drop-down's rows can show a frame before the cursor is in it, and the
-    # first key typed then went to the page (n3 #8168)
-    until(lambda: pg.evaluate("document.querySelector('#term-drop ghostty-term')?.contains(document.activeElement)"), "the drop-down shows, but typing doesn't go to it")
+# nu in the board's terminal at path (/term, the drop-down's, or
+# /term/engine, the engine's) reads what is typed next: the plugin reports
+# its cursor just after nu's prompt, which ends "> ", or ": " in vi's insert
+# mode. nu prints its banner before it draws the prompt, so the banner says
+# only that nu started.
+def at_prompt(port, path="/term"):
+    try:
+        c = json.loads(http(port, f"{path}/win?top=0&h=1"))["cursor"]
+        row = json.loads(http(port, f"{path}/win?top={c['y']}&h=1"))["html"]
+    except urllib.error.HTTPError:
+        return False  # no terminal by that name yet
+    return c["visible"] and bool(re.search(r"[>:] $", unescape(re.sub(r"<[^>]+>", "", row))[:c["x"]]))
+
+
+# What a check types next on a page reaches nu in the terminal named (quake,
+# the drop-down, or engine): the terminal's element holds the page's focus,
+# and nu is at its prompt. A terminal's rows can show before its element
+# takes the focus, and keys typed then went to the board, or to the
+# terminal that held the focus (n3 #8168).
+def typing(pg, port, term="quake"):
+    box, path, name = {"quake": ("#term-drop", "/term", "the drop-down"), "engine": ("#engine-col", "/term/engine", "the engine's terminal")}[term]
+    until(lambda: pg.evaluate(f"!!document.querySelector('{box} ghostty-term')?.contains(document.activeElement)"), f"{name} shows, but typing doesn't go to it")
+    until(lambda: at_prompt(port, path), f"nu in {name} never drew its prompt", timeout=15)
 
 
 def term_drop(b, port):
@@ -4685,10 +4705,9 @@ def term_drop(b, port):
     pg.evaluate("() => { const f = window.n3TermTick; window.ticks = 0; window.n3TermTick = (s) => { window.ticks++; f(s); }; }")
     pg.keyboard.press("Control+Backquote")
     until(lambda: pg.evaluate(shown), "Ctrl and the backquote don't open the terminal")
-    until(lambda: "Nushell" in pg.evaluate(rows), "the terminal doesn't show nu's banner", timeout=15)
     # what is typed reaches nu, and its answer comes back, as rows the page
     # asks for when a tick comes on its stream
-    pg.keyboard.type("expr 2 + 40"); pg.keyboard.press("Enter")
+    typing(pg, port); pg.keyboard.type("expr 2 + 40"); pg.keyboard.press("Enter")
     until(lambda: re.search(r"^42\s*$", pg.evaluate(rows), re.M), "what was typed didn't reach the terminal, or its answer didn't come back", timeout=10)
     assert pg.evaluate("window.ticks") > 0, "the terminal's rows came back with no tick on the page's stream"
     # a backquote alone goes to the terminal, which stays open
@@ -4729,7 +4748,7 @@ def term_drop(b, port):
     first = json.loads(http(port, "/term/open", {}))["started"]
     assert json.loads(http(port, "/term/open", {}))["started"] == first, "opening the running terminal again started a new program"
     # and when another page starts a new program, a page that shows the ended one follows
-    typing(pg); pg.keyboard.type("expr 60 + 6"); pg.keyboard.press("Enter")
+    typing(pg, port); pg.keyboard.type("expr 60 + 6"); pg.keyboard.press("Enter")
     for p in (pg, pg2): until(lambda: re.search(r"^66\s*$", p.evaluate(rows), re.M), "what was typed doesn't show on both pages", timeout=10)
     pg.keyboard.type("exit"); pg.keyboard.press("Enter")
     for p in (pg, pg2): until(lambda: p.evaluate("!!document.querySelector('#term-drop ghostty-term.ended')"), "a page that shows the terminal doesn't say its program ended", timeout=10)
@@ -4764,14 +4783,13 @@ def term_engine(b, port):
     # in view, it opens, and what is typed in it comes back on the page's own stream
     pg.evaluate("() => { const f = window.n3EngTick; window.ticks = 0; window.n3EngTick = (s) => { window.ticks++; f(s); }; }")
     until(lambda: pg.evaluate("!!document.querySelector('#engine-col ghostty-term[data-started]')"), "the engine's column never opened its terminal", timeout=10)
-    until(lambda: "Nushell" in pg.evaluate(erows), "the engine's terminal doesn't show nu's banner", timeout=15)
     pg.click("#engine-col .engine-term")
-    pg.keyboard.type("expr 2 + 40"); pg.keyboard.press("Enter")
+    typing(pg, port, "engine"); pg.keyboard.type("expr 2 + 40"); pg.keyboard.press("Enter")
     until(lambda: re.search(r"^42\s*$", pg.evaluate(erows), re.M), "what was typed in the engine's column didn't reach its terminal, or its answer didn't come back", timeout=10)
     assert pg.evaluate("window.ticks") > 0, "the engine's rows came back with no tick on the page's stream"
     # the drop-down is another terminal, the person's
     pg.keyboard.press("Control+Backquote")
-    until(lambda: "Nushell" in pg.evaluate(drows), "the drop-down doesn't open beside the engine's column", timeout=15)
+    typing(pg, port)
     eh, dh = pg.evaluate("document.querySelector('#engine-col ghostty-term').dataset.started"), pg.evaluate("document.querySelector('#term-drop ghostty-term').dataset.started")
     assert eh != dh, f"the drop-down and the engine's column show the same terminal, whose program started at {eh}"
     assert not re.search(r"^42\s*$", pg.evaluate(drows), re.M), "what was typed in the engine's column shows in the drop-down"
@@ -4802,13 +4820,13 @@ def term_engine(b, port):
     until(lambda: re.search(r"^7\s*$", ph.evaluate(erows), re.M), "the iPhone's /engine doesn't show the engine's terminal", timeout=15)
     assert ph.evaluate("document.querySelector('#engine-col ghostty-term').dataset.started") == eh, "the iPhone's /engine shows another terminal than the board's column"
     ph.tap("#engine-col .engine-term")
-    ph.keyboard.type("expr 40 + 3"); ph.keyboard.press("Enter")
+    typing(ph, port, "engine"); ph.keyboard.type("expr 40 + 3"); ph.keyboard.press("Enter")
     until(lambda: re.search(r"^43\s*$", ph.evaluate(erows), re.M), "what was typed on the iPhone's /engine didn't come back there", timeout=10)
     until(lambda: re.search(r"^43\s*$", pg.evaluate(erows), re.M), "what was typed on the iPhone didn't show in the board's column", timeout=10)
     ctx.close()
     # once its program ends, a click starts a new one
     pg.click("#engine-col .engine-term")
-    pg.keyboard.type("exit"); pg.keyboard.press("Enter")
+    typing(pg, port, "engine"); pg.keyboard.type("exit"); pg.keyboard.press("Enter")
     until(lambda: pg.evaluate("!!document.querySelector('#engine-col ghostty-term.ended .ended-note')"), "the engine's column doesn't say its program ended", timeout=10)
     pg.click("#engine-col .engine-term")
     fresh = lambda: pg.evaluate("!!document.querySelector('#engine-col ghostty-term:not(.ended)')") and "Nushell" in pg.evaluate(erows) and not re.search(r"^43\s*$", pg.evaluate(erows), re.M)
@@ -4937,7 +4955,7 @@ def term_wheel(b, port):
     erows = "document.querySelector('#engine-col ghostty-term .win')?.innerText || ''"
     pg.keyboard.press("Shift+L")
     until(lambda: pg.evaluate("!!document.querySelector('#engine-col ghostty-term[data-started]')"), "the engine's column never opened its terminal", timeout=10)
-    until(lambda: "Nushell" in pg.evaluate(erows), "the engine's terminal doesn't show nu's banner", timeout=15)
+    until(lambda: at_prompt(port, "/term/engine"), "nu in the engine's terminal never drew its prompt", timeout=15)
     pg.click("#engine-col .engine-term")
     http(port, "/term/engine/input", {"t": "text", "s": r"""^sh -c 'printf "\033[?1000h\033[?1006h"; stty raw -echo; dd bs=64 count=1 2>/dev/null | tr "\033" E; stty sane; printf "\033[?1000l\033[?1006l\r\n"'""" + "\r"})
     try: until(lambda: pg.evaluate("!!document.querySelector('#engine-col ghostty-term.grabbed')"), "", timeout=10)
@@ -4953,8 +4971,7 @@ def term_wheel(b, port):
     until(lambda: not pg.evaluate("!!document.querySelector('#engine-col ghostty-term')?.classList.contains('focused') || !!document.activeElement?.closest?.('#engine-col')"), "Cmd and Enter don't unfocus the engine's terminal")
     rows = "document.querySelector('#term-drop ghostty-term .win')?.innerText || ''"
     pg.keyboard.press("Control+Backquote")
-    until(lambda: "Nushell" in pg.evaluate(rows), "the terminal doesn't show nu's banner", timeout=15)
-    pg.keyboard.type("1..300 | each {|i| $'row ($i)' } | str join (char nl)"); pg.keyboard.press("Enter")
+    typing(pg, port); pg.keyboard.type("1..300 | each {|i| $'row ($i)' } | str join (char nl)"); pg.keyboard.press("Enter")
     until(lambda: re.search(r"^row 300\s*$", pg.evaluate(rows), re.M), "nu's 300 rows didn't come back", timeout=10)
     sc = """(() => { const t = document.querySelector('#term-drop ghostty-term'), s = t.querySelector('.scroll');
       return {top: s.scrollTop, max: s.scrollHeight - s.clientHeight, unstuck: t.classList.contains('unstuck')}; })()"""
@@ -4995,13 +5012,13 @@ def term_kept(b, port):
     p = start(store, os.path.join(WORK, "kept-1.log"), plugin=script); k = p.port
     try:
         first = json.loads(http(k, "/term/open", {}))
-        until(lambda: "Nushell" in json.loads(http(k, "/term/win?top=0&h=500")).get("html", ""), "the terminal never showed nu's banner", timeout=15)
+        until(lambda: at_prompt(k), "nu in the terminal never drew its prompt", timeout=15)
         http(k, "/term/input", {"t": "text", "s": f"^sleep {secs}\r"})
         until(running, "the command typed in the terminal never started", timeout=10)
         # and the engine's terminal (n3 #6918), another one
         eng = json.loads(http(k, "/term/engine/open", {}))
         assert eng["started"] > first["started"], f"the engine's terminal wasn't a new one of its own: its program started at {eng['started']}, the drop-down's at {first['started']}"
-        until(lambda: "Nushell" in json.loads(http(k, "/term/engine/win?top=0&h=500")).get("html", ""), "the engine's terminal never showed nu's banner", timeout=15)
+        until(lambda: at_prompt(k, "/term/engine"), "nu in the engine's terminal never drew its prompt", timeout=15)
         http(k, "/term/engine/input", {"t": "text", "s": f"^sleep {secs2}\r"})
         until(running2, "the command typed in the engine's terminal never started", timeout=10)
         # the board restarts, as engine reload restarts it
@@ -5095,13 +5112,12 @@ def term_names(b, port):
         with concurrent.futures.ThreadPoolExecutor(8) as ex: got = set(ex.map(lambda _: opened("/term/open"), range(8)))
         assert len(got) == 1, f"eight openings at once of the drop-down gave {len(got)} terminals"
         quake, eng = got.pop(), opened("/term/engine/open")
-        until(lambda: "Nushell" in text("/term") and "Nushell" in text("/term/engine"), "the terminals never showed nu's banner", timeout=15)
+        until(lambda: at_prompt(k) and at_prompt(k, "/term/engine"), "nu in the terminals never drew its prompt", timeout=15)
         wire = Wire(k)
         pg = page(b, wire.port, f"#col-{t}")
         rows = "document.querySelector('#term-drop ghostty-term .win')?.innerText || ''"
         pg.keyboard.press("Control+Backquote")
-        until(lambda: "Nushell" in pg.evaluate(rows), "the drop-down doesn't show nu's banner", timeout=15)
-        typing(pg); pg.keyboard.type("expr 70 + 7"); pg.keyboard.press("Enter")
+        typing(pg, k); pg.keyboard.type("expr 70 + 7"); pg.keyboard.press("Enter")
         until(lambda: re.search(r"^77\s*$", pg.evaluate(rows), re.M), "what was typed didn't reach the drop-down", timeout=10)
         # the plugin replaced, as an update of it does, and the engine's opened
         # first
@@ -5115,7 +5131,7 @@ def term_names(b, port):
         assert not re.search(r"^88\s*$", text("/term"), re.M), "after the plugin was replaced, the drop-down shows the engine's terminal"
         # the page left open: its drop-down holds the new terminal's rows only
         until(lambda: "Nushell" in pg.evaluate(rows) and not re.search(r"^(77|88)\s*$", pg.evaluate(rows), re.M), "a page left open while the plugin was replaced still shows the old drop-down's text, or the engine's", timeout=30)
-        typing(pg); pg.keyboard.type("expr 90 + 9"); pg.keyboard.press("Enter")
+        typing(pg, k); pg.keyboard.type("expr 90 + 9"); pg.keyboard.press("Enter")
         until(lambda: re.search(r"^99\s*$", pg.evaluate(rows), re.M), "what was typed in the page left open didn't reach the new drop-down", timeout=10)
         assert not re.search(r"^99\s*$", text("/term/engine"), re.M), "what was typed in the drop-down reached the engine's terminal"
         pg.close(); wire.s.close()
@@ -5240,7 +5256,7 @@ def engine_relaunch(b, port):
         assert r.returncode != 0 and "nu-plugin-server" in r.stderr, f"engine relaunch without nu-plugin-server didn't refuse: {r.stdout[-300:]!r} {r.stderr[-300:]!r}"
         assert not sleeps(), "engine relaunch typed the command though it refused"
         drop = json.loads(http(k, "/term/open", {}))
-        until(lambda: "Nushell" in json.loads(http(k, "/term/win?top=0&h=500")).get("html", ""), "the drop-down's terminal never showed nu's banner", timeout=15)
+        until(lambda: at_prompt(k), "nu in the drop-down's terminal never drew its prompt", timeout=15)
         http(k, "/term/input", {"t": "text", "s": f"^sleep {mine}\r"})
         until(minerun, "the command typed in the drop-down never started", timeout=10)
         r = engine(f"relaunch /bin/sleep {secs}")
