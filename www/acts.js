@@ -14,16 +14,24 @@ class N3Acts extends HTMLElement {
     else if (rows) this.list(JSON.parse(rows));
   }
   // Opens the sheet on a target, and an item in it, and reads its rows.
-  async show(target, item = '') {
+  show(target, item = '') {
     this.target = target; this.item = item || '';
     this.closest('dialog')?.showModal();
     this.draw([this.head('Reading…')]);
-    try {
-      const rows = await this.get({target, item: this.item});
-      this.list(rows.filter((r) => r.of === (this.item ? 'item' : 'stack')));
-    } catch { this.draw([this.head('The actions didn’t load.')], 'Close'); }
+    this.read({target, item: this.item}, (rows) => this.list(rows.filter((r) => r.of === (this.item ? 'item' : 'stack'))),
+      () => this.draw([this.head('The actions didn’t load.')], 'Close'));
   }
-  get(q) { return fetch(`/acts.json?${new URLSearchParams(q)}`).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }); }
+  // Reads rows for what the sheet shows now, and hands them to then, or
+  // calls failed. Either draws only while the sheet still shows what it drew
+  // as the read began: a read answered after the sheet moved on, to a box or
+  // another list, is dropped rather than drawn over it.
+  async read(q, then, failed) {
+    const at = this.drawn;
+    let rows;
+    try { rows = await fetch(`/acts.json?${new URLSearchParams(q)}`).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }); }
+    catch { if (this.drawn === at) failed(); return; }
+    if (this.drawn === at) then(rows);
+  }
   head(text) { return Object.assign(document.createElement('p'), {className: 'acts-head', textContent: text}); }
   button(label, run, note) {
     const b = document.createElement('button'); b.type = 'button'; b.textContent = label;
@@ -33,6 +41,7 @@ class N3Acts extends HTMLElement {
   }
   // The sheet's rows, then a last row that goes back or closes it.
   draw(els, last = 'Cancel', back) {
+    this.drawn = (this.drawn || 0) + 1;
     const end = this.button(last, () => (back ? back() : this.closest('dialog')?.close()));
     if (!back) end.dataset.close = '';
     this.replaceChildren(...els, end);
@@ -47,10 +56,10 @@ class N3Acts extends HTMLElement {
     if (r.pick === 'edit') { this.closest('dialog')?.close(); return document.querySelector(`#c-${this.item} [data-edit-url]`)?.click(); }
     return this.send(r, {to: r.to}, b);
   }
-  async open(r) {
+  open(r) {
     this.draw([this.head(r.label.replace(/…$/, ''))], 'Back', () => this.show(this.target, this.item));
-    try { this.pick(r, await this.get({pick: r.name, target: this.target, item: r.of === 'item' ? this.item : ''})); }
-    catch { this.draw([this.head('The rows didn’t load.')], 'Back', () => this.show(this.target, this.item)); }
+    this.read({pick: r.name, target: this.target, item: r.of === 'item' ? this.item : ''}, (picks) => this.pick(r, picks),
+      () => this.draw([this.head('The rows didn’t load.')], 'Back', () => this.show(this.target, this.item)));
   }
   // The rows to pick from, with a box that narrows them as you type, and,
   // where words of your own do something (a new tag), a row that sends them.

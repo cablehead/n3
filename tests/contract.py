@@ -3356,6 +3356,17 @@ def acts_iphone(b, port):
     # Rename takes the new name in a box
     sheet(); tap("Rename…")
     assert pg.input_value("#acts input") == name, "Rename didn't hold the document's name"
+    # a read of the sheet's rows answered late, after the sheet moved on to
+    # the box, draws nothing over it: one held back until the box shows
+    held = []
+    pg.route("**/acts.json*", lambda r: held.append(r) if not held else r.continue_())
+    with pg.expect_request("**/acts.json*"): pg.click("#acts button:text-is('Back')")
+    pg.click("#acts button:text-is('Cancel')")
+    sheet(); tap("Rename…")
+    with pg.expect_event("requestfinished", lambda q: q == held[0].request): held[0].continue_()
+    pg.unroute("**/acts.json*")
+    pg.evaluate("new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))")
+    assert rows()[:1] == ["Rename"] and pg.query_selector("#acts input"), f"a read answered late drew over Rename's box: the sheet is {rows()}"
     pg.fill("#acts input", name + " renamed"); pg.click("#acts form button")
     until(lambda: next(d for d in json.loads(http(port, "/stacks.json")) if str(d["id"]) == s)["name"] == name + " renamed", "Rename on the iPhone didn't rename the document")
     # a clip's own actions; Edit opens its editor, with its versions' arrows
