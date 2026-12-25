@@ -5305,10 +5305,14 @@ def engine_relaunch(b, port):
         assert again["started"] == term["started"], f"after engine reload the board opened a new engine's terminal: {again}"
         http(k, "/term/engine/input", {"t": "text", "s": "\u0003"})
         until(lambda: not sleeps(), "Ctrl-C typed after engine reload didn't reach the relaunched command", timeout=10)
+        # nothing runs in the engine's terminal, as engine relaunch asks before
+        # it types: nu draws its prompt again only once every part of the line
+        # it ran has ended, engine feed too, which outlived the harness
+        free = lambda: until(lambda: at_prompt(k, "/term/engine"), "nu in the engine's terminal never drew its prompt after Ctrl-C", timeout=15)
         # into a shell whose line editor was left in vi's normal mode, with
         # keys half typed: read as commands there, the line lost its first
         # letters, `cd /Us`, and the command never ran (n3 #6983)
-        time.sleep(1)
+        free()
         http(k, "/term/engine/input", {"t": "text", "s": "\u001bxyz"})
         time.sleep(0.5)
         ran(engine(f"relaunch /bin/sleep {secs}"), "into a shell in vi's normal mode")
@@ -5318,14 +5322,14 @@ def engine_relaunch(b, port):
         # a folder that isn't one is refused, and nothing is typed
         r = engine(f"relaunch --folder {local}/none /bin/sleep {secs}")
         assert r.returncode != 0 and "no such folder" in r.stderr and not sleeps(), f"engine relaunch --folder a missing folder didn't refuse: {r.stderr[-300:]!r}"
-        time.sleep(1)
+        free()
         ran(engine(f"relaunch --folder {local} /bin/sleep {secs}"), "with --folder", local)
         http(k, "/term/engine/input", {"t": "text", "s": "\u0003"})
         until(lambda: not sleeps(), "Ctrl-C didn't reach the command relaunched with --folder", timeout=10)
         # --pipeline runs the command as the harness between engine feed and
         # engine show, with this board's settings, and a request is answered
         # through it (n3 #7098)
-        time.sleep(1)
+        free()
         harness = lambda: subprocess.run(["pgrep", "-f", f"harness.py {secs}$"], capture_output=True, text=True).stdout.split()
         r = engine(f"relaunch --pipeline {sys.executable} -I {N3}/tests/harness.py {secs}")
         assert r.returncode == 0 and harness(), f"engine relaunch --pipeline failed, or its harness isn't running: {r.stdout[-300:]!r} {r.stderr[-400:]!r}"
@@ -5337,7 +5341,7 @@ def engine_relaunch(b, port):
         http(k, "/term/engine/input", {"t": "text", "s": "\u0003"})
         until(lambda: not harness(), "Ctrl-C didn't end the relaunched pipeline", timeout=10)
         # --pipeline resolves a bare adapter name to adapters/<name>
-        time.sleep(1)
+        free()
         agy_proc = lambda: subprocess.run(["pgrep", "-f", f"fake-agy-{os.getpid()}.*{secs}$"], capture_output=True, text=True).stdout.split()
         r = engine(f"relaunch --pipeline agy {secs}")
         assert r.returncode == 0 and agy_proc(), f"engine relaunch --pipeline agy failed: {r.stdout[-300:]!r} {r.stderr[-400:]!r}"
