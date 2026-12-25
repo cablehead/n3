@@ -1842,13 +1842,19 @@ def scroll_rules(b, port):
         pg.evaluate("([sel, id]) => { const s = document.querySelector(sel), k = document.getElementById('c-' + id); s.scrollTop += k.getBoundingClientRect().bottom - s.getBoundingClientRect().bottom + 40; }", [S, k]); pg.wait_for_timeout(300)
         pg.keyboard.press("ControlOrMeta+u")
         until(lambda: (lambda r: r["open"] and abs(r["gap"] - r["want"]) < 2)(menu(k)), f"the menu opened over the picked card, which isn't one gap above it: {menu(k)}")
-        pg.wait_for_timeout(500)
-        pg.evaluate(f"""() => {{ const k = document.getElementById('c-{k}'); window.K = []; window.go = true;
-          const f = () => {{ window.K.push(k.getBoundingClientRect().top); if (window.go) requestAnimationFrame(f); }}; requestAnimationFrame(f); }}""")
+        # the picked card's top in each frame drawn from before the close
+        # until the frame after the menu is hidden and done sliding: how many
+        # frames that is depends on the host, so the frames are only asked
+        # to reach the menu at rest
+        still = "(() => { const m = document.getElementById('niri-menu'); return !m.getAnimations().length; })()"
+        until(lambda: pg.evaluate(still), "the menu over the picked card never finished sliding open")
+        pg.evaluate(f"""() => {{ const k = document.getElementById('c-{k}'), m = document.getElementById('niri-menu'); window.K = []; window.Kdone = false;
+          const f = () => {{ const rest = m.hidden && !m.getAnimations().length; window.K.push([k.getBoundingClientRect().top, rest]);
+            if (rest && window.K.filter(([, r]) => r).length > 1) window.Kdone = true; else requestAnimationFrame(f); }}; requestAnimationFrame(f); }}""")
         pg.keyboard.press("ControlOrMeta+u")
-        pg.wait_for_timeout(800)
-        K = pg.evaluate("window.go = false, window.K")
-        assert len(K) > 5 and max(K) - min(K) < 1, f"the picked card moved as the menu closed, its top by frame: {[round(x) for x in K]}"
+        until(lambda: pg.evaluate("window.Kdone"), "the menu over the picked card never finished closing")
+        K = [y for y, _ in pg.evaluate("window.K")]
+        assert max(K) - min(K) < 1, f"the picked card moved as the menu closed, its top by frame: {[round(x) for x in K]}"
         pg.keyboard.press("ControlOrMeta+u")
         until(lambda: (lambda r: r["open"] and abs(r["gap"] - r["want"]) < 2)(menu(k)), f"opened again, the picked card isn't one gap above the menu: {menu(k)}")
         pg.evaluate("(sel) => document.querySelector(sel).scrollBy(0, 200)", S); pg.wait_for_timeout(300)
