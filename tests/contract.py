@@ -6185,9 +6185,11 @@ def main():
     # N3_ONLY=a,b checks only those promises, while working on them
     if os.environ.get("N3_ONLY"): promises = [p for p in promises if p["id"] in os.environ["N3_ONLY"].split(",")]
     # A check needs what its promise names (needs), and a host without it
-    # skips the check: WebKit plays video only with a gpu, and draws a
-    # slide's frames on time beside the other boards only with one (menu.slide
-    # got two frames of its closing slide on a Linux host, n3 #5705). A Mac
+    # skips the check: WebKit plays video only with a gpu (without one, it
+    # held the take's time at its start for 3 s, then jumped to its end, past
+    # every key video.keys looks for), and draws a slide's frames on time
+    # beside the other boards only with one (menu.slide got two frames of its
+    # closing slide on a Linux host, n3 #5705). A Mac
     # always has one, and a Linux host has one when /dev/dri gives it one.
     # The drop-down terminal needs nu_plugin_ghostty (N3_GHOSTTY). The skipped
     # go to WORK/skipped.json, which engine contract tells the host's board
