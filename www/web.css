@@ -298,10 +298,12 @@ n3-vim .cm-editor .cm-vim-panel { padding: var(--size--2) 0 0; font-family: inhe
 n3-vim .cm-editor .cm-vim-panel input { flex: 1; min-width: 0; font: inherit; color: var(--neutral-1-on); }
 
 /* The drop-down terminal (n3 #5693): Ctrl and the backquote slide it down
-   over the top of the board, and away (www/term.js). It is the terminal's own
+   out from under the board's top row, and back up under it: it sits below the
+   row (z-index 5) and above the columns (1), and www/term.js sets --drop-top to
+   the row's bottom edge, which moves where the row wraps. It is the terminal's own
    dark, from its palette, the colours its rows name, which the page gets the
    first time it opens it. */
-.term-drop { position: fixed; inset: 0 0 auto; z-index: var(--zindex-drawer); block-size: 50dvh; padding: var(--size--2) var(--size--1); box-sizing: border-box; background: var(--vt-palette-0); color: var(--vt-palette-7); border-radius: 0 0 var(--border-radius-2) var(--border-radius-2); box-shadow: var(--shadow-4); translate: 0 -100%; visibility: hidden; transition: translate var(--anim-duration-base) var(--anim-ease-standard), visibility 0s linear var(--anim-duration-base); }
+.term-drop { position: fixed; inset: var(--drop-top, 0px) 0 auto; z-index: 4; block-size: 50dvh; padding: var(--size--2) var(--size--1); box-sizing: border-box; background: var(--vt-palette-0); color: var(--vt-palette-7); border-radius: 0 0 var(--border-radius-2) var(--border-radius-2); box-shadow: var(--shadow-4); translate: 0 -100%; visibility: hidden; transition: translate var(--anim-duration-base) var(--anim-ease-standard), visibility 0s linear var(--anim-duration-base); }
 .term-drop.open { translate: none; visibility: visible; transition: translate var(--anim-duration-base) var(--anim-ease-standard); }
 @media (prefers-reduced-motion: reduce) { .term-drop, .term-drop.open { transition: none; } }
 /* The engine's terminal, the board's last column (n3 #6918): laid out after

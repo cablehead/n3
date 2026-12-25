@@ -95,9 +95,13 @@ document.addEventListener('focusin', (e) => e.target.closest?.('ghostty-term')?.
   const show = (started) => draw(drop, '/term', 'quake', started, 'Close the terminal and open it again to start a new one.');
   const load = async () => show(await opened('/term'));
   again(term, () => drop.classList.contains('open'), load);
+  // It hangs from the top row's bottom edge, which moves where the row wraps.
+  const hang = () => drop.style.setProperty('--drop-top', `${document.getElementById('sf-row')?.getBoundingClientRect().bottom ?? 0}px`);
+  addEventListener('resize', () => { if (drop.classList.contains('open')) hang(); });
   let back = null;
   const open = async () => {
     back = document.activeElement;
+    hang();
     drop.classList.add('open');
     try { await load(); } catch {}
     shows();
