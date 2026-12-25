@@ -907,11 +907,19 @@ def request_ua(b, port):
         assert f"(sent with {ua})" in out, f"engine thread {k} didn't show the browser:\n{out[-600:]}"
 
 
+# The board's search index holds target under word. A follower fills the
+# index behind the store, and the iPhone's search box asks once, as typing
+# stops, so a check types its word once the index has it.
+def indexed(port, word, target):
+    until(lambda: any(h["target"] == target for h in json.loads(http(port, f"/search?q={word}"))), f"the board's search never indexed {target} under {word}", timeout=30)
+
+
 def iphone_search(b, port):
     t = request(port, "a thread about quokkaflan, to find on the phone")
     request(port, "a thread about something else")
     ctx = b.new_context(user_agent=IPHONE_UA, viewport={"width": 393, "height": 852})
     pg = ctx.new_page(); pg.goto(f"http://127.0.0.1:{port}/")
+    indexed(port, "quokkaflan", str(t))
     pg.fill("#home .phone-search input", "quokkaflan")
     until(lambda: pg.query_selector(f'#results a.thread-summary[href="/{t}"]') is not None, "the search didn't list the thread with the word")
     hits = pg.eval_on_selector_all("#results a.thread-summary", "(as) => as.map((a) => a.getAttribute('href'))")
@@ -978,6 +986,7 @@ def iphone_home_rows(b, port):
       return [a.right - c.right, c.left - n.right, c.width, c.height]; }})()""")
     assert 0 <= box[0] < 40 and box[1] >= 0 and 30 < box[2] < 100 and abs(box[2] - box[3]) < 1, f"the cover isn't small at the row's right: {box}"
     # the search finds the document
+    indexed(port, "wombatfig", f"s{d}")
     pg.fill("#home .phone-search input", "wombatfig")
     until(lambda: pg.query_selector(f'#results a.thread-summary[href="/{d}"]') is not None, "the search didn't find the document")
     assert pg.inner_text(f'#results a.thread-summary[href="/{d}"] .badge') == "document", "the search's document row doesn't say document"
