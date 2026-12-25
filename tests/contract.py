@@ -5314,7 +5314,12 @@ def engine_relaunch(b, port):
         # nothing runs in the engine's terminal, as engine relaunch asks before
         # it types: nu draws its prompt again only once every part of the line
         # it ran has ended, engine feed too, which outlived the harness
-        free = lambda: until(lambda: at_prompt(k, "/term/engine"), "nu in the engine's terminal never drew its prompt after Ctrl-C", timeout=15)
+        def free():
+            try: until(lambda: at_prompt(k, "/term/engine"), "", timeout=15)
+            except AssertionError:
+                w = json.loads(http(k, "/term/engine/win?top=0&h=1"))
+                row = unescape(re.sub(r"<[^>]+>", "", json.loads(http(k, f"/term/engine/win?top={w['cursor']['y']}&h=1"))["html"]))
+                raise AssertionError(f"nu in the engine's terminal never drew its prompt after Ctrl-C: the cursor is at {w['cursor']}, on the row {row!r}")
         # into a shell whose line editor was left in vi's normal mode, with
         # keys half typed: read as commands there, the line lost its first
         # letters, `cd /Us`, and the command never ran (n3 #6983)
