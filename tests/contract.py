@@ -3678,11 +3678,26 @@ def video_keys(b, port):
     pg.goto(f"http://127.0.0.1:{port}/design/attachments"); pg.wait_for_selector("figure.video video", timeout=15000)
     v = pg.locator("figure.video video").last.element_handle()
     caps = lambda: pg.evaluate("(v) => [...v.closest('media-controller').querySelectorAll('.keycaps > .keycap')].map((k) => k.textContent)", v)
-    pg.evaluate("(v) => { v.muted = true; v.play(); }", v)
-    until(lambda: caps() == ["l"], "the take's first key, l at 0.5s, didn't drop in as a key cap")
-    assert pg.evaluate("(v) => v.currentTime", v) >= 0.45, "a key cap came before its key was pressed"
-    until(lambda: "\u2318U" in caps(), "Command-U didn't show as one cap, \u2318U")
-    pg.evaluate("(v) => v.pause()", v); pg.wait_for_timeout(1000)
+    # each cap as it drops in, with the video's time then, as a cap shows for
+    # only 0.75 s; the video pauses as Command-U drops in, so a cap shows
+    # when it is paused. past(t) counts the frames drawn since the video
+    # passed t: the caps are drawn a frame at a time, so by the third, the
+    # caps for the keys up to t have dropped in.
+    pg.evaluate("""(v) => { window.capsDropped = []; window.capFrames = {};
+      new MutationObserver((ms) => { for (const m of ms) for (const k of m.addedNodes) if (k.classList?.contains('keycap')) {
+        window.capsDropped.push([k.textContent, v.currentTime]); if (k.textContent === '\u2318U') v.pause(); } }).observe(v.closest('media-controller'), {childList: true, subtree: true});
+      (function count() { for (const t of [0.5, 2.3]) if (v.currentTime >= t) window.capFrames[t] = (window.capFrames[t] || 0) + 1; requestAnimationFrame(count); })();
+      v.muted = true; v.play(); }""", v)
+    past = lambda t: pg.evaluate(f"(window.capFrames[{t}] || 0) >= 3")
+    dropped = lambda: pg.evaluate("window.capsDropped")
+    until(lambda: past(0.5), "the take didn't play to its first key, l at 0.5s")
+    first = dropped()[:1]
+    assert first and first[0][0] == "l", f"the take's first key, l at 0.5s, didn't drop in as a key cap: the caps dropped in as {dropped()}"
+    assert first[0][1] >= 0.45, f"a key cap came before its key was pressed, at {first[0][1]}s"
+    until(lambda: past(2.3), "the take didn't play to Command-U, at 2.3s")
+    assert "\u2318U" in [k for k, _ in dropped()], f"Command-U didn't show as one cap, \u2318U: the caps dropped in as {dropped()}"
+    until(lambda: pg.evaluate("(v) => v.paused && v.closest('media-controller').querySelector('.keycaps').classList.contains('paused')", v), "the take's row of caps didn't take the pause")
+    pg.wait_for_timeout(1000)
     assert "\u2318U" in caps(), "pausing didn't hold the key caps"
     pg.evaluate("(v) => { v.currentTime = 0.2; }", v)
     until(lambda: caps() == [], "a seek didn't clear the key caps")
