@@ -4613,9 +4613,11 @@ FAKE_GH = r"""#!/usr/bin/env python3
 import json, sys
 a = sys.argv[1:3]
 if a == ["pr", "view"]:
-    print(json.dumps({"title": "feat: a wombat", "url": "https://github.com/example/zoo/pull/7", "state": "OPEN", "headRefName": "wombat", "baseRefName": "main", "body": "Adds a wombat.", "statusCheckRollup": [{"name": "test", "status": "COMPLETED", "conclusion": "SUCCESS"}], "additions": 3, "deletions": 1}))
+    print(json.dumps({"title": "feat: a wombat", "url": "https://github.com/example/zoo/pull/7", "state": "OPEN", "headRefName": "wombat", "baseRefName": "main", "body": "Adds a wombat.", "statusCheckRollup": [{"name": "test", "status": "COMPLETED", "conclusion": "SUCCESS"}], "additions": 6, "deletions": 2}))
 elif a == ["pr", "diff"]:
-    sys.stdout.write("diff --git a/zoo/wombat.rs b/zoo/wombat.rs\n--- a/zoo/wombat.rs\n+++ b/zoo/wombat.rs\n@@ -1 +1,2 @@\n-old\n+new\n+more\ndiff --git a/README.md b/README.md\n--- a/README.md\n+++ b/README.md\n@@ -1 +1,2 @@\n+a wombat\n")
+    sys.stdout.write("diff --git a/crates/burrow/src/wombat.rs b/crates/burrow/src/wombat.rs\n--- a/crates/burrow/src/wombat.rs\n+++ b/crates/burrow/src/wombat.rs\n@@ -1 +1,2 @@\n-old\n+new\n+more\n"
+                     "diff --git a/crates/burrow/src/den/tunnel.rs b/crates/burrow/src/den/tunnel.rs\n--- a/crates/burrow/src/den/tunnel.rs\n+++ b/crates/burrow/src/den/tunnel.rs\n@@ -1 +1,3 @@\n--- a dug line\n+++ a new line\n+one\n+two\n"
+                     "diff --git a/README.md b/README.md\n--- a/README.md\n+++ b/README.md\n@@ -1 +1,2 @@\n+a wombat\n")
 elif a != ["pr", "checks"]:
     sys.exit(f"the stand-in gh has no {a}")
 """
@@ -4623,9 +4625,9 @@ elif a != ["pr", "checks"]:
 
 def pr_document(b, port):
     # engine pr makes a pull request's document (n3 #5714): its status, its
-    # description, a treemap of its new lines by file, and a clip for each
-    # file's diff, with the thread that made it; the menu offers its squash
-    # merge, and once one is scheduled, no second
+    # description, a table of its lines added and removed by area (n3
+    # #2257), and a clip for each file's diff, with the thread that made it;
+    # the menu offers its squash merge, and once one is scheduled, no second
     t = request(port, "A thread that opened a pull request.")
     d = os.path.join(WORK, f"pr-{port}"); os.makedirs(os.path.join(d, "bin"), exist_ok=True)
     gh = os.path.join(d, "bin", "gh"); open(gh, "w").write(FAKE_GH); os.chmod(gh, 0o755)
@@ -4639,12 +4641,22 @@ def pr_document(b, port):
     assert s["name"] == "zoo #7 feat: a wombat", f"the document is named {s['name']!r}"
     text = {c["id"]: c["text"] for c in json.loads(http(port, f"/clips.json?only={','.join(map(str, s['clips']))}"))}
     st, desc, tm, *files = [text[i] for i in s["clips"]]
-    assert s["clips"][:3] == [doc["status"], doc["description"], doc["treemap"]], f"the document's clips are {s['clips']}, not its status, description and treemap first: {doc}"
+    assert s["clips"][:3] == [doc["status"], doc["description"], doc["areas"]], f"the document's clips are {s['clips']}, not its status, description and lines by area first: {doc}"
     assert '<p data-pr="zoo #7" data-state="open" data-checks="green">' in st and f"Made in [#{t}](/{t})" in st, f"the status clip says {st!r}"
     assert desc == "Adds a wombat.", f"the description clip says {desc!r}"
-    assert [re.match(r"```diff\ndiff --git a/\S+ b/(\S+)", f).group(1) for f in files] == ["zoo/wombat.rs", "README.md"], f"the file clips are {[f[:40] for f in files]}"
-    assert f'"[wombat.rs](/{s["id"]}/{s["clips"][3]})": 2' in tm and f'"[README.md](/{s["id"]}/{s["clips"][4]})": 1' in tm, f"the treemap says {tm!r}"
+    assert [re.match(r"```diff\ndiff --git a/\S+ b/(\S+)", f).group(1) for f in files] == ["crates/burrow/src/wombat.rs", "crates/burrow/src/den/tunnel.rs", "README.md"], f"the file clips are {[f[:40] for f in files]}"
+    # an area is a file's second and third folders, src left out, or its one
+    # folder, or the repository's name at its top; the most lines first,
+    # each linking to its file's clip, a removed line that starts with ---
+    # counted
+    rows = re.findall(r'<tr><td><a href="/(\d+)/(\d+)">([^<]+)</a></td><td class="added" data-value="(\d+)">\+\d+</td><td class="removed" data-value="(\d+)">&minus;\d+</td>', tm)
+    want = [(str(s["id"]), str(s["clips"][4]), "burrow&nbsp;den", "3", "1"), (str(s["id"]), str(s["clips"][3]), "burrow", "2", "1"), (str(s["id"]), str(s["clips"][5]), "zoo", "1", "0")]
+    assert rows == want and '<td><b>Total</b></td><td class="added">+6</td><td class="removed">&minus;2</td>' in tm, f"the table by area says {tm!r}"
     pg = page(b, port, str(s["id"]))
+    bars = pg.evaluate(f"""[...document.querySelectorAll('#c-{doc["areas"]} .line-bar')].map((r) => [...r.children].map((i) => [i.className, Math.round(i.getBoundingClientRect().width), getComputedStyle(i).backgroundColor]))""")
+    assert len(bars) == 3 and [k for k, _, _ in bars[0]] == ["added", "removed"] and [k for k, _, _ in bars[2]] == ["added"], f"the table doesn't draw a bar of added and removed for each area: {bars}"
+    (_, g, green), (_, r, red) = bars[0]
+    assert abs(g - 3 * r) <= 2 and abs(bars[1][0][1] - 2 * r) <= 2 and green != red, f"the bars' parts aren't as wide as their lines, green and red: {bars}"
     until(lambda: "in document zoo #7" in pg.evaluate(f"document.getElementById('nc-{t}')?.innerText || ''"), "the thread that opened the PR doesn't say it is in the PR's document")
     # Enter after typing sends just your words, as a thread in the document,
     # never a merge (n3 #982)
@@ -4669,6 +4681,21 @@ def pr_document(b, port):
     rows = pg.evaluate("[...document.querySelectorAll('#niri-menu .choice')].map((e) => e.textContent.trim())")
     assert not any(r.startswith("Squash merge") for r in rows), f"the menu offers a second merge once one is scheduled: {rows}"
     pg.close()
+    # a document made with the treemap of new lines by file, which the table
+    # replaced, gets the table in its place on a refresh; words of your own
+    # in its place stay
+    book = json.load(open(os.path.join(d, "pr.json"))); old = book["example/zoo#7"]; old["treemap"] = old.pop("areas")
+    json.dump(book, open(os.path.join(d, "pr.json"), "w"))
+    http(port, f"/clips/{old['treemap']}", {"clip_text": f'## New lines by file\n\n```mermaid\ntreemap-beta\n"burrow"\n    "[wombat.rs](/{s["id"]}/{s["clips"][3]})": 2\n```', "type": "Markdown", "quiet": True})
+    pr("")
+    c = json.loads(http(port, f"/clips.json?only={old['treemap']}"))[0]
+    now = json.load(open(os.path.join(d, "pr.json")))["example/zoo#7"]
+    assert c["text"] == tm and c["type"] == "html" and now.get("areas") == old["treemap"] and "treemap" not in now, f"a refresh didn't turn the old treemap into the table: {c['type']} {c['text'][:80]!r} {now}"
+    assert next(x for x in json.loads(http(port, "/stacks.json")) if x["id"] == doc["stack"])["clips"] == s["clips"], "a refresh moved the document's clips"
+    mine = "## Lines by area\n\nMostly tests."
+    http(port, f"/clips/{old['treemap']}", {"clip_text": mine, "quiet": True})
+    pr("")
+    assert json.loads(http(port, f"/clips.json?only={old['treemap']}"))[0]["text"] == mine, "a refresh rewrote the table's words of your own"
 
 
 CHECKS["pr.document"] = pr_document

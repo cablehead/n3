@@ -17,7 +17,7 @@
 #   engine spawn          start a long-running process on the engine's list
 #   engine stop <pid>     stop a process on that list, if the pid still runs it
 #   engine procs          the list, and whether each is still running
-#   engine pr <repo> <n>  a pull request's document: its status, description, treemap and diffs
+#   engine pr <repo> <n>  a pull request's document: its status, description, lines by area and diffs
 #   engine contract       check every promise in contract.json, before a commit
 #   engine update [br]    land a branch, and what other hosts pushed: checked, vetted, then pushed
 #   engine vet [range]    what a push would leak: paths, Stardust, deny list, board text, media, gitleaks, Haiku
@@ -1054,8 +1054,9 @@ export def clip [
 
 # A pull request's document (n3 #329, #2650, #5714): a status clip, with
 # where to try it, the PR's state, its lines and its checks; its
-# description; a treemap of its new lines by file; and a clip for each
-# file's diff, which the treemap's boxes link to. The thread that made the
+# description; a table of the lines added and removed by area; and a clip
+# for each file's diff, which each area links to its first of. The thread
+# that made the
 # PR goes in it. This host keeps each PR's document in local/pr.json, so a
 # refresh needs only the PR.
 #
@@ -1070,8 +1071,9 @@ export def clip [
 # on the checks (--schedule) shows on it, and the menu offers no second one
 # (n3 #471), until the PR merges or closes. A refresh rewrites its clips
 # quietly: a file's clip in place, a new one for a file new to the PR, none
-# for a file that left it. A treemap the engine rewrote with words of its own
-# is left alone.
+# for a file that left it. A table the engine rewrote with words of its own
+# is left alone, and a treemap of new lines by file, which the table
+# replaced, becomes the table.
 export def pr [
   repo: string          # the PR's repository, owner/name
   number: int           # the PR's number
@@ -1106,7 +1108,7 @@ export def pr [
   let doc = if $doc.stack? == null { pr-make $s $v $short $number $doc $status $files } else { pr-refresh $s $v $short $number $doc $status $files }
   $book | upsert $key $doc | save -f $book_f
   let checks = $v.statusCheckRollup | each {|c| pr-check $c } | where res != "" | group-by res | items {|k, l| $"($l | length) ($k)" } | str join ", "
-  print $"($short) #($number) ($state)(if $checks == '' { '' } else { $', checks: ($checks)' }): document ($doc.stack), status ($doc.status), description ($doc.description? | default 'unknown'), treemap ($doc.treemap? | default 'unknown'), ($files | length) file clips"
+  print $"($short) #($number) ($state)(if $checks == '' { '' } else { $', checks: ($checks)' }): document ($doc.stack), status ($doc.status), description ($doc.description? | default 'unknown'), areas ($doc.areas? | default 'unknown'), ($files | length) file clips"
 }
 
 # a check's name and where it stands: success, failure, in_progress, queued
@@ -1148,39 +1150,60 @@ def pr-status [v: record, short: string, number: int, doc: record]: nothing -> s
   ] | str join "\n"
 }
 
-# the diff, a piece for each file, keyed by its path after the change
-def pr-files []: string -> list<record<path: string, added: int, text: string>> {
+# the diff, a piece for each file, keyed by its path after the change, with
+# the lines its hunks add and remove
+def pr-files []: string -> list<record<path: string, added: int, removed: int, text: string>> {
   let ls = $in | split row "\n"
   let starts = $ls | enumerate | where {|l| $l.item | str starts-with "diff --git " } | get index
   $starts | enumerate | each {|st|
     let piece = $ls | slice $st.item..<($starts | get -o ($st.index + 1) | default ($ls | length)) | str join "\n" | str trim --right
     let m = $piece | parse -r '^diff --git a/(?<a>\S+) b/(?<b>\S+)' | get 0?
     if $m != null {
-      let added = $piece | lines | where {|l| ($l | str starts-with "+") and not ($l | str starts-with "+++") } | length
-      {path: $m.b added: $added text: $"```diff\n($piece)\n```"}
+      # the header's ---/+++ lines come before the first hunk
+      let body = $piece | lines | skip until {|l| $l | str starts-with "@@" }
+      let added = $body | where {|l| $l | str starts-with "+" } | length
+      let removed = $body | where {|l| $l | str starts-with "-" } | length
+      {path: $m.b added: $added removed: $removed text: $"```diff\n($piece)\n```"}
     }
   } | compact
 }
 
-# the treemap of new lines: a section for each top folder (the repository's
-# name for files at its top), a box for each file in it, named as a link to
-# that file's clip
-const PR_TREEMAP = "## New lines by file\n\n```mermaid\ntreemap-beta\n"
-def pr-treemap [stack: int, ids: list<record<path: string, id: int>>, files: list, short: string]: nothing -> string {
-  let boxes = $files | where added > 0 | each {|f|
-    let top = $f.path | split row / | first
-    $f | insert sec (if ($f.path | str contains /) { $top } else { $short }) | insert base ($f.path | path basename)
+# A file's area: its second and third folders, leaving out any src, as
+# server/api/src/routes/x.rs is "api routes"; its folder when it
+# has only one, and the repository's name for a file at its top.
+def pr-area [path: string, short: string]: nothing -> string {
+  let dirs = $path | split row / | drop 1 | where $it != src
+  match ($dirs | length) {
+    0 => $short
+    1 => $dirs.0
+    _ => ($dirs | slice 1..2 | str join " ")
   }
-  let body = $boxes | group-by sec | items {|sec, items|
-    let lines = $items | each {|f|
-      let name = if ($items | where base == $f.base | length) == 1 { $f.base } else { $f.path | str replace -r '^[^/]*/' '' | if $in == "" { $f.path } else { $in } }
-      let id = $ids | where path == $f.path | get 0.id
-      $"    \"[($name)]\(/($stack)/($id)\)\": ($f.added)\n"
-    } | str join ""
-    $"\"($sec)\"\n($lines)"
-  } | str join ""
-  $"($PR_TREEMAP)($body)```"
 }
+
+# The table of lines by area: a row for each area, the most lines changed
+# first, its name a link to its first file's clip, its lines added and
+# removed, and a bar of the two (common.css's .line-bar) on the widest row's
+# scale; a total under them.
+const PR_AREAS = "## Lines by area\n\n<table>"
+def pr-areas [stack: int, ids: list<record<path: string, id: int>>, files: list, short: string]: nothing -> string {
+  # an area's name stays on one line
+  let esc = {|t| $t | str replace -a "&" "&amp;" | str replace -a "<" "&lt;" | str replace -a ">" "&gt;" | str replace -a " " "&nbsp;" }
+  let rows = $files | where {|f| $f.added + $f.removed > 0 } | each {|f| $f | insert area (pr-area $f.path $short) } | group-by area | items {|area, fs|
+    {area: $area added: ($fs.added | math sum) removed: ($fs.removed | math sum) id: ($ids | where path == $fs.0.path | get 0.id)}
+  } | insert lines {|r| $r.added + $r.removed } | sort-by area | sort-by -r lines
+  let widest = $rows | reduce -f 1 {|r, n| [$n $r.lines] | math max }
+  let bar = {|n, kind| if $n == 0 { "" } else { $'<i class="($kind)" style="--n: ($n * 100 / $widest | math round --precision 1)"></i>' } }
+  let body = $rows | each {|r|
+    $'<tr><td><a href="/($stack)/($r.id)">(do $esc $r.area)</a></td><td class="added" data-value="($r.added)">+($r.added)</td><td class="removed" data-value="($r.removed)">&minus;($r.removed)</td><td><span class="line-bar">(do $bar $r.added added)(do $bar $r.removed removed)</span></td></tr>'
+  }
+  let head = '<thead><tr><th data-type="string">Area</th><th data-type="int">Added</th><th data-type="int">Removed</th><th></th></tr></thead>'
+  let sum = {|k| $rows | reduce -f 0 {|r, n| $n + ($r | get $k) } }
+  let total = $'<tfoot><tr><td><b>Total</b></td><td class="added">+(do $sum added)</td><td class="removed">&minus;(do $sum removed)</td><td></td></tr></tfoot>'
+  [$"($PR_AREAS)($head)<tbody>" ...$body $"</tbody>($total)</table>"] | str join "\n"
+}
+
+# the treemap of new lines by file the table replaced, as the engine wrote it
+const PR_TREEMAP = "## New lines by file\n\n```mermaid\ntreemap-beta\n"
 
 def pr-post [s: record, path: string, body: record]: nothing -> any {
   let r = http post --insecure --content-type application/json $"($s.url)($path)" $body
@@ -1202,10 +1225,10 @@ def pr-make [s: record, v: record, short: string, number: int, doc: record, stat
   let desc = (pr-clip $s {text: $v.body source: $src type: Markdown})
   let ids = $files | each {|f| {path: $f.path id: (pr-clip $s {text: $f.text source: $src})} }
   let stack = (pr-post $s /stacks {name: $"($short) #($number) ($v.title)" clips: ([$st $desc] ++ $ids.id) task: $src}).id | into int
-  let tm = (pr-clip $s {text: (pr-treemap $stack $ids $files $short) source: $src})
-  pr-post $s $"/stacks/($stack)" {clips: ([$st $desc $tm] ++ $ids.id)} | ignore
+  let ar = (pr-clip $s {text: (pr-areas $stack $ids $files $short) source: $src type: html})
+  pr-post $s $"/stacks/($stack)" {clips: ([$st $desc $ar] ++ $ids.id)} | ignore
   pr-post $s $"/tasks/($src)" {stack: $stack} | ignore
-  $doc | merge {stack: $stack status: $st description: $desc treemap: $tm}
+  $doc | merge {stack: $stack status: $st description: $desc areas: $ar}
 }
 
 def pr-refresh [s: record, v: record, short: string, number: int, doc: record, status: string, files: list]: nothing -> record {
@@ -1230,18 +1253,23 @@ def pr-refresh [s: record, v: record, short: string, number: int, doc: record, s
   # follow in the diff's order; a clip for the whole diff, made before there
   # was one for each file, goes
   let keep = $order | where {|id| (do $diffs (do $text_of $id)) == 0 }
-  let tm = $doc.treemap? | default ($keep | where {|id| let t = do $text_of $id; ($t | str starts-with "## New lines by file") and ($t | str contains "```mermaid\ntreemap-beta") } | get 0?)
-  let fresh = pr-treemap $doc.stack $ids $files $short
-  let generated = {|t| ($t | str starts-with $PR_TREEMAP) and ($t | str ends-with "```") and ($t | split row "```" | length) == 3 }
-  let tm_now = if $tm != null and $tm in $keep { $tm } else { null }
-  let made = if $tm_now == null { (pr-clip $s {text: $fresh source: $src}) } else { $tm_now }
-  let keep = if $tm_now != null { $keep } else {
+  # the table, or the treemap it replaced in a document made before it
+  let ar = $doc.areas? | default $doc.treemap? | default ($keep | where {|id| let t = do $text_of $id; ($t | str starts-with "## New lines by file") and ($t | str contains "```mermaid\ntreemap-beta") } | get 0?)
+  let fresh = pr-areas $doc.stack $ids $files $short
+  let generated = {|t|
+    let table = ($t | str starts-with $PR_AREAS) and ($t | str ends-with "</table>") and ($t | split row "<table>" | length) == 2
+    let treemap = ($t | str starts-with $PR_TREEMAP) and ($t | str ends-with "```") and ($t | split row "```" | length) == 3
+    $table or $treemap
+  }
+  let ar_now = if $ar != null and $ar in $keep { $ar } else { null }
+  let made = if $ar_now == null { (pr-clip $s {text: $fresh source: $src type: html}) } else { $ar_now }
+  let keep = if $ar_now != null { $keep } else {
     let at = $keep | enumerate | where item == ($doc.description? | default (-1)) | get 0?.index
     $keep | insert (if $at == null { $keep | length } else { $at + 1 }) $made
   }
-  if $tm_now != null and (do $generated (do $text_of $tm_now)) { do $rewrite $tm_now $fresh }
+  if $ar_now != null and (do $text_of $ar_now) != $fresh and (do $generated (do $text_of $ar_now)) { pr-post $s $"/clips/($ar_now)" {clip_text: $fresh type: html source: $src quiet: true} | ignore }
   if ($keep ++ $ids.id) != $order { pr-post $s $"/stacks/($doc.stack)" {clips: ($keep ++ $ids.id)} | ignore }
-  $doc | merge {treemap: $made}
+  $doc | reject -o treemap | merge {areas: $made}
 }
 
 # a document made by hand or before this host kept one: its status clip, the
