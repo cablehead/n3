@@ -6145,7 +6145,9 @@ def fold_draw(b, port):
         fold: vis(c.querySelector('.card.fold')) ? c.querySelector('.card.fold').textContent : null,
         fork: !!c.querySelector('.card.fold [data-fork], .card.fold .fork, .card.fold button[title*=Fork]'),
         cards: [...c.querySelectorAll('.thread-cards > .card, .fold-history > .card')].filter(vis).map((k) => k.querySelector('.card-body, .md, .body')?.textContent.trim() || k.textContent.trim())}}; }}""")
-    s = until(lambda: (lambda x: x if x["head"] else None)(seen()), "the folded column draws no line saying what it folded")
+    # the latest answer is the last card folded_thread sends, so the column
+    # has drawn the whole thread once it shows it, under the line
+    s = until(lambda: (lambda x: x if x["head"] and any("4 W LED" in c for c in x["cards"]) else None)(seen()), f"the folded column didn't draw a line saying what it folded and the latest answer: {seen()}")
     assert s["head"] == "Turns 1 to 2, folded from 4 cards.", f"the line over the fold reads {s['head']!r}"
     assert s["fold"] and "zebrafold" in s["fold"], f"the column doesn't draw the fold: {s}"
     assert not any("Warm light or cool" in c for c in s["cards"]), f"the column draws a folded card: {s['cards']}"
