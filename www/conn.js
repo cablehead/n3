@@ -103,12 +103,33 @@
     fetch('/heartbeat', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({n, t: telemetry(), page: pageId, log})})
       .then((r) => { if (!r.ok) throw new Error(r.status); misses = 0; })
       .catch((err) => { unsent = [...log, ...unsent].slice(-100); note(`heartbeat failed: ${err.message}`); misses += 1; if (misses >= 2) show('down', 'not connected'); }); };
+  // A closed stream here doesn't always tell the page it closed (n3 contract,
+  // term.names): the board can restart with nothing left to error on, so a
+  // stream stuck this long is reopened instead of waited on. Setting
+  // data-init to its own value makes Datastar treat it as changed and start
+  // its @get over, which aborts the stuck one first (its own requestCancellation:
+  // "auto"); nothing else on the page is touched, so the terminals and
+  // whatever else is open stay as they were. Not until /ping shows the board
+  // is back, so this never fires against one that's still down.
+  let reopening = false;
   // Only a page with a stream that doesn't carry the heartbeat (the scroll
   // test) still pings.
   const beatTick = () => {
     beat();
     if (misses >= 2) return;
-    if (performance.now() - lastEcho > 9000 && !stuck) { stuck = true; note('stuck: no echo for 9s'); show('slow', 'stream stuck'); }
+    const staleMs = performance.now() - lastEcho;
+    if (staleMs > 9000 && !stuck) { stuck = true; note('stuck: no echo for 9s'); show('slow', 'stream stuck'); }
+    if (stuck && staleMs > 15000 && !reopening) {
+      reopening = true;
+      fetch('/ping', {cache: 'no-store', signal: AbortSignal.timeout(2500)})
+        .then((r) => {
+          reopening = false;
+          if (!r.ok) return;
+          const live = document.querySelector('[data-init*="@get("]');
+          if (live) { note('reopening the stream: stuck too long'); live.setAttribute('data-init', live.getAttribute('data-init')); }
+        })
+        .catch(() => { reopening = false; });
+    }
   };
   // A round trip over 300 ms still works, but you'd feel it.
   const show = (state, text, t) => { el.dataset.state = state; word.textContent = text; ms.textContent = t == null ? '' : `${t}ms`; };
