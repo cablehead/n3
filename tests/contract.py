@@ -3160,7 +3160,25 @@ def find_filter(b, port):
     pg = page(b, port)
     pg.keyboard.press("/"); pg.wait_for_timeout(300); pg.keyboard.type("wombatcontract"); rows_in(pg)
     until(lambda: pg.evaluate(f"[...document.querySelectorAll('#niri-menu .choice')].some((e) => e.textContent.includes('#{new} '))"), "Find stack didn't list the open thread")
-    assert not pg.evaluate(f"[...document.querySelectorAll('#niri-menu .choice')].some((e) => e.textContent.includes('#{old} '))"), "Find stack listed a cleared thread the board's filter hides"
+    # the cleared one, newer now, still comes after it, under a heading (n3 #8271)
+    listed = lambda: pg.evaluate("[...document.querySelectorAll('#menu-rows > *')].map((e) => e.textContent.trim())")
+    order = lambda *want: (lambda r: len(r) == len(want) and all(w in x for w, x in zip(want, r)))(listed())
+    http(port, f"/clear/{old}", {}); respond(port, old, {"text": "Closed.", "status": "settled"})
+    until(lambda: hits("") == [old, new], f"the cleared thread isn't the one changed last: {hits('')}")
+    pg.keyboard.type(" "); rows_in(pg)
+    until(lambda: order(f"#{new} ", "Hidden by the filter", f"cleared: #{old} "), f"Find stack didn't list the hidden thread last, under its heading: {listed()}")
+    assert pg.evaluate("document.querySelector('#niri-menu .choice.picked')?.textContent.includes('#%s ')" % new), "Find stack didn't pick the first thread"
+    pg.close()
+    # on a board filtered by a tag that only a third thread has, both are
+    # hidden, and picking the open one goes to it on the usual board
+    other = request(port, "wombatcontracttag: another thread")
+    until(lambda: on_board(port, other), "the tagged thread isn't on the board")
+    pg = page(b, port, "?f=wombatcontracttag")
+    pg.keyboard.press("/"); pg.wait_for_timeout(300); pg.keyboard.type("wombatcontract gamma"); rows_in(pg)
+    until(lambda: order("Hidden by the filter", f"#{new} "), f"Find stack didn't list the hidden thread alone: {listed()}")
+    pg.keyboard.press("Enter")
+    until(lambda: pg.evaluate("document.querySelector('.niri-col.here')?.dataset.thread") == new, "picking a thread the tag's filter hides didn't open it")
+    assert "f=" not in pg.url, f"the page kept the filter that hides the thread: {pg.url}"
     pg.close()
 
 

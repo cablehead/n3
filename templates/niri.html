@@ -844,10 +844,12 @@
     // #808).
     // A thread or document kept off the page, stashed or cleared, or a thread
     // with every document it is in, comes back by undoing what hides it
-    // (/reach names each, n3 #531, #8110).
+    // (/reach names each, n3 #531, #8110). One a filter hides, as a tag's or a
+    // focus's does, takes the page back to the usual board (n3 #8271).
     const bring = (n, then) => fetch(`/reach/${n}`).then((r) => r.json()).then((w) => {
       const id = w.stack ? `s${w.stack}` : w.thread; if (!id) return;
       drawn(id, () => then(w));
+      if (new URLSearchParams(location.search).has('f')) filterTo(null);
       for (const h of w.hid) fetch(`/acts/${h.act}`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({target: h.target})});
     });
     window.n3Actions = () => (menuEl.hidden ? open() : close());

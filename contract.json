@@ -50,7 +50,7 @@
     {"id": "recent.undo", "says": "Recent… in the Actions menu lists the changes made on the board's pages, newest first, and not the engine's; picking one undoes it: a cleared thread comes back, and a dropped clip goes back where it was; R opens it straight from the board"},
     {"id": "drafts.column", "says": "what you type in the Actions menu on a column and don't send waits as that column's draft: another column's menu opens empty, words that found a row aren't kept, the draft's tab shows a pencil, it outlives a reload, the pencil in the status row goes to it, and sending it clears it"},
     {"id": "find.engine", "says": "engine search finds the threads and documents with the words given, cleared ones too, as Find stack does"},
-    {"id": "find.filter", "says": "Find stack lists only the threads and documents the board's filter shows, and of two that match alike, the one changed last comes first"},
+    {"id": "find.filter", "says": "Find stack lists the threads and documents the board's filter shows first, then the ones it hides, under a heading, and of two that match alike, the one changed last comes first; picking a hidden one opens it on the usual board"},
     {"id": "find.gone", "says": "Find stack finds words a document no longer holds: in an older version of a clip, opened at that version, or in a clip taken out, put back at the end of its document when picked"},
     {"id": "find.last20", "says": "Find stack reads only the last 20 versions of a clip, so a clip rewritten every minute doesn't slow the board"},
     {"id": "annotate", "says": "annotate on a thread's card sends your marked-up copy as a follow-up, kept beside the card as what changed; the card stays as it was"},

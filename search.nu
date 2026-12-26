@@ -73,7 +73,7 @@ def put [table: string, doc: string, target: string, title: string, body: string
 # Finds the threads and documents with a card or clip holding every word.
 # A word needs two letters or more, and matches the start of a word, so
 # "drag" finds "dragon". Given f, a filter as serve.nu's filter-of reads it,
-# it finds only what that filter shows.
+# it finds only what that filter shows, or with --hidden, only what it hides.
 # It answers at most 20, each with its best passage, best first. SQLite's
 # match score (bm25) is weighed by how recently each changed (n3 #4188):
 # 1.5 for now, 1 for a week ago, 0.5 for long ago.
@@ -81,7 +81,7 @@ def put [table: string, doc: string, target: string, title: string, body: string
 # dropped, says which clip and which version.
 # Given a table and cols (each column's ms and tags by id), it searches
 # those instead of the live board's.
-export def find [q: string, --f: any, --table: string = "n3_search", --cols: any]: nothing -> list<record> {
+export def find [q: string, --f: any, --hidden, --table: string = "n3_search", --cols: any]: nothing -> list<record> {
   let words = $q | parse -r '(?<w>[\p{L}\p{N}]{2,})' | get w
   if ($words | is-empty) { return [] }
   let fts = $words | each {|w| $'"($w)"*' } | str join " "
@@ -89,7 +89,7 @@ export def find [q: string, --f: any, --table: string = "n3_search", --cols: any
   let now = (date now | into int) // 1_000_000
   let hits = try { stor open | query db $"SELECT doc, target, title, snippet\(($table), 3, '', '', '...', 12\) AS snip, bm25\(($table)\) AS rank FROM ($table) WHERE ($table) MATCH ? ORDER BY rank LIMIT 1000" -p [$fts] } catch { [] }
   $hits
-  | where {|r| $f == null or (($rows | get -o $r.doc) != null and (columns fits ($rows | get $r.doc).tags $f)) }
+  | where {|r| $f == null or (($rows | get -o $r.doc) != null and (columns fits ($rows | get $r.doc).tags $f) != $hidden) }
   | update rank {|r| let ms = $rows | get -o $r.doc | get -o ms | default 0; $r.rank * (0.5 + 2 ** (-1 * ($now - $ms) / 86_400_000 / $RECENT)) }
   | sort-by rank
   # A document can give two results (n3 #1177). The first is its text: as

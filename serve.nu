@@ -614,6 +614,7 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
       let x = {
         recent: {|b| recent $b 30 }
         find: {|q, f| search find $q --f (if $f == null { null } else { filter-of $f }) }
+        hidden: {|q, f| if $f == null { [] } else { search find $q --f (filter-of $f) --hidden } }
         cols: {|f| menu-cols (filter-of $f) }
         names: {|| names-of (board-rows (filter-of null)) }
         chip: {|f| let f = filter-of $f; chip-label $f (names-of (board-rows $f)) }

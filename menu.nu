@@ -142,18 +142,21 @@ def recent [b: record, s: record, x: record]: nothing -> record {
 }
 
 # Find stack… (n3 #197, #518): with nothing typed, the columns as they sit;
-# typed, the search over every thread and document the filter shows, ranked,
-# each with the passage that matched (n3 #822, #4188).
+# typed, the search over every thread and document, ranked, each with the
+# passage that matched: first what the filter shows, then what it hides
+# (n3 #822, #4188, #8271).
 def find [b: record, s: record, x: record]: nothing -> record {
   let rows = if ($s.words | parse -r '(?<w>[\p{L}\p{N}]{2,})' | is-empty) {
     do $x.cols $s.f | each {|c| {label: $c.name do: go data: {to: $c.id}} }
   } else {
-    do $x.find $s.words $s.f | each {|h|
+    let found = {|h|
       let gone = (if ($h.gone? | default false) { if ($h.target | str starts-with "s") { "stashed: " } else { "cleared: " } } else { "" }) + (if ($h.dropped? | default false) { "put back: " } else { "" })
       {label: ($gone + $h.title) note: (if ($h.ago? | default "") == "" { $h.snippet } else { $"($h.ago): ($h.snippet)" }) do: reach data: {hit: ($h | reject -o title snippet ago)}}
     }
+    let hidden = do $x.hidden $s.words $s.f | each $found
+    do $x.find $s.words $s.f | each $found | append (if ($hidden | is-empty) { [] } else { [{head: "Hidden by the filter"}] | append $hidden })
   }
-  {rows: $rows sel: 0 head: "Find stack"}
+  {rows: $rows sel: (first-run $rows) head: "Find stack"}
 }
 
 # The column's actions, and the picked card's or clip's, are the server's
