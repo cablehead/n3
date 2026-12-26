@@ -112,8 +112,8 @@
   #niri-menu .send-box input { border: 0; border-radius: 0; background: none; box-shadow: none; outline: none; padding: var(--size--1) var(--mi); }
   #niri-menu .choices { flex-direction: column; margin: 0; padding: 4px 0; border-top: 1px solid var(--neutral-4); }
   #niri-menu .choice { padding: 4px var(--mi); }
-  /* One row lit at a time, the whole line, as in Stacks2: the pointer moves
-     it as the keys do (n2 #12477). */
+  /* One row lit at a time, the whole line: the one Enter runs. The row under
+     the pointer isn't lit, as hovering picks nothing (n3 #8235). */
   #niri-menu .choice { width: 100%; border-radius: 0; }
   #niri-menu .choice:hover { background: none; }
   #niri-menu .choice.picked { background: var(--neutral-4); }
@@ -752,11 +752,8 @@
       if (entered) { entered = false; run(picked()); }
     };
     new MutationObserver(came).observe(menuEl, {childList: true, subtree: true, attributes: true, attributeFilter: ['data-seq']});
-    // The pointer lights a row only when it moves, as a redraw under a still
-    // pointer would otherwise take the pick back from the keys (n2 #12800).
-    let lastXY = '';
+    // Only the keys and typing pick a row; the pointer runs one by a click.
     menuEl.addEventListener('click', (e) => { const b = e.target.closest('#menu-rows .choice'); if (b) run(b); });
-    menuEl.addEventListener('mousemove', (e) => { const b = e.target.closest('#menu-rows .choice'), xy = `${e.screenX},${e.screenY}`; if (!b || xy === lastXY) return; lastXY = xy; light(b); });
     // What you typed goes back to the column's draft when the menu closes,
     // unless it was a search or a name for one of the menu's own modes, and
     // goes once a row has used it (n2 #12800). The box is left empty, so the

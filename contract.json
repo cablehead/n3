@@ -69,6 +69,7 @@
     {"id": "column.kept", "says": "a page opened as a card lands in a thread, as a notification's link opens one, holds that thread's column, never the board without it"},
     {"id": "clip.far", "says": "a link to a clip in a document too far along the row to be drawn yet opens the document at that clip, not at its newest"},
     {"id": "clip.joins", "says": "a thread that adds a clip to a document is in that document, with no separate join, whether the clip was made in the document or put in its list of clips afterwards"},
+    {"id": "menu.hover", "says": "moving the pointer over the Actions menu picks nothing: the row picked with the keys stays picked and lit, and Enter runs it; a click runs the row clicked"},
     {"id": "menu.scroll", "says": "Ctrl+N down a long list in the Actions menu, Find stack's results among them, keeps the picked row in view"},
     {"id": "thread.tab", "says": "A thread in no document has a tab of its own, named from all its cards by this host's namer, renamed as the thread moves on"},
     {"id": "rename.doc", "says": "Rename..., in the Actions menu on a document, puts the document's name in the menu's box, and Enter saves your edit as its new name"},
