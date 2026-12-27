@@ -109,7 +109,8 @@
      ? opens the keys (n3 #1668), on a dimmed board that a click closes. */
   #niri-foot > #niri-menu.mid { z-index: 51; top: 20dvh; bottom: auto; left: 50%; right: auto; transform: translateX(-50%); width: min(36rem, calc(100vw - 2 * var(--size-1))); max-height: 60dvh; border-radius: 8px; }
   #niri-scrim { position: fixed; inset: 0; z-index: 50; background: rgb(0 0 0 / 0.35); }
-  #niri-foot > #niri-menu.opening { max-height: 0.75rem; }
+  /* In the middle, the typing line shows whole from the first frame. */
+  #niri-foot > #niri-menu.opening:not(.mid) { max-height: 0.75rem; }
   #niri-menu .send-chips:not(:empty) { padding: 12px var(--mi) 0; }
   /* The typing line stays at the top while the rows scroll under it. */
   #niri-menu .send-box { margin: 0; position: sticky; top: 0; z-index: 1; background: var(--neutral-3); }

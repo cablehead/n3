@@ -2073,6 +2073,15 @@ def find_mid(b, port):
         pg.keyboard.press("Escape")
         until(shut, f"Escape didn't close Find stack at {w}px")
     pg.set_viewport_size({"width": 1300, "height": 800})
+    # the typing line is whole from the start, with the server's rows held back
+    pg.route("**/menu/**", lambda r: (time.sleep(0.6), r.continue_()))
+    pg.keyboard.press("/")
+    x = pg.evaluate("""(() => { const m = document.getElementById('niri-menu'), i = m.querySelector('input:not([type=hidden])'), r = m.getBoundingClientRect(), t = i.getBoundingClientRect();
+      return {waiting: m.classList.contains('opening') && !m.querySelector('#menu-rows .choice'), menu: r.height, line: t.height, cut: t.bottom - r.bottom}; })()""")
+    assert x["waiting"] and x["line"] > 0 and x["cut"] <= 1, f"Find stack cut its typing line short before its rows came: {x}"
+    rows_in(pg); pg.keyboard.press("Escape")
+    until(shut, "Escape didn't close Find stack after its rows came late")
+    pg.unroute("**/menu/**")
     pg.keyboard.press("ControlOrMeta+u"); rows_in(pg)
     x = pg.evaluate(st)
     assert x["slot"] and not x["mid"] and not x["scrim"], f"Cmd+U didn't open the Actions menu at the column's foot: {x}"
