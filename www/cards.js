@@ -7,41 +7,77 @@
   // picture came out as a speck in the corner on iPadOS 17 (n2 #6852), and a
   // diagram moved out of its card loses the styles its card gives it. A tap
   // anywhere closes it, unless it ends a text selection (n2 #6915).
-  const zoom = (el) => {
-    const layer = document.createElement('div');
-    layer.className = 'zoom';
-    layer.setAttribute('role', 'dialog');
-    let box = document.createElement('figure');
+  const enlarge = (el) => {
+    let box = document.createElement('figure'), name;
     // Its shape lets CSS grow it to the largest size that fits (n2 #6930).
-    const shape = (w, h) => { if (w && h) layer.style.setProperty('--ar', w / h); };
+    const shape = (w, h) => { if (w && h) box.style.setProperty('--ar', w / h); };
     if (el.tagName === 'IMG') {
       const copy = document.createElement('img'); copy.src = el.currentSrc || el.src; copy.alt = el.alt;
       copy.addEventListener('load', () => shape(copy.naturalWidth, copy.naturalHeight));
       shape(el.naturalWidth, el.naturalHeight);
       box.append(copy);
-      layer.setAttribute('aria-label', el.alt || 'picture');
+      name = el.alt || 'picture';
     } else if (el.matches('figure.diff')) {
       // A diff keeps its own shape, as wide as its longest line allows,
       // scrolling inside when it is longer than the window (n3 #396).
       box = el.cloneNode(true);
-      layer.setAttribute('aria-label', 'diff');
+      name = 'diff';
     } else {
       box.className = 'diagram';
       const d = el.firstElementChild, r = d.getBoundingClientRect();
       shape(r.width, r.height);
       box.append(d.cloneNode(true));
-      layer.setAttribute('aria-label', 'diagram');
+      name = 'diagram';
     }
+    return {box, name};
+  };
+  // The pictures and diagrams of one card or clip are a slide show (n3
+  // #8726): with one open, the arrow keys, H and L, the buttons over it and a
+  // swipe go to the next, and past the last to the first, so a before and an
+  // after swap in place.
+  const slides = (el) => el.matches('figure.diff') ? [el]
+    : [...(el.closest('.card') || el.closest('.md')).querySelectorAll('figure.diagram, img')]
+      .filter((x) => x === el || (x.getClientRects().length && !elsewhere(x) && !x.parentElement.closest('figure.diagram')));
+  let step = null;
+  const zoom = (el) => {
+    const layer = document.createElement('div');
+    layer.className = 'zoom';
+    layer.setAttribute('role', 'dialog');
+    const all = slides(el), shown = all.map(enlarge);
+    let at = all.indexOf(el);
+    const button = (label, text, run) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = text; b.setAttribute('aria-label', label); b.addEventListener('click', run); return b; };
+    const bar = document.createElement('div'); bar.className = 'zoom-steps';
+    const count = document.createElement('span'); count.setAttribute('aria-live', 'polite');
+    bar.append(button('previous', '\u2039', () => step(-1)), count, button('next', '\u203a', () => step(1)));
+    bar.addEventListener('click', (e) => e.stopPropagation());
+    const draw = () => {
+      layer.querySelector(':scope > figure')?.remove();
+      layer.prepend(shown[at].box);
+      layer.setAttribute('aria-label', shown[at].name);
+      count.textContent = `${at + 1} of ${all.length}`;
+    };
+    step = (d) => { at = (at + d + all.length) % all.length; draw(); };
+    draw();
+    if (all.length > 1) layer.append(bar);
+    // A swipe sideways with one finger, at the page's own size.
+    let from = null;
+    layer.addEventListener('touchstart', (e) => { from = e.touches.length === 1 && !pinched() ? e.touches[0] : null; }, {passive: true});
+    layer.addEventListener('touchend', (e) => {
+      if (!from || all.length < 2) return;
+      const to = e.changedTouches[0], x = to.clientX - from.clientX, y = to.clientY - from.clientY; from = null;
+      if (Math.abs(x) > 40 && Math.abs(x) > 2 * Math.abs(y)) step(x < 0 ? 1 : -1);
+    });
     const close = document.createElement('button'); close.type = 'button'; close.className = 'zoom-close'; close.textContent = 'Close';
-    layer.append(box, close);
+    layer.append(close);
     // A tap while the page is pinched in is looking around, not leaving (n3
     // #4134).
-    layer.addEventListener('click', () => { if (!String(getSelection()) && !((window.visualViewport?.scale ?? 1) > 1.01)) unzoom(); });
+    layer.addEventListener('click', () => { if (!String(getSelection()) && !pinched()) unzoom(); });
     document.body.append(layer);
     // On a touch screen it is a step of its own, so Back and the edge swipe
     // close it rather than leaving the page (n3 #4134).
     if (touch) history.pushState({n3zoom: true}, '');
   };
+  const pinched = () => (window.visualViewport?.scale ?? 1) > 1.01;
   const touch = matchMedia('(hover: none) and (pointer: coarse)').matches;
   const unzoom = window.n3Unzoom = () => {
     if (!document.querySelector('.zoom')) return;
@@ -51,15 +87,21 @@
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') unzoom();
   });
+  // Before the board's own H and L, which move between columns.
+  document.addEventListener('keydown', (e) => {
+    const d = {ArrowLeft: -1, h: -1, ArrowRight: 1, l: 1}[e.key];
+    if (!d || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || !document.querySelector('.zoom > .zoom-steps')) return;
+    e.preventDefault(); e.stopImmediatePropagation(); step(d);
+  }, true);
   // A picture that links elsewhere opens its link, as does a treemap's box
   // that links (n3 #2650).
+  const elsewhere = (el) => { const a = el.closest('a'); return a && el.tagName === 'IMG' && a.href !== el.src; };
   document.addEventListener('click', (e) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.target.closest?.('.zoom')) return;
     const el = e.target.closest?.(':is(.card, .md) :is(figure.diagram, figure.diff, img)');
     if (!el || String(getSelection()) || (el.matches('figure.diagram') && e.target.closest('a[href]'))) return;
-    const a = el.closest('a');
-    if (a && el.tagName === 'IMG' && a.href !== el.src) return;
-    if (a) e.preventDefault();
+    if (elsewhere(el)) return;
+    if (el.closest('a')) e.preventDefault();
     zoom(el);
   });
 })();

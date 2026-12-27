@@ -200,7 +200,7 @@ export const CATALOG = [
   {slug: "in-a-document" title: "in a document" desc: "a thread that belongs to a document, and carries tags: links to each."}
   {slug: "fork" title: "fork" desc: "a new thread forked from a card or a clip: the stack it came from, up to that card or clip, shown above what is written in it."}
   {slug: "fold" title: "fold" desc: "a thread of three turns or more, folded: every turn before the latest is held in a document of the thread's own, which the engine rewrites as it answers each turn, and the column draws that document above the latest turn's cards. A line above it says what it folded, and its button shows those cards in its place, each as it was sent, and back. You edit the fold in place, and your edit reaches the engine as a follow-up in the thread. The fold's document has no column of its own. On the Penstar, the fold is the thread's first page. The board's Actions menu answers an ask only while it is the column's last card, so your words on a thread with an older ask nobody answered follow up at its end."}
-  {slug: "attachments" title: "attachments" desc: "pictures and files sent with a request: a picture drawn, a file as a plate to download."}
+  {slug: "attachments" title: "attachments" desc: "pictures and files in a card: a picture drawn, which a tap opens to fill the window, and a file as a plate to download."}
   {slug: "send-box" title: "send box" desc: "the box you write in: a new request, a follow-up, a note on an ask."}
   {slug: "phone-home" title: "phone home" desc: "what an iPhone opens to: a search over threads and documents, then the threads and documents you pinned, then every other open thread and document in one list, the newest change first. Each is a row: its name, the first words of its newest card or clip, where it stands and when that changed, and, for a thread started on the Penstar, its cover at the right."}
   {slug: "phone-compose" title: "phone writing box" desc: "a box over the whole screen made for writing, on an iPhone: Close and Send on its top row, any pictures pasted under them, and the words filling the rest. New request, in the header of every page, opens one, which opens the thread it made once sent; Follow up, in a thread's Actions, opens one, which closes on the thread as it sends."}
@@ -971,6 +971,10 @@ export def stories [slug: string]: nothing -> list {
       ] }}
       {label: "a request with a screen recording, which plays where it sits; each key pressed during it drops in as a key cap at the moment it was pressed" frames: {|b| [
         (req "The tabs jump when I press l; watch the strip at the top." 5 --images ["/static/design-take/screen.mp4"])
+      ] }}
+      {label: "a card with several pictures and diagrams: tap one to fill the window, then step through the others with the arrow keys, H and L, the buttons at the top, or a swipe" frames: {|b| [
+        (req "How will the tabs look?" 9)
+        (resp ($b + 1) "The strip keeps its height, and a tap goes straight to its column.\n\n![the tabs](/static/design-sample.png)\n\n```mermaid\nflowchart LR\n  A[\"Tap a tab\"] --> B[\"Its column slides in\"] --> C[\"The tab lights\"]\n```" 5)
       ] }}
     ]
     "send-box" => [

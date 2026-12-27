@@ -4363,6 +4363,46 @@ def timeline_draws(b, port):
     assert got["rows"][1] > got["rows"][0] and got["rule"] >= got["width"] - 1, f"the rows don't stack, or the rule doesn't span them: {got}"
 
 
+def zoom_slides(b, port):
+    def pic(name, data):
+        up = urllib.request.Request(f"http://127.0.0.1:{port}/upload?name={name}.png", data=data, headers={"content-type": "image/png"})
+        return json.loads(urllib.request.urlopen(up, timeout=10).read())["url"]
+    urls = [pic("before", black_png(600, 300)), pic("after", mark_png(600, 300, (20, 20, 80, 80))), pic("tall", black_png(300, 600))]
+    one = request(port, "One picture"); respond(port, one, {"text": f"Here.\n\n![alone]({urls[0]})"})
+    t = request(port, "How did it change?")
+    respond(port, t, {"text": f"| before | after |\n|---|---|\n| ![the page before]({urls[0]}) | ![the page after]({urls[1]}) |\n\n![the page on a phone]({urls[2]})"})
+    pg = page(b, port, t); errors = []; pg.on("pageerror", lambda e: errors.append(str(e)))
+    open_at = lambda: pg.evaluate("(() => { const z = document.querySelector('.zoom'); return z && [z.querySelectorAll('figure').length, new URL(z.querySelector('figure img').src).pathname, z.querySelector('.zoom-steps span')?.textContent ?? '']; })()")
+    def shows(i, why): until(lambda: open_at() == [1, urls[i], f"{i + 1} of 3"], f"{why}: {open_at()}", timeout=4)
+    pg.click(f'#nc-{t} img[alt="the page before"]'); shows(0, "a tap didn't open the first picture, counted")
+    pg.keyboard.press("ArrowRight"); shows(1, "the right arrow didn't show the next picture")
+    pg.keyboard.press("l"); shows(2, "L didn't show the next picture")
+    box = pg.evaluate("(() => { const r = document.querySelector('.zoom img').getBoundingClientRect(); return r.width / r.height; })()")
+    assert abs(box - 0.5) < 0.03, f"the tall picture isn't drawn in its own shape: {box}"
+    pg.click('.zoom-steps [aria-label="next"]'); shows(0, "the next button didn't go past the last picture to the first")
+    pg.keyboard.press("h"); shows(2, "H didn't go back past the first picture to the last")
+    pg.click('.zoom-steps [aria-label="previous"]'); shows(1, "the previous button didn't go back")
+    assert pg.evaluate("location.pathname.split('/')[1]") == str(t), f"the keys moved the board behind the picture: {pg.url}"
+    pg.keyboard.press("Escape"); until(lambda: open_at() is None, "Escape didn't close the picture", timeout=4)
+    pg.click(f"#nc-{one} img"); until(lambda: open_at() == [1, urls[0], ""], f"a card's only picture didn't open alone: {open_at()}", timeout=4)
+    pg.close()
+    # on the iPhone a swipe turns them, and Back still closes in one step
+    ctx = b.new_context(user_agent=IPHONE_UA, viewport={"width": 393, "height": 852}, has_touch=True); pg = ctx.new_page()
+    pg.on("pageerror", lambda e: errors.append(str(e)))
+    pg.goto(f"http://127.0.0.1:{port}/{t}"); pg.click('#thread .card img[alt="the page before"]'); shows(0, "a tap didn't open the picture on the iPhone")
+    def swipe(x0, x1, y1=400):
+        pg.evaluate("""([x0, x1, y1]) => { const z = document.querySelector('.zoom');
+          const ev = (type, x, y, on) => { const p = [{clientX: x, clientY: y}]; z.dispatchEvent(Object.assign(new Event(type, {bubbles: true}), {touches: on ? p : [], changedTouches: p})); };
+          ev('touchstart', x0, 400, true); ev('touchend', x1, y1, false); }""", [x0, x1, y1])
+    swipe(300, 100); shows(1, "a swipe left didn't show the next picture")
+    swipe(100, 300); shows(0, "a swipe right didn't show the one before")
+    swipe(200, 220, 700); shows(0, "a swipe down turned the picture")
+    pg.go_back(); until(lambda: open_at() is None, "Back didn't close the picture after a swipe", timeout=4)
+    assert pg.evaluate("location.pathname") == f"/{t}", "Back left the thread instead of closing the picture"
+    ctx.close()
+    assert not errors, f"the slide show threw: {errors}"
+
+
 def treemap_zoom(b, port):
     if mermaid_drawer() is None: return  # diagrams are drawn only where n3-mermaid is built
     t = request(port, "Where are the new lines?")
@@ -4511,7 +4551,7 @@ def pages_draw(b, port):
 CHECKS = {"eval.route": eval_route, "board.draws": board_draws, "pages.draw": pages_draw, "share.target": share_target, "share.screenshots": share_screenshots, "paisho.ink": paisho_ink, "penstar.fastink": penstar_fastink, "penstar.page": penstar_page, "penstar.count": penstar_count, "penstar.read": penstar_read, "penstar.actions": penstar_actions, "penstar.tables": penstar_tables, "penstar.headings": penstar_headings, "penstar.end": penstar_end, "penstar.new": penstar_new, "penstar.listink": penstar_listink, "penstar.covers": penstar_covers, "penstar.live": penstar_live, "iphone.page": iphone_page, "request.ua": request_ua, "iphone.search": iphone_search, "iphone.home.rows": iphone_home_rows, "penstar.covers.docs": penstar_covers_docs, "respond.inflight": respond_inflight, "card.shape": card_shape, "penstar.zoom": penstar_zoom, "penstar.turn": penstar_turn,
           "followup.menu": followup_menu, "footer.here": footer_here, "footer.wide": footer_wide, "menu.room": menu_room, "scroll.rules": scroll_rules, "menu.ghost": menu_ghost, "menu.slide": menu_slide, "clear.note": clear_note, "clear.place": clear_place, "clear.fade": clear_fade, "activity.returns": activity_returns, "keys.stash": keys_stash, "menu.server": menu_server, "tag.filter": tag_filter, "tag.prefix": tag_prefix, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
           "board.idle": board_idle, "board.quiet": board_quiet, "focus.document": focus_document, "focus.inplace": focus_inplace, "focus.still": focus_still, "stack.diff": stack_diff, "tab.focus": tab_focus, "tabs.glide": tabs_glide, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "keys.tag": keys_tag, "add.menu": add_menu, "doc.card": doc_card, "paste.menu": paste_menu, "box.one": box_one, "keys.head": keys_head, "find.fts": find_fts, "find.filter": find_filter, "find.engine": find_engine, "drafts.column": drafts_column, "recent.undo": recent_undo, "engine.inflight": engine_inflight, "find.gone": find_gone, "find.last20": find_last20, "keys.escape": keys_escape, "find.mid": find_mid, "board.name": board_name, "drop.clip": drop_clip, "stack.ids": stack_ids, "bookmark": bookmark, "numbers.made": numbers_made, "rename.doc": rename_doc, "menu.scroll": menu_scroll, "menu.hover": menu_hover, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "column.kept": column_kept, "clip.far": clip_far, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "edit.vim": edit_vim, "thread.tab": thread_tab,
-          "doc.title": doc_title, "doc.projected": doc_projected, "live.column": live_column, "live.move": live_move, "row.still": row_still, "view.gap": view_gap, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "clip.still": clip_still, "clip.retype": clip_retype, "clip.types": clip_types, "design.draws": design_draws, "chart.palette": chart_palette, "board.window": board_window, "board.slide": board_slide, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "chess.board": chess_board, "chess.moves": chess_moves, "chess.phone": chess_phone, "chess.notes": chess_notes, "treemap.zoom": treemap_zoom, "treemap.links": treemap_links, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "card.html": card_html, "table.typed": table_typed, "start.kept": start_kept, "start.stopped": start_stopped, "start.log": start_log, "setup.fetch": setup_fetch, "real.store": real_store, "real.apart": real_apart}
+          "doc.title": doc_title, "doc.projected": doc_projected, "live.column": live_column, "live.move": live_move, "row.still": row_still, "view.gap": view_gap, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "clip.still": clip_still, "clip.retype": clip_retype, "clip.types": clip_types, "design.draws": design_draws, "chart.palette": chart_palette, "board.window": board_window, "board.slide": board_slide, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "chess.board": chess_board, "chess.moves": chess_moves, "chess.phone": chess_phone, "chess.notes": chess_notes, "zoom.slides": zoom_slides, "treemap.zoom": treemap_zoom, "treemap.links": treemap_links, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "card.html": card_html, "table.typed": table_typed, "start.kept": start_kept, "start.stopped": start_stopped, "start.log": start_log, "setup.fetch": setup_fetch, "real.store": real_store, "real.apart": real_apart}
 
 
 # What a check's pages do, said to the check as it happens: each key

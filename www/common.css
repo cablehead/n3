@@ -337,7 +337,11 @@ figure.video figcaption { margin-top: var(--size--2); font-size: var(--font-size
 .zoom { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 56px 24px 24px; background: color-mix(in oklab, var(--neutral-1) 72%, transparent); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); cursor: zoom-out; }
 .zoom > figure { margin: 0; overflow: hidden; width: min(100%, calc((100dvh - 80px) * var(--ar, 1))); aspect-ratio: var(--ar, 1); max-height: 100%; background: var(--neutral-1); border: var(--border-width-1) solid var(--neutral-4); border-radius: 6px; box-shadow: 0 8px 32px color-mix(in oklab, var(--neutral-12) 25%, transparent); }
 .zoom > figure > :is(img, svg, .treemap) { display: block; width: 100%; height: 100%; max-width: none; object-fit: contain; }
-.zoom-close { position: absolute; top: 12px; right: 16px; padding: 6px 14px; border: var(--border-width-1) solid var(--neutral-4); border-radius: 6px; background: var(--neutral-2); color: var(--neutral-12); font: inherit; cursor: pointer; }
+:is(.zoom-close, .zoom-steps) { position: absolute; inset-block-start: var(--size--1); }
+.zoom-close { inset-inline-end: var(--size-0); }
+.zoom-steps { inset-inline: 0; margin-inline: auto; inline-size: fit-content; display: flex; align-items: center; gap: var(--size--1); cursor: default; }
+.zoom-steps > span { padding: var(--size--3) var(--size--1); border-radius: 6px; background: var(--neutral-1); font-variant-numeric: tabular-nums; }
+:is(.zoom-close, .zoom-steps > button) { padding: 6px 14px; border: var(--border-width-1) solid var(--neutral-4); border-radius: 6px; background: var(--neutral-2); color: var(--neutral-12); font: inherit; cursor: pointer; }
 .doc img, .doc video { max-width: 100%; height: auto; }
 @media (max-width: 47.99rem) {
   main > .doc > :is(figure, pre, table), main > .doc > details > figure { margin-inline: calc(-1 * var(--gutter)); max-width: calc(100% + 2 * var(--gutter)); }
