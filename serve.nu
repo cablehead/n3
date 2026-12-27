@@ -791,14 +791,14 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
     # and whether its fold is behind that: {turns, upto, folded, stack, due}.
     # POST {text} folds every turn before the latest into the thread's own
     # document, made on its first fold, and rewrites its clip quietly after
-    # that. A thread folds from its third turn.
+    # that. A thread folds from its third turn, and the Shared stack never.
     ["GET" "/folds/:id"] => {
       let b = board
       let c = $b.cards | get -o $id
       if $c == null { return ("No such card" | metadata set { merge {'http.response': {status: 404}} }) }
       let q = if $c.re == "" { $c } else { $b.cards | get $c.re }
       let rs = fold own $b $q
-      let upto = fold fold-upto $q $rs
+      let upto = if ($q.shared? | default false) { null } else { fold fold-upto $q $rs }
       let folded = $q.fold?.upto?
       {task: $q.id turns: (fold turns $q $rs | length) upto: $upto folded: $folded stack: $q.fold?.stack? due: ($upto != null and $folded != $upto)} | to json -r | metadata set { merge {'http.response': {headers: {content-type: "application/json"}}} }
     }

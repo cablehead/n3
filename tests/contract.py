@@ -6123,6 +6123,18 @@ def fold_route(b, port):
         http(port, f"/followup/{f}", {f"fu{f}": "And then?"})
         n = json.loads(http(port, f"/folds/{f}"))["turns"]
         assert n == (2 if answered else 1), f"a fork {'the engine answered' if answered else 'you wrote in first'} has {n} turns after one follow-up"
+    # the Shared stack never folds, so a card there is never refused for want
+    # of one (n3 #3778)
+    b0 = "n3foldshare"
+    for i in range(3):
+        words = f"fold share {i} {time.time()}"
+        req = urllib.request.Request(f"http://127.0.0.1:{port}/share", method="POST", headers={"Content-Type": f"multipart/form-data; boundary={b0}"},
+                                     data=f'--{b0}\r\nContent-Disposition: form-data; name="text"\r\n\r\n{words}\r\n--{b0}--\r\n'.encode())
+        urllib.request.urlopen(req, timeout=30).read()
+    root = str(until(lambda: next((c for c in cards(port) if c["text"] == words), None), "the share wasn't stored")["re"])
+    d = json.loads(http(port, f"/folds/{root}"))
+    assert d["turns"] >= 3 and d["upto"] is None and not d["due"], f"the Shared stack is due a fold: {d}"
+    assert post_status(port, f"/folds/{root}", {"text": "## Shared"})[0] == 400, "a fold of the Shared stack wasn't refused"
     # a settled card closes a thread without folding it
     http(port, f"/followup/{t}", {f"fu{t}": "Clear if settled."})
     open(os.path.join(d0, "settled.md"), "w").write("Settled: the bulb is picked.\n")
