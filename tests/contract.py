@@ -3069,6 +3069,20 @@ def thread_tab(b, port):
     pg.click(f'#stack-tabs .stack-tab[data-id="{t}"]')
     until(lambda: pg.evaluate(f"document.querySelector('#stack-tabs .stack-tab[data-id=\"{t}\"]')?.hasAttribute('aria-current')"), "the thread's tab isn't marked when you're in its column")
     pg.close()
+    # one in a document is named too, and a name the person typed stays once
+    # another card lands (n3 #8648)
+    s = json.loads(http(port, "/stacks", {"name": "Kudu names", "clips": []}))["id"]
+    http(port, f"/request?focus=/{s}&about=1", {"input": "kudu contract: a thread in a document"})
+    d = until(lambda: next((c for c in cards(port) if c["text"] == "kudu contract: a thread in a document"), None), "the request in a document wasn't stored")
+    assert str(d.get("focus_doc")) == str(s), f"the thread isn't in document {s}: {d}"
+    d = str(d["id"]); drawn = lambda: http(port, f"/?f={d}")
+    until(lambda: "Named by the contract" in drawn(), "the thread in a document wasn't named")
+    http(port, "/acts/rename", {"target": d, "words": "Kudu typed name"})
+    until(lambda: "Kudu typed name" in drawn(), "Rename didn't rename the thread")
+    respond(port, d, {"text": "Answered again.", "status": "done"})
+    until(lambda: "Answered again." in drawn(), "the second answer wasn't drawn")
+    pg = page(b, port, f"?f={d}"); pg.wait_for_timeout(2000); pg.close()
+    assert "Kudu typed name" in drawn() and "Named by the contract" not in drawn(), "the namer replaced a name the person typed"
 
 
 def find_fts(b, port):

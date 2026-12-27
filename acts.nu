@@ -281,7 +281,7 @@ export def do-it [b: record, name: string, a: record, ua: string]: nothing -> re
     }
     "rename" => {
       if $words == "" { return {error: "A name needs words"} }
-      if $doc { .append n3.stack.update --meta {id: ($p.id | into int) name: $words wake: true at: $at} | ignore } else { .append n3.title --meta {task: ($p.id | into int) name: $words at: $at} | ignore }
+      if $doc { .append n3.stack.update --meta {id: ($p.id | into int) name: $words wake: true at: $at} | ignore } else { .append n3.title --meta {task: ($p.id | into int) name: $words typed: true at: $at} | ignore }
       {}
     }
     "tag" => {

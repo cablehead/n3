@@ -115,7 +115,7 @@ let loaded = if $saved == null { null } else {
       search index $b $ids
       .append n3.cols --ttl ephemeral --meta {ids: $ids} | ignore
     }
-    # A thread in no document that gets a settled card is named again (n3
+    # A thread that gets a settled card is named again (n3
     # #1365). Naming never stops the columns: an ask that fails is skipped.
     let k = try { columns settled $b $frame } catch { null }
     let ask = if $k == null { null } else { try { columns title-ask $b $k } catch { null } }

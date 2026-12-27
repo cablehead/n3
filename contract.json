@@ -72,7 +72,7 @@
     {"id": "clip.joins", "says": "a thread that adds a clip to a document is in that document, with no separate join, whether the clip was made in the document or put in its list of clips afterwards"},
     {"id": "menu.hover", "says": "moving the pointer over the Actions menu picks nothing: the row picked with the keys stays picked and lit, and Enter runs it; a click runs the row clicked"},
     {"id": "menu.scroll", "says": "Ctrl+N down a long list in the Actions menu, Find stack's results among them, keeps the picked row in view"},
-    {"id": "thread.tab", "says": "A thread in no document has a tab of its own, named from all its cards by this host's namer, renamed as the thread moves on"},
+    {"id": "thread.tab", "says": "Every thread, in a document or not, is named from all its cards by this host's namer, and renamed as it moves on; a name you give it with Rename stays; a thread in no document has a tab of its own"},
     {"id": "rename.doc", "says": "Rename..., in the Actions menu on a document, puts the document's name in the menu's box, and Enter saves your edit as its new name"},
     {"id": "numbers.made", "says": "the engine's writes made at the same moment, cards and clips, are each answered with the number the board gave what they made, so the engine never writes to another's card or clip"},
     {"id": "bookmark", "says": "Bookmark, in the Actions menu on a picked clip, puts that clip at the top of the Bookmarks document, made the first time; it is the same clip in both documents, bookmarking it again moves it back to the top, and the Bookmarks document is always the leftmost column, so a thread that comes to the front, new, answered or with a new card, comes in just after it"},

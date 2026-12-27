@@ -109,8 +109,8 @@ export def settled [b: record, f: record]: nothing -> any {
 
 export def title-ask [b: record, k: string]: nothing -> any {
   let q = $b.cards | get -o $k
-  # The Shared stack keeps its name.
-  if $q == null or $q.re != "" or $q.cleared or ($q.shared? | default false) or ((fold stacks-of $b $q) | is-not-empty) { return null }
+  # The Shared stack keeps its name, and so does a thread the person renamed.
+  if $q == null or $q.re != "" or $q.cleared or ($q.shared? | default false) or $k in ($b.typed? | default []) { return null }
   let cs = [$q] | append (fold own $b $q) | where status != "in-flight"
   let n = $cs | length
   let lines = $cs | enumerate | each {|e|

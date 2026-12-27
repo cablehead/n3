@@ -337,11 +337,12 @@ export def step [f: record]: record -> record {
       let next = if ($m.reset? | default false) { $named } else if $m.name? != null { $was | upsert name $m.name } else { $named | merge ($m | select hue chroma css) }
       $b | update brand (if ($next | is-empty) { null } else { $next })
     }
-    # A thread's name, for its tab when it is in no document (n3 #1365). The
-    # namer actor writes it, and the newest wins.
+    # A thread's name (n3 #1365). The namer actor writes it, and the newest
+    # wins, but never over one the person typed.
     "n3.title" => {
       if ($b | card $m.task) == null or ($m.name? | default "" | str trim) == "" { return $b }
-      $b | upsert titles {|x| $x.titles? | default {} | upsert ($m.task | into string) ($m.name | str trim) }
+      if not ($m.typed? | default false) and ($m.task | into string) in ($b.typed? | default []) { return $b }
+      $b | upsert titles {|x| $x.titles? | default {} | upsert ($m.task | into string) ($m.name | str trim) } | if ($m.typed? | default false) { upsert typed {|x| $x.typed? | default [] | append ($m.task | into string) | uniq } } else { $in }
     }
     # Stashed and cleared are tags like any other (n3 #541). A stash can say
     # what ends it (n3 #531): until, a time in ms; after, a thread finishing;

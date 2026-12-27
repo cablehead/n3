@@ -1,7 +1,7 @@
-# The namer actor (n3 #1365) names a thread in no document, for its tab, and
-# tags a new thread (n3 #3310). The columns actor asks with an n3.title.want
-# frame each time such a thread gets a settled card, and with an n3.tags.want
-# frame for a new thread its first word tagged. The frame's content is the
+# The namer actor (n3 #1365) names each thread, and tags a new one (n3 #3310).
+# The columns actor asks with an n3.title.want frame each time a thread gets a
+# settled card, and with an n3.tags.want frame for a new thread its first word
+# tagged. The frame's content is the
 # question, and its meta the thread and its name so far, or the tags it may
 # pick from. This actor hands the question to this host's namer, a command
 # that reads it on stdin and prints its answer. A changed name becomes an
