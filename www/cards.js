@@ -149,17 +149,19 @@ document.addEventListener('click', (e) => {
 // Collapsed from partway down, the file would end up above the view, so the
 // view goes to the file's start first (n3 #3036).
 document.addEventListener('click', (e) => {
-  const b = e.target.closest?.('.file-acts > button'); if (!b) return;
-  const line = b.closest('.file-line'), all = line.querySelectorAll('button');
+  const SET = '.file-line > [aria-expanded], .file-line input', b = e.target.closest?.(SET); if (!b) return;
+  const line = b.closest('.file-line'), all = line.querySelectorAll(SET), box = b.type === 'checkbox';
+  const set = !box ? {open: b.getAttribute('aria-expanded') !== 'true'} : b.checked ? {viewed: true, open: false} : {viewed: false};
   const free = () => all.forEach((x) => { x.disabled = false; });
   all.forEach((x) => { x.disabled = true; });
   const card = line.closest('.card'), above = card.getBoundingClientRect().top - line.getBoundingClientRect().top;
-  if (JSON.parse(b.dataset.set).open === false && card.querySelector('.card-head').getBoundingClientRect().bottom < line.getBoundingClientRect().top - 1) {
+  if (set.open === false && above < -1) {
     let s = card.parentElement;
     while (s && !(s.scrollHeight > s.clientHeight && /auto|scroll/.test(getComputedStyle(s).overflowY))) s = s.parentElement;
     (s || document.scrollingElement).scrollBy({top: above, behavior: 'instant'});
   }
-  fetch('/viewed', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({clip: line.dataset.clip, hash: line.dataset.hash, ...JSON.parse(b.dataset.set)})}).then(free, free);
+  fetch('/viewed', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({clip: line.dataset.clip, hash: line.dataset.hash, ...set})})
+    .then((r) => { if (!r.ok) throw 0; }).catch(() => { if (box) b.checked = !b.checked; }).then(free);
 });
 // Edit a document, or annotate a card (n2 #1569, n3 #1390). The editor sits
 // in the card's own empty form (cards.html), which a live update leaves
@@ -264,8 +266,9 @@ document.addEventListener('click', (e) => {
       .catch((err) => { form.classList.remove('busy'); ta.readOnly = false; out.dataset.error = ''; out.textContent = 'Not sent: ' + err.message; });
   };
   document.addEventListener('click', (e) => { const b = e.target.closest('[data-edit-url]'); if (b) { e.preventDefault(); open(b.closest('.card'), b); } });
-  // Edit or Annotate, from a list of actions: the card's own button for it.
-  window.n3Edit = (card, name) => card?.querySelector(name === 'edit' ? '[data-edit-mode=save]' : '[data-edit-url]:not([data-edit-mode])')?.click();
+  // A row of a list of actions that is the card's own button (acts.nu).
+  const OWN = {edit: '[data-edit-mode=save]', annotate: '[data-edit-url]:not([data-edit-mode])', copy: '.copy-act', fork: '.fork-act', before: '.ver-step[data-d="-1"]', after: '.ver-step[data-d="1"]'};
+  window.n3Own = (card, name) => card?.querySelector(`:scope > .card-head ${OWN[name]}`)?.click();
   // A document's versions (n3 #1108). Which version each document shows is kept
   // here by its card's id, because the board redraws a column whenever it
   // changes. After a redraw, the older version is put back.

@@ -408,7 +408,7 @@ def penstar_actions(b, port):
     acts()
     q = urllib.parse.parse_qs(urllib.parse.urlparse(pg.url).query)
     assert q.get("c") == [t] and q.get("p") == ["1"], f"Actions didn't carry the page shown and the card at its top ({t}): {pg.url}"
-    want = [a["label"] for a in acts_of(port, t) if a["of"] == "stack" and a["pick"] != "box"] + [a["label"] for a in acts_of(port, t, t) if a["of"] == "item" and a["pick"] != "edit"]
+    want = [a["label"] for a in acts_of(port, t) if a["of"] == "stack" and a["pick"] != "box"] + [a["label"] for a in acts_of(port, t, t) if a["of"] == "item" and a["pick"] != "own"]
     assert rows() == want and "Clear thread" in want and "Fork" in want, f"the thread's actions: {rows()} {want}"
     # each group is a column of its own, so they fit on one page (n3 #889)
     lefts = pg.eval_on_selector_all("#flow > h2", "els => els.map((e) => Math.round(e.getBoundingClientRect().left))")
@@ -2703,7 +2703,9 @@ def annotate(b, port):
     stored = lambda k: json.loads(http(port, f"/clips.json?only={k}"))[0]["text"]
     pg = page(b, port, s)
     def mark(k, keys, words):
-        pg.click(f"#c-{k} [data-edit-url]:not([data-edit-mode])"); pg.wait_for_selector(f"#c-{k} > form n3-vim .cm-content")
+        if k == file: file_press(pg, k, "dots"); rows_in(pg); pg.locator("#niri-menu .choice", has_text="Annotate").click()
+        else: pg.click(f"#c-{k} [data-edit-url]:not([data-edit-mode])")
+        pg.wait_for_selector(f"#c-{k} > form n3-vim .cm-content")
         pg.keyboard.type(keys); pg.keyboard.type(words); pg.keyboard.press("ControlOrMeta+Enter")
         return until(lambda: next((c for c in cards(port) if c.get("from") == int(k)), None), f"the annotation of document #{k} wasn't filed")
     heads = pg.evaluate(f"[...document.querySelectorAll('#c-{note} .head-right > .act')].map((x) => x.textContent)")
@@ -3519,11 +3521,11 @@ def acts_same(b, port):
     own = lambda l: [a["label"] for a in l if a["of"] == "item"]
     th, dc = whole(acts_of(port, t)), whole(acts_of(port, f"s{s}"))
     assert f"Take out of {name}" in th and not any(a.startswith("Take out of") for a in dc), f"Take out of is a thread's in a stack, and a stack's in none: {th} {dc}"
-    plain = lambda l, kind: [a.replace(kind, "KIND") for a in l if not a.startswith("Take out of") and a != "Sleep…"]
+    plain = lambda l, kind: [a.replace(kind, "KIND") for a in l if not a.startswith("Take out of") and a not in ("Sleep…", "Render all…")]
     assert plain(th, "thread") == plain(dc, "stack"), f"a thread and a stack don't have the same actions: {th} {dc}"
-    assert own(acts_of(port, t, r)) == ["Annotate", "Fork", "Move to…", "Add to…", "Bookmark", "Drop card"], f"a card's own actions: {own(acts_of(port, t, r))}"
-    assert own(acts_of(port, t, t)) == ["Annotate", "Fork", "Bookmark"], f"a thread's first card moves with its thread: {own(acts_of(port, t, t))}"
-    assert own(acts_of(port, f"s{s}", x)) == ["Edit", "Annotate", "Fork", "Move to…", "Add to…", "Bookmark", "Render…", "Drop document"], f"a document's own actions: {own(acts_of(port, f's{s}', x))}"
+    assert own(acts_of(port, t, r)) == ["Annotate", "Copy", "Fork", "Move to…", "Add to…", "Bookmark", "Drop card"], f"a card's own actions: {own(acts_of(port, t, r))}"
+    assert own(acts_of(port, t, t)) == ["Annotate", "Copy", "Fork", "Bookmark"], f"a thread's first card moves with its thread: {own(acts_of(port, t, t))}"
+    assert own(acts_of(port, f"s{s}", x)) == ["Edit", "Annotate", "Copy", "Fork", "Move to…", "Add to…", "Bookmark", "Render…", "Drop document"], f"a document's own actions: {own(acts_of(port, f's{s}', x))}"
     w = request(port, "a thread the engine is working on")
     respond(port, w, {"text": "Working.", "status": "in-flight"})
     assert "Annotate" not in own(acts_of(port, w, w)), "a card is annotated while the engine works on its thread"
@@ -3566,7 +3568,7 @@ def acts_same(b, port):
     # up and Annotate or Edit, which the Penstar does in ink on the page
     ctx = b.new_context(user_agent=PENSTAR_UA, viewport={"width": 930, "height": 1240})
     pen = ctx.new_page()
-    ink = lambda l, of: [a["label"] for a in l if a["of"] == of and a["pick"] not in ("box", "edit")]
+    ink = lambda l, of: [a["label"] for a in l if a["of"] == of and a["pick"] not in ("box", "own")]
     for k, key, item in ((t, t, r), (s, f"s{s}", x)):
         pen.goto(f"http://127.0.0.1:{port}/{k}/actions?p=1&c={item}")
         got = pen.evaluate("[...document.querySelectorAll('#flow > ul')].map((u) => [...u.querySelectorAll(':scope > li > :is(a, button) > span')].map((e) => e.textContent))")
@@ -3634,7 +3636,7 @@ def acts_iphone(b, port):
     pg.goto(f"http://127.0.0.1:{port}/{s}")
     sheet(f"#c-{x} .acts-act")
     # the sheet fills after it opens, so its rows are waited for whole
-    until(lambda: rows() == ["Edit", "Annotate", "Fork", "Move to…", "Add to…", "Bookmark", "Render…", "Drop document", "Cancel"], f"a document's sheet: {rows()}")
+    until(lambda: rows() == [f"#{x}", "Edit", "Annotate", "Copy", "Fork", "Move to…", "Add to…", "Bookmark", "Render…", "Version before", "Version after", "Drop document", "Cancel"], f"a document's sheet: {rows()}")
     tap("Edit")
     until(lambda: pg.evaluate(f"(() => {{ const f = document.querySelector('#c-{x} form'); return !!f && !f.hidden && document.activeElement === f.querySelector('textarea'); }})()"), "Edit didn't open the document's editor, ready for words")
     assert pg.query_selector(f"#c-{x} .ver-step") is not None, "the iPhone's document has no arrows for its versions"
@@ -3662,7 +3664,7 @@ def acts_iphone(b, port):
     pg.goto(f"http://127.0.0.1:{port}/{t}")
     sheet(f"#c-{r} .acts-act")
     # the sheet fills after it opens, so its rows are waited for whole
-    until(lambda: rows() == ["Annotate", "Fork", "Move to…", "Add to…", "Bookmark", "Drop card", "Cancel"], f"a card's sheet: {rows()}")
+    until(lambda: rows() == [f"#{r}", "Annotate", "Copy", "Fork", "Move to…", "Add to…", "Bookmark", "Drop card", "Cancel"], f"a card's sheet: {rows()}")
     tap("Fork")
     f = until(lambda: next((str(c["id"]) for c in cards(port) if str(c.get("from") or "") == r), None), "Fork on the iPhone made no thread")
     at(pg, f"/{f}", "Fork didn't open the new thread")
@@ -4072,33 +4074,58 @@ def clip_types(b, port):
     assert want and not missing, f"/design/types draws no story for {missing} among {labels}"
 
 
+# a file's own controls, in the one row over its diff (cards.html)
+def file_press(p, c, what): p.locator(f"#c-{c} > .file-line " + {"arrow": "[aria-expanded]", "viewed": "input", "dots": ".acts-act"}[what]).click()
+
+
 def clip_viewed(b, port):
     # A file's diff in a stack is marked viewed, and opened or collapsed,
     # each on its own, kept by the board, so every page shows the same; a
     # mark is for the diff it was made on.
     diff = lambda p, line: f"```diff\ndiff --git a/{p} b/{p}\n--- a/{p}\n+++ b/{p}\n@@ -1,2 +1,2 @@\n-old\n--- gone\n+{line}\n```"
-    a, z, note = [int(json.loads(http(port, "/clips", {"text": x}))["id"]) for x in (diff("src/wombat.rs", "dig"), diff("src/tunnel.rs", "deep"), "Notes, and\n\n" + diff("src/no.rs", "no"))]
-    s = json.loads(http(port, "/stacks", {"name": "Diffs to look over", "clips": [a, z, note]}))["id"]
+    long = "backend/burrow/src/browse/framework/render/toolbar/page_header.rs"
+    a, z, note, w = [int(json.loads(http(port, "/clips", {"text": x}))["id"]) for x in (diff("src/wombat.rs", "dig"), diff("src/tunnel.rs", "deep"), "Notes, and\n\n" + diff("src/no.rs", "no"), diff(long, "first"))]
+    http(port, f"/clips/{w}", {"clip_text": diff(long, "second"), "quiet": True})
+    s = json.loads(http(port, "/stacks", {"name": "Diffs to look over", "clips": [a, z, note, w]}))["id"]
     pg = page(b, port, f"#col-s{s}")
-    look = lambda p, c: p.evaluate("""(c) => { const k = document.querySelector(`#c-${c}`), l = k?.querySelector(':scope > .file-line'), t = k?.querySelector(':scope > .text'); return l && {path: l.querySelector('.file-path').textContent, counts: [...l.querySelectorAll('.file-counts > span')].map((x) => x.textContent), viewed: !!l.querySelector('.badge.viewed'), open: t.getClientRects().length > 0, says: [...l.querySelectorAll('button')].map((x) => x.textContent)}; }""", c)
+    look = lambda p, c: p.evaluate("""(c) => { const k = document.querySelector(`#c-${c}`), l = k?.querySelector(':scope > .file-line'), t = k?.querySelector(':scope > .text'); return l && {path: l.querySelector('.file-path').textContent, counts: [...l.querySelectorAll('.file-counts > span')].map((x) => x.textContent), viewed: l.querySelector('input').checked, open: t.getClientRects().length > 0 && l.querySelector('[aria-expanded]').getAttribute('aria-expanded') === 'true'}; }""", c)
     stands = lambda p, c, viewed, opened, what: until(lambda: (lambda v: v and v["viewed"] == viewed and v["open"] == opened)(look(p, c)), what)
-    press = lambda p, c, word: p.locator(f"#c-{c} .file-acts button", has_text=word).click()
-    until(lambda: look(pg, a), "a file's diff has no line of its own over it")
+    until(lambda: look(pg, a), "a file's diff has no head of its own")
     got = look(pg, a)
-    assert got == {"path": "src/wombat.rs", "counts": ["+1", "\u22122"], "viewed": False, "open": True, "says": ["Collapse", "Viewed"]}, f"a file's diff starts as {got}"
-    assert look(pg, note) is None, "a note with a diff in it got a file's line"
-    press(pg, a, "Viewed"); stands(pg, a, True, False, "Viewed didn't mark the file and collapse it")
+    assert got == {"path": "src/wombat.rs", "counts": ["+1", "\u22122"], "viewed": False, "open": True}, f"a file's diff starts as {got}"
+    # one row, a long path cut from the left, on the board and the iPhone
+    row = lambda p, c: p.evaluate("""(c) => { const l = document.querySelector(`#c-${c} > .file-line`), f = l.querySelector('.file-path'), y = [...l.children].filter((x) => x.getClientRects().length).map((x) => { const r = x.getBoundingClientRect(); return (r.top + r.bottom) / 2; }), n = f.querySelector('bdi').getBoundingClientRect(), o = f.getBoundingClientRect();
+      return {level: Math.max(...y) - Math.min(...y) < 3, over: l.scrollWidth > l.clientWidth, cut: n.left < o.left - 1, end: Math.abs(n.right - o.right) < 2, title: f.title, high: l.getBoundingClientRect().height}; }""", c)
+    v = row(pg, a); assert v["level"] and not v["over"] and not v["cut"] and v["title"] == "src/wombat.rs", f"a file's head isn't one row: {v}"
+    assert look(pg, note) is None, "a note with a diff in it got a file's head"
+    file_press(pg, a, "viewed"); stands(pg, a, True, False, "Viewed didn't mark the file and collapse it")
     stands(pg, z, False, True, "marking one file viewed changed another")
-    press(pg, a, "Open"); stands(pg, a, True, True, "a viewed file didn't open and stay viewed")
-    press(pg, z, "Collapse"); stands(pg, z, False, False, "a file not viewed didn't collapse without being marked")
-    press(pg, a, "Unmark"); stands(pg, a, False, True, "Unmark didn't take the mark off and leave the file open")
-    press(pg, a, "Viewed"); stands(pg, a, True, False, "the file couldn't be marked again")
+    file_press(pg, a, "arrow"); stands(pg, a, True, True, "a viewed file didn't open and stay viewed")
+    file_press(pg, z, "arrow"); stands(pg, z, False, False, "a file not viewed didn't collapse without being marked")
+    file_press(pg, a, "viewed"); stands(pg, a, False, True, "unchecking Viewed didn't take the mark off and leave the file open")
+    file_press(pg, a, "viewed"); stands(pg, a, True, False, "the file couldn't be marked again")
+    # the dots open the Actions menu on that document, whichever was picked
+    file_press(pg, w, "dots"); rows_in(pg)
+    menu = pg.locator("#niri-menu").inner_text()
+    assert f"Document #{w}" in menu and all(x in menu for x in ("Edit", "Annotate", "Copy", "Fork", "Version before", "Version after")), f"the dots opened {menu!r}"
+    pg.locator("#niri-menu .choice", has_text="Version before").click()
+    until(lambda: "Version 1 of 2" in pg.locator(f"#c-{w} > .text").inner_text(), "Version before didn't show the version before")
+    file_press(pg, w, "dots"); rows_in(pg); pg.locator("#niri-menu .choice", has_text="Version after").click()
+    until(lambda: "Version 1 of 2" not in pg.locator(f"#c-{w} > .text").inner_text(), "Version after didn't put the newest back")
+    file_press(pg, w, "dots"); rows_in(pg); pg.locator("#niri-menu .choice", has_text="Edit").click()
+    until(lambda: pg.locator(f"#c-{w} > form :is(textarea, n3-vim)").count() == 1, "Edit from the dots didn't open the document's editor")
     again = page(b, port, f"#col-s{s}")
     stands(again, a, True, False, "a new page didn't show the file viewed and collapsed"); stands(again, z, False, False, "a new page didn't show the other file collapsed")
     again.close()
     ph = b.new_context(user_agent=IPHONE_UA, viewport={"width": 390, "height": 800}).new_page(); ph.goto(f"http://127.0.0.1:{port}/{s}")
     stands(ph, a, True, False, "the iPhone didn't show the file viewed and collapsed")
-    press(ph, a, "Open"); stands(ph, a, True, True, "Open on the iPhone didn't open the file"); stands(pg, a, True, True, "a file opened on the iPhone stayed collapsed on the board")
+    v = row(ph, w); assert v["level"] and not v["over"] and v["cut"] and v["end"] and v["title"] == long and v["high"] < 48, f"a long path didn't keep the file's head to one row, its name showing: {v}"
+    # the dots open the document's own actions, with its number
+    file_press(ph, w, "dots"); until(lambda: ph.locator("dialog.phone-sheet[open] .acts-head", has_text=f"#{w}").count() == 1, "the dots on the iPhone didn't open the actions on that document")
+    until(lambda: {"Edit", "Annotate", "Copy", "Fork", "Version before", "Version after", "Render\u2026"} <= set(ph.locator("dialog.phone-sheet[open] button").all_text_contents()), "the dots' sheet lacks one of the document's actions")
+    ph.locator("dialog.phone-sheet[open] button", has_text="Version before").click()
+    until(lambda: "Version 1 of 2" in ph.locator(f"#c-{w} > .text").inner_text(), "Version before on the iPhone didn't show the version before")
+    file_press(ph, a, "arrow"); stands(ph, a, True, True, "Open on the iPhone didn't open the file"); stands(pg, a, True, True, "a file opened on the iPhone stayed collapsed on the board")
     ph.context.close()
     # a push rewrites the document: a changed diff starts afresh, and one that
     # didn't change keeps its mark
@@ -4114,11 +4141,11 @@ def clip_viewed(b, port):
 
 
 def clip_sticky(b, port):
-    # The line over a file's diff stays in view for as long as the file does.
+    # The head of a file's diff stays in view for as long as the file does.
     diff = lambda p: f"```diff\ndiff --git a/{p} b/{p}\n--- a/{p}\n+++ b/{p}\n@@ -0,0 +1,120 @@\n" + "\n".join(f"+line {n}" for n in range(120)) + "\n```"
     a, z = [int(json.loads(http(port, "/clips", {"text": diff(p)}))["id"]) for p in ("src/wombat.rs", "src/tunnel.rs")]
     s = json.loads(http(port, "/stacks", {"name": "Long diffs", "clips": [a, z]}))["id"]
-    # where a file's line stands under the top of what scrolls, and what is drawn at its middle
+    # where a file's head stands under the top of what scrolls, and what is drawn at its middle
     look = lambda p, c: p.evaluate("""(c) => { const k = document.querySelector(`#c-${c}`), l = k?.querySelector(':scope > .file-line'); if (!l) return null;
       let s = k.parentElement; while (s && !(s.scrollHeight > s.clientHeight && /auto|scroll/.test(getComputedStyle(s).overflowY))) s = s.parentElement;
       const r = l.getBoundingClientRect(), t = s && s !== document.documentElement && s !== document.body ? s.getBoundingClientRect().top : document.querySelector('.phone-head')?.getBoundingClientRect().bottom ?? 0, at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
@@ -4127,17 +4154,17 @@ def clip_sticky(b, port):
       s ??= document.scrollingElement; const t = s === document.scrollingElement ? 0 : s.getBoundingClientRect().top; s.scrollBy({top: k.getBoundingClientRect().top - t + dy, behavior: 'instant'}); }""", [c, dy])
     phone = b.new_context(user_agent=IPHONE_UA, viewport={"width": 390, "height": 800}).new_page(); phone.goto(f"http://127.0.0.1:{port}/{s}")
     for pg, where in ((page(b, port, f"#col-s{s}"), "the board"), (phone, "the iPhone")):
-        until(lambda: look(pg, z), f"{where} drew no line over a file's diff")
+        until(lambda: look(pg, z), f"{where} drew no head over a file's diff")
         down(pg, a, 700)
-        v = until(lambda: (lambda v: v["y"] == 0 and v)(look(pg, a)), f"on {where} a file's line didn't stay at the top of the view")
+        v = until(lambda: (lambda v: v["y"] == 0 and v)(look(pg, a)), f"on {where} a file's head didn't stay at the top of the view")
         assert v["on"] and v["card"] < -600, f"on {where} the diff was drawn over the file's line: {v}"
         down(pg, z, 700)
-        v = until(lambda: (lambda v: v["y"] == 0 and v)(look(pg, z)), f"on {where} the next file's line didn't take the top")
-        assert v["on"] and look(pg, a)["y"] < 0, f"on {where} the first file's line stayed past its file"
-        pg.locator(f"#c-{z} .file-acts button", has_text="Collapse").click()
+        v = until(lambda: (lambda v: v["y"] == 0 and v)(look(pg, z)), f"on {where} the next file's head didn't take the top")
+        assert v["on"] and look(pg, a)["y"] < 0, f"on {where} the first file's head stayed past its file"
+        file_press(pg, z, "arrow")
         until(lambda: not look(pg, z)["open"], f"on {where} the file didn't collapse")
         until(lambda: 0 <= look(pg, z)["card"] < 700, f"on {where} collapsing a file from partway down left it out of view")
-        pg.locator(f"#c-{z} .file-acts button", has_text="Open").click(); until(lambda: look(pg, z)["open"], f"on {where} the file didn't open again")
+        file_press(pg, z, "arrow"); until(lambda: look(pg, z)["open"], f"on {where} the file didn't open again")
     phone.context.close()
 
 
@@ -4158,17 +4185,17 @@ def diff_colours(b, port):
     pg = page(b, port, f"#col-s{s}")
     coloured(pg, a, 2, "a diff in view didn't show its code in colour")
     assert look(pg, z)["rows"] == 0, "a collapsed file's diff was coloured before anyone saw it"
-    pg.locator(f"#c-{z} .file-acts button", has_text="Open").click()
+    file_press(pg, z, "arrow")
     coloured(pg, z, 5, "a file's diff wasn't coloured once opened")
     # Open redrew the column; a mark redraws it again
     pg.evaluate("(c) => { document.querySelector(`#c-${c} figure.diff`).n3kept = true; }", a)
-    pg.locator(f"#c-{z} .file-acts button", has_text="Viewed").click()
-    until(lambda: pg.evaluate(f"!!document.querySelector('#c-{z} .badge.viewed')"), "the mark didn't redraw the column")
+    file_press(pg, z, "viewed")
+    until(lambda: pg.evaluate(f"!!document.querySelector('#c-{z} .file-line input[checked]')"), "the mark didn't redraw the column")
     coloured(pg, a, 2, "a redraw of the column took the colour off a diff")
     assert pg.evaluate("(c) => !!document.querySelector(`#c-${c} figure.diff`).n3kept", a), "a redraw of the column drew a diff that didn't change again"
     http(port, f"/clips/{a}", {"clip_text": diff("src/burrow.rs", 3), "quiet": True})
     coloured(pg, a, 3, "a changed diff didn't show its new code in colour")
-    pg.locator(f"#c-{a} .ver-step").first.click()
+    pg.evaluate(f"n3Own(document.querySelector('#c-{a}'), 'before')")
     coloured(pg, a, 2, "the version before didn't show its code in colour")
     pg.close()
     ph = b.new_context(user_agent=IPHONE_UA, viewport={"width": 390, "height": 800}).new_page(); ph.goto(f"http://127.0.0.1:{port}/{s}")
@@ -4182,52 +4209,66 @@ def diff_colours(b, port):
         until(lambda: look(pg, a), "a board without nu_plugin_diff didn't draw a diff"); pg.wait_for_timeout(1000)
         v = look(pg, a)
         assert v["rows"] == 0 and v["removed"] == 2 and "let dig = 2;" in v["text"], f"a board without nu_plugin_diff drew a diff as {v}"
+        # nor does it offer to ignore whitespace, with both texts there
+        http(k, "/sides", {"files": [{"clip": a, "hash": json.loads(http(k, f"/clips.json?only={a}"))[0]["hash"], "path": "src/burrow.rs", "old": "a\n", "new": " a\n"}]})
+        offers = [r["label"] for r in json.loads(http(k, f"/acts.json?pick=render&target=s{s}&item={a}"))]
+        assert offers == ["Render as default", "Render as source"], f"a board without nu_plugin_diff offers {offers}"
         pg.close()
     finally: p.terminate(); p.wait()
 
 
 def diff_whitespace(b, port):
-    # A document's button hides whitespace changes in all its diffs, and
-    # shows them again, kept by the board (n3 #2674).
+    # A render draws a file's diff with whitespace ignored, and Render all…
+    # draws every file of a stack so, or back (n3 #2674).
     diff = lambda p, body: f"```diff\ndiff --git a/{p} b/{p}\n--- a/{p}\n+++ b/{p}\n{body}\n```"
     old, new = "fn dig() {\n    let depth = 1;\n    go(depth);\n}\n", "fn dig() {\n    if soft {\n        let depth = 1;\n        go(depth, 2);\n    }\n}\n"
     dig = diff("src/dig.rs", "@@ -1,4 +1,6 @@\n fn dig() {\n-    let depth = 1;\n-    go(depth);\n+    if soft {\n+        let depth = 1;\n+        go(depth, 2);\n+    }\n }")
     a, z, n = [int(json.loads(http(port, "/clips", {"text": x}))["id"]) for x in (dig, diff("src/nest.rs", "@@ -1 +1 @@\n-a\n+  a"), diff("src/no.rs", "@@ -1 +1 @@\n-b\n+  b"))]
-    s = json.loads(http(port, "/stacks", {"name": "Diffs with whitespace changes", "clips": [a, z, n]}))["id"]
+    note = int(json.loads(http(port, "/clips", {"text": "A note."}))["id"])
+    s = json.loads(http(port, "/stacks", {"name": "Diffs with whitespace changes", "clips": [a, z, n, note]}))["id"]
     clip = lambda c: json.loads(http(port, f"/clips.json?only={c}"))[0]
     pg = page(b, port, f"#col-s{s}")
     look = lambda p, c: p.evaluate("""(c) => { const k = document.querySelector(`#c-${c}`); if (!k) return null; const f = k.querySelector('figure.diff');
-      return {counts: [...k.querySelectorAll('.file-counts > span')].map((x) => x.textContent).join(' '), says: k.querySelector(':scope > .text').innerText.trim(), viewed: !!k.querySelector('.badge.viewed'), badges: [...k.querySelectorAll('.file-line .badge')].map((x) => x.textContent),
+      return {counts: [...k.querySelectorAll('.file-counts > span')].map((x) => x.textContent).join(' '), says: k.querySelector(':scope > .text').innerText.trim(), viewed: k.querySelector('.file-line input').checked,
               rows: [...(f?.querySelectorAll('.row:not(.hunk-header)') ?? [])].map((r) => [[...r.classList].find((x) => x != 'row'), ...[...r.querySelectorAll('.no')].map((x) => x.textContent), r.querySelector('.code').textContent]), words: [...(f?.querySelectorAll('.dw') ?? [])].map((x) => x.textContent)}; }""", c)
-    button = lambda p: p.locator(".whitespace-line button")
-    until(lambda: look(pg, a), "the document didn't draw")
-    assert button(pg).count() == 0, "a document whose files the board has no texts for offers to hide whitespace changes"
+    ig = "ignore-whitespace"
+    offers = lambda c="": [r["label"] for r in json.loads(http(port, f"/acts.json?pick=render&target=s{s}&item={c}"))]
+    named = lambda: [clip(c).get("render") for c in (a, z, n, note)]
+    def all_as(r):
+        menu_click(pg, "Render all\u2026"); row = pg.locator("#niri-menu .choice", has_text=f"Render all as {r}"); row.wait_for(); row.click()
+    until(lambda: look(pg, a), "the stack didn't draw")
+    assert offers(a) == ["Render as default", "Render as source"] and offers() == ["Render all as default", "Render all as source"], f"files the board has no texts for offer {offers(a)}, {offers()}"
     code, _ = post_status(port, "/sides", {"files": [{"clip": a, "hash": clip(a)["hash"], "path": "src/dig.rs", "old": old}]})
     assert code == 400, f"a file with no new text answered {code}"
     http(port, "/sides", {"files": [{"clip": a, "hash": clip(a)["hash"], "path": "src/dig.rs", "old": old, "new": new}, {"clip": z, "hash": clip(z)["hash"], "path": "src/nest.rs", "old": "a\n", "new": "  a\n"}]})
-    until(lambda: button(pg).count() == 1, "the document has no one button to hide whitespace changes")
-    until(lambda: len(look(pg, a)["rows"]) == 8, "the whole diff isn't drawn before whitespace changes are hidden")
+    assert offers(a) == ["Render as default", f"Render as {ig}", "Render as source"] and offers() == ["Render all as default", f"Render all as {ig}", "Render all as source"] and offers(n) == ["Render as default", "Render as source"], f"a file with its texts offers {offers(a)}, its stack {offers()}, and one without {offers(n)}"
+    until(lambda: len(look(pg, a)["rows"]) == 8, "the whole diff isn't drawn by default")
     http(port, "/viewed", {"clip": a, "hash": clip(a)["hash"], "viewed": True, "open": True})
     until(lambda: look(pg, a)["viewed"], "the file isn't marked viewed")
-    button(pg).click()
+    all_as(ig)
     left = [["ctx", "1", "1", "fn dig() {"], ["add", "", "2", "    if soft {"], ["ctx", "2", "3", "        let depth = 1;"], ["del", "3", "", "    go(depth);"], ["add", "", "4", "        go(depth, 2);"], ["add", "", "5", "    }"], ["ctx", "4", "6", "}"]]
     hidden = lambda p: until(lambda: (lambda v: v and v["rows"] == left and v)(look(p, a)), "a line that was only indented isn't drawn as no change")
     v = hidden(pg)
-    assert v["counts"] == "+3 \u22121" and v["viewed"], f"with whitespace changes hidden the file has {v['counts']}, viewed {v['viewed']}"
+    assert v["counts"] == "+3 \u22121" and v["viewed"], f"with whitespace ignored the file has {v['counts']}, viewed {v['viewed']}"
     assert v["words"] and all(w.strip() for w in v["words"]), f"indentation is marked as changed: {v['words']}"
     v = look(pg, z); assert v["counts"] == "+0 \u22120" and v["says"] == "Only whitespace changed in this file.", f"a file with only whitespace changes says {v}"
-    v = look(pg, n); assert v["counts"] == "+1 \u22121" and "whitespace changes shown" in v["badges"], f"a file the board has no texts for says {v}"
-    assert clip(a)["text"] == dig and pg.locator(f"#c-{a} .copy-act").get_attribute("data-raw") == dig, "hiding whitespace changes changed what the clip holds, or what copy takes"
+    v = look(pg, n); assert v["counts"] == "+1 \u22121" and named() == [ig, ig, None, None], f"a file that doesn't offer the render was changed: {v}, {named()}"
+    assert clip(a)["text"] == dig and pg.locator(f"#c-{a} .copy-act").get_attribute("data-raw") == dig, "ignoring whitespace changed what the document holds, or what copy takes"
     again = page(b, port, f"#col-s{s}"); hidden(again); again.close()
     ph = b.new_context(user_agent=IPHONE_UA, viewport={"width": 390, "height": 800}).new_page(); ph.goto(f"http://127.0.0.1:{port}/{s}")
-    hidden(ph); button(ph).click()
-    until(lambda: look(ph, a)["counts"] == "+4 \u22122" and look(ph, a)["viewed"], "the iPhone didn't show the whitespace changes again")
-    until(lambda: len(look(pg, a)["rows"]) == 8 and look(pg, z)["counts"] == "+1 \u22121", "whitespace changes shown on the iPhone stayed hidden on the board")
+    hidden(ph); ph.click(".lone-acts [data-acts]")
+    for label in ("Render all\u2026", "Render all as default"): x = ph.locator("dialog.phone-sheet[open] button", has_text=label); x.wait_for(); x.click()
+    until(lambda: look(ph, a)["counts"] == "+4 \u22122" and look(ph, a)["viewed"], "Render all as default on the iPhone didn't draw the whole diff")
+    until(lambda: len(look(pg, a)["rows"]) == 8 and look(pg, z)["counts"] == "+1 \u22121", "the board didn't follow the iPhone's Render all")
     ph.context.close()
     # a push changes the diff, and the texts sent with the old one aren't its
-    button(pg).click(); hidden(pg)
+    assert named() == [None] * 4, f"Render all as default left {named()}"
+    # one file alone, by its dots
+    file_press(pg, a, "dots"); rows_in(pg)
+    for label in ("Render\u2026", f"Render as {ig}"): x = pg.locator("#niri-menu .choice", has_text=label); x.wait_for(); x.click()
+    hidden(pg); assert named() == [ig, None, None, None], f"one file's render set {named()}"
     http(port, f"/clips/{a}", {"clip_text": diff("src/dig.rs", "@@ -1 +1 @@\n-c\n+  c"), "quiet": True})
-    until(lambda: look(pg, a)["counts"] == "+1 \u22121" and "whitespace changes shown" in look(pg, a)["badges"], "a changed diff was drawn from the old one's texts")
+    until(lambda: look(pg, a)["counts"] == "+1 \u22121", "a changed diff was drawn from the old one's texts")
     pg.close()
 
 
@@ -5065,6 +5106,14 @@ def pr_stack(b, port):
     http(port, f"/clips/{old['treemap']}", {"clip_text": mine, "quiet": True})
     pr("")
     assert json.loads(http(port, f"/clips.json?only={old['treemap']}"))[0]["text"] == mine, "a refresh rewrote the table's words of your own"
+    # a file's document is a diff; one made as Markdown, before the type, becomes
+    # one on a refresh, with its marks and no new version
+    f = s["clips"][3]; one = lambda: json.loads(http(port, f"/clips.json?only={f}"))[0]
+    was = one(); assert was["type"] == "diff", f"a file's document is of type {was['type']}"
+    http(port, f"/clips/{f}", {"clip_text": was["text"], "type": "Markdown", "quiet": True}); assert one()["type"] == "Markdown"
+    http(port, "/viewed", {"clip": f, "hash": was["hash"], "viewed": True, "open": False})
+    pr("")
+    c = one(); assert c["type"] == "diff" and c["mark"]["viewed"] and c["mark"]["hash"] == c["hash"] and c["sides"]["hash"] == c["hash"] and len(c["versions"]) == len(was["versions"]), f"a refresh turned a Markdown file into {dict(c, text='')}"
 
 
 CHECKS["pr.stack"] = pr_stack

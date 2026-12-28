@@ -8,14 +8,16 @@
 # A row is {name, label, of, pick}: of is item when it acts on the item
 # picked, else stack; pick is "" to run at once, list to pick a row of
 # `picks`, words to type (say names what typed words do, value fills the
-# box), box for the device's own writing box, and edit for the card's own
-# editor, which edits the document or annotates it, as the row is named.
-# home says the target leaves the list once it's done. Each label is written
-# after `label:`, as a string, a $"…" template or an if of them, and
-# each say after `say:`, which is how tests/inventory.py reads the rows.
+# box), box for the device's own writing box, and own for the card's own
+# button of the row's name (n3Own, cards.js). home
+# says the target leaves the list once it's done. Each label is written
+# after `label:`, as a string, a $"…" template or an if of them, and each
+# say after `say:`, which is how tests/inventory.py reads the rows.
 use fold.nu
 use columns.nu
 use types
+use view.nu [clip-text]
+use rows.nu
 
 # A name cut to fit a row, its cut marked.
 export def cut []: string -> string { if ($in | str length) > 40 { ($in | str substring 0..<39 | str trim) + "…" } else { $in } }
@@ -63,8 +65,9 @@ export def list [b: record, target: string, item: any = null]: nothing -> list {
     # added to a stack or bookmarked as itself (n3 #6731).
     let fold = $k.kind == fold
     [
-      (if ($b.clips | get -o $k.id) != null { {name: edit label: "Edit" of: item pick: edit} })
-      (if $p.marks and not ($is_stack and ($b.clips | get -o $k.id) == null) { {name: annotate label: "Annotate" of: item pick: edit} })
+      (if ($b.clips | get -o $k.id) != null { {name: edit label: "Edit" of: item pick: own} })
+      (if $p.marks and not ($is_stack and ($b.clips | get -o $k.id) == null) { {name: annotate label: "Annotate" of: item pick: own} })
+      {name: copy label: "Copy" of: item pick: own}
       (if not $fold { {name: fork label: "Fork" of: item pick: ""} })
       # A thread's first card moves and joins a stack with its thread,
       # by the stack's rows.
@@ -74,6 +77,8 @@ export def list [b: record, target: string, item: any = null]: nothing -> list {
       # A document is drawn by one of its type's renders (types/), and every
       # view of it follows the one picked.
       (if ($b.clips | get -o $k.id) != null { {name: render label: "Render…" of: item pick: list} })
+      # A file's diff has no room in its head for the arrows to its versions.
+      ...(if ($b.clips | get -o $k.id | get -o versions | default [] | length) < 2 { [] } else { [{name: before label: "Version before" of: item pick: own} {name: after label: "Version after" of: item pick: own}] })
       # Every stack is a list of ids, so a thread's card drops as a
       # stack's document does (n3 #7081). Its first card goes with the thread.
       (if $k.kind not-in [first fold] { {name: drop label: (if ($b.clips | get -o $k.id) == null { "Drop card" } else { "Drop document" }) of: item pick: ""} })
@@ -89,6 +94,8 @@ export def list [b: record, target: string, item: any = null]: nothing -> list {
     # A thread leaves a stack it is in; a stack is in none, and its
     # documents leave it by Drop document.
     ...($p.stacks | each {|s| {name: takeout label: $"Take out of ($b.stacks | get -o $s | get -o name | default $'stack ($s)')" of: stack pick: "" to: $s} })
+    # Every document of a stack that offers the render picked is drawn by it.
+    (if $is_stack and ($p.clips | any {|i| ($b.clips | get -o ($i | into string)) != null }) { {name: render label: "Render all…" of: stack pick: list} })
     ({name: rename label: "Rename…" of: stack pick: words value: $p.name say: "Rename to “%”"})
     ({name: tag label: "Tag…" of: stack pick: list say: "Tag “%”"})
     (if $stashed { {name: unstash label: (if $p.asleep { "Wake" } else { $"Unstash ($p.kind)" }) of: stack pick: ""} } else { {name: stash label: $"Stash ($p.kind)" of: stack pick: "" home: true} })
@@ -139,23 +146,28 @@ export def picks [b: record, name: string, target: string, item: any = null, --r
       let after = $b | fold tasks | where {|t| $t.lane in [moving needs] and ($t.request.id | into string) != $p.id and not $t.request.cleared } | each {|t| let e = columns thread-entry $b $t; {label: $"Until #($e.id) finishes: ($e.name | cut)" after: $e.id} }
       $now | append $times | append $after
     }
-    "render" if $k != null => {
-      let c = $b.clips | get -o $k.id
-      if $c == null { return [] }
-      let now = $c.render? | default "default"
-      render-names $c | each {|r| {label: $"Render as ($r)" to: $r} | if $r == $now { insert note "now" | insert off true } else { $in } }
+    "render" => {
+      let cs = rendered $b $p
+      $cs | get offers | flatten | uniq | where $it != default | sort | prepend default | each {|r|
+        {label: $"Render (if $k == null { 'all ' } else { '' })as ($r)" to: $r} | if ($cs | where {|c| $r in $c.offers } | all {|c| $c.now == $r }) { insert note "now" | insert off true } else { $in }
+      }
     }
     "recent" => { if $recent == null { [] } else { do $recent | each {|r| {label: $r.what note: (if $r.undone { $"($r.ago), undone" } else { $r.ago }) to: $r.frame off: $r.undone} } } }
     _ => []
   }
 }
 
-# The renders a document's type offers, default first. A type with no folder
-# draws as Markdown, as types draw does.
-def render-names [c: record]: nothing -> list {
+# The document picked, or every document of the stack, with the renders its type
+# offers, and the one it is drawn by now. Whitespace is
+# ignored only where the board has the file's two texts, and a plugin that
+# can (rows.nu).
+def rendered [b: record, p: record]: nothing -> list<record<id: int, offers: list<string>, now: string>> {
   let all = types
-  let t = $all | get -o ($c.type? | default "" | str downcase) | default $all.markdown
-  $t | columns | where $it != default | sort | prepend default
+  $p.item.id? | default $p.clips | append [] | each {|i| $b.clips | get -o ($i | into string) } | compact | each {|c|
+    let t = $all | get ($c | upsert text (clip-text $c) | types kind)
+    let offers = $t | columns | where {|r| $r != ignore-whitespace or ($c | rows sided) }
+    {id: $c.id offers: $offers now: (if $c.render? in $offers { $c.render } else { "default" })}
+  }
 }
 
 # The stacks an item can go to: every stack and thread but those that
@@ -280,9 +292,9 @@ export def do-it [b: record, name: string, a: record, ua: string]: nothing -> re
     "bookmark" => { .append n3.bookmark --meta {clip: ($k.id | into int) wake: true at: $at} | ignore; {} }
     # default is the type's own, which the frame names as "".
     "render" => {
-      let c = $b.clips | get -o $k.id
-      if $c == null or $to not-in (render-names $c) { return {error: "Pick one of the document's renders"} }
-      .append n3.render --meta {clip: $c.id render: (if $to == default { "" } else { $to }) ua: $ua at: $at} | ignore
+      let cs = rendered $b $p | where {|c| $to in $c.offers }
+      if ($cs | is-empty) { return {error: "Pick one of the renders offered"} }
+      for c in ($cs | where now != $to) { .append n3.render --meta {clip: $c.id render: (if $to == default { "" } else { $to }) ua: $ua at: $at} | ignore }
       {}
     }
     "drop" => { .append n3.stack.drop --meta {id: ($p.id | into int) clip: ($k.id | into int) ua: $ua at: $at} | ignore; {} }

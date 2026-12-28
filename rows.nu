@@ -8,6 +8,8 @@
 # leaves out a plugin older than --ignore-whitespace (v0.3.0), as this file's
 # calls don't parse against its commands, and the board wouldn't start.
 
+use fold.nu
+
 # A longer diff stays plain: its coloured rows would be over 2 MB.
 const MOST = 3000
 
@@ -34,39 +36,38 @@ def in-flow []: record -> string {
   | str replace -a -r '<div id="r[0-9-]+" ' '<div '
 }
 
-# A PR's files with whitespace left out (n3 #2674). engine pr sends both texts
-# of its files, and an n3.sides frame holds them as diff open takes them, so
-# the plugin compares them itself. It keeps what it compared under the frame's
-# hash, so the texts are read once.
-def compared [sides: record]: nothing -> any {
+# Whether the board can leave whitespace out of a document's diff: it has the
+# plugin, and both texts of the file, which engine pr sends (n3.sides, n3
+# #2674).
+export def sided []: record -> bool { ($in | fold sides) != null and (on) }
+
+# A file compared by the plugin from its two texts, whitespace left out. It
+# keeps what it compared under the texts' hash, so they are read once.
+def compared []: record -> any {
+  let sides = $in | fold sides
   let name = $"n3-w-($sides.cas)"
   let open = diff get $name
   # a handle can't be compared, only described
   if ($open | describe) != "nothing" { return $open }
-  $sides.files? | default { .cas $sides.cas | into string | from json } | diff open --name $name --ignore-whitespace
+  [($sides.file? | default { .cas $sides.cas | into string | from json })] | diff open --name $name --ignore-whitespace
 }
 
-# The diffs of those clips with whitespace left out, by the clip's id, each
-# written as its own diff is: its header, then what still differs.
-export def quiet [clips: list<record<id: int, text: string, sides: record>>]: nothing -> record {
-  if not (on) { return {} }
-  $clips | group-by {|c| $c.sides.cas } | values | each {|cs|
-    let files = try { compared $cs.0.sides | diff hunks } catch { [] }
-    $cs | each {|c|
-      let f = $files | where path == $c.sides.path | get 0?
-      if $f == null { return null }
-      let rows = $f.hunks | each {|h| $h.rows | each {|r| $"({context: ' ', add: '+', delete: '-'} | get $r.kind)($r.text)" } | prepend $h.header } | flatten
-      {id: ($c.id | into string) text: ($c.text | lines | take until {|l| $l | str starts-with "@@" } | append $rows | append "```" | str join "\n")}
-    }
-  } | flatten | compact | reduce --fold {} {|c, acc| $acc | insert $c.id $c.text }
+# A document's diff with whitespace left out, written as its own is: its header,
+# then what still differs. Null where the board can't tell.
+export def quiet []: record -> any {
+  let c = $in
+  if not ($c | sided) { return null }
+  let rows = $c | compared | diff hunks | get hunks | flatten | each {|h| $h.rows | each {|r| $"({context: ' ', add: '+', delete: '-'} | get $r.kind)($r.text)" } | prepend $h.header } | flatten
+  $c.text | lines | take until {|l| $l | str starts-with "@@" } | append $rows | append "```" | str join "\n"
 }
 
-# One such diff's lines, coloured, or null where they stay plain.
-export def draw-quiet [sides: record]: nothing -> any {
-  if not (on) { return null }
-  let h = compared $sides
-  let f = $h | diff files | where path == $sides.path | get 0?
+# That diff's lines, coloured, or null where they stay plain.
+export def draw-quiet []: record -> any {
+  let c = $in
+  if not ($c | sided) { return null }
+  let h = $c | compared
+  let f = $h | diff files | get 0?
   if $f == null or $f.rows > $MOST { return null }
   # a row is 20 px, and a file's header 40
-  $h | diff window 0 ($f.rows * 20 + 48) --file $f.path | in-flow
+  $h | diff window 0 ($f.rows * 20 + 48) | in-flow
 }

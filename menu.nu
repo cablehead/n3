@@ -14,7 +14,7 @@ use fold.nu
 # The keys of the rows the board has a key for, as niri.html's ACTIONS
 # names them, shown at the row's right, as Figma's menu does (n2 #12875).
 const KEYS = {"Tag…": "T" "Wake": "W" "Clear thread": "C" "Clear stack": "C" "Stash thread": "S" "Stash stack": "S"
-  "New thread": "N" "Find stack…": "/" "Recent…": "R" "Keyboard shortcuts": "?"}
+  "Version before": "[" "Version after": "]" "New thread": "N" "Find stack…": "/" "Recent…": "R" "Keyboard shortcuts": "?"}
 
 def esc []: any -> string { into string | str replace -a '&' '&amp;' | str replace -a '<' '&lt;' | str replace -a '>' '&gt;' | str replace -a '"' '&quot;' }
 
@@ -194,11 +194,12 @@ def actions [b: record, s: record, p: any]: nothing -> record {
   } else { [] }
   let list = if $p == null { [] } else { acts list $b $s.target (if $s.item == "" { null } else { $s.item }) }
   # Move to… and Add to… act on the card or document picked, when there is one,
-  # and on the column when not.
+  # and on the column when not. Render all… stays, as the document's own row
+  # draws that document alone.
   let its = $list | where of == item
   # Cmd+Enter opens the first of Edit and Annotate, as on the card.
   let mine = $its | each {|r| act-row $r $s } | enumerate | each {|e| if $e.index == 0 and $e.item.name in [edit annotate] { $e.item | update key "⌘↵" } else { $e.item } }
-  let stack = $list | where {|r| $r.of == stack and $r.pick != box and $r.name != recent and $r.name not-in ($its | each { get name }) } | each {|r| act-row $r $s }
+  let stack = $list | where {|r| $r.of == stack and $r.pick != box and $r.name != recent and ($r.name == render or $r.name not-in ($its | each { get name })) } | each {|r| act-row $r $s }
   # A PR's stack offers its squash merge first, from any of its documents,
   # sent to the engine as a thread in the stack, as Fork is (n3 #343).
   # Its status document says which PR and where it stands. While its checks run
@@ -226,10 +227,8 @@ def actions [b: record, s: record, p: any]: nothing -> record {
     # Grouped, nearest first (n3 #478, #487): the picked document or card, then
     # its stack or thread, each headed by its name, then the rows that
     # act on no one thing. The ask's choices come first, under its question,
-    # as they answer what you'd type in the box (n3 #500). Edit or Annotate
-    # first, then Copy, as Enter picks the first.
-    let own = if $s.card == "" { [] } else { $mine | where name in [edit annotate] | append {label: "Copy" do: copy} | append ($mine | where name not-in [edit annotate]) }
-    let own = if ($own | is-empty) { [] } else { [{head: $"(if $p != null and $p.kind == stack { 'Document' } else { 'Card' }) #($s.card)"}] | append $own }
+    # as they answer what you'd type in the box (n3 #500).
+    let own = if $s.card == "" or ($mine | is-empty) { [] } else { [{head: $"(if $p != null and $p.kind == stack { 'Document' } else { 'Card' }) #($s.card)"}] | append $mine }
     let col = $acts | where {|r| not ($r.rest? | default false) }
     let col = if ($col | is-empty) { [] } else { [{head: (if $p.kind == stack { $"Stack ($p.name)" } else { $"Thread #($s.target)" })}] | append $col }
     $sent | append $own | append $col | append {line: true} | append ($acts | where {|r| $r.rest? | default false })
@@ -243,13 +242,13 @@ def actions [b: record, s: record, p: any]: nothing -> record {
 }
 
 # A row of the server's list: one that needs something picked opens its
-# rows (pick), Edit and Fork work the picked card's own buttons, Clear fades
+# rows (pick), Edit, Copy and Fork work the picked card's own buttons, Clear fades
 # the column at once, and the rest post what was picked to /acts/<name>.
 def act-row [r: record, s: record]: nothing -> record {
   let pick = $r.pick in [list words]
   let body = {target: $s.target} | merge (if $r.of == item { {item: $s.item} } else { {} }) | merge (if $r.to? == null { {} } else { {to: $r.to} })
-  let d = if $r.pick == edit { {do: $r.name} } else if $r.name == fork { {do: fork} } else if $pick { {do: pick data: {name: $r.name of: $r.of value: ($r.value? | default null)}} } else if $r.name == clear { {do: clear} } else { {do: act data: {name: $r.name body: $body}} }
-  {name: $r.name label: $r.label key: null keep: $pick} | merge $d
+  let d = if $r.pick == own or $r.name == fork { {do: own data: {name: $r.name}} } else if $pick { {do: pick data: {name: $r.name of: $r.of value: ($r.value? | default null)}} } else if $r.name == clear { {do: clear} } else { {do: act data: {name: $r.name body: $body}} }
+  {name: $r.name label: $r.label key: ($KEYS | get -o $r.label) keep: $pick} | merge $d
 }
 
 # A PR stack's squash merge row, from its status document's <p data-pr

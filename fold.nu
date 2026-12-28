@@ -60,12 +60,9 @@
 #                                       viewed or not, and opened or collapsed,
 #                                       each on its own; hash is the text it was
 #                                       done on, and new text starts it afresh
-#   n3.sides        {clips, at}         content: both texts of a PR's files, as
-#                                       JSON, [{path, old, new}]; clips says
-#                                       whose they are, [{clip, hash, path}],
-#                                       hash the clip's text they go with
-#   n3.whitespace   {stack, hide, at}   a document's diffs drawn with
-#                                       whitespace changes hidden, or shown
+#   n3.sides        {clip, hash, path, at}   content: both texts of the file
+#                                       that document is the diff of, as JSON
+#                                       {path, old, new}, hash the document's own
 #   n3.stack        {name, clips, task?, of?, at}  task: the thread that made it,
 #                                       which is in it; a stack named as one
 #                                       already is, that one (Stacks2: one name, one stack)
@@ -118,8 +115,8 @@ export def mark []: record -> record<hash: any, viewed: bool, open: bool> {
   if $c.mark? != null and $c.mark.hash == $c.hash? { $c.mark } else { $fresh }
 }
 
-# Both texts of the file a clip is the diff of, or null where the board has
-# none for the clip's text as it is now.
+# Both texts of the file a document is the diff of, or null where the board has
+# none for the document's text as it is now.
 export def sides []: record -> any { let c = $in; if $c.sides? != null and $c.sides.hash == $c.hash? { $c.sides } else { null } }
 
 # A thread's list, its items as the fold keeps them, its first card among
@@ -368,8 +365,10 @@ export def step [f: record]: record -> record {
       # Every version stays, oldest first, so the document can be stepped back
       # through (n3 #1108).
       let v = {hash: $f.hash at: ($m.at? | default $c.at) source: ($m.source? | default null)}
-      # A rewrite may change the document's type, as from Markdown to html (n3 #5128).
-      let b = $b | update clips { upsert $k ($c | merge {type: ($m.type? | default $c.type) hash: $f.hash at: ($m.at? | default $c.at) source: ($m.source? | default ($c.source? | default null)) versions: ($c.versions? | default [] | append $v)}) }
+      # A rewrite may change the document's type, as from Markdown to
+      # html (n3 #5128). One that changes only the type makes no version.
+      let vs = $c.versions? | default [] | if $m.type? != null and $f.hash != null and $f.hash == $c.hash { $in } else { $in | append $v }
+      let b = $b | update clips { upsert $k ($c | merge {type: ($m.type? | default $c.type) hash: $f.hash at: ($m.at? | default $c.at) source: ($m.source? | default ($c.source? | default null)) versions: $vs}) }
       # The stacks holding the document count as changed too, unless the rewrite
       # was upkeep (n3 #4081).
       if ($m.still? | default false) { return $b }
@@ -390,14 +389,8 @@ export def step [f: record]: record -> record {
       $b | update clips { upsert $k ($c | upsert mark ($c | mark | merge ([viewed open] | where {|x| ($m | get -o $x) != null } | reduce --fold {} {|x, acc| $acc | insert $x ($m | get $x) }))) }
     }
     "n3.sides" => {
-      $m.clips? | default [] | reduce --fold $b {|x, acc|
-        let k = $x.clip | into string
-        if ($acc.clips | get -o $k) == null { $acc } else { $acc | update clips { update $k { upsert sides {hash: $x.hash? path: $x.path cas: $f.hash} } } }
-      }
-    }
-    "n3.whitespace" => {
-      let s = $b.stacks | get -o ($m.stack? | default "" | into string)
-      if $s == null { $b } else { $b | put-stack ($s | upsert hide_whitespace ($m.hide? | default false)) }
+      let k = $m.clip | into string
+      if ($b.clips | get -o $k) == null { $b } else { $b | update clips { update $k { upsert sides {hash: $m.hash? path: $m.path cas: $f.hash} } } }
     }
     "n3.stack" => {
       let name = $m.name? | default "" | str trim

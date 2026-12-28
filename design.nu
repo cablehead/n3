@@ -473,7 +473,7 @@ export def stories [slug: string]: nothing -> list {
       ] }}
       {label: "a diagram: one the board can draw" html: (lint-code diagram)}
       {label: "a diff document: one three-backtick diff fence and nothing else, drawn as a diff; a four-backtick fence shows as plain code" frames: {|b| [
-        {topic: "n3.clip" meta: {type: "Markdown" text: "```diff\ndiff --git a/src/sync.rs b/src/sync.rs\n--- a/src/sync.rs\n+++ b/src/sync.rs\n@@ -1,3 +1,4 @@\n use crate::store;\n+use crate::protocol;\n```" at: (ago 30)}}
+        {topic: "n3.clip" meta: {type: "diff" text: "```diff\ndiff --git a/src/sync.rs b/src/sync.rs\n--- a/src/sync.rs\n+++ b/src/sync.rs\n@@ -1,3 +1,4 @@\n use crate::store;\n+use crate::protocol;\n```" at: (ago 30)}}
         {topic: "n3.stack" meta: {name: "sync.rs, changed" clips: [($b + 1)] at: (ago 30)}}
       ] }}
       {label: "a drawing in an html document: one img of an SVG data address, with its width and height, since the document is read as Markdown too; never inline SVG with a style block" frames: {|b| [
@@ -574,8 +574,8 @@ export def stories [slug: string]: nothing -> list {
       ] }}
       {label: "a pull request's stack: each area in its table of lines links to its first file's diff, a document of its own" frames: {|b| [
         {topic: "n3.clip" meta: {type: "html" text: $"## Lines by area\n\n<table><thead><tr><th data-type=\"string\">Area</th><th data-type=\"int\">Added</th><th data-type=\"int\">Removed</th><th></th></tr></thead><tbody>\n<tr><td><a href=\"/($b + 4)/($b + 3)\">tests</a></td><td class=\"added\" data-value=\"420\">+420</td><td class=\"removed\" data-value=\"12\">&minus;12</td><td><span class=\"line-bar\"><i class=\"added\" style=\"--n: 97.2\"></i><i class=\"removed\" style=\"--n: 2.8\"></i></span></td></tr>\n<tr><td><a href=\"/($b + 4)/($b + 2)\">xs</a></td><td class=\"added\" data-value=\"310\">+310</td><td class=\"removed\" data-value=\"44\">&minus;44</td><td><span class=\"line-bar\"><i class=\"added\" style=\"--n: 71.8\"></i><i class=\"removed\" style=\"--n: 10.2\"></i></span></td></tr>\n</tbody><tfoot><tr><td><b>Total</b></td><td class=\"added\">+730</td><td class=\"removed\">&minus;56</td><td></td></tr></tfoot></table>" at: (ago 30)}}
-        {topic: "n3.clip" meta: {type: "Markdown" text: "```diff\ndiff --git a/src/sync.rs b/src/sync.rs\n--- a/src/sync.rs\n+++ b/src/sync.rs\n@@ -1,3 +1,4 @@\n use crate::store;\n+use crate::protocol;\n```" at: (ago 30)}}
-        {topic: "n3.clip" meta: {type: "Markdown" text: "```diff\ndiff --git a/tests/sync_tests.rs b/tests/sync_tests.rs\n--- a/tests/sync_tests.rs\n+++ b/tests/sync_tests.rs\n@@ -0,0 +1,2 @@\n+#[test]\n+fn syncs_a_frame() {}\n```" at: (ago 30)}}
+        {topic: "n3.clip" meta: {type: "diff" text: "```diff\ndiff --git a/src/sync.rs b/src/sync.rs\n--- a/src/sync.rs\n+++ b/src/sync.rs\n@@ -1,3 +1,4 @@\n use crate::store;\n+use crate::protocol;\n```" at: (ago 30)}}
+        {topic: "n3.clip" meta: {type: "diff" text: "```diff\ndiff --git a/tests/sync_tests.rs b/tests/sync_tests.rs\n--- a/tests/sync_tests.rs\n+++ b/tests/sync_tests.rs\n@@ -0,0 +1,2 @@\n+#[test]\n+fn syncs_a_frame() {}\n```" at: (ago 30)}}
         {topic: "n3.stack" meta: {name: "xs #214 sync a store between two machines" clips: [($b + 1) ($b + 2) ($b + 3)] at: (ago 30)}}
       ] }}
       {label: "a document edited twice: its header steps through the versions" frames: {|b| [
@@ -605,28 +605,27 @@ export def stories [slug: string]: nothing -> list {
     ]
     "pr-card" => [
       {label: "a file's diff with its code coloured and its changed words marked, as it is drawn once in view on a board with nu_plugin_diff; without the plugin it is coloured by line only" frames: {|b| [
-        {topic: "n3.clip" meta: {type: "Markdown" text: "```diff\ndiff --git a/src/tabs/width.rs b/src/tabs/width.rs\n--- a/src/tabs/width.rs\n+++ b/src/tabs/width.rs\n@@ -8,7 +8,8 @@ impl Strip {\n     /// The strip's width, or the last one measured.\n     pub fn width(&self) -> u32 {\n-        let gap = 4;\n-        self.tabs.iter().map(|t| t.width + gap).sum()\n+        let gap = 8;\n+        let tabs = self.tabs.iter().filter(|t| t.shown);\n+        tabs.map(|t| t.width + gap).sum()\n     }\n }\n```" at: (ago 10)}}
+        {topic: "n3.clip" meta: {type: "diff" text: "```diff\ndiff --git a/src/tabs/width.rs b/src/tabs/width.rs\n--- a/src/tabs/width.rs\n+++ b/src/tabs/width.rs\n@@ -8,7 +8,8 @@ impl Strip {\n     /// The strip's width, or the last one measured.\n     pub fn width(&self) -> u32 {\n-        let gap = 4;\n-        self.tabs.iter().map(|t| t.width + gap).sum()\n+        let gap = 8;\n+        let tabs = self.tabs.iter().filter(|t| t.shown);\n+        tabs.map(|t| t.width + gap).sum()\n     }\n }\n```" at: (ago 10)}}
         {topic: "n3.stack" meta: {name: "tabs #14 fix: leave hidden tabs out of the width" clips: [($b + 1)] at: (ago 10)}}
       ] }}
       {label: "a pull request's stack: its status document, a table of its lines by area, then a document for each file's diff, which each area links to its first of" frames: {|b| [
         {topic: "n3.clip" meta: {type: "html" text: "**[yoke PR #6](https://github.com/cablehead/yoke/pull/6): deps: bump the lockfile**\n\n<p data-pr=\"yoke #6\" data-state=\"ready\"><span class=\"badge st-ok\">ready to merge</span> <span class=\"added\">+20</span> <span class=\"removed\">&minus;18</span></p>\n\n- Branch: `deps-work`, into `main`" at: (ago 10)}}
         {topic: "n3.clip" meta: {type: "html" text: $"## Lines by area\n\n<table><thead><tr><th data-type=\"string\">Area</th><th data-type=\"int\">Added</th><th data-type=\"int\">Removed</th><th></th></tr></thead><tbody>\n<tr><td><a href=\"/($b + 5)/($b + 3)\">yoke</a></td><td class=\"added\" data-value=\"17\">+17</td><td class=\"removed\" data-value=\"18\">&minus;18</td><td><span class=\"line-bar\"><i class=\"added\" style=\"--n: 48.6\"></i><i class=\"removed\" style=\"--n: 51.4\"></i></span></td></tr>\n<tr><td><a href=\"/($b + 5)/($b + 4)\">workflows</a></td><td class=\"added\" data-value=\"3\">+3</td><td class=\"removed\" data-value=\"0\">&minus;0</td><td><span class=\"line-bar\"><i class=\"added\" style=\"--n: 8.6\"></i></span></td></tr>\n</tbody><tfoot><tr><td><b>Total</b></td><td class=\"added\">+20</td><td class=\"removed\">&minus;18</td><td></td></tr></tfoot></table>" at: (ago 10)}}
-        {topic: "n3.clip" meta: {type: "Markdown" text: "```diff\ndiff --git a/Cargo.lock b/Cargo.lock\n--- a/Cargo.lock\n+++ b/Cargo.lock\n@@ -1 +1 @@\n-version = \"0.3.1\"\n+version = \"0.3.2\"\n```" at: (ago 10)}}
-        {topic: "n3.clip" meta: {type: "Markdown" text: "```diff\ndiff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml\n--- a/.github/workflows/ci.yml\n+++ b/.github/workflows/ci.yml\n@@ -8,0 +9 @@\n+      - run: cargo audit\n```" at: (ago 10)}}
+        {topic: "n3.clip" meta: {type: "diff" text: "```diff\ndiff --git a/Cargo.lock b/Cargo.lock\n--- a/Cargo.lock\n+++ b/Cargo.lock\n@@ -1 +1 @@\n-version = \"0.3.1\"\n+version = \"0.3.2\"\n```" at: (ago 10)}}
+        {topic: "n3.clip" meta: {type: "diff" text: "```diff\ndiff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml\n--- a/.github/workflows/ci.yml\n+++ b/.github/workflows/ci.yml\n@@ -8,0 +9 @@\n+      - run: cargo audit\n```" at: (ago 10)}}
         {topic: "n3.stack" meta: {name: "yoke #6 deps: bump the lockfile" clips: [($b + 1) ($b + 2) ($b + 3) ($b + 4)] at: (ago 10)}}
       ] }}
-      {label: "a file's diff, marked viewed and collapsed each on its own: not viewed and open, as a file starts; viewed, which collapses it to one line; viewed, then opened again to look; collapsed without being viewed. A push that changes a file's diff starts it afresh" frames: {|b| [
-        {topic: "n3.clip" meta: {type: "Markdown" text: "```diff\ndiff --git a/src/tabs/strip.rs b/src/tabs/strip.rs\n--- a/src/tabs/strip.rs\n+++ b/src/tabs/strip.rs\n@@ -1,3 +1,4 @@\n use crate::store;\n+use crate::width;\n fn main() {\n }\n```" at: (ago 10)}}
-        {topic: "n3.clip" meta: {type: "Markdown" text: "```diff\ndiff --git a/src/tabs/wait.rs b/src/tabs/wait.rs\n--- a/src/tabs/wait.rs\n+++ b/src/tabs/wait.rs\n@@ -4,3 +4,3 @@\n fn wait() {\n-  now();\n+  next_frame();\n }\n```" at: (ago 10)}}
-        {topic: "n3.clip" meta: {type: "Markdown" text: "```diff\ndiff --git a/src/tabs/strip.rs b/src/tabs/strip.rs\n--- a/src/tabs/strip.rs\n+++ b/src/tabs/strip.rs\n@@ -1,3 +1,4 @@\n use crate::store;\n+use crate::width;\n fn main() {\n }\n```" at: (ago 10)}}
-        {topic: "n3.clip" meta: {type: "Markdown" text: "```diff\ndiff --git a/src/tabs/wait.rs b/src/tabs/wait.rs\n--- a/src/tabs/wait.rs\n+++ b/src/tabs/wait.rs\n@@ -4,3 +4,3 @@\n fn wait() {\n-  now();\n+  next_frame();\n }\n```" at: (ago 10)}}
+      {label: "a file's diff, with one row for its head, marked viewed and collapsed each on its own, the dots opening its actions: not viewed and open, as a file starts; viewed, which collapses it to one line; viewed, then opened again to look; collapsed without being viewed. A push that changes a file's diff starts it afresh" frames: {|b| [
+        {topic: "n3.clip" meta: {type: "diff" text: "```diff\ndiff --git a/src/tabs/strip.rs b/src/tabs/strip.rs\n--- a/src/tabs/strip.rs\n+++ b/src/tabs/strip.rs\n@@ -1,3 +1,4 @@\n use crate::store;\n+use crate::width;\n fn main() {\n }\n```" at: (ago 10)}}
+        {topic: "n3.clip" meta: {type: "diff" text: "```diff\ndiff --git a/src/tabs/wait.rs b/src/tabs/wait.rs\n--- a/src/tabs/wait.rs\n+++ b/src/tabs/wait.rs\n@@ -4,3 +4,3 @@\n fn wait() {\n-  now();\n+  next_frame();\n }\n```" at: (ago 10)}}
+        {topic: "n3.clip" meta: {type: "diff" text: "```diff\ndiff --git a/src/tabs/strip.rs b/src/tabs/strip.rs\n--- a/src/tabs/strip.rs\n+++ b/src/tabs/strip.rs\n@@ -1,3 +1,4 @@\n use crate::store;\n+use crate::width;\n fn main() {\n }\n```" at: (ago 10)}}
+        {topic: "n3.clip" meta: {type: "diff" text: "```diff\ndiff --git a/src/tabs/wait.rs b/src/tabs/wait.rs\n--- a/src/tabs/wait.rs\n+++ b/src/tabs/wait.rs\n@@ -4,3 +4,3 @@\n fn wait() {\n-  now();\n+  next_frame();\n }\n```" at: (ago 10)}}
         {topic: "n3.stack" meta: {name: "tabs #12 feat: wait for the width" clips: [($b + 1) ($b + 2) ($b + 3) ($b + 4)] at: (ago 10)}}
         {topic: "n3.viewed" meta: {clip: ($b + 2) viewed: true open: false}}
         {topic: "n3.viewed" meta: {clip: ($b + 3) viewed: true open: true}}
         {topic: "n3.viewed" meta: {clip: ($b + 4) open: false}}
       ] }}
-      {label: "whitespace changes shown, as a stack starts: its first file has the button that hides them" frames: {|b| indented $b }}
-      {label: "whitespace changes hidden: a line that only moved sideways is no change, each file's counts are of what is left, and a file with nothing left says so; a file the board has no texts for shows them still, and says that" frames: {|b| indented $b | append {topic: "n3.whitespace" meta: {stack: ($b + 5) hide: true}} }}
+      {label: "a stack drawn by ignore-whitespace, as Render all… sets each document that offers it: a line that only moved sideways is no change, each file's counts are of what is left, a file with nothing left says so, and the last two, whose texts the board hasn't, draw their whole diff" frames: {|b| indented $b | append (1..4 | each {|i| {topic: "n3.render" meta: {clip: ($b + $i) render: ignore-whitespace at: (ago 5)}} }) }}
       {label: "a status document in each state: the badge names the first state that holds" frames: {|b| [
         {topic: "n3.clip" meta: {type: "html" text: "**[xs PR #218](https://github.com/cablehead/xs/pull/218): docs: a wider search box**\n\n<p data-pr=\"xs #218\" data-state=\"checks-running\"><span class=\"badge st-neutral\">checks running</span> <span class=\"added\">+12</span> <span class=\"removed\">&minus;3</span></p>\n\n- Branch: `docs-work`, into `main`" at: (ago 10)}}
         {topic: "n3.clip" meta: {type: "html" text: "**[xs PR #219](https://github.com/cablehead/xs/pull/219): fix: the terminal keeps its size**\n\n<p data-pr=\"xs #219\" data-state=\"conflicts\"><span class=\"badge st-error\">conflicts</span> <span class=\"added\">+40</span> <span class=\"removed\">&minus;22</span></p>\n\n- Branch: `fix-work`, into `main`" at: (ago 10)}}
@@ -702,7 +701,7 @@ export def stories [slug: string]: nothing -> list {
         (req $"Annotated card #($b + 2)." 10 --re ($b + 1) --from ($b + 2) --diff "@@ -1,1 +1,1 @@\n-**Nushell's docs are static HTML built with VuePress 2 and served by GitHub Pages.** On every push to `main`, a workflow runs `vuepress build` and publishes the output.\n+**Nushell's docs are static HTML built with VuePress 2 and served by GitHub Pages.** Which workflow? Link it. On every push to `main`, a workflow runs `vuepress build` and publishes the output.")
       ] }}
       {label: "a stack's document annotated, a file's diff here: a thread about the document, which stands above your marks. The first mark on a line is yours, the second the file's" frames: {|b| [
-        {topic: "n3.clip" meta: {type: "Markdown" text: "```diff\ndiff --git a/src/peer.rs b/src/peer.rs\nindex 1f2a..9c4d 100644\n--- a/src/peer.rs\n+++ b/src/peer.rs\n@@ -1,3 +1,3 @@\n fn wait() {\n-    sleep(1);\n+    sleep(5);\n }\n```" at: (ago 30)}}
+        {topic: "n3.clip" meta: {type: "diff" text: "```diff\ndiff --git a/src/peer.rs b/src/peer.rs\nindex 1f2a..9c4d 100644\n--- a/src/peer.rs\n+++ b/src/peer.rs\n@@ -1,3 +1,3 @@\n fn wait() {\n-    sleep(1);\n+    sleep(5);\n }\n```" at: (ago 30)}}
         {topic: "n3.stack" meta: {name: "http-nu #12 Wait longer for a peer" clips: [($b + 1)] at: (ago 30)}}
         (req $"Annotated document #($b + 1), the diff of src/peer.rs." 5 --from ($b + 1) --diff "@@ -7,5 +7,6 @@\n  fn wait() {\n -    sleep(1);\n-+    sleep(5);\n++    sleep(BACKOFF);\n+Name the wait, rather than write a number.\n  }\n ```" | update meta { insert focus $"/($b + 2)/($b + 1)@1" | insert about true | insert on true })
       ] }}
@@ -1006,7 +1005,7 @@ export def stories [slug: string]: nothing -> list {
     "actions" => [
       {label: "a thread's actions, on the iPhone from Actions at its foot: Follow up, Move to, Add to, Take out of the stack it is in, Rename, Tag, Stash, Sleep, Clear, and Recent to undo a change" phone: {|b| $b + 1} sheet: true frames: {|b| acts-board $b }}
       {label: "a stack's: the same, but for Take out of, as a stack is in no other" phone: {|b| $"s($b + 7)" } sheet: true frames: {|b| acts-board $b }}
-      {label: "a card's own, from actions on the card: Annotate, Fork, Move it or Add it to any thread or stack, Bookmark, and Drop card, which takes it out of its thread. A thread's first card moves with its thread, by the thread's own Move to" phone: {|b| $b + 1} item: {|b| $b + 2} sheet: true frames: {|b| acts-board $b }}
+      {label: "a card's own, from actions on the card: Annotate, Copy, Fork, Move it or Add it to any thread or stack, Bookmark, and Drop card, which takes it out of its thread. A thread's first card moves with its thread, by the thread's own Move to" phone: {|b| $b + 1} item: {|b| $b + 2} sheet: true frames: {|b| acts-board $b }}
       {label: "a document's own: the same, with Edit for Annotate, and Drop document taking it out of its stack" phone: {|b| $"s($b + 7)" } item: {|b| $b + 5} sheet: true frames: {|b| acts-board $b }}
       {label: "Move to on a thread: the threads to move it to, newest first" phone: {|b| $b + 1} sheet: true pick: move frames: {|b| acts-board $b }}
       {label: "Tag on a thread: its own tags to take off, then the board's others, and a box that narrows them, or makes a new one" phone: {|b| $b + 1} sheet: true pick: tag frames: {|b| acts-board $b }}
@@ -1125,6 +1124,7 @@ export def stories [slug: string]: nothing -> list {
 const RENDERS = {
   markdown: {default: "the text drawn as Markdown, any HTML in it shown as text, as examples in a document must" source: "the text as written"}
   html: {default: "the text drawn as Markdown with its HTML drawn too, as a pull request's status draws its badges" source: "the text as written, HTML and all"}
+  diff: {default: "the diff coloured, under the file's own head" ignore-whitespace: "the same with a line that only moved sideways drawn as no change, its counts of what is left; offered where the board has both of the file's texts, and drawn whole where it hasn't" source: "the text as written"}
 }
 const TYPE_SAMPLE = "## A heading\n\n**A bold lead-in**, a [link](https://github.com/cablehead/n3), and <span class=\"badge st-ok\">a badge</span> written in HTML."
 
@@ -1133,7 +1133,7 @@ const TYPE_SAMPLE = "## A heading\n\n**A bold lead-in**, a [link](https://github
 # its type lacks.
 def type-stories []: nothing -> list {
   let clip = {|b, type, render| [
-    {topic: "n3.clip" meta: {type: $type text: $TYPE_SAMPLE at: (ago 10)}}
+    ...(if $type == diff { let i = indented $b; [$i.0 $i.5] } else { [{topic: "n3.clip" meta: {type: $type text: $TYPE_SAMPLE at: (ago 10)}}] })
     {topic: "n3.stack" meta: {name: $"($type), ($render)" clips: [($b + 1)] at: (ago 10)}}
   ] | append (if $render == "default" { [] } else { [{topic: "n3.render" meta: {clip: ($b + 1) render: $render at: (ago 5)}}] }) }
   types | transpose type renders | each {|t|
@@ -1155,17 +1155,15 @@ export const FILTERS = [
 # A stack of diffs with whitespace changes: a block wrapped in an if, a
 # file only indented, a file only added to, and one the board has no texts for.
 def indented [b: int]: nothing -> list {
-  let file = {|p, hunk| {topic: "n3.clip" meta: {type: "Markdown" text: $"```diff\ndiff --git a/($p) b/($p)\n--- a/($p)\n+++ b/($p)\n($hunk)\n```" at: (ago 10)}} }
+  let file = {|p, hunk| {topic: "n3.clip" meta: {type: "diff" text: $"```diff\ndiff --git a/($p) b/($p)\n--- a/($p)\n+++ b/($p)\n($hunk)\n```" at: (ago 10)}} }
   [
     (do $file "src/tabs/width.rs" "@@ -1,4 +1,6 @@\n fn width(tabs: &[Tab]) -> u32 {\n-    let gap = 4;\n-    tabs.iter().map(|t| t.width + gap).sum()\n+    if tabs.is_empty() { 0 } else {\n+        let gap = 8;\n+        tabs.iter().map(|t| t.width + gap).sum()\n+    }\n }")
     (do $file "src/tabs/wait.rs" "@@ -1,3 +1,3 @@\n fn wait() {\n-  now();\n+    now();\n }")
     (do $file "src/tabs/strip.rs" "@@ -1,2 +1,3 @@\n use crate::store;\n+use crate::width;\n fn main() {}")
     (do $file "Cargo.lock" "@@ -1 +1 @@\n-version = 3\n+version = 4")
     {topic: "n3.stack" meta: {name: "tabs #15 fix: a strip with no tabs has no width" clips: [($b + 1) ($b + 2) ($b + 3) ($b + 4)] at: (ago 10)}}
-    {topic: "n3.sides" meta: {clips: [
-      {clip: ($b + 1) path: "src/tabs/width.rs" old: "fn width(tabs: &[Tab]) -> u32 {\n    let gap = 4;\n    tabs.iter().map(|t| t.width + gap).sum()\n}\n" new: "fn width(tabs: &[Tab]) -> u32 {\n    if tabs.is_empty() { 0 } else {\n        let gap = 8;\n        tabs.iter().map(|t| t.width + gap).sum()\n    }\n}\n"}
-      {clip: ($b + 2) path: "src/tabs/wait.rs" old: "fn wait() {\n  now();\n}\n" new: "fn wait() {\n    now();\n}\n"}
-    ]}}
+    {topic: "n3.sides" meta: {clip: ($b + 1) path: "src/tabs/width.rs" old: "fn width(tabs: &[Tab]) -> u32 {\n    let gap = 4;\n    tabs.iter().map(|t| t.width + gap).sum()\n}\n" new: "fn width(tabs: &[Tab]) -> u32 {\n    if tabs.is_empty() { 0 } else {\n        let gap = 8;\n        tabs.iter().map(|t| t.width + gap).sum()\n    }\n}\n"}}
+    {topic: "n3.sides" meta: {clip: ($b + 2) path: "src/tabs/wait.rs" old: "fn wait() {\n  now();\n}\n" new: "fn wait() {\n    now();\n}\n"}}
   ]
 }
 
@@ -1174,7 +1172,7 @@ export def board [b: int, frames: list]: nothing -> record {
   $frames | reduce --fold (fold empty | update n $b) {|f, acc|
     let next = $acc | fold step ($f | insert hash null)
     # both texts of a made-up file, as the store's frame holds them
-    let next = if $f.topic != "n3.sides" { $next } else { $f.meta.clips | reduce --fold $next {|x, b| $b | update clips { update ($x.clip | into string) { update sides { merge {cas: $"design-($x.clip)-($x | to json -r | hash md5)" files: [($x | select path old new)]} } } } } }
+    let next = if $f.topic != "n3.sides" { $next } else { $next | update clips { update ($f.meta.clip | into string) { update sides { merge {cas: $"design-($f.meta | to json -r | hash md5)" file: ($f.meta | select path old new)} } } } }
     let k = if $f.topic == "n3.clip" { $next.n | into string } else if $f.topic == "n3.clip.update" { $f.meta.id | into string } else { null }
     if $k == null { $next } else { $next | update clips { update $k { let c = $in; let vs = $c.versions? | default [{}]; $c | upsert text $f.meta.text | upsert versions ($vs | update (($vs | length) - 1) { upsert text $f.meta.text }) } } }
   }

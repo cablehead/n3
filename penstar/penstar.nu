@@ -177,7 +177,7 @@ export def actions [b: record, n: string, q: record, recent?: closure]: nothing 
   let back = $"/($n)(if $p == '' { '' } else { $'?p=($p)' })"
   let c = $q.c? | default "" | into string | if $in != "" and (acts place $b $k $in) != null { $in } else { "" }
   let at = acts place $b $k (if $c == "" { null } else { $c })
-  let all = acts list $b $k (if $c == "" { null } else { $c }) | where pick not-in [box edit]
+  let all = acts list $b $k (if $c == "" { null } else { $c }) | where pick not-in [box own]
   let here = {|x| $"/($n)/actions?" + ({p: $p c: $c} | merge $x | transpose k v | where v != "" | each {|e| $"($e.k)=($e.v)" } | str join "&") }
   let then = {|r| if ($r.home? | default false) { "/" } else { $back } }
   let row = {|r| {label: $r.label act: $r.name of: $r.of body: ({to: $r.to?} | lean | to json -r) then: (do $then $r) href: (if $r.pick in [list words] { do $here {a: $r.name of: $r.of} } else { "" }) note: (if ($r.home? | default false) { "it leaves the list" } else { "" })} }

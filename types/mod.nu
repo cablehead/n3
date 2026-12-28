@@ -10,23 +10,33 @@
 #   {text: "**Hi**" type: html} | types draw source   # source, unless the document names one
 const LOCAL = if (path self ../local/types/mod.nu | path exists) { path self ../local/types/mod.nu } else { path self none.nu }
 use $LOCAL local-types
+use ../markdown.nu [diff-file]
 
 # Each type's renders, by name.
 export def main []: nothing -> record {
   {
     markdown: {default: (source markdown/default.nu) source: (source markdown/source.nu)}
     html: {default: (source html/default.nu) source: (source html/source.nu)}
+    diff: {default: (source markdown/default.nu) ignore-whitespace: (source diff/ignore-whitespace.nu) source: (source markdown/source.nu)}
   } | merge deep (local-types)
+}
+
+# A document's type. Markdown that is one file's diff is a diff, as engine pr
+# wrote each file before the type, and a type with no folder is Markdown, as
+# "" is.
+export def kind []: record -> string {
+  let c = $in
+  let t = $c.type? | default "" | str downcase
+  let t = if $t in (main | columns) { $t } else { "markdown" }
+  if $t == markdown and ($c.text | diff-file) != null { "diff" } else { $t }
 }
 
 # A document drawn: {text, type?, render?}. The render is the one the document
 # names, else the one `want` names, else its type's default. A render its
-# type lacks draws the default, and a type with no folder draws as Markdown,
-# as a document of type "" or "Markdown" does.
+# type lacks draws the default.
 export def draw [want: string = ""]: record -> string {
   let c = $in
-  let all = main
-  let t = $all | get -o ($c.type? | default "" | str downcase) | default $all.markdown
+  let t = main | get ($c | kind)
   let name = [($c.render? | default "") $want] | where $it != "" | get 0? | default "default"
   # A render that fails draws the default too, so one bad render never
   # stops the board drawing. Not `default $t.default`: default runs a

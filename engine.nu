@@ -1191,10 +1191,10 @@ def pr-files []: string -> list<record<path: string, added: int, removed: int, i
   } | compact
 }
 
-# Sends the board both texts of each file it has none for, so it can hide
-# whitespace changes (rows.nu). Only a file with lines both added and removed
-# can read differently with them hidden, so a new, deleted, binary or merely
-# renamed file sends none.
+# Sends the board both texts of each file it has none for, so it can
+# ignore whitespace changes (rows.nu). Only a file with lines both added and
+# removed can read differently without them, so a new, deleted, binary or
+# merely renamed file sends none.
 def pr-sides [s: record, repo: string, stack: int, files: list] {
   let order = pr-get $s /stacks.json | where id == $stack | get 0.clips
   let clips = pr-get $s $"/clips.json?only=($order | str join ',')"
@@ -1287,7 +1287,7 @@ def pr-make [s: record, v: record, short: string, number: int, entry: record, st
   # the status document draws its badges as HTML
   let st = (pr-clip $s {text: $status source: $src type: html})
   let desc = (pr-clip $s {text: $v.body source: $src type: Markdown})
-  let ids = $files | each {|f| {path: $f.path id: (pr-clip $s {text: $f.text source: $src})} }
+  let ids = $files | each {|f| {path: $f.path id: (pr-clip $s {text: $f.text source: $src type: diff})} }
   let stack = (pr-post $s /stacks {name: $"($short) #($number) ($v.title)" clips: ([$st $desc] ++ $ids.id) task: $src}).id | into int
   let ar = (pr-clip $s {text: (pr-areas $stack $ids $files $short) source: $src type: html})
   pr-post $s $"/stacks/($stack)" {clips: ([$st $desc $ar] ++ $ids.id)} | ignore
@@ -1299,7 +1299,7 @@ def pr-refresh [s: record, v: record, short: string, number: int, entry: record,
   let src = $entry.thread
   let stack = pr-get $s /stacks.json | where id == $entry.stack | get 0
   let order = $stack.clips
-  let have = if ($order | is-empty) { [] } else { pr-get $s $"/clips.json?only=($order | str join ',')" | select id text }
+  let have = if ($order | is-empty) { [] } else { pr-get $s $"/clips.json?only=($order | str join ',')" | select id text type }
   let text_of = {|id| $have | where id == $id | get 0?.text | default "" }
   let rewrite = {|id, text| if (do $text_of $id) != $text { pr-post $s $"/clips/($id)" {clip_text: $text source: $src quiet: true} | ignore } }
   do $rewrite $entry.status $status
@@ -1311,7 +1311,14 @@ def pr-refresh [s: record, v: record, short: string, number: int, entry: record,
   let by_path = $have | where {|c| (do $diffs $c.text) == 1 } | each {|c| {path: ($c.text | parse -r '^```diff\ndiff --git a/\S+ b/(?<p>\S+)' | get 0.p) id: $c.id} }
   let ids = $files | each {|f|
     let had = $by_path | where path == $f.path | get 0?.id
-    if $had == null { {path: $f.path id: (pr-clip $s {text: $f.text source: $src})} } else { do $rewrite $had $f.text; {path: $f.path id: $had} }
+    if $had == null {
+      {path: $f.path id: (pr-clip $s {text: $f.text source: $src type: diff})}
+    } else {
+      # a file's document made before the type becomes one, its marks kept
+      let was = $have | where id == $had | get 0
+      if $was.text != $f.text or $was.type != diff { pr-post $s $"/clips/($had)" {clip_text: $f.text type: diff source: $src quiet: true still: ($was.text == $f.text)} | ignore }
+      {path: $f.path id: $had}
+    }
   }
   # the documents that aren't a file's diff keep their order, and the files
   # follow in the diff's order; a document for the whole diff, made before there

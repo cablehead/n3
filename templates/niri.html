@@ -682,10 +682,7 @@
     const does = {
       act: (d, t) => acted(d.name, {...JSON.parse(d.body), ...('typed' in d ? {words: t} : {}), ...(d.sleep ? window.n3Sleep.body(d.sleep) : {})}),
       pick: (d) => pickAct({name: d.name, of: d.of, value: d.value}),
-      edit: () => window.n3Edit(pickedCard(), 'edit'),
-      annotate: () => window.n3Edit(pickedCard(), 'annotate'),
-      fork: () => pickedCard()?.querySelector('.fork-act')?.click(),
-      copy: () => pickedCard()?.querySelector('.copy-act')?.click(),
+      own: (d) => window.n3Own(pickedCard(), d.name),
       clear: () => { const c = colOf(here); if (c) clear(c); },
       followup: (d, t) => send(key(), (images) => json(`/followup/${d.to}`, {[`fu${d.to}`]: t, [`fu${d.to}_images`]: images})),
       ask: (d, t) => askNew([d.words, 'typed' in d ? t : ''].filter(Boolean).join(', '), !d.words),
@@ -928,6 +925,9 @@
       // selection.
       const k = e.target.closest('.card, .stack-head');
       if (k && colOf(here)?.contains(k) && !e.target.closest('a, button, input, textarea, select, [contenteditable]') && !getSelection().toString()) { cardPick = k.id; markCard(); }
+      // A card's own Actions button, as over a file's diff, picks its card
+      // and opens the menu on it.
+      if (e.target.closest('.acts-act')) { cardPick = k.id; markCard(); open(); }
     });
     box.addEventListener('focusin', (e) => { if (!pressing) pick(e); if (onEng) footEng(); });
     box.addEventListener('focusout', () => { if (onEng) setTimeout(footEng); });

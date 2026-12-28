@@ -11,6 +11,7 @@
 @container (max-width: 40rem) {
   .lone-thread .card, .lone-thread .card-head, .lone-thread .card-head:only-child { border-inline: 0; border-radius: 0; }
   .lone-thread .card { border-block: 0; }
+  .lone-thread .card > .card-head.file-line { border-bottom: var(--border-width-1) solid var(--neutral-4); }
   .lone-thread .card.response, .lone-thread .card.request.followup { margin: 0; }
   .lone-thread .text.md chess-moves figure.chess { display: flex; inline-size: auto; margin-inline-end: 0; container-type: inline-size; }
   .lone-thread .text.md chess-moves .board { font-size: calc((100cqi - var(--chess-label)) / 10); }

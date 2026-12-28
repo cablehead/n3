@@ -2,7 +2,7 @@
 // (n3 #5757). The rows are the list the server keeps for every device
 // (acts.nu), read from /acts.json; what is picked is posted to /acts/<name>.
 // A row whose pick is list opens the rows to pick from, words a box to type
-// in, box the page's own writing box, and edit the card's own editor. On
+// in, box the page's own writing box, and own the card's own button. On
 // /design, rows and picks draw a list without reading it.
 class N3Acts extends HTMLElement {
   connectedCallback() {
@@ -47,13 +47,13 @@ class N3Acts extends HTMLElement {
     this.replaceChildren(...els, end);
   }
   list(rows) {
-    this.draw(rows.map((r) => this.button(r.label, (b) => this.run(r, b))));
+    this.draw([...(this.item ? [this.head(`#${this.item}`)] : []), ...rows.map((r) => this.button(r.label, (b) => this.run(r, b)))]);
   }
   run(r, b) {
     if (r.pick === 'list') return this.open(r);
     if (r.pick === 'words') return this.words(r);
     if (r.pick === 'box') { this.closest('dialog')?.close(); const d = document.getElementById(`follow-${this.target}`); d?.showModal(); return d?.querySelector('textarea')?.focus(); }
-    if (r.pick === 'edit') { this.closest('dialog')?.close(); return window.n3Edit(document.getElementById(`c-${this.item}`), r.name); }
+    if (r.pick === 'own') { this.closest('dialog')?.close(); return window.n3Own(document.getElementById(`c-${this.item}`), r.name); }
     return this.send(r, {to: r.to}, b);
   }
   open(r) {

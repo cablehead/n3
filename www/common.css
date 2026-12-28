@@ -415,24 +415,22 @@ figure.diff pre code > .file { color: var(--neutral-1-dim); font-weight: 600; }
   figure.diff .row { grid-template-columns: 2ch 1fr; }
   figure.diff .row > .no { display: none; }
 }
-/* The line over a file's diff (cards.html): its path, its counts, its viewed
-   mark, and its buttons at the right. The line has the path and the
-   counts, so the diff under it leaves out its own. It stays at the top of
-   the view while any of its file is on screen (n3 #3036), so it spans the
-   card and has the card's colour, for the diff to pass under. --pinned is
-   the height of what the page itself keeps at the top. */
-.file-line { position: sticky; top: var(--pinned, 0px); z-index: 1; margin: calc(-1 * var(--size--1)) calc(-1 * var(--size-1)) 0; padding: var(--size--1) var(--size-1) 0; background: inherit; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--size--2) var(--size--1); }
-.whitespace-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--size--2) var(--size--1); margin-block-end: var(--size--1); }
-.file-line .file-path { font-family: var(--font-mono, ui-monospace, monospace); font-size: var(--font-size--1); overflow-wrap: anywhere; }
-.file-line .file-counts { white-space: nowrap; }
-:is(.file-line, .whitespace-line) .badge { margin: 0; }
-.badge.viewed { background: var(--ok-3); color: var(--ok-3-on); }
-.file-acts { display: flex; gap: var(--size--2); margin-inline-start: auto; }
-.file-acts > button { font: inherit; font-size: var(--font-size--1); padding: 0 var(--size--1); border: var(--border-width-1) solid var(--neutral-5); border-radius: var(--border-radius-2); background: var(--neutral-1); color: var(--neutral-1-on); cursor: pointer; }
-.file-acts > button:is(:hover, :focus-visible) { background: var(--neutral-3); color: var(--neutral-3-on); }
-.file-acts > button:disabled { opacity: 0.5; }
+/* The head of a file's diff (cards.html), one row: its path is cut from the
+   left, so the file's name shows. It has the path and the counts, so the
+   diff under it leaves out its own. It stays at the top of the view while
+   any of its file is on screen (n3 #3036). --pinned is the height of what
+   the page itself keeps at the top. */
+.file-line { position: sticky; top: var(--pinned, 0px); z-index: 1; flex-wrap: nowrap; align-items: center; gap: var(--size--1); border-bottom: var(--border-width-1) solid var(--neutral-4); }
+.file-line:has(+ .text[hidden]) { margin-block-end: calc(-1 * var(--size--1)); border-bottom: 0; }
+.file-line > :is(.who, .head-right)[hidden] { display: none; }
+.file-line > .act { flex: none; margin: calc(-1 * var(--size--1)); padding: var(--size--1); font-size: inherit; text-decoration: none; }
+.file-line > .file-path { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; font-family: var(--font-mono, ui-monospace, monospace); text-decoration: none; }
+.file-line > .file-path > bdi { direction: ltr; }
+.file-line > :is(.file-counts, label) { flex: none; white-space: nowrap; }
+.file-line > label { display: flex; align-items: center; gap: var(--size--2); margin-inline-start: auto; cursor: pointer; }
+.file-line input { margin: 0; }
+.file-line :disabled { opacity: 0.5; }
 .file-line + .text figure.diff :is(figcaption, .file) { display: none; }
-.file-line:has(+ .text:not([hidden])) { padding-block-end: var(--size--1); }
 /* A chess position (markdown.nu board-html): 64 squares in a frame, the ranks
    and files named along two sides, and the pieces as the chess glyphs, a
    white piece in its outline and a black one solid. The dark squares are a
