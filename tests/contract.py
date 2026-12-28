@@ -6301,7 +6301,7 @@ def folded_thread(port, words):
     http(port, f"/followup/{t}", {f"fu{t}": "Neither, what wattage does it take?"})
     respond(port, t, {"text": "**Up to 40 W**, on an E12 base.", "status": "done"})
     http(port, f"/followup/{t}", {f"fu{t}": "And an LED one, how many watts?"})
-    made = json.loads(http(port, f"/folds/{t}", {"text": "## Hall fixture bulbs\n\nThe fixture takes an E12 bulb, up to 40 W. Warm or cool was left zebrafold."}))
+    made = json.loads(http(port, f"/folds/{t}", {"text": f"## Hall fixture bulbs\n\nThe fixture takes an E12 bulb, up to 40 W. Warm or cool was left zebrafold{t}."}))
     respond(port, t, {"text": "**A 4 W LED candle bulb** gives the light of a 40 W one.", "status": "done"})
     return t, ask, made
 
@@ -6411,7 +6411,7 @@ def fold_draw(b, port):
     for pick in ("move", "add"):
         rows = json.loads(http(port, f"/acts.json?pick={pick}&target={other}"))
         assert not any(r.get("to") == f"s{stack}" for r in rows), f"{pick} offers the fold's stack: {rows}"
-    hits = json.loads(http(port, "/search?q=zebrafold"))
+    hits = json.loads(http(port, f"/search?q=zebrafold{t}"))
     assert [h["target"] for h in hits] == [t], f"a search for the fold's words doesn't find its thread alone: {hits}"
     ctx = b.new_context(user_agent=IPHONE_UA, viewport={"width": 393, "height": 852})
     ph = ctx.new_page(); ph.goto(f"http://127.0.0.1:{port}/{t}")
