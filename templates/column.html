@@ -31,9 +31,8 @@
     whole thread (n3 #2865). #}
 <p class="stack-head" id="sh-{{ t.request.id }}"><b>{{ t.title }}</b> <span>{% if t.request.shared %}{{ t.cards | length }} share{{ "" if (t.cards | length) == 1 else "s" }}{% else %}thread #{{ t.request.id }}, {{ t.n }} card{{ "" if t.n == 1 else "s" }}{% endif %}</span> {% for k in t.stack_links %}<span class="badge fork">in stack <a href="/{{ k.id }}">{{ k.name }}</a></span> {% endfor %}{% for g in t.tags %}<a class="badge tag" href="/?f={{ g }}{% if g != "cleared" %},-cleared{% endif %}" title="the threads and stacks tagged {{ g }}, stashed ones too">{{ g }}</a> {% endfor %}{% if t.hold %}<span class="badge">{{ t.hold }}</span>{% endif %}</p>
 <div class="thread-cards">
-{#- A folded thread draws its fold, then its latest turn (n3 #6731). #}
-{%- if t.fold %}{{ fold(t.fold) }}{% for c in t.shown %}{{ card(c) }}{% endfor %}
-{%- else %}{% for c in t.cards %}{{ card(c) }}{% endfor %}{% endif %}
+{#- A folded thread's cards start with its fold (n3 #6731). #}
+{%- if t.fold %}{{ fold(t.fold) }}{% endif %}{% for c in t.cards %}{{ card(c) }}{% endfor %}
 {%- if not t.request.shared %}{{ thread_acts(t) }}{% endif %}</div><div class="menu-slot" id="ms-{{ t.request.id }}" data-ignore-morph></div></section>
 {%- endif %}
 {%- endmacro %}

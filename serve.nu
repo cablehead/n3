@@ -379,7 +379,7 @@ def change-label [b: record, f: record]: nothing -> string {
     }
     "n3.stack.drop" => { let k = if ($b.clips | get -o ($m.clip | into string)) == null { "card" } else { "document" }; let x = thread-name $b (if ($b.stacks | get -o ($m.id | into string)) == null { $m.id | into string } else { $"s($m.id)" }); if ($m.undo? | default false) { $"Put ($k) #($m.clip) back in ($x)" } else { $"Dropped ($k) #($m.clip) from ($x)" } }
     "n3.clip.update" => {
-      let x = $b.stacks | values | where {|s| ($m.id | into int) in ($s.clips | each { into int }) } | get 0? | if $in == null { "" } else { $" in (thread-name $b $"s($in.id)")" }
+      let x = [...($b.stacks | values | insert key { $"s($in.id)" }) ...($b.cards | values | where re == "" | insert key { $in.id | into string })] | where {|s| ($m.id | into int) in ($s.clips? | default [] | each { into int }) } | get 0?.key | if $in == null { "" } else { $" in (thread-name $b $in)" }
       if $m.undid? == null { $"Edited document #($m.id)($x)" } else { $"Took back an edit of document #($m.id)($x)" }
     }
     _ => $f.topic
@@ -810,10 +810,10 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
       {id: (made $f)} | to json
     }
     # A thread's fold (n3 #6731). GET says where a fold of it would end now,
-    # and whether its fold is behind that: {turns, upto, folded, stack, due}.
-    # POST {text} folds every turn before the latest into the thread's own
-    # stack, made on its first fold, and rewrites its document quietly after
-    # that. A thread folds from its third turn, and the Shared stack never.
+    # and whether its fold is behind that: {turns, upto, folded, clip, due}.
+    # POST {text} folds every turn before the latest into a document in the
+    # thread's list, made on its first fold and rewritten quietly after that. A
+    # thread folds from its third turn, and the Shared stack never.
     ["GET" "/folds/:id"] => {
       let b = board
       let c = $b.cards | get -o $id
@@ -822,7 +822,7 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
       let rs = fold own $b $q
       let upto = if ($q.shared? | default false) { null } else { fold fold-upto $q $rs }
       let folded = $q.fold?.upto?
-      {task: $q.id turns: (fold turns $q $rs | length) upto: $upto folded: $folded stack: $q.fold?.stack? due: ($upto != null and $folded != $upto)} | to json -r | metadata set { merge {'http.response': {headers: {content-type: "application/json"}}} }
+      {task: $q.id turns: (fold turns $q $rs | length) upto: $upto folded: $folded clip: $q.fold?.clip? due: ($upto != null and $folded != $upto)} | to json -r | metadata set { merge {'http.response': {headers: {content-type: "application/json"}}} }
     }
     ["POST" "/folds/:id"] => {
       let m = try { $raw | from json } catch { null }
@@ -837,23 +837,13 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
       let upto = fold fold-upto $q $rs
       if $upto == null { return ($"A thread folds from its third turn, and #($q.id) has (fold turns $q $rs | length)" | metadata set { merge {'http.response': {status: 400}} }) }
       let at = now
-      let fk = $q.fold?.stack?
-      let have = if $fk == null { null } else { $b.stacks | get -o ($fk | into string) }
-      # The fold is written before its document, so the document's thread doesn't
-      # join the stack as a thread in it would (fold.nu, join-sources).
-      let stack = if $have != null { $have.id } else { made (.append n3.stack --meta {name: $"#($q.id), folded" clips: [] at: $at}) }
-      # A stack of that name made by hand is the one the name finds
-      # (fold.nu: one name, one stack), and isn't this thread's.
-      if $stack == null { return ($"A stack named \"#($q.id), folded\" is already on the board" | metadata set { merge {'http.response': {status: 409}} }) }
-      .append n3.fold --meta {task: $q.id stack: $stack upto: $upto at: $at} | ignore
-      let clip = $have.clips?.0?
-      if $clip == null {
-        $text | .append n3.clip --meta {type: Markdown stack: $stack source: $q.id at: $at} | ignore
-      } else if (.cas ((board).clips | get ($clip | into string) | get hash)) != $text {
-        $text | .append n3.clip.update --meta {id: ($clip | into int) source: $q.id at: $at} | ignore
+      let was = $q.fold?.clip?
+      let clip = if $was == null { made ($text | .append n3.clip --meta {type: Markdown source: $q.id at: $at}) } else { $was }
+      if $was != null and (.cas ($b.clips | get ($was | into string) | get hash)) != $text {
+        $text | .append n3.clip.update --meta {id: $was source: $q.id at: $at} | ignore
       }
-      let s = (board).stacks | get ($stack | into string)
-      {task: $q.id stack: $stack clip: ($s.clips.0? | default null) upto: $upto} | to json -r | metadata set { merge {'http.response': {headers: {content-type: "application/json"}}} }
+      .append n3.fold --meta {task: $q.id clip: $clip upto: $upto at: $at} | ignore
+      {task: $q.id clip: $clip upto: $upto} | to json -r | metadata set { merge {'http.response': {headers: {content-type: "application/json"}}} }
     }
     ["POST" "/tasks/:id"] => {
       let s = try { $raw | from json } catch { {} }
@@ -896,15 +886,15 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
       $text | .append n3.clip.update --meta ({id: ($id | into int) ua: (ua-of $req) at: (now)} | if $src != null { insert source $src } else { $in } | if $type != null { insert type $type } else { $in } | if ($b.still? | default false) { insert still true } else { insert wake true }) | ignore
       if not ($b.quiet? | default false) and $old != $text {
         let bd = board
-        let all = $bd.stacks | values | where {|s| ($id | into int) in $s.clips }
+        let ss = $bd.stacks | values | where {|s| ($id | into int) in $s.clips }
         let d = text-diff $old $text
         # An edit of a thread's fold is a follow-up in that thread, so the
         # conversation stays in one place (n3 #6731).
-        for s in ($all | where {|s| (fold fold-of $bd $s.id) != null }) {
-          .append n3.request --meta {text: $"Edited the fold, document #($id)." diff: $d re: (fold fold-of $bd $s.id | into int) images: [] ua: (ua-of $req) wake: true at: (now)} | ignore
+        let folds = $bd.cards | values | where {|q| $q.re == "" and $q.fold?.clip? == ($id | into int) }
+        for q in $folds {
+          .append n3.request --meta {text: $"Edited the fold, document #($id)." diff: $d re: $q.id images: [] ua: (ua-of $req) wake: true at: (now)} | ignore
         }
-        let ss = $all | where {|s| (fold fold-of $bd $s.id) == null }
-        if ($ss | is-not-empty) or ($all | is-empty) {
+        if ($ss | is-not-empty) or ($folds | is-empty) {
           let where = $ss | each {|s| $"\"($s.name)\"" } | str join ", " | if $in == "" { "" } else { $" in ($in)" }
           let tid = made (.append n3.request --meta {text: $"Edited document #($id)($where)." diff: $d page: (if ($ss | is-empty) { "" } else { $"/stacks/($ss.0.id)/" }) images: [] ua: (ua-of $req) wake: true at: (now)})
           for s in $ss { .append n3.task --meta {task: $tid stack: ($s.id | into string) out: false} | ignore }

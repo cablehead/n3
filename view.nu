@@ -84,10 +84,11 @@ def from-link [b: record, c: record]: nothing -> record {
   if ($c.diff? | default "") != "" { return {from_href: $"/($c.focus_doc? | default '' | if $in == '' { '' } else { $'($in)/' })($from)"} }
   let stack = if ($b.clips | get -o $from) == null { null } else { $b.stacks | get -o ($c.focus_doc? | default "" | into string) }
   if $stack != null { return {from_href: $"/($stack.id)/($from)" from_label: $"($stack.name), document #($from)" page: "" focus: ""} }
+  # Else it is a thread's: its card, or a document it lists.
   let src = $b.cards | get -o $from
-  if $src == null { return {} }
-  let root = if $src.re == "" { $from } else { $src.re }
-  {from_href: $"/($root)/($from)" from_label: $"#($root), card #($from)" page: "" focus: ""}
+  let root = if $src == null { $b.cards | values | where {|q| $q.id != $c.id and $c.from in ($q.clips? | default []) } | get 0?.id } else if $src.re == "" { $from } else { $src.re }
+  if $root == null { return {} }
+  {from_href: $"/($root)/($from)" from_label: $"#($root), (if $src == null { 'document' } else { 'card' }) #($from)" page: "" focus: ""}
 }
 
 export def threads [--all, --only: list<string>]: record -> list {
@@ -103,16 +104,17 @@ export def threads [--all, --only: list<string>]: record -> list {
     # front when you answer, as with a follow-up (n3 #1482).
     let answered = $t.responses | where {|c| ($c.choices? | default [] | is-not-empty) and ($c.answer? | default "") != "" } | get -o answered_at | compact | each {|a| ms-of $a }
     let ms = [(ms-of $latest.at)] | append $answered | math max
-    # The Shared stack shows its shares alone: its first card only names it
-    # (n3 #3307).
-    let all = views $b $t.cards $edit
-    let cards = if ($t.request.shared? | default false) { $all | skip 1 } else { $all }
+    let all = views $b $t.cards $edit --fold ($t.fold?.clip?)
+    # A folded thread draws its fold and what follows it (n3 #6731). The
+    # Shared stack shows its shares alone: its first card only names it (n3
+    # #3307).
+    let cut = if $t.fold == null { 0 } else { $all | take until {|c| $c.noun? == fold } | length }
+    let cards = if ($t.request.shared? | default false) { $all | skip 1 } else { $all | skip $cut }
     {
       request: $request responses: $t.responses cards: $cards
-      # how many cards it has, less those a fork copied
-      n: ($all | skip until {|c| $c.id == $id } | length)
-      fold: (fold-view $b $t $edit)
-      shown: (if $t.fold == null { [] } else { views $b $t.shown $edit })
+      # how many cards it has, less its fold and those a fork copied
+      n: ($all | skip until {|c| $c.id == $id } | where noun? != fold | length)
+      fold: (if $t.fold == null { null } else { fold-view $t ($all | first $cut) })
       lane: $t.lane asleep: $t.asleep asleep_ask: ($t.asleep and $t.ask_lane == needs) class: "" class_line: "" stacks: (fold stacks-of $b $t.request) stack: (fold stacks-of $b $t.request | str join " ")
       stack_links: (fold stacks-of $b $t.request | each {|k| let n = $k | str substring 1..; {id: $n name: ($b.stacks | get -o $n | get -o name | default $k)} })
       since_ms: $ms
@@ -122,27 +124,24 @@ export def threads [--all, --only: list<string>]: record -> list {
 
 # A thread's items as its column draws them: each card, an answered ask
 # with your answer after it, and a document added to the thread as a document, as a
-# stack draws it (n3 #7081).
-def views [b: record, cs: list, edit: any]: nothing -> list {
+# stack draws it (n3 #7081). fold is its fold's document, by id, which goes
+# nowhere but its thread.
+def views [b: record, cs: list, edit: any, --fold: any]: nothing -> list {
   $cs | each {|c|
+    if $c.id == $fold { return [(clip-card $c $edit | merge {noun: fold page: "" page_href: "" page_label: "" no_fork: true})] }
     if $c.kind? == null { return [(clip-card $c $edit)] }
     let v = card-view (if $c.from? == null or $c.re != "" { $c } else { $c | merge (from-link $b $c) }) $edit
     if ($c.choices | is-not-empty) and $c.answer != "" { [$v (answer-view $c)] } else { [$v] }
   } | flatten
 }
 
-# A folded thread's fold (n3 #6731), as its column draws it above the
-# latest turn: its stack's documents, each edited in place, and the cards it
-# folded, every one as it was sent, which its head shows in their place. A
-# thread not folded has none.
-def fold-view [b: record, t: record, edit: any]: nothing -> any {
-  if $t.fold == null { return null }
-  let s = $b.stacks | get -o ($t.fold.stack | into string)
-  let upto = $t.fold.upto
-  let clips = if $s == null { [] } else { $s.clips | each {|i| $b | fold item $i } | compact | where {|c| $c.kind? == null } | each {|c| clip-card $c $edit | merge {noun: fold page: "" page_href: "" page_label: "" no_fork: true} } }
-  let cs = $t.cards | first (($t.cards | length) - ($t.shown | length))
-  let turns = fold turns $t.request $t.responses | where at <= $upto | length
-  {task: ($t.request.id | into string) stack: $t.fold.stack name: ($s.name? | default "") turns: $turns cards: ($cs | skip until {|c| $c.id == $t.request.id } | length) clips: $clips history: (views $b $cs $edit)}
+# The line over a folded thread's fold (n3 #6731): how many turns and cards of
+# its own it folded, and those cards, every one as it was sent (history), which
+# its button shows in the fold's place.
+def fold-view [t: record, history: list]: nothing -> record {
+  let turns = fold turns $t.request $t.responses | where at <= $t.fold.upto | length
+  let cards = $t.cards | skip until {|c| $c.id == $t.request.id } | take until {|c| $c.id == $t.fold.clip } | length
+  {task: ($t.request.id | into string) turns: $turns cards: $cards history: $history}
 }
 
 # annotate is where the document's marked-up copy goes: its thread, or a new one

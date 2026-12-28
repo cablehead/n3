@@ -6327,7 +6327,7 @@ def folded_thread(port, words):
 
 def fold_route(b, port):
     # a thread folds from its third turn, the engine's answer carrying the
-    # fold, into a stack of the thread's own (n3 #6731)
+    # fold, a document in the thread's own list (n3 #6731, #3073)
     t = request(port, f"fold route {time.time()}")
     due = lambda: json.loads(http(port, f"/folds/{t}"))
     refused = lambda: post_status(port, f"/folds/{t}", {"text": "## Too soon"})[0]
@@ -6352,15 +6352,15 @@ def fold_route(b, port):
     assert r.returncode == 0, f"engine answer refused a card with its fold: {(r.stdout + r.stderr)[-600:]}"
     d = due()
     assert d["folded"] == d["upto"] and not d["due"], f"the fold didn't bring the thread up to date: {d}"
-    s = next(x for x in json.loads(http(port, "/stacks.json")) if x["id"] == d["stack"])
-    assert s["name"] == f"#{t}, folded" and len(s["clips"]) == 1, f"the fold isn't one document in a stack of the thread's own: {s}"
-    clip = s["clips"][0]
+    clip = d["clip"]; listed = lambda: next(c for c in cards(port) if str(c["id"]) == t)["clips"]
+    assert listed()[listed().index(int(one)) + 1] == clip, f"the fold #{clip} isn't in the thread's list after the last card it folds, #{one}: {listed()}"
+    assert not any(clip in s["clips"] for s in json.loads(http(port, "/stacks.json"))), "the fold is in a stack as well as in its thread"
     assert any(c["text"].startswith("**Up to 40 W.**") and str(c.get("re")) == t for c in cards(port)), "the card that carried the fold wasn't posted"
-    # the next fold rewrites the same document, in the same stack
+    # the next fold rewrites the same document, and moves it down the list
     http(port, f"/followup/{t}", {f"fu{t}": "And an LED one?"})
     assert due()["due"], "the fourth turn didn't make the fold due again"
     m = json.loads(http(port, f"/folds/{t}", {"text": "## Hall fixture bulbs\n\nWarm light, an E12 bulb up to 40 W."}))
-    assert m["stack"] == d["stack"] and m["clip"] == clip, f"a later fold made another stack or clip: {m}, not {d['stack']} and {clip}"
+    assert m["clip"] == clip and listed().count(clip) == 1 and listed()[listed().index(m["upto"]) + 1] == clip, f"a later fold isn't #{clip} after #{m['upto']} in the thread's list: {m}, {listed()}"
     v = json.loads(http(port, f"/clips.json?only={clip}"))[0]
     assert len(v.get("versions", [])) == 2 and "an E12 bulb up to 40 W" in v.get("text", ""), f"the later fold isn't a new version of the document: {v}"
     # a fork's wordless first card starts a turn when the engine answers it,
@@ -6373,6 +6373,15 @@ def fold_route(b, port):
         http(port, f"/followup/{f}", {f"fu{f}": "And then?"})
         n = json.loads(http(port, f"/folds/{f}"))["turns"]
         assert n == (2 if answered else 1), f"a fork {'the engine answered' if answered else 'you wrote in first'} has {n} turns after one follow-up"
+    # frames from when a fold had a stack of its own fold to the same list,
+    # with no stack left
+    old = """use fold.nu; [
+      {topic: n3.request meta: {text: a}} {topic: n3.respond meta: {task: '1' text: b status: done}} {topic: n3.request meta: {text: c re: 1}} {topic: n3.respond meta: {task: '1' text: d status: done}} {topic: n3.request meta: {text: e re: 1}}
+      {topic: n3.stack meta: {name: '#1, folded' clips: []}} {topic: n3.fold meta: {task: 1 stack: 6 upto: 4}} {topic: n3.clip hash: h meta: {type: Markdown stack: 6 source: 1}}
+      {topic: n3.respond meta: {task: '1' text: f status: done}} {topic: n3.request meta: {text: g re: 1}} {topic: n3.fold meta: {task: 1 stack: 6 upto: 8}}
+    ] | reduce --fold (fold empty) {|f, b| $b | fold step $f } | {clips: ($in.cards | get '1' | get clips) stacks: ($in.stacks | columns)} | to json -r"""
+    r = subprocess.run(["nu", "-c", old], cwd=N3, capture_output=True, text=True, timeout=60)
+    assert r.stdout.strip() == '{"clips":[1,2,3,4,5,8,7,9],"stacks":[]}', f"an older fold's frames fold to {r.stdout.strip()} {r.stderr[-400:]}"
     # the Shared stack never folds, so a card there is never refused for want
     # of one (n3 #3778)
     b0 = "n3foldshare"
@@ -6395,7 +6404,7 @@ def fold_route(b, port):
 def fold_draw(b, port):
     # a folded thread's column draws what it folded, the fold, then its
     # latest turn; the fold's button shows the folded cards in its place
-    # and back, through a redraw; the fold's stack has no column, is in
+    # and back, through a redraw; the fold is in
     # no list to move or add to, and a search for its words finds the
     # thread; the iPhone draws the same (n3 #6731)
     t, ask, made = folded_thread(port, f"fold draw {time.time()}")
@@ -6424,12 +6433,6 @@ def fold_draw(b, port):
     pg.click(f"#nc-{t} n3-fold button")
     until(lambda: seen()["fold"], "the button didn't bring the fold back")
     pg.close()
-    stack = str(made["stack"])
-    assert not on_board(port, f"s{stack}"), "the fold's stack has a column of its own"
-    other = request(port, f"a thread to move {time.time()}")
-    for pick in ("move", "add"):
-        rows = json.loads(http(port, f"/acts.json?pick={pick}&target={other}"))
-        assert not any(r.get("to") == f"s{stack}" for r in rows), f"{pick} offers the fold's stack: {rows}"
     hits = json.loads(http(port, f"/search?q=zebrafold{t}"))
     assert [h["target"] for h in hits] == [t], f"a search for the fold's words doesn't find its thread alone: {hits}"
     ctx = b.new_context(user_agent=IPHONE_UA, viewport={"width": 393, "height": 852})

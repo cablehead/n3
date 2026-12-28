@@ -119,18 +119,17 @@ def gist [text: string]: nothing -> record {
 }
 
 # A folded thread's first page is its fold (n3 #6731), as a stack's is
-# its overview: what it folded, and its stack's documents. Its cards start on
+# its overview: what it folded, and the fold's document. Its cards start on
 # the next page, from the latest turn. all shows every card instead, as they
 # were sent.
 def fold-page [b: record, q: record]: nothing -> any {
-  let f = $q.fold? | default null
-  if $f == null { return null }
-  let s = $b.stacks | get -o ($f.stack | into string)
+  let f = $q.fold?
+  if $f.clip? == null { return null }
   let rs = fold own $b $q
   let turns = fold turns $q $rs | where at <= $f.upto | length
   let cards = ($rs | where id <= $f.upto | length) + 1
-  let html = $s.clips? | default [] | each {|i| $b | fold item $i } | compact | each {|c| $c | upsert text (clip-text $c) | types draw } | str join ""
-  {upto: $f.upto turns: $turns cards: $cards html: $html}
+  let html = $b.clips | get ($f.clip | into string) | upsert text (clip-text $in) | types draw
+  {turns: $turns cards: $cards html: $html}
 }
 
 # tests/draw.nu draws each page with this (n3 #3064).
@@ -149,7 +148,8 @@ export def shows [b: record, n: any, --all]: nothing -> record {
     let first = $b.cards | get -o $t
     let name = $b.titles? | default {} | get -o $t | default ($first.text | lines | get 0? | default "" | str substring 0..<80)
     let fold = if $all { null } else { fold-page $b $first }
-    let shown = if $fold == null { thread-cards $b $t } else { thread-cards $b $t | where id > $fold.upto }
+    let cs = thread-cards $b $t
+    let shown = if $fold == null { $cs | where id != $first.fold?.clip? } else { $cs | skip until {|c| $c.id == $first.fold.clip } | skip 1 }
     {read: {kind: thread id: $t name: $name} sections: $shown fold: $fold}
   } else {
     # A cleared or stashed thread or stack is left out (n3 #4662).
@@ -277,9 +277,9 @@ def touches [b: record, at: string]: nothing -> closure {
       "n3.title" => { ($m.task? | default "" | into string) == $t }
       # a change to the thread's list (n3 #7081)
       "n3.stack.update" | "n3.stack.drop" => { ($m.id? | default "" | into string) == $t }
-      # its fold, and an edit of the fold's document (n3 #6731)
+      # its fold, and an edit of a document it lists (n3 #6731)
       "n3.fold" => { ($m.task? | default "" | into string) == $t }
-      "n3.clip" | "n3.clip.update" => { let fs = $b.cards | get -o $t | get -o fold.stack; $fs != null and (($m.stack? | default "" | into string) == ($fs | into string) or ($m.id? | default 0 | into int) in ($b.stacks | get -o ($fs | into string) | get -o clips | default [])) }
+      "n3.clip.update" => { do $mine $m.id? }
       _ => false
     } }
   }

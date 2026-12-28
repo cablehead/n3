@@ -81,13 +81,12 @@
 </div>
 {%- endmacro -%}
 {#- A folded thread's fold (n3 #6731): a thread of three turns or more
-    holds every turn before its latest in a stack of its own, drawn here
-    above the latest turn's cards. Its head says how much it folded, and its
+    holds every turn before its latest in a document in its list, drawn
+    above the latest turn's cards. This line says how much it folded, and its
     button swaps the fold for the cards it folded, each as it was sent, and
     back (n3-fold, cards.js). The fold's document is edited in place, and the
     edit goes to the engine as a follow-up in the thread. -#}
 {%- macro fold(f) %}
 <n3-fold class="fold-head" data-thread="{{ f.task }}"><span>Turns 1 to {{ f.turns }}, folded from {{ f.cards }} cards.</span> <button type="button" class="act"><span class="fold-shut">show the {{ f.cards }} cards</span><span class="fold-open">show the fold</span></button></n3-fold>
 <div class="fold-history" data-thread="{{ f.task }}">{% for c in f.history %}{{ card(c) }}{% endfor %}</div>
-{%- for c in f.clips %}{{ card(c) }}{% endfor %}
 {%- endmacro -%}

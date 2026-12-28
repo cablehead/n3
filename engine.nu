@@ -770,7 +770,7 @@ export def thread [
   # A folded thread names its fold, which its column draws above the latest
   # turn (n3 #6731).
   let due = try { http get --insecure $"($s.url)/folds/($root)" } catch { {folded: null due: false} }
-  if $due.folded != null { $out ++= [$"\(folded up to card #($due.folded) into stack #($due.stack); its column shows the cards after it\)"] }
+  if $due.folded != null { $out ++= [$"\(folded up to card #($due.folded) into document #($due.clip); its column shows the cards after it\)"] }
   if $due.due { $out ++= [$"\(turn ($due.turns): fold turns 1 to ($due.turns - 1) as part of the answer, with fold: in engine answer\)"] }
   for c in $thread {
     $out ++= [$"\n[(if $c.kind == request { 'PERSON' } else { 'ENGINE' }) #($c.id)](if ($c.status? | default '') != '' { $' ($c.status)' } else { '' })"]
@@ -1026,7 +1026,7 @@ export def answer [task: string]: record -> any {
   let hint = if ($text | str starts-with "table") or ($text | str starts-with "list") { ["text came in as a table: read the file with open --raw"] } else { [] }
   let due = try { http get --insecure $"($s.url)/folds/($task)" } catch { {task: $task turns: 0 upto: null folded: null due: false} }
   let folding = if $fold == null {
-    if $due.due and $card.status? != "settled" { [$"#($due.task) is on turn ($due.turns): fold turns 1 to ($due.turns - 1) into its stack first, as fold: \(open --raw fold.md\) beside text"] } else { [] }
+    if $due.due and $card.status? != "settled" { [$"#($due.task) is on turn ($due.turns): fold turns 1 to ($due.turns - 1) first, as fold: \(open --raw fold.md\) beside text"] } else { [] }
   } else if ($fold | describe) != "string" {
     ["fold came in as a table: read the file with open --raw"]
   } else if $due.upto == null {

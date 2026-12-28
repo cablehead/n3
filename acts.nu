@@ -38,17 +38,14 @@ export def place [b: record, target: string, item: any = null]: nothing -> any {
   let t = $b | fold tasks | where {|t| ($t.request.id | into string) == $target } | get 0?
   if $t == null { return null }
   let ids = $t.cards | get id | each { into string }
-  # A folded thread's fold document is an item of the thread too (n3 #6731).
-  let fs = $t.fold?.stack?
-  let folded = if $fs == null { [] } else { $b.stacks | get -o ($fs | into string) | get -o clips | default [] | each { into string } }
-  if $i != null and $i not-in $ids and $i not-in $folded { return null }
+  if $i != null and $i not-in $ids { return null }
   # A card is annotated while the engine isn't working on its thread, as
   # view.nu draws its annotate; a fork's empty first card never is.
   let c = if $i == null { null } else { $b.cards | get -o $i }
   let marks = ($t.lane in [finished snoozed] or $t.ask_lane? == needs) and not ($c != null and $c.text == "" and $c.from? != null)
   {kind: thread key: $target id: $target name: (columns thread-entry $b $t | get name) tags: (columns own-tags $b $target) lane: $t.lane asleep: $t.asleep marks: $marks
    stacks: (fold stacks-of $b $t.request | each { str substring 1.. }) clips: ($ids | into int)
-   item: (if $i == null { null } else { {id: $i kind: (if $i in $folded { "fold" } else if $i == $target { "first" } else { "card" })} })}
+   item: (if $i == null { null } else { {id: $i kind: (if $i == ($t.fold?.clip? | default "" | into string) { "fold" } else if $i == $target { "first" } else { "card" })} })}
 }
 
 # The rows for a target, and for the item picked in it: the item's first,
@@ -116,14 +113,14 @@ export def picks [b: record, name: string, target: string, item: any = null, --r
     "add" if $k != null => { targets $b $p $k | each {|s| {label: $"Add to ($s.name)" to: $s.to} } }
     "move" => {
       if $is_stack {
-        $b.stacks | values | where {|s| ($s.id | into string) != $p.id and $s.of? == null and (fold fold-of $b $s.id) == null } | sort-by at --reverse | each {|s| {label: $"Move to ($s.name)" to: $"s($s.id)"} }
+        $b.stacks | values | where {|s| ($s.id | into string) != $p.id and $s.of? == null } | sort-by at --reverse | each {|s| {label: $"Move to ($s.name)" to: $"s($s.id)"} }
       } else {
         columns by-change $b | where kind == thread and key != $p.key | each {|s| {label: $"Move to #($s.id): ($s.name | cut)" to: $s.id} }
       }
     }
     "add" => {
       let inn = if $is_stack { [$p.id] } else { $p.stacks }
-      $b.stacks | values | where {|s| ($s.id | into string) not-in $inn and $s.of? == null and (fold fold-of $b $s.id) == null } | sort-by at --reverse | each {|s| {label: $"Add to ($s.name)" to: $"s($s.id)"} }
+      $b.stacks | values | where {|s| ($s.id | into string) not-in $inn and $s.of? == null } | sort-by at --reverse | each {|s| {label: $"Add to ($s.name)" to: $"s($s.id)"} }
     }
     "tag" => {
       let own = $p.tags | where $it not-in [stashed cleared]
@@ -159,10 +156,10 @@ def render-names [c: record]: nothing -> list {
 }
 
 # The stacks an item can go to: every stack and thread but those that
-# list it already, newest first. A thread's fold stack is its thread's.
+# list it already, newest first.
 def targets [b: record, p: record, k: record]: nothing -> list {
   let i = $k.id | into int
-  let stacks = $b.stacks | values | where {|s| $i not-in ($s.clips | each { into int }) and $s.of? == null and (fold fold-of $b $s.id) == null } | each {|s| {name: $s.name to: $"s($s.id)" ms: (columns ms-at $s.at)} }
+  let stacks = $b.stacks | values | where {|s| $i not-in ($s.clips | each { into int }) and $s.of? == null } | each {|s| {name: $s.name to: $"s($s.id)" ms: (columns ms-at $s.at)} }
   let threads = columns by-change $b | where kind == thread | where {|t| $i not-in ($b.cards | get $t.key | get -o clips | default [] | each { into int }) } | each {|t| {name: $"#($t.id): ($t.name | cut)" to: $t.key ms: $t.ms} }
   $stacks | append $threads | sort-by ms --reverse | reject ms
 }
