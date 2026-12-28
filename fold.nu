@@ -60,7 +60,7 @@
 #   n3.stack.update {id, name?, clips?, at}  clips: the stack's list, a
 #                   stack's or a thread's (n3 #7081), for an add, a move
 #                   or a new order; a document leaves only by a drop
-#   n3.stack.drop   {id, clip, undo?, at}  Drop document: that one
+#   n3.stack.drop   {id, clip, undo?, at}  Drop: that one
 #                                       document or card out of the stack or
 #                                       thread id, kept as
 #                                       dropped (n3 #3770, #7081); undo: true
@@ -69,8 +69,8 @@
 # Every stack is an ordered list of ids, and so is a thread (n3 #7081). A
 # stack keeps its list in clips, and a thread's first card keeps the
 # thread's in clips too: the fold adds each card to it as the card arrives,
-# and Add to and Drop document change it as they change a stack's. A card's re still names its
-# thread's first card.
+# and Add to and Drop change it as they change a stack's. A card's re still
+# names its thread's first card.
 #   undid, on any change: the frame it undoes, written by Recent… (n3 #2873)
 #   n3.brand        {hue, chroma, css} the colours picked with the page's
 #                   brand control, or {reset: true} for stellar's own

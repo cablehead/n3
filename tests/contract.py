@@ -3355,7 +3355,7 @@ def drop_clip(b, port):
 
 def stack_ids(b, port):
     # Every stack is a list of ids (n3 #7081): a thread keeps one as a
-    # stack does, so Drop document, Add to and Move to run one path for both.
+    # stack does, so dropping, Add to and Move to run one path for both.
     def pick_row(pg, starts):
         until(lambda: pg.evaluate("(s) => { const r = [...document.querySelectorAll('#niri-menu .choice')].find((e) => e.textContent.trim().startsWith(s)); if (r) r.click(); return !!r; }", starts), f"no row starting {starts!r}")
     listed = lambda t: next(c for c in cards(port) if str(c["id"]) == str(t)).get("clips") or []
@@ -3363,18 +3363,18 @@ def stack_ids(b, port):
     r1 = respond(port, t, {"text": "The card to drop."})
     r2 = respond(port, t, {"text": "The card that stays.", "status": "done"})
     assert listed(t) == [int(r1), int(r2)], f"the thread doesn't list its cards in the order sent: {listed(t)}"
-    # Drop document takes a card out of its thread, as a document out of a stack
+    # Drop card takes a card out of its thread, as a document out of a stack
     pg = page(b, port, t)
     pg.click(f"#c-{r1} .card-head .who"); pg.wait_for_timeout(300)
     with pg.expect_request(lambda r: r.method == "POST" and "/acts/" in r.url) as sent:
-        menu_click(pg, "Drop document")
-    assert sent.value.url.endswith("/acts/drop") and json.loads(sent.value.post_data) == {"target": t, "item": r1}, f"Drop document wrote {sent.value.url} {sent.value.post_data}"
-    until(lambda: pg.evaluate(f"!document.querySelector('#nc-{t} #c-{r1}')"), "Drop document didn't take the card out of its thread")
-    assert pg.evaluate(f"!!document.querySelector('#nc-{t} #c-{r2}')"), "Drop document took the other card too"
+        menu_click(pg, "Drop card")
+    assert sent.value.url.endswith("/acts/drop") and json.loads(sent.value.post_data) == {"target": t, "item": r1}, f"Drop card wrote {sent.value.url} {sent.value.post_data}"
+    until(lambda: pg.evaluate(f"!document.querySelector('#nc-{t} #c-{r1}')"), "Drop card didn't take the card out of its thread")
+    assert pg.evaluate(f"!!document.querySelector('#nc-{t} #c-{r2}')"), "Drop card took the other card too"
     assert listed(t) == [int(r2)], f"the thread's list still holds the dropped card: {listed(t)}"
     # Recent puts it back where it was
     row = json.loads(http(port, f"/acts.json?target={t}&pick=recent"))[0]
-    assert row["label"] == f"Dropped document #{r1} from #{t} \u201c" + row["label"].split("\u201c", 1)[1], f"Recent's newest change isn't the drop: {row['label']!r}"
+    assert row["label"] == f"Dropped card #{r1} from #{t} \u201c" + row["label"].split("\u201c", 1)[1], f"Recent's newest change isn't the drop: {row['label']!r}"
     http(port, "/acts/recent", {"target": t, "to": row["to"]})
     until(lambda: listed(t) == [int(r1), int(r2)], f"Recent didn't put the card back in its place: {listed(t)}")
     until(lambda: pg.evaluate(f"!!document.querySelector('#nc-{t} #c-{r1}')"), "the card put back isn't drawn in its thread")
@@ -3386,9 +3386,9 @@ def stack_ids(b, port):
     urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{port}/share", data=body, method="POST", headers={"Content-Type": f"multipart/form-data; boundary={boundary}"}), timeout=30).read()
     share = until(lambda: next((c for c in cards(port) if c["text"] == words), None), "the share wasn't stored")
     shared = str(share["re"])
-    assert "drop" in [a["name"] for a in acts_of(port, shared, share["id"])], "a share has no Drop document"
+    assert "drop" in [a["name"] for a in acts_of(port, shared, share["id"])], "a share has no Drop card"
     http(port, "/acts/drop", {"target": shared, "item": str(share["id"])})
-    until(lambda: share["id"] not in listed(shared), "Drop document didn't take the share out of Shared")
+    until(lambda: share["id"] not in listed(shared), "Drop card didn't take the share out of Shared")
     # Add to, with a stack's document picked, offers threads too, and the
     # thread draws the document after its cards
     s = stack(port, f"A stack its document leaves {time.time()}", clips=2)
@@ -3435,7 +3435,7 @@ def acts_same(b, port):
     assert f"Take out of {name}" in th and not any(a.startswith("Take out of") for a in dc), f"Take out of is a thread's in a stack, and a stack's in none: {th} {dc}"
     plain = lambda l, kind: [a.replace(kind, "KIND") for a in l if not a.startswith("Take out of") and a != "Sleep…"]
     assert plain(th, "thread") == plain(dc, "stack"), f"a thread and a stack don't have the same actions: {th} {dc}"
-    assert own(acts_of(port, t, r)) == ["Annotate", "Fork", "Move to…", "Add to…", "Bookmark", "Drop document"], f"a card's own actions: {own(acts_of(port, t, r))}"
+    assert own(acts_of(port, t, r)) == ["Annotate", "Fork", "Move to…", "Add to…", "Bookmark", "Drop card"], f"a card's own actions: {own(acts_of(port, t, r))}"
     assert own(acts_of(port, t, t)) == ["Annotate", "Fork", "Bookmark"], f"a thread's first card moves with its thread: {own(acts_of(port, t, t))}"
     assert own(acts_of(port, f"s{s}", x)) == ["Edit", "Annotate", "Fork", "Move to…", "Add to…", "Bookmark", "Render…", "Drop document"], f"a document's own actions: {own(acts_of(port, f's{s}', x))}"
     w = request(port, "a thread the engine is working on")
@@ -3576,7 +3576,7 @@ def acts_iphone(b, port):
     pg.goto(f"http://127.0.0.1:{port}/{t}")
     sheet(f"#c-{r} .acts-act")
     # the sheet fills after it opens, so its rows are waited for whole
-    until(lambda: rows() == ["Annotate", "Fork", "Move to…", "Add to…", "Bookmark", "Drop document", "Cancel"], f"a card's sheet: {rows()}")
+    until(lambda: rows() == ["Annotate", "Fork", "Move to…", "Add to…", "Bookmark", "Drop card", "Cancel"], f"a card's sheet: {rows()}")
     tap("Fork")
     f = until(lambda: next((str(c["id"]) for c in cards(port) if str(c.get("from") or "") == r), None), "Fork on the iPhone made no thread")
     at(pg, f"/{f}", "Fork didn't open the new thread")

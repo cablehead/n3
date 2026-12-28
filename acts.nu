@@ -9,8 +9,9 @@
 # picked, else stack; pick is "" to run at once, list to pick a row of
 # `picks`, words to type (say names what typed words do, value fills the
 # box), box for the device's own writing box, and edit for the card's own
-# editor, which edits the document or annotates it, as the row is named. home says the target leaves the list once it's done. Each label is
-# written after `label:`, as a string, a $"…" template or an if of them, and
+# editor, which edits the document or annotates it, as the row is named.
+# home says the target leaves the list once it's done. Each label is written
+# after `label:`, as a string, a $"…" template or an if of them, and
 # each say after `say:`, which is how tests/inventory.py reads the rows.
 use fold.nu
 use columns.nu
@@ -75,7 +76,7 @@ export def list [b: record, target: string, item: any = null]: nothing -> list {
       (if ($b.clips | get -o $k.id) != null { {name: render label: "Render…" of: item pick: list} })
       # Every stack is a list of ids, so a thread's card drops as a
       # stack's document does (n3 #7081). Its first card goes with the thread.
-      (if $k.kind not-in [first fold] { {name: drop label: "Drop document" of: item pick: ""} })
+      (if $k.kind not-in [first fold] { {name: drop label: (if ($b.clips | get -o $k.id) == null { "Drop card" } else { "Drop document" }) of: item pick: ""} })
     ] | compact
   }
   let cleared = "cleared" in $p.tags

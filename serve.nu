@@ -377,7 +377,7 @@ def change-label [b: record, f: record]: nothing -> string {
         _ => (if $on { $"Tagged ($x) ($m.tag)" } else { $"Took the tag ($m.tag) off ($x)" })
       }
     }
-    "n3.stack.drop" => { let x = thread-name $b (if ($b.stacks | get -o ($m.id | into string)) == null { $m.id | into string } else { $"s($m.id)" }); if ($m.undo? | default false) { $"Put document #($m.clip) back in ($x)" } else { $"Dropped document #($m.clip) from ($x)" } }
+    "n3.stack.drop" => { let k = if ($b.clips | get -o ($m.clip | into string)) == null { "card" } else { "document" }; let x = thread-name $b (if ($b.stacks | get -o ($m.id | into string)) == null { $m.id | into string } else { $"s($m.id)" }); if ($m.undo? | default false) { $"Put ($k) #($m.clip) back in ($x)" } else { $"Dropped ($k) #($m.clip) from ($x)" } }
     "n3.clip.update" => {
       let x = $b.stacks | values | where {|s| ($m.id | into int) in ($s.clips | each { into int }) } | get 0? | if $in == null { "" } else { $" in (thread-name $b $"s($in.id)")" }
       if $m.undid? == null { $"Edited document #($m.id)($x)" } else { $"Took back an edit of document #($m.id)($x)" }
