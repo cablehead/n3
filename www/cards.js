@@ -146,11 +146,19 @@ document.addEventListener('click', (e) => {
 });
 // A file's diff marked viewed, or opened or collapsed (cards.html). The
 // stream brings the card back as it now stands, on every page showing it.
+// Collapsed from partway down, the file would end up above the view, so the
+// view goes to the file's start first (n3 #3036).
 document.addEventListener('click', (e) => {
   const b = e.target.closest?.('.file-acts > button'); if (!b) return;
   const line = b.closest('.file-line'), all = line.querySelectorAll('button');
   const free = () => all.forEach((x) => { x.disabled = false; });
   all.forEach((x) => { x.disabled = true; });
+  const card = line.closest('.card'), above = card.getBoundingClientRect().top - line.getBoundingClientRect().top;
+  if (JSON.parse(b.dataset.set).open === false && card.querySelector('.card-head').getBoundingClientRect().bottom < line.getBoundingClientRect().top - 1) {
+    let s = card.parentElement;
+    while (s && !(s.scrollHeight > s.clientHeight && /auto|scroll/.test(getComputedStyle(s).overflowY))) s = s.parentElement;
+    (s || document.scrollingElement).scrollBy({top: above, behavior: 'instant'});
+  }
   fetch('/viewed', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({clip: line.dataset.clip, hash: line.dataset.hash, ...JSON.parse(b.dataset.set)})}).then(free, free);
 });
 // Edit a clip, or annotate a card (n2 #1569, n3 #1390). The editor sits

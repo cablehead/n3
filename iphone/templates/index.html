@@ -95,6 +95,10 @@
       if (at) scrollTo(0, scrollY + at.getBoundingClientRect().top - document.querySelector('.phone-head').getBoundingClientRect().bottom);
       else if (document.querySelector('#thread[data-thread]')) scrollTo(0, document.body.scrollHeight);
     };
+    // What stays at the top of the view, as a file's line does (common.css),
+    // stays under the header.
+    const head = document.querySelector('.phone-head');
+    new ResizeObserver(() => document.documentElement.style.setProperty('--pinned', `${head.getBoundingClientRect().height}px`)).observe(head);
     go(); addEventListener('load', go, {once: true});
     new MutationObserver(tick).observe(document.getElementById('live'), {childList: true, subtree: true});
   })();
