@@ -53,7 +53,7 @@ class N3Acts extends HTMLElement {
     if (r.pick === 'list') return this.open(r);
     if (r.pick === 'words') return this.words(r);
     if (r.pick === 'box') { this.closest('dialog')?.close(); const d = document.getElementById(`follow-${this.target}`); d?.showModal(); return d?.querySelector('textarea')?.focus(); }
-    if (r.pick === 'edit') { this.closest('dialog')?.close(); return document.querySelector(`#c-${this.item} [data-edit-url]`)?.click(); }
+    if (r.pick === 'edit') { this.closest('dialog')?.close(); return window.n3Edit(document.getElementById(`c-${this.item}`), r.name); }
     return this.send(r, {to: r.to}, b);
   }
   open(r) {

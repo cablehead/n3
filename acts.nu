@@ -9,7 +9,7 @@
 # picked, else stack; pick is "" to run at once, list to pick a row of
 # `picks`, words to type (say names what typed words do, value fills the
 # box), box for the device's own writing box, and edit for the card's own
-# editor. home says the target leaves the list once it's done. Each label is
+# editor, which edits the clip or annotates it, as the row is named. home says the target leaves the list once it's done. Each label is
 # written after `label:`, as a string, a $"…" template or an if of them, and
 # each say after `say:`, which is how tests/inventory.py reads the rows.
 use fold.nu
@@ -62,7 +62,8 @@ export def list [b: record, target: string, item: any = null]: nothing -> list {
     # added to a document or bookmarked as itself (n3 #6731).
     let fold = $k.kind == fold
     [
-      (if $doc or $fold or $p.marks { {name: edit label: (if $doc or $fold { "Edit" } else { "Annotate" }) of: item pick: edit} })
+      (if ($b.clips | get -o $k.id) != null { {name: edit label: "Edit" of: item pick: edit} })
+      (if $p.marks and not ($doc and ($b.clips | get -o $k.id) == null) { {name: annotate label: "Annotate" of: item pick: edit} })
       (if not $fold { {name: fork label: "Fork" of: item pick: ""} })
       # A thread's first card moves and joins a document with its thread,
       # by the stack's rows.

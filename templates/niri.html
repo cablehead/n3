@@ -682,7 +682,8 @@
     const does = {
       act: (d, t) => acted(d.name, {...JSON.parse(d.body), ...('typed' in d ? {words: t} : {}), ...(d.sleep ? window.n3Sleep.body(d.sleep) : {})}),
       pick: (d) => pickAct({name: d.name, of: d.of, value: d.value}),
-      edit: () => pickedCard()?.querySelector('[data-edit-url]')?.click(),
+      edit: () => window.n3Edit(pickedCard(), 'edit'),
+      annotate: () => window.n3Edit(pickedCard(), 'annotate'),
       fork: () => pickedCard()?.querySelector('.fork-act')?.click(),
       copy: () => pickedCard()?.querySelector('.copy-act')?.click(),
       clear: () => { const c = colOf(here); if (c) clear(c); },

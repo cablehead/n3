@@ -58,7 +58,7 @@ def card-view [c: record, edit?: record]: nothing -> record {
     picked: ($c.answer | split row "\n" | first) note: ($c.answer | split row "\n" | skip 1 | str join "\n" | str trim)
   }
   | merge (if ($c.focus? | default "") != "" { focus-from $c } else { sent-from $c.page })
-  | if $c.text == "" and $c.from? != null { insert noun fork } else if $edit != null { insert edit $edit } else { $in }
+  | if $c.text == "" and $c.from? != null { insert noun fork } else if $edit != null { insert annotate $edit } else { $in }
 }
 
 # Your answer to an ask is a card of its own right after it (n3 #1482). It is
@@ -81,6 +81,9 @@ def answer-view [c: record]: nothing -> record {
 # too.
 export def forked [b: record, q: record, --depth: int = 0]: nothing -> record {
   let from = $q.from? | default "" | into string
+  # An annotation of a clip is a thread of its own. It holds the marks, and
+  # links to the clip in place of drawing its document.
+  if ($q.diff? | default "") != "" { return {before: [] from_href: $"/($q.focus_doc? | default '' | if $in == '' { '' } else { $'($in)/' })($from)"} }
   let doc = if ($b.clips | get -o $from) == null { null } else { $b.stacks | get -o ($q.focus_doc? | default "" | into string) }
   if $doc != null {
     let cs = $doc.clips | take until {|i| ($i | into string) == $from } | append ($from | into int) | each {|i| $b.clips | get -o ($i | into string) } | compact
@@ -109,7 +112,7 @@ export def threads [--all, --only: list<string>]: record -> list {
     let ms = [(ms-of $latest.at)] | append $answered | math max
     let views = {|cs| views $cs $edit }
     let request = card-view $t.request $edit | merge ($fork | reject before)
-    let before = $fork.before | each {|c| if $c.kind? == null { clip-card $c } else { card-view $c } }
+    let before = $fork.before | each {|c| if $c.kind? == null { clip-card $c $edit } else { card-view $c } }
     {
       request: $request responses: (do $views $t.responses)
       before: $before
@@ -127,7 +130,7 @@ export def threads [--all, --only: list<string>]: record -> list {
 # document draws it (n3 #7081).
 def views [cs: list, edit: any]: nothing -> list {
   $cs | each {|c|
-    if $c.kind? == null { return [(clip-card $c)] }
+    if $c.kind? == null { return [(clip-card $c $edit)] }
     let v = card-view $c $edit
     if ($c.choices | is-not-empty) and $c.answer != "" { [$v (answer-view $c)] } else { [$v] }
   } | flatten
@@ -141,14 +144,16 @@ def fold-view [b: record, t: record, request: record, before: list, edit: any]: 
   if $t.fold == null { return null }
   let s = $b.stacks | get -o ($t.fold.stack | into string)
   let upto = $t.fold.upto
-  let clips = if $s == null { [] } else { $s.clips | each {|i| $b | fold item $i } | compact | where {|c| $c.kind? == null } | each {|c| clip-card $c | merge {noun: fold page: "" page_href: "" page_label: "" no_fork: true} } }
+  let clips = if $s == null { [] } else { $s.clips | each {|i| $b | fold item $i } | compact | where {|c| $c.kind? == null } | each {|c| clip-card $c $edit | merge {noun: fold page: "" page_href: "" page_label: "" no_fork: true} } }
   let cs = $t.responses | first (($t.responses | length) - ($t.shown | length))
   let history = views $cs $edit
   let turns = fold turns $t.request $t.responses | where at <= $upto | length
   {task: ($t.request.id | into string) stack: $t.fold.stack name: ($s.name? | default "") turns: $turns cards: (($cs | length) + 1) clips: $clips history: ($before | append $request | append $history)}
 }
 
-def clip-card [c: record]: nothing -> record {
+# annotate is where the clip's marked-up copy goes: its thread, or a new one
+# about it in its document.
+def clip-card [c: record, annotate?: any]: nothing -> record {
   # A made-up clip on /design carries its text; a stored one is read from the
   # store.
   let text = if $c.text? != null { $c.text } else { .cas $c.hash | default "" | into string }
@@ -158,7 +163,8 @@ def clip-card [c: record]: nothing -> record {
   {
     id: ($c.id | into string) kind: response noun: clip status: done at: "" label: $"#($c.id)" href: $"#c-($c.id)"
     ver: ($c.versions? | default [] | length | if $in > 1 { {of: $in url: $"/clips/($c.id)/versions/"} } else { null })
-    edit: {url: $"/clips/($c.id)" sig: clip_text mode: save}
+    edit: {url: $"/clips/($c.id)" sig: clip_text}
+    annotate: $annotate
     page: (if $c.source? == null { "" } else { $"/($c.source)" })
     page_href: (if $c.source? == null { "" } else { $"/($c.source)" })
     page_label: (if $c.source? == null { "" } else { $"#($c.source)" })
@@ -171,7 +177,8 @@ def clip-card [c: record]: nothing -> record {
 }
 
 # A thread's card in a document is drawn as a clip with its thread as its
-# source. A card is history, so it has no edit (n3 #5123).
+# source. A card is history, so it has no edit (n3 #5123),
+# and it is annotated in its own thread.
 def card-clip [c: record]: nothing -> record {
   let t = if $c.re == "" { $c.id } else { $c.re }
   clip-card {id: $c.id text: $c.text type: ($c.type? | default '') source: $t} | reject edit | merge {noun: (if ($c.choices? | default [] | is-not-empty) { "ask" } else { $c.kind })}
@@ -181,7 +188,8 @@ export def stacks [doc_card: closure, --only: list<string>]: record -> list {
   let b = $in
   $b.stacks | values | where {|s| $only == null or ($s.id | into string) in $only } | each {|s|
     let cs = $s.clips | each {|i| $b | fold item $i } | compact
-    {id: ($s.id | into string) name: $s.name n: ($cs | length) ms: (ms-of $s.at) clips: ($cs | each {|c| do $doc_card (if $c.kind? == null { clip-card $c } else { card-clip $c }) })}
+    let annotate = {url: $"/followup/s($s.id)" sig: $"fus($s.id)"}
+    {id: ($s.id | into string) name: $s.name n: ($cs | length) ms: (ms-of $s.at) clips: ($cs | each {|c| do $doc_card (if $c.kind? == null { clip-card $c $annotate } else { card-clip $c }) })}
   }
 }
 

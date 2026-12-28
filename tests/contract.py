@@ -2685,6 +2685,44 @@ def annotate(b, port):
     assert a["text"] == f"Annotated card #{k}." and "+The second line, which needs a source." in a["diff"], f"the annotation was {a}"
     assert next(c for c in cards(port) if str(c["id"]) == k)["text"] == "The first line.\nThe second line.", "the annotated card changed"
     pg.close()
+    # a document's clips, a note and a file's diff: each starts a thread
+    diff = "```diff\ndiff --git a/src/peer.rs b/src/peer.rs\nindex 1f2a..9c4d 100644\n--- a/src/peer.rs\n+++ b/src/peer.rs\n@@ -1,3 +1,3 @@\n fn wait() {\n-    sleep(1);\n+    sleep(5);\n }\n```"
+    text = "The clip's first line.\nIts second line."
+    note, file, added = (json.loads(http(port, "/clips", {"text": x}))["id"] for x in (text, diff, "A clip added to the thread."))
+    s = str(json.loads(http(port, "/stacks", {"name": f"Annotate contract {time.time()}", "clips": [int(note), int(file)]}))["id"])
+    stored = lambda k: json.loads(http(port, f"/clips.json?only={k}"))[0]["text"]
+    pg = page(b, port, s)
+    def mark(k, keys, words):
+        pg.click(f"#c-{k} [data-edit-url]:not([data-edit-mode])"); pg.wait_for_selector(f"#c-{k} > form n3-vim .cm-content")
+        pg.keyboard.type(keys); pg.keyboard.type(words); pg.keyboard.press("ControlOrMeta+Enter")
+        return until(lambda: next((c for c in cards(port) if c.get("from") == int(k)), None), f"the annotation of clip #{k} wasn't filed")
+    heads = pg.evaluate(f"[...document.querySelectorAll('#c-{note} .head-right > .act')].map((x) => x.textContent)")
+    assert heads[:2] == ["edit", "annotate"], f"a document's clip has {heads}"
+    a = mark(note, "GA", " Says who?")
+    assert a["re"] == "" and a["text"] == f"Annotated clip #{note}." and "+Its second line. Says who?" in a["diff"] and a["focus"] == f"/{s}/{note}@1", f"the clip's annotation was {a}"
+    until(lambda: on_board(port, str(a["id"]), f"s{s}"), "the annotation's thread isn't in the clip's document")
+    d = mark(file, "9GA", " // why 5?")
+    assert d["text"] == f"Annotated clip #{file}, the diff of src/peer.rs." and "-+    sleep(5);\n++    sleep(5); // why 5?" in d["diff"], f"the diff's annotation was {d}"
+    assert stored(note) == text and stored(file) == diff, "an annotated clip changed"
+    pg.goto(f"http://127.0.0.1:{port}/{d['id']}"); pg.wait_for_selector(f"#c-{d['id']} figure.diff", timeout=15000)
+    x = pg.evaluate(f"(() => {{ const c = document.querySelector('#c-{d['id']}'); return {{link: [...c.querySelectorAll('.card-head a')].map((a) => a.getAttribute('href')), added: [...c.querySelectorAll('figure.diff .added')].map((e) => e.textContent), removed: [...c.querySelectorAll('figure.diff .removed')].map((e) => e.textContent), forked: c.textContent.includes('forked')}}; }})()")
+    assert f"/{s}/{file}" in x["link"] and not x["forked"], f"the annotation's thread doesn't link to the clip: {x}"
+    assert "++    sleep(5); // why 5?" in x["added"] and "-+    sleep(5);" in x["removed"], f"the marks on a diff aren't drawn as marks: {x}"
+    pg.close()
+    # a clip added to a thread is annotated as the thread's cards are
+    src = json.loads(http(port, "/stacks", {"name": f"Annotate source {time.time()}", "clips": [int(added)]}))["id"]
+    http(port, "/acts/add", {"target": f"s{src}", "item": added, "to": t})
+    respond(port, t, {"text": "The annotation, answered.", "status": "done"})
+    pg = page(b, port, f"#col-{t}")
+    e = mark(added, "GA", " Why?")
+    assert e["re"] == t and e["text"] == f"Annotated clip #{added}.", f"the annotation of a thread's clip was {e}"
+    pg.close()
+    # so is the clip a thread is folded into
+    t, _, made = folded_thread(port, f"fold annotate {time.time()}"); fold = str(made["clip"])
+    pg = page(b, port, f"#col-{t}")
+    f = mark(fold, "GA", " Why this?")
+    assert str(f["re"]) == t and f["text"] == f"Annotated clip #{fold}.", f"the annotation of a fold's clip was {f}"
+    pg.close()
 
 
 def edit_vim(b, port):
@@ -3395,7 +3433,7 @@ def acts_same(b, port):
     assert plain(th, "thread") == plain(dc, "document"), f"a thread and a document don't have the same actions: {th} {dc}"
     assert own(acts_of(port, t, r)) == ["Annotate", "Fork", "Move to…", "Add to…", "Bookmark", "Drop clip"], f"a card's own actions: {own(acts_of(port, t, r))}"
     assert own(acts_of(port, t, t)) == ["Annotate", "Fork", "Bookmark"], f"a thread's first card moves with its thread: {own(acts_of(port, t, t))}"
-    assert own(acts_of(port, f"s{s}", x)) == ["Edit", "Fork", "Move to…", "Add to…", "Bookmark", "Render…", "Drop clip"], f"a clip's own actions: {own(acts_of(port, f's{s}', x))}"
+    assert own(acts_of(port, f"s{s}", x)) == ["Edit", "Annotate", "Fork", "Move to…", "Add to…", "Bookmark", "Render…", "Drop clip"], f"a clip's own actions: {own(acts_of(port, f's{s}', x))}"
     w = request(port, "a thread the engine is working on")
     respond(port, w, {"text": "Working.", "status": "in-flight"})
     assert "Annotate" not in own(acts_of(port, w, w)), "a card is annotated while the engine works on its thread"
@@ -3506,7 +3544,7 @@ def acts_iphone(b, port):
     pg.goto(f"http://127.0.0.1:{port}/{s}")
     sheet(f"#c-{x} .acts-act")
     # the sheet fills after it opens, so its rows are waited for whole
-    until(lambda: rows() == ["Edit", "Fork", "Move to…", "Add to…", "Bookmark", "Render…", "Drop clip", "Cancel"], f"a clip's sheet: {rows()}")
+    until(lambda: rows() == ["Edit", "Annotate", "Fork", "Move to…", "Add to…", "Bookmark", "Render…", "Drop clip", "Cancel"], f"a clip's sheet: {rows()}")
     tap("Edit")
     until(lambda: pg.evaluate(f"(() => {{ const f = document.querySelector('#c-{x} form'); return !!f && !f.hidden && document.activeElement === f.querySelector('textarea'); }})()"), "Edit didn't open the clip's editor, ready for words")
     assert pg.query_selector(f"#c-{x} .ver-step") is not None, "the iPhone's clip has no arrows for its versions"

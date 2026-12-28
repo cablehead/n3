@@ -11,10 +11,16 @@ export def esc-html []: string -> string { str replace -a '&' '&amp;' | str repl
 # N3_MERMAID names.
 export def diff-html [d: string]: nothing -> string {
   let lines = $d | lines
-  let kind = {|l|
-    if ($l | str starts-with "+++") or ($l | str starts-with "---") or ($l | str starts-with "diff ") or ($l | str starts-with "index ") { "file" } else if ($l | str starts-with "@@") { "hunk" } else if ($l | str starts-with "+") { "added" } else if ($l | str starts-with "-") { "removed" } else { "" }
+  # A file's ---, +++ and @@ lines come together. Any other --- or +++ is a
+  # changed line, as in the marks on a clip that is a diff itself.
+  let next = {|i, m| $lines | get -o $i | default "" | str starts-with $m }
+  let kind = {|e|
+    let l = $e.item
+    let i = $e.index
+    let names = (($l | str starts-with "---") and (do $next ($i + 1) "+++") and (do $next ($i + 2) "@@")) or (($l | str starts-with "+++") and $i > 0 and (do $next ($i - 1) "---") and (do $next ($i + 1) "@@"))
+    if $names or ($l | str starts-with "diff ") or ($l | str starts-with "index ") { "file" } else if ($l | str starts-with "@@") { "hunk" } else if ($l | str starts-with "+") { "added" } else if ($l | str starts-with "-") { "removed" } else { "" }
   }
-  let ks = $lines | each {|l| do $kind $l }
+  let ks = $lines | enumerate | each {|e| do $kind $e }
   let body = $lines | zip $ks | each {|p| $"<span class=\"($p.1)\">($p.0 | esc-html)</span>" } | str join ""
   $"<figure class=\"diff\"><figcaption><span class=\"added\">+($ks | where $it == added | length)</span> <span class=\"removed\">&minus;($ks | where $it == removed | length)</span></figcaption><pre><code>($body)</code></pre></figure>"
 }

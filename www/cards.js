@@ -199,8 +199,8 @@ document.addEventListener('click', (e) => {
     if (head >= 0) return lineEnd(at[Math.min(at.length - 1, head + before.length)]);
     return raw.length;
   };
-  const open = (card) => {
-    const form = card.querySelector(':scope > form[data-ignore-morph]'), b = card.querySelector('[data-edit-url]');
+  const open = (card, b = card.querySelector('[data-edit-url]')) => {
+    const form = card.querySelector(':scope > form[data-ignore-morph]');
     if (!form || !b) return false;
     if (!form.hidden) { form.querySelector(BOX)?.focus(); return true; }
     const raw = card.querySelector('.copy-act')?.dataset.raw ?? '';
@@ -213,11 +213,11 @@ document.addEventListener('click', (e) => {
   const show = (form, raw, at, vim) => {
     const save = form.dataset.mode === 'save';
     const ta = document.createElement(vim ? 'n3-vim' : 'textarea');
-    ta.setAttribute('aria-label', save ? 'this clip\'s text: ' + key + '+Enter saves it' : 'this card\'s text: mark it up, then ' + key + '+Enter sends your annotation');
+    ta.setAttribute('aria-label', save ? 'this clip\'s text: ' + key + '+Enter saves it' : 'a copy of the text: mark it up, then ' + key + '+Enter sends your annotation');
     ta.value = raw;
     const p = document.createElement('p'), k = (t) => `<kbd>${t}</kbd>`;
-    const go = vim ? `${k(':w')} or ${k(key + '+Enter')}` : k(key + '+Enter'), back = vim ? `${k(':q')} closes it, and ${k(':q!')} drops your change.` : save ? `${k('Esc')} puts it back.` : `${k('Esc')} puts the card back.`;
-    p.innerHTML = save ? `${go} saves the clip; ${back}<button type="submit" class="act">save</button><button type="button" class="act">cancel</button>` : `${go} sends your annotation, kept beside this card; ${back}<button type="submit" class="act">send</button><button type="button" class="act">cancel</button>`;
+    const go = vim ? `${k(':w')} or ${k(key + '+Enter')}` : k(key + '+Enter'), back = vim ? `${k(':q')} closes it, and ${k(':q!')} drops your change.` : save ? `${k('Esc')} puts it back.` : `${k('Esc')} closes it.`;
+    p.innerHTML = save ? `${go} saves the clip; ${back}<button type="submit" class="act">save</button><button type="button" class="act">cancel</button>` : `${go} sends your annotation, and this stays as it is; ${back}<button type="submit" class="act">send</button><button type="button" class="act">cancel</button>`;
     p.querySelector('button[type=button]').addEventListener('click', () => close(form));
     form.replaceChildren(ta, p, document.createElement('output'));
     form.onsubmit = (e) => { e.preventDefault(); send(form); };
@@ -255,7 +255,9 @@ document.addEventListener('click', (e) => {
       })
       .catch((err) => { form.classList.remove('busy'); ta.readOnly = false; out.dataset.error = ''; out.textContent = 'Not sent: ' + err.message; });
   };
-  document.addEventListener('click', (e) => { const b = e.target.closest('[data-edit-url]'); if (b) { e.preventDefault(); open(b.closest('.card')); } });
+  document.addEventListener('click', (e) => { const b = e.target.closest('[data-edit-url]'); if (b) { e.preventDefault(); open(b.closest('.card'), b); } });
+  // Edit or Annotate, from a list of actions: the card's own button for it.
+  window.n3Edit = (card, name) => card?.querySelector(name === 'edit' ? '[data-edit-mode=save]' : '[data-edit-url]:not([data-edit-mode])')?.click();
   // A clip's versions (n3 #1108). Which version each clip shows is kept
   // here by its card's id, because the board redraws a column whenever it
   // changes. After a redraw, the older version is put back.

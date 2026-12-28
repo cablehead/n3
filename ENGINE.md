@@ -81,7 +81,7 @@ An item carries `images`, what was pasted or dropped with it as paths on the boa
 
 - `sent from`: where the person was when they asked, as the board's address (`/188/549@2` is version 2 of clip 549 in stack 188).
 - a diff: a request `Edited clip #N in "<stack>".` is the person editing a clip, and the diff is their change. Answer what it asks, in the document first.
-- an annotation: a follow-up `Annotated card #N.` is the person marking up card N of the thread, and the diff is their marks: words added, crossed out, or questions written in. The card stays as it was; answer the marks.
+- an annotation: a follow-up `Annotated card #N.` is the person marking up card N of the thread, and the diff is their marks: words added, crossed out, or questions written in. The card stays as it was; answer the marks. `Annotated clip #N.` is the same on a clip: a follow-up in the clip's thread, or a thread of its own in the clip's document. Where the clip is a file's diff, the first mark on a line is the person's and the second is the file's.
 - a fold edit: a follow-up `Edited the fold, clip #N.` is the person editing the thread's fold (below), and the diff is their change. Answer it in the thread, and carry it into the next fold.
 
 ## Working a task

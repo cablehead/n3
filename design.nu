@@ -195,7 +195,7 @@ export const CATALOG = [
   {slug: "clear" title: "clear" desc: "Clear on a column: it fades at once, then the server's update removes it and the next column glides into its place. With the live stream down, no update comes, and it pulses where it stood. The footer under the column you're on says what was cleared, with Undo beside Actions, for five seconds."}
   {slug: "footer" title: "footer" desc: "the bar under the board's columns, and in it, under the column you're on and lined up with its cards: where you are at the left, as the column's place in the row and its status; Actions and its keys at the right; and beside Actions, what you can do just now, such as Undo after a Clear. They move with the column as the row slides."}
   {slug: "far" title: "far column" desc: "a column more than 5 columns from the middle of your screen: it keeps its place in the row, empty, and the stream fills it in once you move or scroll near it."}
-  {slug: "annotate" title: "annotate" desc: "your marked-up copy of a card, sent back as a follow-up and kept beside it as what changed; the card stays as it was."}
+  {slug: "annotate" title: "annotate" desc: "your marked-up copy of a card or a clip, sent to the engine as what changed; the card or clip stays as it was. In a thread it is a follow-up. In a document it starts a thread, which links to the clip."}
   {slug: "clip-edit" title: "clip edit" desc: "editing a clip in place, in an editor with Vim's keys on the board, and your edit, filed as a task in the clip's document, with what changed. Annotate opens a thread's card in the same editor. The iPhone's is a plain text box."}
   {slug: "in-a-document" title: "in a document" desc: "a thread that belongs to a document, and carries tags: links to each."}
   {slug: "fork" title: "fork" desc: "a new thread forked from a card or a clip: the stack it came from, up to that card or clip, shown above what is written in it."}
@@ -694,6 +694,11 @@ export def stories [slug: string]: nothing -> list {
         (req "How are Nushell's docs served?" 30)
         (resp ($b + 1) "**Nushell's docs are static HTML built with VuePress 2 and served by GitHub Pages.** On every push to `main`, a workflow runs `vuepress build` and publishes the output." 25)
         (req $"Annotated card #($b + 2)." 10 --re ($b + 1) --from ($b + 2) --diff "@@ -1,1 +1,1 @@\n-**Nushell's docs are static HTML built with VuePress 2 and served by GitHub Pages.** On every push to `main`, a workflow runs `vuepress build` and publishes the output.\n+**Nushell's docs are static HTML built with VuePress 2 and served by GitHub Pages.** Which workflow? Link it. On every push to `main`, a workflow runs `vuepress build` and publishes the output.")
+      ] }}
+      {label: "a document's clip annotated, a file's diff here: a thread with your marks, linked to the clip. The first mark on a line is yours, the second the file's" frames: {|b| [
+        {topic: "n3.clip" meta: {type: "Markdown" text: "```diff\ndiff --git a/src/peer.rs b/src/peer.rs\nindex 1f2a..9c4d 100644\n--- a/src/peer.rs\n+++ b/src/peer.rs\n@@ -1,3 +1,3 @@\n fn wait() {\n-    sleep(1);\n+    sleep(5);\n }\n```" at: (ago 30)}}
+        {topic: "n3.stack" meta: {name: "http-nu #12 Wait longer for a peer" clips: [($b + 1)] at: (ago 30)}}
+        (req $"Annotated clip #($b + 1), the diff of src/peer.rs." 5 --from ($b + 1) --diff "@@ -7,5 +7,6 @@\n  fn wait() {\n -    sleep(1);\n-+    sleep(5);\n++    sleep(BACKOFF);\n+Name the wait, rather than write a number.\n  }\n ```" | update meta { insert focus $"/($b + 2)/($b + 1)@1" | insert about true })
       ] }}
     ]
     "clip-edit" => [

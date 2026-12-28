@@ -767,12 +767,17 @@ export def thread [
   if $due.due { $out ++= [$"\(turn ($due.turns): fold turns 1 to ($due.turns - 1) as part of the answer, with fold: in engine answer\)"] }
   for c in $thread {
     $out ++= [$"\n[(if $c.kind == request { 'PERSON' } else { 'ENGINE' }) #($c.id)](if ($c.status? | default '') != '' { $' ($c.status)' } else { '' })"]
-    if ($c.from? | default null) != null and $c.id == $root { $out ++= [$"\(forked from (if ($cards | any {|x| $x.id == $c.from }) { 'card' } else { 'clip' }) #($c.from)\)"] }
+    if ($c.from? | default null) != null and $c.id == $root and ($c.diff? | default "") == "" { $out ++= [$"\(forked from (if ($cards | any {|x| $x.id == $c.from }) { 'card' } else { 'clip' }) #($c.from)\)"] }
     let at = if ($c.focus? | default "") != "" { $"($c.focus)(if ($c.about? | default false) { ', asked about it' } else { '' })" } else { $c.page? | default "" }
     if $at != "" { $out ++= [$"\(sent from ($at)\)"] }
     if ($c.ua? | default "") != "" { $out ++= [$"\(sent with ($c.ua)\)"] }
     $out ++= [($c.text? | default "" | str trim)]
-    if ($c.diff? | default "") != "" { $out ++= [$"```diff\n($c.diff)\n```"] }
+    if ($c.diff? | default "") != "" {
+      if ($c.text | str contains ", the diff of ") { $out ++= ["(what they marked up is a diff itself: a line's first mark is the person's, and the second is the file's)"] }
+      # The diff can hold fences of its own, so its fence is longer than any.
+      let fence = "" | fill -c "`" -w ([3 (1 + ($c.diff | parse -r '(?<t>`{3,})' | get t | each { str length } | append 2 | math max))] | math max)
+      $out ++= [$"($fence)diff\n($c.diff)\n($fence)"]
+    }
     if ($c.images? | default [] | is-not-empty) { $out ++= [$"\(attached: ($c.images | str join ' ')\)"] }
     if ($c.choices? | default [] | is-not-empty) { $out ++= [$"\(choices: ($c.choices | str join ' | ')\)"] }
     if ($c.answer? | default "" | is-not-empty) { $out ++= [$"\(the person picked: ($c.answer)\)"] }

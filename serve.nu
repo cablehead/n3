@@ -16,6 +16,7 @@ use columns.nu
 use search.nu
 use shapes.nu
 use types
+use markdown.nu [diff-file]
 use penstar/penstar.nu
 use iphone/iphone.nu
 use terminal.nu
@@ -95,6 +96,19 @@ def text-diff [a: string, b: string]: nothing -> string {
   let d = ^diff -U2 $fa $fb | complete | get stdout | lines | skip 2 | where {|l| not ($l | str starts-with '\') } | str join "\n"
   rm -f $fa $fb
   $d
+}
+# With <sig>_from beside its text, a follow-up is the person's marked-up copy
+# of that card or clip, an annotation (n3 #1390). It is filed as what
+# changed, and the card or clip stays as it was. Null for any other.
+def annotation [s: record, sig: string]: nothing -> any {
+  let id = $s | get -o $"($sig)_from" | default "" | into string | parse -r '^(?<n>\d+)$' | get 0?.n
+  let c = if $id == null { null } else { board | fold item $id }
+  if $c == null { return null }
+  let card = $c.kind? != null
+  let was = if $card { $c.text } else { .cas $c.hash | into string }
+  let file = if $card { null } else { $was | diff-file }
+  let what = if $card { $"card #($id)" } else if $file == null { $"clip #($id)" } else { $"clip #($id), the diff of ($file.path)" }
+  {text: $"Annotated ($what)." diff: (text-diff $was ($s | get $sig)) from: ($id | into int)}
 }
 # A hash of the files in www/ that pages load, taken as the server starts.
 # It goes in their addresses, so a browser fetches them again after a change.
@@ -688,12 +702,7 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
     ["POST" "/followup/:id"] => {
       let s = $raw | signals $req
       let text = $s | get -o $"fu($id)" | default "" | str trim
-      # With fu<id>_from, the text is the person's marked-up copy of that
-      # card, an annotation (n3 #1390). It is filed as what changed, and the
-      # card stays as it was.
-      let from = $s | get -o $"fu($id)_from" | default "" | into string | parse -r '^(?<n>\d+)$' | get 0?.n
-      let card = if $from == null { null } else { (board).cards | get -o $from }
-      let meta = if $card == null { {text: $text} } else { {text: $"Annotated card #($from)." diff: (text-diff $card.text $text) from: ($from | into int)} }
+      let meta = annotation $s $"fu($id)" | default {text: $text}
       if $text != "" { .append n3.request --meta ($meta | merge {re: ($id | into int) images: (images $s $"fu($id)") ua: (ua-of $req) wake: true at: (now)}) | ignore }
       # The box is emptied and freed once its text is taken. Text left in it
       # came back with the box after the answer, the pencil counted it
@@ -1014,7 +1023,13 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
       let k = $req.path | str substring 10..
       let s = $raw | signals $req
       let text = $s | get -o $"fu($k)" | default "" | str trim
-      if $text != "" { acts do-it (board) followup {target: $k words: $text images: (images $s $"fu($k)")} (ua-of $req) | ignore }
+      # An annotation starts a thread in the document, as a follow-up does,
+      # and names the version marked up.
+      let mark = if $text == "" { null } else { annotation $s $"fu($k)" }
+      if $mark != null {
+        let vs = (board).clips | get -o ($mark.from | into string) | get -o versions | default [] | length
+        .append n3.request --meta ($mark | merge {focus: $"/($k | str substring 1..)/($mark.from)(if $vs > 0 { $'@($vs)' } else { '' })" about: true images: [] ua: (ua-of $req) wake: true at: (now)}) | ignore
+      } else if $text != "" { acts do-it (board) followup {target: $k words: $text images: (images $s $"fu($k)")} (ua-of $req) | ignore }
       {$"fu($k)": "" $"fu($k)_images": "" $"fu($k)_busy": false} | to datastar-patch-signals | to sse
     }
     ["GET" "/search"] => { search find ($req.query.q? | default "") --f (if ($req.query.f? == null) { null } else { filter-of $req.query.f }) | to json -r | metadata set { merge {'http.response': {headers: {content-type: "application/json"}}} } }

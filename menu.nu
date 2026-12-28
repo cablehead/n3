@@ -196,7 +196,8 @@ def actions [b: record, s: record, p: any]: nothing -> record {
   # Move to… and Add to… act on the card or clip picked, when there is one,
   # and on the column when not.
   let its = $list | where of == item
-  let mine = $its | each {|r| act-row $r $s }
+  # Cmd+Enter opens the first of Edit and Annotate, as on the card.
+  let mine = $its | each {|r| act-row $r $s } | enumerate | each {|e| if $e.index == 0 and $e.item.name in [edit annotate] { $e.item | update key "⌘↵" } else { $e.item } }
   let stack = $list | where {|r| $r.of == stack and $r.pick != box and $r.name != recent and $r.name not-in ($its | each { get name }) } | each {|r| act-row $r $s }
   # A PR's document offers its squash merge first, from any of its clips,
   # sent to the engine as a thread in the document, as Fork is (n3 #343).
@@ -227,7 +228,7 @@ def actions [b: record, s: record, p: any]: nothing -> record {
     # act on no one thing. The ask's choices come first, under its question,
     # as they answer what you'd type in the box (n3 #500). Edit or Annotate
     # first, then Copy, as Enter picks the first.
-    let own = if $s.card == "" { [] } else { $mine | where name == edit | append {label: "Copy" do: copy} | append ($mine | where name != edit) }
+    let own = if $s.card == "" { [] } else { $mine | where name in [edit annotate] | append {label: "Copy" do: copy} | append ($mine | where name not-in [edit annotate]) }
     let own = if ($own | is-empty) { [] } else { [{head: $"(if $p != null and $p.kind == document { 'Clip' } else { 'Card' }) #($s.card)"}] | append $own }
     let col = $acts | where {|r| not ($r.rest? | default false) }
     let col = if ($col | is-empty) { [] } else { [{head: (if $p.kind == document { $"Document ($p.name)" } else { $"Thread #($s.target)" })}] | append $col }
@@ -247,8 +248,8 @@ def actions [b: record, s: record, p: any]: nothing -> record {
 def act-row [r: record, s: record]: nothing -> record {
   let pick = $r.pick in [list words]
   let body = {target: $s.target} | merge (if $r.of == item { {item: $s.item} } else { {} }) | merge (if $r.to? == null { {} } else { {to: $r.to} })
-  let d = if $r.pick == edit { {do: edit} } else if $r.name == fork { {do: fork} } else if $pick { {do: pick data: {name: $r.name of: $r.of value: ($r.value? | default null)}} } else if $r.name == clear { {do: clear} } else { {do: act data: {name: $r.name body: $body}} }
-  {name: $r.name label: $r.label key: (if $r.name == edit { "⌘↵" }) keep: $pick} | merge $d
+  let d = if $r.pick == edit { {do: $r.name} } else if $r.name == fork { {do: fork} } else if $pick { {do: pick data: {name: $r.name of: $r.of value: ($r.value? | default null)}} } else if $r.name == clear { {do: clear} } else { {do: act data: {name: $r.name body: $body}} }
+  {name: $r.name label: $r.label key: null keep: $pick} | merge $d
 }
 
 # A PR document's squash merge row, from its status clip's <p data-pr
