@@ -63,6 +63,8 @@ def launch(store, log, port=None, env=None, plugin=None):
     if held: raise RuntimeError(f"port {port} is already held, by pid {', '.join(held)}: a copy an earlier run left?")
     # the drop-down terminal's plugin, where this host has it (engine.nu's settings)
     plugin = ["--plugin", plugin] if plugin else ["--plugin", os.environ["N3_GHOSTTY"]] if os.environ.get("N3_GHOSTTY") else []
+    diffs = (env or {}).get("N3_DIFF", os.environ.get("N3_DIFF"))
+    if diffs: plugin = [*plugin, "--plugin", diffs]
     p = subprocess.Popen([HTTP_NU, "--datastar-rocket", "--services", "--log-format", "jsonl", *plugin, "--store", store, f"127.0.0.1:{port}", "serve.nu"],
                          cwd=N3, stdout=open(log, "w"), stderr=subprocess.STDOUT,
                          env={**os.environ, "N3_LOCAL": LOCAL, "N3_TERMINAL": "nu --no-config-file --no-history", "N3_NAMER": os.path.join(N3, "tests", "namer.sh"), "N3_REC": os.path.join(N3, "tests", "rec.sh"), "N3_HAIKU": os.path.join(N3, "tests", "haiku.sh"), **({"N3_MERMAID": mermaid_drawer()} if mermaid_drawer() else {}),
@@ -4023,6 +4025,51 @@ def clip_viewed(b, port):
     pg.close()
 
 
+def diff_colours(b, port):
+    diff = lambda p, n: f"```diff\ndiff --git a/{p} b/{p}\n--- a/{p}\n+++ b/{p}\n@@ -1,3 +1,2 @@\n fn depth() {{\n-    let dig = 1;\n--- gone\n+    let dig = {n};\n```"
+    def made(k):
+        a, z = [int(json.loads(http(k, "/clips", {"text": t}))["id"]) for t in (diff("src/burrow.rs", 2), diff("src/nest.rs", 5))]
+        return a, z, json.loads(http(k, "/stacks", {"name": "Diffs in colour", "clips": [a, z]}))["id"]
+    look = lambda p, c: p.evaluate("""(c) => { const f = document.querySelector(`#c-${c} > .text figure.diff`); if (!f) return null;
+      const col = (e) => e && getComputedStyle(e).color, back = (e) => e && getComputedStyle(e).backgroundColor, add = f.querySelector('.row.add');
+      return {rows: f.querySelectorAll('.row').length, text: f.querySelector('code').textContent, removed: f.querySelectorAll('code :is(.row.del, .removed)').length, keyword: col(add?.querySelector('.storage')), plain: col(add?.querySelector('.code')),
+              words: [...f.querySelectorAll('.dw')].map((w) => w.textContent), marked: !!add && back(add.querySelector('.dw')) !== back(add), no: [...(add?.querySelectorAll('.no') ?? [])].map((n) => n.textContent)}; }""", c)
+    def coloured(p, c, n, what):
+        v = until(lambda: (lambda v: v and v["rows"] == 5 and f"let dig = {n};" in v["text"] and v)(look(p, c)), what)
+        assert v["keyword"] != v["plain"] and v["words"] == ["1", str(n)] and v["marked"] and v["no"] == ["", "2"] and v["removed"] == 2 and "-- gone" in v["text"], f"{what}: {v}"
+    a, z, s = made(port)
+    http(port, "/viewed", {"clip": z, "hash": json.loads(http(port, f"/clips.json?only={z}"))[0]["hash"], "open": False})
+    pg = page(b, port, f"#col-s{s}")
+    coloured(pg, a, 2, "a diff in view didn't show its code in colour")
+    assert look(pg, z)["rows"] == 0, "a collapsed file's diff was coloured before anyone saw it"
+    pg.locator(f"#c-{z} .file-acts button", has_text="Open").click()
+    coloured(pg, z, 5, "a file's diff wasn't coloured once opened")
+    # Open redrew the column; a mark redraws it again
+    pg.evaluate("(c) => { document.querySelector(`#c-${c} figure.diff`).n3kept = true; }", a)
+    pg.locator(f"#c-{z} .file-acts button", has_text="Viewed").click()
+    until(lambda: pg.evaluate(f"!!document.querySelector('#c-{z} .badge.viewed')"), "the mark didn't redraw the column")
+    coloured(pg, a, 2, "a redraw of the column took the colour off a diff")
+    assert pg.evaluate("(c) => !!document.querySelector(`#c-${c} figure.diff`).n3kept", a), "a redraw of the column drew a diff that didn't change again"
+    http(port, f"/clips/{a}", {"clip_text": diff("src/burrow.rs", 3), "quiet": True})
+    coloured(pg, a, 3, "a changed diff didn't show its new code in colour")
+    pg.locator(f"#c-{a} .ver-step").first.click()
+    coloured(pg, a, 2, "the version before didn't show its code in colour")
+    pg.close()
+    ph = b.new_context(user_agent=IPHONE_UA, viewport={"width": 390, "height": 800}).new_page(); ph.goto(f"http://127.0.0.1:{port}/{s}")
+    coloured(ph, a, 3, "the iPhone didn't show a diff's code in colour")
+    ph.context.close()
+    store = os.path.join(WORK, "plaindiff"); shutil.rmtree(store, ignore_errors=True)
+    p = start(store, os.path.join(WORK, "plaindiff.log"), env={"N3_DIFF": ""}); k = p.port
+    try:
+        a, _, s = made(k)
+        pg = page(b, k, f"#col-s{s}")
+        until(lambda: look(pg, a), "a board without nu_plugin_diff didn't draw a diff"); pg.wait_for_timeout(1000)
+        v = look(pg, a)
+        assert v["rows"] == 0 and v["removed"] == 2 and "let dig = 2;" in v["text"], f"a board without nu_plugin_diff drew a diff as {v}"
+        pg.close()
+    finally: p.terminate(); p.wait()
+
+
 def clip_versions(b, port):
     c = json.loads(http(port, "/clips", {"text": "## Keys\n\nThe first version."}))["id"]
     s = str(json.loads(http(port, "/stacks", {"name": "Versions document", "clips": [int(c)]}))["id"])
@@ -4651,7 +4698,7 @@ def pages_draw(b, port):
 CHECKS = {"eval.route": eval_route, "board.draws": board_draws, "pages.draw": pages_draw, "share.target": share_target, "share.screenshots": share_screenshots, "paisho.ink": paisho_ink, "penstar.fastink": penstar_fastink, "penstar.page": penstar_page, "penstar.count": penstar_count, "penstar.read": penstar_read, "penstar.actions": penstar_actions, "penstar.tables": penstar_tables, "penstar.headings": penstar_headings, "penstar.end": penstar_end, "penstar.new": penstar_new, "penstar.listink": penstar_listink, "penstar.covers": penstar_covers, "penstar.live": penstar_live, "iphone.page": iphone_page, "request.ua": request_ua, "iphone.search": iphone_search, "iphone.home.rows": iphone_home_rows, "penstar.covers.docs": penstar_covers_docs, "respond.inflight": respond_inflight, "card.shape": card_shape, "penstar.zoom": penstar_zoom, "penstar.turn": penstar_turn,
           "followup.menu": followup_menu, "footer.here": footer_here, "footer.wide": footer_wide, "menu.room": menu_room, "scroll.rules": scroll_rules, "menu.ghost": menu_ghost, "menu.slide": menu_slide, "clear.note": clear_note, "clear.place": clear_place, "clear.fade": clear_fade, "activity.returns": activity_returns, "keys.stash": keys_stash, "menu.server": menu_server, "tag.filter": tag_filter, "tag.prefix": tag_prefix, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
           "board.idle": board_idle, "board.quiet": board_quiet, "focus.document": focus_document, "focus.inplace": focus_inplace, "focus.still": focus_still, "stack.diff": stack_diff, "tab.focus": tab_focus, "tabs.glide": tabs_glide, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "keys.tag": keys_tag, "add.menu": add_menu, "doc.card": doc_card, "paste.menu": paste_menu, "box.one": box_one, "keys.head": keys_head, "find.fts": find_fts, "find.filter": find_filter, "find.engine": find_engine, "drafts.column": drafts_column, "recent.undo": recent_undo, "engine.inflight": engine_inflight, "find.gone": find_gone, "find.last20": find_last20, "keys.escape": keys_escape, "find.mid": find_mid, "board.name": board_name, "drop.clip": drop_clip, "stack.ids": stack_ids, "bookmark": bookmark, "numbers.made": numbers_made, "rename.doc": rename_doc, "menu.scroll": menu_scroll, "menu.hover": menu_hover, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "column.kept": column_kept, "clip.far": clip_far, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "edit.vim": edit_vim, "thread.tab": thread_tab,
-          "doc.title": doc_title, "doc.projected": doc_projected, "live.column": live_column, "live.move": live_move, "row.still": row_still, "view.gap": view_gap, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "clip.still": clip_still, "clip.retype": clip_retype, "clip.types": clip_types, "clip.viewed": clip_viewed, "design.draws": design_draws, "chart.palette": chart_palette, "board.window": board_window, "board.slide": board_slide, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "chess.board": chess_board, "chess.moves": chess_moves, "chess.phone": chess_phone, "chess.notes": chess_notes, "zoom.slides": zoom_slides, "treemap.zoom": treemap_zoom, "treemap.links": treemap_links, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "card.html": card_html, "table.typed": table_typed, "start.kept": start_kept, "start.stopped": start_stopped, "start.log": start_log, "setup.fetch": setup_fetch, "real.store": real_store, "real.apart": real_apart}
+          "doc.title": doc_title, "doc.projected": doc_projected, "live.column": live_column, "live.move": live_move, "row.still": row_still, "view.gap": view_gap, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "clip.still": clip_still, "clip.retype": clip_retype, "clip.types": clip_types, "clip.viewed": clip_viewed, "diff.colours": diff_colours, "design.draws": design_draws, "chart.palette": chart_palette, "board.window": board_window, "board.slide": board_slide, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "chess.board": chess_board, "chess.moves": chess_moves, "chess.phone": chess_phone, "chess.notes": chess_notes, "zoom.slides": zoom_slides, "treemap.zoom": treemap_zoom, "treemap.links": treemap_links, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "card.html": card_html, "table.typed": table_typed, "start.kept": start_kept, "start.stopped": start_stopped, "start.log": start_log, "setup.fetch": setup_fetch, "real.store": real_store, "real.apart": real_apart}
 
 
 # What a check's pages do, said to the check as it happens: each key
@@ -6504,6 +6551,7 @@ def main():
     else: outdated = False
     has = {"gpu": sys.platform == "darwin" or bool(glob.glob("/dev/dri/renderD*")),
            "ghostty": bool(os.environ.get("N3_GHOSTTY")),
+           "diff": bool(os.environ.get("N3_DIFF")),
            "plugin-server": bool(os.environ.get("N3_PLUGIN_SERVER"))}
     skipped = [dict(p, lacks=[n for n in p.get("needs", []) if not has.get(n)]) for p in promises]
     skipped = [p for p in skipped if p["lacks"]]

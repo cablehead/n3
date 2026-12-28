@@ -53,6 +53,9 @@ export def settings []: nothing -> record {
   # #5693), where this host has it: N3_GHOSTTY, or local/nu_plugin_ghostty,
   # a link to the plugin's build. Empty where there is none.
   let plugin = $local | path join nu_plugin_ghostty
+  # nu_plugin_diff, which colours the code in a diff (rows.nu), where this
+  # host has it: N3_DIFF, or local/nu_plugin_diff. Empty where there is none.
+  let diffs = $local | path join nu_plugin_diff
   # nu-plugin-server, which keeps the terminal plugin running across a
   # reload, so the terminal and its shell outlive the board (n3 #5764), where
   # this host has it: N3_PLUGIN_SERVER, or local/nu-plugin-server, the one
@@ -75,6 +78,7 @@ export def settings []: nothing -> record {
     url: ($env.N3_URL? | default $"($scheme)://127.0.0.1:($port)")
     local: $local
     ghostty: ($env.N3_GHOSTTY? | default (if ($plugin | path exists) { $plugin } else { '' }))
+    diff: ($env.N3_DIFF? | default (if ($diffs | path exists) { $diffs } else { '' }))
     plugin_server: ($env.N3_PLUGIN_SERVER? | default (if ($server | path exists) { $server } else { installed nu-plugin-server | default '' }))
     http_nu: ($env.N3_HTTP_NU? | default (if ($http_nu | path exists) { $http_nu } else { installed http-nu | default http-nu }))
     mermaid: ($env.N3_MERMAID? | default ($here | path join bin n3-mermaid))
@@ -112,6 +116,7 @@ def places [s: record]: nothing -> record {
   {
     http-nu: (if 'N3_HTTP_NU' in $env { '' } else { $s.local | path join http-nu })
     nu_plugin_ghostty: (if 'N3_GHOSTTY' in $env { '' } else { $s.local | path join nu_plugin_ghostty })
+    nu_plugin_diff: (if 'N3_DIFF' in $env { '' } else { $s.local | path join nu_plugin_diff })
     nu-plugin-server: (if 'N3_PLUGIN_SERVER' in $env { '' } else { $s.local | path join nu-plugin-server })
     n3-mermaid: (if 'N3_MERMAID' in $env { '' } else { $s.mermaid })
   }
@@ -148,6 +153,7 @@ export def lacks []: nothing -> table<part: string, needed: bool, fetch: bool, g
     [part needed have build];
     [http-nu true (do $found $s.http_nu) "eget cablehead/http-nu, or brew install cablehead/tap/http-nu, or cargo binstall http-nu"]
     [nu_plugin_ghostty false (do $found $s.ghostty) "build it with Zig as https://github.com/cablehead/nu_plugin_ghostty says, then link it as local/nu_plugin_ghostty"]
+    [nu_plugin_diff false (do $found $s.diff) "build it with Rust as https://github.com/cablehead/nu_plugin_diff says, then link it as local/nu_plugin_diff"]
     [nu-plugin-server false (do $found $s.plugin_server) "with Rust 1.97.1 or later, cargo install --locked --git https://github.com/cablehead/nu-plugin-server nu-plugin-server"]
     [n3-mermaid false ($s.mermaid | path exists) "with Rust 1.95 or later, cd tools/n3-mermaid && cargo build --release && mkdir -p ../../bin && cp target/release/n3-mermaid ../../bin/"]
   ] | where not have | each {|l|
@@ -165,7 +171,7 @@ export def lacks []: nothing -> table<part: string, needed: bool, fetch: bool, g
 # whose place the environment names, is left for its build line in engine
 # lacks. Says what it did with each, one line each.
 export def fetch [
-  ...parts: string  # http-nu, nu_plugin_ghostty, nu-plugin-server or n3-mermaid; every part lacked when none
+  ...parts: string  # http-nu, nu_plugin_ghostty, nu_plugin_diff, nu-plugin-server or n3-mermaid; every part lacked when none
 ] {
   let s = settings
   let r = releases
@@ -263,6 +269,7 @@ export def start [] {
   # runs on until engine fetch replaces it and the board reloads
   let outdated = plugin-outdated $s
   let plugin = if ($s.ghostty | is-empty) or $outdated { [] } else { [--plugin (terminal-plugin $s)] }
+  let plugin = $plugin | append (if ($s.diff | is-empty) { [] } else { [--plugin $s.diff] })
   # One log, local/server.log, as JSON lines: every request, with its
   # headers, so the user agent tells your devices apart (n3 #4163). A start
   # adds to it.
@@ -1322,7 +1329,7 @@ export def contract [] {
   rm -f ($work | path join skipped.json)
   # The boards it starts run on the board's own http-nu, and load the
   # terminal's plugin when this host has it.
-  let passed = try { with-env {N3_GHOSTTY: $s.ghostty, N3_PLUGIN_SERVER: $s.plugin_server, HTTP_NU: $s.http_nu} { ^$py -I ($s.here | path join tests contract.py) $s.here $work }; true } catch { false }
+  let passed = try { with-env {N3_GHOSTTY: $s.ghostty, N3_DIFF: $s.diff, N3_PLUGIN_SERVER: $s.plugin_server, HTTP_NU: $s.http_nu} { ^$py -I ($s.here | path join tests contract.py) $s.here $work }; true } catch { false }
   # Only the host's own run tells its board: engine update's, or one in the
   # folder the board runs from. A run in a worktree of its own, a fork's
   # test, only prints its skips, so a test never files a task on the live
@@ -1341,7 +1348,7 @@ def told [s: record, work: string] {
   let kept = $env.N3_SKIPPED? | default ($s.local | path join contract-skipped)
   let old = if ($kept | path exists) { open --raw $kept | lines } else { [] }
   for k in (open $f | where {|k| $k.id not-in $old }) {
-    let text = $"The contract skips ($k.id) on this host: it needs ($k.lacks | each {|n| {gpu: "a GPU", ghostty: "nu_plugin_ghostty", plugin-server: "nu-plugin-server"} | get -o $n | default $n } | str join ' and '), which this host lacks. A host with it still checks the promise."
+    let text = $"The contract skips ($k.id) on this host: it needs ($k.lacks | each {|n| {gpu: "a GPU", ghostty: "nu_plugin_ghostty", diff: "nu_plugin_diff", plugin-server: "nu-plugin-server"} | get -o $n | default $n } | str join ' and '), which this host lacks. A host with it still checks the promise."
     try {
       http post --insecure --content-type application/json $"($s.url)/request" {input: $text} | ignore
       $"($k.id)\n" | save --append $kept
@@ -1563,7 +1570,7 @@ export def update [
     error make {msg: $"($behind) commit\(s\) on GitHub conflict with this host's, in: ($files | str join ', '). Nothing changed here."}
   }
   print $"rebased ($mine) commit\(s\) of this host's onto ($behind) from GitHub; checking the contract"
-  let check = do { cd $wt; with-env {N3_REAL_STORE: $s.store, N3_SKIPPED: ($s.local | path join contract-skipped), N3_GHOSTTY: $s.ghostty, N3_PLUGIN_SERVER: $s.plugin_server, N3_HTTP_NU: $s.http_nu} { ^nu -c "use engine.nu; engine contract" } } | complete
+  let check = do { cd $wt; with-env {N3_REAL_STORE: $s.store, N3_SKIPPED: ($s.local | path join contract-skipped), N3_GHOSTTY: $s.ghostty, N3_DIFF: $s.diff, N3_PLUGIN_SERVER: $s.plugin_server, N3_HTTP_NU: $s.http_nu} { ^nu -c "use engine.nu; engine contract" } } | complete
   if $check.exit_code != 0 {
     # The contract's logs are kept before its worktree goes, so the error's
     # "see <log>" still leads to the log (n3 #4268).

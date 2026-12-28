@@ -399,10 +399,25 @@ figure.diff pre code > span:empty::before { content: " "; }
 figure.diff pre code > span.added { background: var(--ok-3); }
 figure.diff pre code > span.removed { background: var(--error-3); }
 figure.diff pre code > span.hunk { color: var(--info-8); }
-figure.diff pre code > span.file { color: var(--neutral-1-dim); font-weight: 600; }
+/* A diff's lines with their code coloured (rows.nu), each a row of its line
+   numbers, its sign and its code. */
+figure.diff .row { display: grid; grid-template-columns: 5ch 5ch 2ch 1fr; }
+figure.diff .row > .no { padding-inline-end: 1ch; text-align: end; }
+figure.diff .row > :is(.no, .sign) { color: var(--neutral-2-dim); user-select: none; }
+figure.diff .row.add { background: var(--ok-2); }
+figure.diff .row.del { background: var(--error-2); }
+figure.diff .row.add .dw { background: color-mix(in oklab, var(--ok-7) 40%, transparent); }
+figure.diff .row.del .dw { background: color-mix(in oklab, var(--error-7) 40%, transparent); }
+figure.diff .row.hunk-header > .code { color: var(--info-8); }
+figure.diff .row.meta > .code { color: var(--neutral-2-dim); }
+figure.diff pre code > .file { color: var(--neutral-1-dim); font-weight: 600; }
+@media (max-width: 47.99rem) {
+  figure.diff .row { grid-template-columns: 2ch 1fr; }
+  figure.diff .row > .no { display: none; }
+}
 /* The line over a file's diff (cards.html): its path, its counts, its viewed
-   mark, and its buttons at the right. The line has the counts, so the diff
-   under it leaves out its own. */
+   mark, and its buttons at the right. The line has the path and the
+   counts, so the diff under it leaves out its own. */
 .file-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--size--2) var(--size--1); }
 .file-line .file-path { font-family: var(--font-mono, ui-monospace, monospace); font-size: var(--font-size--1); overflow-wrap: anywhere; }
 .file-line .file-counts { white-space: nowrap; }
@@ -412,7 +427,7 @@ figure.diff pre code > span.file { color: var(--neutral-1-dim); font-weight: 600
 .file-acts > button { font: inherit; font-size: var(--font-size--1); padding: 0 var(--size--1); border: var(--border-width-1) solid var(--neutral-5); border-radius: var(--border-radius-2); background: var(--neutral-1); color: var(--neutral-1-on); cursor: pointer; }
 .file-acts > button:is(:hover, :focus-visible) { background: var(--neutral-3); color: var(--neutral-3-on); }
 .file-acts > button:disabled { opacity: 0.5; }
-.file-line + .text figure.diff figcaption { display: none; }
+.file-line + .text figure.diff :is(figcaption, .file) { display: none; }
 .file-line + .text:not([hidden]) { margin-block-start: var(--size--1); }
 /* A chess position (markdown.nu board-html): 64 squares in a frame, the ranks
    and files named along two sides, and the pieces as the chess glyphs, a

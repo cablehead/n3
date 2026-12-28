@@ -6,23 +6,28 @@ const HERE = path self .
 
 export def esc-html []: string -> string { str replace -a '&' '&amp;' | str replace -a '<' '&lt;' | str replace -a '>' '&gt;' | str replace -a '"' '&quot;' }
 
-# A ```mermaid fence in a card's Markdown becomes an SVG, or a treemap's HTML,
-# drawn on the server by tools/n3-mermaid (built to bin/) or the program
-# N3_MERMAID names.
+# Run as a diff comes into view. Datastar would otherwise drop a request when
+# another starts to the same address, as when two diffs show at once.
+const DIFF_SEEN = "@post('/diff-rows', {payload: {id: el.id, diff: [...el.querySelectorAll('pre code > span')].map((l) => l.textContent).join('\\n')}, requestCancellation: 'disabled'})"
+
+# A diff's lines, each marked with its kind. The header above a file's first
+# hunk is told by its place, as a removed line can start with --- too.
+# As it comes into view, the page posts it and replaces it with its lines
+# coloured, where the board can colour them (rows.nu). A redraw of its column
+# leaves the coloured one alone while its diff, and so its id, is the same.
 export def diff-html [d: string]: nothing -> string {
   let lines = $d | lines
-  # A file's ---, +++ and @@ lines come together. Any other --- or +++ is a
-  # changed line, as in the marks on a clip that is a diff itself.
-  let next = {|i, m| $lines | get -o $i | default "" | str starts-with $m }
-  let kind = {|e|
-    let l = $e.item
-    let i = $e.index
-    let names = (($l | str starts-with "---") and (do $next ($i + 1) "+++") and (do $next ($i + 2) "@@")) or (($l | str starts-with "+++") and $i > 0 and (do $next ($i - 1) "---") and (do $next ($i + 1) "@@"))
-    if $names or ($l | str starts-with "diff ") or ($l | str starts-with "index ") { "file" } else if ($l | str starts-with "@@") { "hunk" } else if ($l | str starts-with "+") { "added" } else if ($l | str starts-with "-") { "removed" } else { "" }
+  let ks = $lines | generate {|l, head = true|
+    let head = if ($l | str starts-with "@@") { false } else { $head or ($l | str starts-with "diff ") }
+    let k = if ($l | str starts-with "@@") { "hunk" } else if $head and $l =~ '^(diff |index |--- |\+\+\+ |(new|deleted|old) |(similarity|dissimilarity|rename|copy) )' { "file" } else if ($l | str starts-with "+") { "added" } else if ($l | str starts-with "-") { "removed" } else { "" }
+    {out: $k next: $head}
   }
-  let ks = $lines | enumerate | each {|e| do $kind $e }
   let body = $lines | zip $ks | each {|p| $"<span class=\"($p.1)\">($p.0 | esc-html)</span>" } | str join ""
-  $"<figure class=\"diff\"><figcaption><span class=\"added\">+($ks | where $it == added | length)</span> <span class=\"removed\">&minus;($ks | where $it == removed | length)</span></figcaption><pre><code>($body)</code></pre></figure>"
+  diff-figure $"df-($d | hash md5)" ($ks | where $it == added | length) ($ks | where $it == removed | length) $body $" data-on-intersect__once=\"($DIFF_SEEN)\""
+}
+
+export def diff-figure [id: string, added: int, removed: int, body: string, attrs: string = ""]: nothing -> string {
+  $"<figure class=\"diff\" id=\"($id)\" data-ignore-morph($attrs)><figcaption><span class=\"added\">+($added)</span> <span class=\"removed\">&minus;($removed)</span></figcaption><pre><code>($body)</code></pre></figure>"
 }
 
 # The one file a clip's text is the diff of, as engine pr writes a clip for
@@ -158,6 +163,9 @@ export def video-html [url: string]: nothing -> string {
   $"<figure class=\"video\"><media-controller data-ignore-morph><video slot=\"media\" src=\"($url)#t=0.1\" playsinline preload=\"metadata\"></video><media-control-bar><media-play-button></media-play-button><media-time-range></media-time-range><media-time-display showduration></media-time-display><media-fullscreen-button></media-fullscreen-button></media-control-bar></media-controller><figcaption><a href=\"($url)\" download>download</a></figcaption></figure>"
 }
 
+# A ```mermaid fence in a card's Markdown becomes an SVG, or a treemap's HTML,
+# drawn on the server by tools/n3-mermaid (built to bin/) or the program
+# N3_MERMAID names.
 def md-mermaid [trusted: bool]: string -> string {
   let chunks = $in | split row "```mermaid"
   let diagrams = $chunks | skip 1 | each {|c| $c | split row "```" | first | str trim }

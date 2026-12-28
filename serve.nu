@@ -12,6 +12,8 @@ use fold.nu [board]
 use view.nu
 use design.nu
 use diff.nu
+use rows.nu
+use markdown.nu [diff-figure]
 use columns.nu
 use search.nu
 use shapes.nu
@@ -653,6 +655,16 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
         }
       }
       ok
+    }
+    # A diff the page shows, plain in its column, with its code coloured
+    # (rows.nu). Every copy of it on the page is replaced.
+    ["POST" "/diff-rows"] => {
+      let q = $raw | from json
+      let id = $q.id? | default "" | into string
+      let html = if $id !~ '^df-[0-9a-f]{32}$' { null } else { rows draw ($q.diff? | default "" | into string) }
+      if $html == null { return (null | metadata set { merge {'http.response': {status: 204}} }) }
+      let n = {|k| $html | split row $'<div class="row ($k)">' | length | $in - 1 }
+      diff-figure $id (do $n add) (do $n del) $html | to datastar-patch-elements --selector $"[id=\"($id)\"]" --mode replace | to sse
     }
     ["POST" "/heartbeat"] => {
       let m = $raw | from json

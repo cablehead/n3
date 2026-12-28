@@ -24,6 +24,17 @@
         "linux-arm64": "c91f03a35cf7a027a46546f7241e383e947eef914e23e3792ec113feb528bcc7"
       }
     },
+    "nu_plugin_diff": {
+      "repo": "cablehead/nu_plugin_diff",
+      "tag": "v0.2.2",
+      "file": "nu_plugin_diff-v0.2.2-{target}.tar.gz",
+      "inside": "nu_plugin_diff",
+      "sha256": {
+        "darwin-arm64": "84515a38ad0b6e2fefe1faa4276c62cc04f171b180131747d8d226cfc1c4f311",
+        "linux-amd64": "130542f71d19cdf204a5b73341a44c40cf2dac3e3160aede4e6247b95730bf4d",
+        "linux-arm64": "6d8827b13def18e69a5acf3cbf5b642eb415c363bc7c2b09603360c3cedf0b09"
+      }
+    },
     "nu-plugin-server": {
       "repo": "cablehead/nu-plugin-server",
       "tag": "v0.1.0",
