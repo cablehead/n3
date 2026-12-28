@@ -187,7 +187,7 @@ export const CATALOG = [
   {slug: "ask" title: "ask" desc: "a decision only you can make: its choices, the recommended one first; and once picked, your pick."}
   {slug: "finished" title: "finished" desc: "a task with nothing left: the answer, and the task's follow up, clear and sleep; or settled, each tangent closed or open in a linked thread."}
   {slug: "snoozed" title: "snoozed" desc: "a task waiting on something outside (CI, a release, a time), quiet until it moves."}
-  {slug: "stashed" title: "stashed" desc: "a thread put away until something ends it: a time (Sleep), or another thread finishing; its column says which."}
+  {slug: "stashed" title: "stashed" desc: "a thread or a stack put away until something ends it: a time (Sleep), or another thread finishing; its column says which."}
   {slug: "markdown" title: "markdown" desc: "everything a card can say: headings, lists, links, code, a table, a quote, a diagram, a chess position, and a game you step through, with comments on its moves and links to them; a click on a table's header sorts it."}
   {slug: "pr-card" title: "pr card" desc: "a pull request's stack: its status document, with one badge for its state and its lines added and removed, then a table of its lines added and removed by area, each area a link to its first file's diff, then each file's diff, which you mark viewed, and open or collapse."}
   {slug: "stack" title: "stack" desc: "a stack: a column of documents, each edited in place, with its tags."}

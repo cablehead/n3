@@ -32,7 +32,7 @@ export def place [b: record, target: string, item: any = null]: nothing -> any {
     if $s == null { return null }
     let clips = $s.clips | each { into int }
     if $i != null and ($i | into int) not-in $clips { return null }
-    return {kind: stack key: $target id: ($s.id | into string) name: $s.name tags: (columns own-tags $b $target) stack: $s clips: $clips stacks: [] lane: "" marks: true asleep: ("stashed" in (columns own-tags $b $target))
+    return {kind: stack key: $target id: ($s.id | into string) name: $s.name tags: (columns own-tags $b $target) stack: $s clips: $clips stacks: [] lane: "" marks: true asleep: ($target in ($b.holds? | default {}))
       item: (if $i == null { null } else { {id: $i kind: clip} })}
   }
   let t = $b | fold tasks | where {|t| ($t.request.id | into string) == $target } | get 0?
@@ -91,10 +91,10 @@ export def list [b: record, target: string, item: any = null]: nothing -> list {
     ...($p.stacks | each {|s| {name: takeout label: $"Take out of ($b.stacks | get -o $s | get -o name | default $'stack ($s)')" of: stack pick: "" to: $s} })
     ({name: rename label: "Rename…" of: stack pick: words value: $p.name say: "Rename to “%”"})
     ({name: tag label: "Tag…" of: stack pick: list say: "Tag “%”"})
-    (if $stashed { {name: unstash label: (if $p.asleep and not $is_stack { "Wake" } else { $"Unstash ($p.kind)" }) of: stack pick: ""} } else { {name: stash label: $"Stash ($p.kind)" of: stack pick: "" home: true} })
-    # Sleep is a stash with an end (n3 #531), for a thread that isn't being
-    # worked on: it wakes at a time, or when another thread finishes.
-    (if not ($is_stack or $stashed or $cleared or $p.lane == moving) { {name: sleep label: "Sleep…" of: stack pick: list home: true} })
+    (if $stashed { {name: unstash label: (if $p.asleep { "Wake" } else { $"Unstash ($p.kind)" }) of: stack pick: ""} } else { {name: stash label: $"Stash ($p.kind)" of: stack pick: "" home: true} })
+    # Sleep is a stash with an end (n3 #531), for a stack, or a thread that
+    # isn't being worked on: it wakes at a time, or when a thread finishes.
+    (if not ($stashed or $cleared or $p.lane == moving) { {name: sleep label: "Sleep…" of: stack pick: list home: true} })
     (if $cleared { {name: back label: $"Bring the ($p.kind) back" of: stack pick: ""} } else { {name: clear label: $"Clear ($p.kind)" of: stack pick: "" home: true} })
     {name: recent label: "Recent…" of: stack pick: list}
   ] | compact
@@ -134,7 +134,7 @@ export def picks [b: record, name: string, target: string, item: any = null, --r
       let now = [{label: $"Stash ($p.kind)"}]
       # A thread the engine is working on, or cleared, has no times: it
       # wakes when the engine answers.
-      if $is_stack or $p.lane == moving { return $now }
+      if $p.lane == moving { return $now }
       let times = [{sleep: morning label: "Sleep until morning"} {sleep: monday label: "Sleep until Monday"} {sleep: hours label: "Sleep for 2 hours"}]
       let after = $b | fold tasks | where {|t| $t.lane in [moving needs] and ($t.request.id | into string) != $p.id and not $t.request.cleared } | each {|t| let e = columns thread-entry $b $t; {label: $"Until #($e.id) finishes: ($e.name | cut)" after: $e.id} }
       $now | append $times | append $after

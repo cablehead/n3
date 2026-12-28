@@ -2144,8 +2144,8 @@ def menu_server(b, port):
 
 def keys_stash(b, port):
     # S opens a list with Stash first and picked, so S then Enter stashes a
-    # stack or a thread; on a finished thread the Sleep times follow
-    # Stash (n3 #5542).
+    # stack or a thread; on a stack or a finished thread the Sleep times
+    # follow Stash (n3 #5542).
     rows = "[...document.querySelectorAll('#niri-menu .choice')].map((e) => ({text: e.textContent.trim(), picked: e.classList.contains('picked')}))"
     s = stack(port, "S stashes this stack")
     until(lambda: on_board(port, f"s{s}"), "the stack isn't on the board")
@@ -2153,10 +2153,18 @@ def keys_stash(b, port):
     pg.keyboard.press("s"); rows_in(pg)
     r = pg.evaluate(rows)
     assert r and r[0]["text"].startswith("Stash stack") and r[0]["picked"], f"S on a stack didn't open a list with Stash first and picked: {r}"
-    assert not any(x["text"].startswith("Sleep") for x in r), f"S on a stack offered Sleep times: {r}"
+    assert len(r) > 1 and r[1]["text"].startswith("Sleep "), f"the Sleep times don't follow Stash on a stack: {r}"
     pg.keyboard.press("Enter")
     until(lambda: not on_board(port, f"s{s}"), "S then Enter didn't stash the stack")
     pg.close()
+    # A stack sleeps until a thread finishes, as a thread does.
+    s = stack(port, "this stack sleeps")
+    w = request(port, "a thread the stack waits for")
+    until(lambda: on_board(port, f"s{s}"), "the stack isn't on the board")
+    http(port, "/acts/sleep", {"target": f"s{s}", "after": w})
+    until(lambda: not on_board(port, f"s{s}"), "Sleep didn't take the stack off the board")
+    respond(port, w, {"text": "Done.", "status": "done"})
+    until(lambda: on_board(port, f"s{s}"), "the stack didn't wake when the thread it waited for finished")
     t = request(port, "a finished thread for S to stash")
     respond(port, t, {"text": "Done.", "status": "done"})
     pg = page(b, port, f"#col-{t}")
