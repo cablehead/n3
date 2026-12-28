@@ -108,6 +108,13 @@ export def list [b: record, target: string, item: any = null]: nothing -> list {
   $items | append $stack
 }
 
+# The few rows the dots on a file's diff open under them on the board: what
+# is done to the file at once, then its renders, each to pick there.
+const SHORT = [annotate copy fork bookmark render]
+export def short [b: record, target: string, item: any = null]: nothing -> list {
+  list $b $target $item | where {|r| $r.of == item and $r.name in $SHORT } | each {|r| if $r.pick == list { $r | insert picks (picks $b $r.name $target $item) } else { $r } }
+}
+
 # The rows to pick from, for a row whose pick is list. Each holds what it
 # sends: to, on, until, after, note. recent is the board's own list of
 # changes, which serve.nu reads.

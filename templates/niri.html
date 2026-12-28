@@ -146,6 +146,8 @@
     per column's boxes, made the stream's address too long for HTTP/2's
     headers (431), so the board refused the stream after a restart. -#}
 <div id="niri" data-view="{{ view }}" data-around="{{ around }}" data-init="@get('{{ sse }}', {openWhenHidden: true, filterSignals: {include: /^$/}})">{{ live | safe }}</div>
+<n3-dots id="dots" popover role="menu" aria-label="actions on this file"></n3-dots>
+<script src="/static/acts.js?v={{ rev }}"></script>
 <div id="niri-keys" hidden role="dialog" aria-label="keyboard shortcuts"></div>
 <footer id="niri-foot" class="board-foot"><div id="niri-menu" hidden><form class="send-box" onsubmit="return false"><div class="send-chips"></div><input placeholder="Type a follow-up, a note, or search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="the menu: a note, or a search"></form><p id="menu-head" hidden></p><div id="menu-rows" class="choices" role="listbox"></div></div><div class="nf-here"><span class="nf-place"></span><div class="undo-note" hidden></div><button type="button" class="act nf-menu">Actions <kbd>⌘</kbd><kbd>U</kbd></button></div></footer>
 {#- The board's terminals, when it has them (www/term.js): the drop-down
@@ -922,12 +924,9 @@
     box.addEventListener('click', (e) => {
       pressing = false; pick(e);
       // A click on a card picks it, unless it works a control or ends a
-      // selection.
+      // selection. A file's dots pick its card too.
       const k = e.target.closest('.card, .stack-head');
-      if (k && colOf(here)?.contains(k) && !e.target.closest('a, button, input, textarea, select, [contenteditable]') && !getSelection().toString()) { cardPick = k.id; markCard(); }
-      // A card's own Actions button, as over a file's diff, picks its card
-      // and opens the menu on it.
-      if (e.target.closest('.acts-act')) { cardPick = k.id; markCard(); open(); }
+      if (k && colOf(here)?.contains(k) && !e.target.closest('a, button:not(.acts-act), input, textarea, select, [contenteditable]') && !getSelection().toString()) { cardPick = k.id; markCard(); }
     });
     box.addEventListener('focusin', (e) => { if (!pressing) pick(e); if (onEng) footEng(); });
     box.addEventListener('focusout', () => { if (onEng) setTimeout(footEng); });

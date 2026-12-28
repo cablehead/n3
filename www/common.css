@@ -431,6 +431,15 @@ figure.diff pre code > .file { color: var(--neutral-1-dim); font-weight: 600; }
 .file-line input { margin: 0; }
 .file-line :disabled { opacity: 0.5; }
 .file-line + .text figure.diff :is(figcaption, .file) { display: none; }
+/* The diff runs to the card's edges, which clip it at the corners, and keeps
+   no box of its own; its lines keep the space. */
+.card:has(> .file-line) { overflow: clip; }
+.file-line + .text > figure.diff { margin: 0 calc(-1 * var(--size-1)); }
+.file-line + .text > figure.diff:first-child { margin-block-start: calc(-1 * var(--size--1)); }
+.file-line + .text > figure.diff:last-child { margin-block-end: calc(-1 * var(--size--1)); }
+.file-line + .text > figure.diff > pre { padding: 0; border: 0; border-radius: 0; }
+.file-line + .text > figure.diff pre code { vertical-align: top; }
+.file-line + .text > figure.diff pre code > :is(span, .row) { padding-inline: var(--size--1); }
 /* A chess position (markdown.nu board-html): 64 squares in a frame, the ranks
    and files named along two sides, and the pieces as the chess glyphs, a
    white piece in its outline and a black one solid. The dark squares are a

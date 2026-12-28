@@ -57,16 +57,16 @@
 <div id="c-{{ c.id }}" class="card {{ c.kind }}{% if flight %} in-flight{% endif %}{% if c.status == "settled" %} settled{% endif %}{% if c.choices %} ask{% if c.answer %} answered{% endif %}{% endif %}{% if c.answer_of %} answer{% endif %}{% if c.kind == "request" and c.re %} followup{% endif %}{% if c.noun == "fold" %} fold{% endif %}"{% if c.area %} {{ c.area | safe }}{% endif %}>
 {#- A file's diff (view.nu's clip-card) has one row for its head: its arrow
     and its checkbox each post to /viewed (cards.js), the arrow leaving the
-    mark alone and Viewed collapsing it too, and the dots open the Actions
-    menu. What the head holds otherwise stays in it, hidden, as that menu
-    works its buttons. -#}
+    mark alone and Viewed collapsing it too, and the dots open a few actions
+    under them, or on the iPhone its sheet (acts.js). What the head holds
+    otherwise stays in it, hidden, as the actions work its buttons. -#}
 <div class="card-head{% if c.file %} file-line" data-clip="{{ c.id }}" data-hash="{{ c.file.hash }}{% endif %}">
 {%- if c.file %}
 <button type="button" class="act" aria-expanded="{{ "true" if c.file.open else "false" }}" title="{{ "collapse" if c.file.open else "open" }}" aria-label="the file's diff">{{ "▾" if c.file.open else "▸" }}</button>
 <a class="file-path" href="{{ c.href }}" title="{{ c.file.path }}"><bdi>{{ c.file.path }}</bdi></a>
 <span class="file-counts"><span class="added">+{{ c.file.added }}</span> <span class="removed">&minus;{{ c.file.removed }}</span></span>
 <label title="mark this file viewed, and collapse it"><input type="checkbox"{% if c.file.viewed %} checked{% endif %}>Viewed</label>
-<button type="button" class="act acts-act" title="actions on {{ c.label }}" aria-label="actions">⋯</button>
+<button type="button" class="act acts-act" popovertarget="dots" aria-haspopup="menu" title="actions on {{ c.label }}" aria-label="actions">⋯</button>
 {%- endif %}
 {#- The time counts up in the browser (n3-ago, base.html). -#}
 <span class="who"{% if c.file %} hidden{% endif %}>{{ c.noun or ("share" if c.share else ("ask" if c.choices else c.kind)) }} <a href="{{ c.href or ("/cards/" ~ c.id ~ "/") }}" title="{{ "where this card lives" if c.href else "this card's own page" }}">{{ c.label or ("#" ~ c.id) }}</a>

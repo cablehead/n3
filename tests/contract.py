@@ -1892,12 +1892,12 @@ def scroll_rules(b, port):
 
     def resize():
         to_foot()
-        pg.set_viewport_size({"width": 1300, "height": 600}); pg.wait_for_timeout(500)
+        pg.set_viewport_size({"width": 1300, "height": 660}); pg.wait_for_timeout(500)
         assert foot() <= 1, f"at the foot, a shorter window left the foot by {round(foot())} px"
         pg.set_viewport_size({"width": 1300, "height": 800}); pg.wait_for_timeout(500)
         assert foot() <= 1, f"at the foot, a taller window left the foot by {round(foot())} px"
         pick(ids[3], 150); was = at(ids[3])["top"]
-        pg.set_viewport_size({"width": 1300, "height": 600}); pg.wait_for_timeout(500)
+        pg.set_viewport_size({"width": 1300, "height": 660}); pg.wait_for_timeout(500)
         now = at(ids[3])["top"]
         pg.set_viewport_size({"width": 1300, "height": 800}); pg.wait_for_timeout(500)
         assert abs(now - was) <= 1, f"a shorter window moved the picked card from {round(was)} to {round(now)} px below the column's top"
@@ -4104,16 +4104,16 @@ def clip_viewed(b, port):
     file_press(pg, z, "arrow"); stands(pg, z, False, False, "a file not viewed didn't collapse without being marked")
     file_press(pg, a, "viewed"); stands(pg, a, False, True, "unchecking Viewed didn't take the mark off and leave the file open")
     file_press(pg, a, "viewed"); stands(pg, a, True, False, "the file couldn't be marked again")
-    # the dots open the Actions menu on that document, whichever was picked
-    file_press(pg, w, "dots"); rows_in(pg)
+    # its dots pick it, whichever was picked, so Cmd+U holds all its actions
+    file_press(pg, w, "dots"); pg.keyboard.press("ControlOrMeta+u"); rows_in(pg)
     menu = pg.locator("#niri-menu").inner_text()
-    assert f"Document #{w}" in menu and all(x in menu for x in ("Edit", "Annotate", "Copy", "Fork", "Version before", "Version after")), f"the dots opened {menu!r}"
+    assert f"Document #{w}" in menu and all(x in menu for x in ("Edit", "Annotate", "Copy", "Fork", "Version before", "Version after")), f"Cmd+U after the dots opened {menu!r}"
     pg.locator("#niri-menu .choice", has_text="Version before").click()
     until(lambda: "Version 1 of 2" in pg.locator(f"#c-{w} > .text").inner_text(), "Version before didn't show the version before")
-    file_press(pg, w, "dots"); rows_in(pg); pg.locator("#niri-menu .choice", has_text="Version after").click()
+    menu_click(pg, "Version after")
     until(lambda: "Version 1 of 2" not in pg.locator(f"#c-{w} > .text").inner_text(), "Version after didn't put the newest back")
-    file_press(pg, w, "dots"); rows_in(pg); pg.locator("#niri-menu .choice", has_text="Edit").click()
-    until(lambda: pg.locator(f"#c-{w} > form :is(textarea, n3-vim)").count() == 1, "Edit from the dots didn't open the document's editor")
+    menu_click(pg, "Edit")
+    until(lambda: pg.locator(f"#c-{w} > form :is(textarea, n3-vim)").count() == 1, "Edit didn't open the document's editor")
     again = page(b, port, f"#col-s{s}")
     stands(again, a, True, False, "a new page didn't show the file viewed and collapsed"); stands(again, z, False, False, "a new page didn't show the other file collapsed")
     again.close()
@@ -4215,6 +4215,88 @@ def diff_colours(b, port):
         assert offers == ["Render as default", "Render as source"], f"a board without nu_plugin_diff offers {offers}"
         pg.close()
     finally: p.terminate(); p.wait()
+
+
+def dots_menu(b, port):
+    # The dots on a file's diff open a few of its actions under them, on the
+    # board (n3 #2674): a popover, over everything, worked by keys and pointer.
+    diff = lambda p, n: f"```diff\ndiff --git a/{p} b/{p}\n--- a/{p}\n+++ b/{p}\n@@ -1 +1,{n} @@\n-old\n" + "\n".join(f"+line {i}" for i in range(n)) + "\n```"
+    a, z = [int(json.loads(http(port, "/clips", {"text": diff(p, n), "type": "diff"}))["id"]) for p, n in (("src/den.rs", 14), ("src/dune.rs", 60))]
+    http(port, "/sides", {"files": [{"clip": a, "hash": json.loads(http(port, f"/clips.json?only={a}"))[0]["hash"], "path": "src/den.rs", "old": "a\n", "new": " a\nb\n"}]})
+    s = json.loads(http(port, "/stacks", {"name": "Files with dots", "clips": [a, z]}))["id"]
+    other = request(port, "a thread beside the files with dots")
+    pg = page(b, port, f"#col-s{s}"); pg.set_viewport_size({"width": 1400, "height": 900})
+    look = lambda: pg.evaluate("""() => { const m = document.getElementById('dots'), r = m.getBoundingClientRect(), on = document.activeElement;
+      return {open: m.matches(':popover-open'), box: [r.left, r.top, r.right, r.bottom], rows: [...m.querySelectorAll('button')].map((x) => x.textContent + (x.getAttribute('aria-checked') === 'true' ? ' *' : '')), heads: [...m.querySelectorAll('.acts-head')].map((x) => x.textContent), text: m.querySelectorAll('input, textarea').length,
+              lit: m.contains(on) ? on.textContent : null, dots: on.matches('.acts-act') ? on.closest('.card').id : null}; }""")
+    def opened(c):
+        file_press(pg, c, "dots"); until(lambda: look()["open"] and look()["lit"] == "Annotate", "the dots didn't open their menu, its first row lit")
+    closed = lambda c, what: until(lambda: (lambda v: not v["open"] and v["dots"] == f"c-{c}")(look()), what)
+    opened(z)
+    v = look(); assert v["rows"] == ["Annotate", "Copy", "Fork", "Bookmark", "default *", "source"] and v["heads"] == ["Render"] and not v["text"], f"the dots' menu holds {v}"
+    assert not pg.locator("#niri-menu").is_visible(), "the dots opened the Actions menu too"
+    file_press(pg, z, "dots"); closed(z, "the dots pressed again didn't close their menu")
+    # one menu: another file's dots move it there, with that file's rows
+    opened(z); opened(a)
+    v = look(); assert v["rows"][4:] == ["default *", "ignore-whitespace", "source"], f"a file with both its texts offers {v['rows']}"
+    # under the dots, its right edge with theirs, and not cut by the column
+    at = lambda c: pg.evaluate("(c) => { const r = document.querySelector(`#c-${c} > .file-line .acts-act`).getBoundingClientRect(), l = document.querySelector(`#c-${c} > .file-line`).getBoundingClientRect(); return [r.right, l.top, l.bottom]; }", c)
+    right, _, foot = at(a)
+    assert abs(v["box"][2] - right) < 2 and abs(v["box"][1] - foot) < 8, f"the menu at {v['box']} isn't under the dots, which end at {right}, {foot}"
+    assert pg.evaluate("() => { const m = document.getElementById('dots'), r = m.getBoundingClientRect(); return [[r.left + 9, r.top + 9], [r.right - 9, r.bottom - 9]].every(([x, y]) => m.contains(document.elementFromPoint(x, y))); }"), "something is drawn over the menu"
+    # arrows move the lit row, round from the first to the last, and the
+    # board's own keys wait
+    pg.keyboard.press("ArrowDown"); assert look()["lit"] == "Copy", f"Down lit {look()['lit']}"
+    pg.keyboard.press("ArrowUp"); pg.keyboard.press("ArrowUp"); assert look()["lit"] == "source", f"Up from the first row lit {look()['lit']}"
+    pg.keyboard.press("j"); pg.keyboard.press("?"); assert look()["lit"] == "source" and not pg.locator("#niri-keys").is_visible(), "the board took a key from the menu"
+    pg.keyboard.press("Escape"); closed(a, "Escape didn't close the menu and go back to the dots")
+    opened(a); pg.mouse.click(*pg.evaluate(f"(() => {{ const r = document.querySelector('#nc-s{s} .stack-head').getBoundingClientRect(); return [r.left + 5, r.top + 5]; }})()")); closed(a, "a press elsewhere didn't close the menu and go back to the dots")
+    # Enter picks the row lit: a render, which the menu ticks from then on
+    opened(a); pg.keyboard.press("ArrowUp"); pg.keyboard.press("ArrowUp")
+    with pg.expect_request(lambda r: r.method == "POST" and r.url.endswith("/acts/render")) as sent: pg.keyboard.press("Enter")
+    assert json.loads(sent.value.post_data) == {"target": f"s{s}", "item": str(a), "to": "ignore-whitespace"}, f"a render picked sent {sent.value.post_data}"
+    closed(a, "a picked render didn't close the menu")
+    until(lambda: json.loads(http(port, f"/clips.json?only={a}"))[0].get("render") == "ignore-whitespace", "the render picked wasn't kept")
+    opened(a); assert look()["rows"][4:] == ["default", "ignore-whitespace *", "source"], f"the menu ticks {look()['rows']}"
+    # a column redrawn under it leaves it open where it was
+    http(port, f"/clips/{z}", {"clip_text": diff("src/dune.rs", 61), "type": "diff", "quiet": True})
+    until(lambda: "+61" in pg.locator(f"#c-{z} > .file-line").inner_text(), "the column wasn't redrawn")
+    v = look(); assert v["open"] and abs(v["box"][2] - at(a)[0]) < 2, f"a redraw moved or closed the menu: {v}"
+    # Annotate opens the editor, with the focus in it, of the card whose dots
+    # they are, though a fork beside it holds the same file
+    f = json.loads(http(port, "/acts/fork", {"target": f"s{s}", "item": str(z)}))["go"]
+    until(lambda: pg.locator(f"#nc-{f} #c-{a}").count(), "the fork wasn't drawn")
+    pg.locator("#dots button", has_text="Annotate").click()
+    until(lambda: pg.evaluate(f"document.querySelector('#nc-s{s} #c-{a} > form n3-vim')?.contains(document.activeElement)"), "Annotate from the dots didn't open the file's editor")
+    pg.keyboard.type(":q"); pg.keyboard.press("Enter")
+    http(port, "/acts/clear", {"target": f}); until(lambda: not pg.locator(f"#nc-{f}").count(), "the fork wasn't cleared")
+    # Cmd+U opens the Actions menu in its place
+    opened(z); pg.keyboard.press("ControlOrMeta+u"); rows_in(pg); assert not look()["open"], "the dots' menu stayed open under the Actions menu"
+    pg.keyboard.press("Escape")
+    # over the dots where the window ends under them
+    http(port, "/acts/render", {"target": f"s{s}", "item": str(a), "to": "default"})
+    pg.set_viewport_size({"width": 1400, "height": 660}); until(lambda: at(z)[1] > 400, "the first file wasn't drawn whole again")
+    opened(z); v = look(); top = at(z)[1]
+    assert v["box"][3] <= top + 8 and v["box"][1] >= 0, f"the menu at {v['box']} isn't over its row at {top}, in a window 660 high"
+    pg.keyboard.press("Escape")
+    pg.set_viewport_size({"width": 1400, "height": 900}); pg.close()
+
+
+def diff_edges(b, port):
+    # A file's diff runs to the edges of its card, with no box of its own; a
+    # diff written in a card keeps its box (n3 #2674).
+    body = "```diff\ndiff --git a/src/lark.rs b/src/lark.rs\n--- a/src/lark.rs\n+++ b/src/lark.rs\n@@ -1 +1 @@\n-old\n+new\n```"
+    a, n = [int(json.loads(http(port, "/clips", {"text": x}))["id"]) for x in (body, "A note.\n\n" + body)]
+    s = json.loads(http(port, "/stacks", {"name": "Diffs to the edge", "clips": [a, n]}))["id"]
+    boxes = """(c) => { const k = document.querySelector(`#c-${c}`), f = k.querySelector('figure.diff'), p = f.querySelector('pre'), l = f.querySelector('.added:not(figcaption *), .add'), q = getComputedStyle(p), kc = getComputedStyle(k), r = (e) => e.getBoundingClientRect(), bl = parseFloat(kc.borderLeftWidth), bb = parseFloat(kc.borderBottomWidth);
+      return {left: r(l).left - r(k).left - bl, right: r(k).right - bl - r(l).right, foot: r(k).bottom - bb - r(l).bottom, head: k.querySelector('.file-line') ? r(p).top - r(k.querySelector('.file-line')).bottom : null, border: parseFloat(q.borderTopWidth), pad: parseFloat(q.paddingLeft), clip: kc.overflowX}; }"""
+    ph = b.new_context(user_agent=IPHONE_UA, viewport={"width": 390, "height": 800}).new_page(); ph.goto(f"http://127.0.0.1:{port}/{s}")
+    pg = page(b, port, f"#col-s{s}")
+    for p, on in ((pg, "the board"), (ph, "the iPhone")):
+        until(lambda: p.locator(f"#c-{a} figure.diff").count(), f"no diff on {on}"); p.wait_for_timeout(1200)
+        v = p.evaluate(boxes, a); assert all(abs(v[x]) < 1.5 for x in ("left", "right", "foot", "head")) and v["border"] == 0 and v["clip"] == "clip", f"a file's diff doesn't run to its card's edges on {on}: {v}"
+        v = p.evaluate(boxes, n); assert v["border"] > 0 and v["pad"] > 0 and v["left"] > 8, f"a diff written in a card lost its box on {on}: {v}"
+    pg.close(); ph.context.close()
 
 
 def diff_whitespace(b, port):
@@ -4900,7 +4982,7 @@ def pages_draw(b, port):
 CHECKS = {"eval.route": eval_route, "board.draws": board_draws, "pages.draw": pages_draw, "share.target": share_target, "share.screenshots": share_screenshots, "paisho.ink": paisho_ink, "penstar.fastink": penstar_fastink, "penstar.page": penstar_page, "penstar.count": penstar_count, "penstar.read": penstar_read, "penstar.actions": penstar_actions, "penstar.tables": penstar_tables, "penstar.headings": penstar_headings, "penstar.end": penstar_end, "penstar.new": penstar_new, "penstar.listink": penstar_listink, "penstar.covers": penstar_covers, "penstar.live": penstar_live, "iphone.page": iphone_page, "request.ua": request_ua, "iphone.search": iphone_search, "iphone.home.rows": iphone_home_rows, "penstar.covers.stacks": penstar_covers_docs, "respond.inflight": respond_inflight, "card.shape": card_shape, "penstar.zoom": penstar_zoom, "penstar.turn": penstar_turn,
           "followup.menu": followup_menu, "footer.here": footer_here, "footer.wide": footer_wide, "menu.room": menu_room, "scroll.rules": scroll_rules, "menu.ghost": menu_ghost, "menu.slide": menu_slide, "clear.note": clear_note, "clear.place": clear_place, "clear.fade": clear_fade, "activity.returns": activity_returns, "keys.stash": keys_stash, "menu.server": menu_server, "tag.filter": tag_filter, "tag.prefix": tag_prefix, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
           "board.idle": board_idle, "board.quiet": board_quiet, "focus.stack": focus_stack, "focus.inplace": focus_inplace, "focus.still": focus_still, "stack.diff": stack_diff, "tab.focus": tab_focus, "tabs.glide": tabs_glide, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.stack": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "keys.tag": keys_tag, "add.menu": add_menu, "stack.card": doc_card, "paste.menu": paste_menu, "box.one": box_one, "keys.head": keys_head, "find.fts": find_fts, "find.filter": find_filter, "find.engine": find_engine, "drafts.column": drafts_column, "recent.undo": recent_undo, "engine.inflight": engine_inflight, "find.gone": find_gone, "find.last20": find_last20, "keys.escape": keys_escape, "find.mid": find_mid, "board.name": board_name, "drop.clip": drop_clip, "stack.ids": stack_ids, "bookmark": bookmark, "numbers.made": numbers_made, "rename.stack": rename_doc, "menu.scroll": menu_scroll, "menu.hover": menu_hover, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "column.kept": column_kept, "clip.far": clip_far, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "about.first": about_first, "edit.vim": edit_vim, "thread.tab": thread_tab,
-          "stack.title": stack_title, "stack.projected": stack_projected, "live.column": live_column, "live.move": live_move, "row.still": row_still, "view.gap": view_gap, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "clip.still": clip_still, "clip.retype": clip_retype, "clip.types": clip_types, "clip.viewed": clip_viewed, "clip.sticky": clip_sticky, "diff.colours": diff_colours, "diff.whitespace": diff_whitespace, "design.draws": design_draws, "chart.palette": chart_palette, "board.window": board_window, "board.slide": board_slide, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "chess.board": chess_board, "chess.moves": chess_moves, "chess.phone": chess_phone, "chess.notes": chess_notes, "zoom.slides": zoom_slides, "treemap.zoom": treemap_zoom, "treemap.links": treemap_links, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "card.html": card_html, "table.typed": table_typed, "start.kept": start_kept, "start.stopped": start_stopped, "start.log": start_log, "setup.fetch": setup_fetch, "real.store": real_store, "real.apart": real_apart}
+          "stack.title": stack_title, "stack.projected": stack_projected, "live.column": live_column, "live.move": live_move, "row.still": row_still, "view.gap": view_gap, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "clip.still": clip_still, "clip.retype": clip_retype, "clip.types": clip_types, "clip.viewed": clip_viewed, "clip.sticky": clip_sticky, "diff.colours": diff_colours, "diff.whitespace": diff_whitespace, "dots.menu": dots_menu, "diff.edges": diff_edges, "design.draws": design_draws, "chart.palette": chart_palette, "board.window": board_window, "board.slide": board_slide, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "chess.board": chess_board, "chess.moves": chess_moves, "chess.phone": chess_phone, "chess.notes": chess_notes, "zoom.slides": zoom_slides, "treemap.zoom": treemap_zoom, "treemap.links": treemap_links, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "card.html": card_html, "table.typed": table_typed, "start.kept": start_kept, "start.stopped": start_stopped, "start.log": start_log, "setup.fetch": setup_fetch, "real.store": real_store, "real.apart": real_apart}
 
 
 # What a check's pages do, said to the check as it happens: each key
