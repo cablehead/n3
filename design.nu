@@ -625,6 +625,8 @@ export def stories [slug: string]: nothing -> list {
         {topic: "n3.viewed" meta: {clip: ($b + 3) viewed: true open: true}}
         {topic: "n3.viewed" meta: {clip: ($b + 4) open: false}}
       ] }}
+      {label: "whitespace changes shown, as a stack starts: its first file has the button that hides them" frames: {|b| indented $b }}
+      {label: "whitespace changes hidden: a line that only moved sideways is no change, each file's counts are of what is left, and a file with nothing left says so; a file the board has no texts for shows them still, and says that" frames: {|b| indented $b | append {topic: "n3.whitespace" meta: {stack: ($b + 5) hide: true}} }}
       {label: "a status document in each state: the badge names the first state that holds" frames: {|b| [
         {topic: "n3.clip" meta: {type: "html" text: "**[xs PR #218](https://github.com/cablehead/xs/pull/218): docs: a wider search box**\n\n<p data-pr=\"xs #218\" data-state=\"checks-running\"><span class=\"badge st-neutral\">checks running</span> <span class=\"added\">+12</span> <span class=\"removed\">&minus;3</span></p>\n\n- Branch: `docs-work`, into `main`" at: (ago 10)}}
         {topic: "n3.clip" meta: {type: "html" text: "**[xs PR #219](https://github.com/cablehead/xs/pull/219): fix: the terminal keeps its size**\n\n<p data-pr=\"xs #219\" data-state=\"conflicts\"><span class=\"badge st-error\">conflicts</span> <span class=\"added\">+40</span> <span class=\"removed\">&minus;22</span></p>\n\n- Branch: `fix-work`, into `main`" at: (ago 10)}}
@@ -1150,10 +1152,29 @@ export const FILTERS = [
   {label: "no filter: every thread and stack" q: ""}
 ]
 
+# A stack of diffs with whitespace changes: a block wrapped in an if, a
+# file only indented, a file only added to, and one the board has no texts for.
+def indented [b: int]: nothing -> list {
+  let file = {|p, hunk| {topic: "n3.clip" meta: {type: "Markdown" text: $"```diff\ndiff --git a/($p) b/($p)\n--- a/($p)\n+++ b/($p)\n($hunk)\n```" at: (ago 10)}} }
+  [
+    (do $file "src/tabs/width.rs" "@@ -1,4 +1,6 @@\n fn width(tabs: &[Tab]) -> u32 {\n-    let gap = 4;\n-    tabs.iter().map(|t| t.width + gap).sum()\n+    if tabs.is_empty() { 0 } else {\n+        let gap = 8;\n+        tabs.iter().map(|t| t.width + gap).sum()\n+    }\n }")
+    (do $file "src/tabs/wait.rs" "@@ -1,3 +1,3 @@\n fn wait() {\n-  now();\n+    now();\n }")
+    (do $file "src/tabs/strip.rs" "@@ -1,2 +1,3 @@\n use crate::store;\n+use crate::width;\n fn main() {}")
+    (do $file "Cargo.lock" "@@ -1 +1 @@\n-version = 3\n+version = 4")
+    {topic: "n3.stack" meta: {name: "tabs #15 fix: a strip with no tabs has no width" clips: [($b + 1) ($b + 2) ($b + 3) ($b + 4)] at: (ago 10)}}
+    {topic: "n3.sides" meta: {clips: [
+      {clip: ($b + 1) path: "src/tabs/width.rs" old: "fn width(tabs: &[Tab]) -> u32 {\n    let gap = 4;\n    tabs.iter().map(|t| t.width + gap).sum()\n}\n" new: "fn width(tabs: &[Tab]) -> u32 {\n    if tabs.is_empty() { 0 } else {\n        let gap = 8;\n        tabs.iter().map(|t| t.width + gap).sum()\n    }\n}\n"}
+      {clip: ($b + 2) path: "src/tabs/wait.rs" old: "fn wait() {\n  now();\n}\n" new: "fn wait() {\n    now();\n}\n"}
+    ]}}
+  ]
+}
+
 # A document carries its text, as no store holds it.
 export def board [b: int, frames: list]: nothing -> record {
   $frames | reduce --fold (fold empty | update n $b) {|f, acc|
     let next = $acc | fold step ($f | insert hash null)
+    # both texts of a made-up file, as the store's frame holds them
+    let next = if $f.topic != "n3.sides" { $next } else { $f.meta.clips | reduce --fold $next {|x, b| $b | update clips { update ($x.clip | into string) { update sides { merge {cas: $"design-($x.clip)-($x | to json -r | hash md5)" files: [($x | select path old new)]} } } } } }
     let k = if $f.topic == "n3.clip" { $next.n | into string } else if $f.topic == "n3.clip.update" { $f.meta.id | into string } else { null }
     if $k == null { $next } else { $next | update clips { update $k { let c = $in; let vs = $c.versions? | default [{}]; $c | upsert text $f.meta.text | upsert versions ($vs | update (($vs | length) - 1) { upsert text $f.meta.text }) } } }
   }

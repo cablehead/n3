@@ -422,11 +422,12 @@ figure.diff pre code > .file { color: var(--neutral-1-dim); font-weight: 600; }
    card and has the card's colour, for the diff to pass under. --pinned is
    the height of what the page itself keeps at the top. */
 .file-line { position: sticky; top: var(--pinned, 0px); z-index: 1; margin: calc(-1 * var(--size--1)) calc(-1 * var(--size-1)) 0; padding: var(--size--1) var(--size-1) 0; background: inherit; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--size--2) var(--size--1); }
+.whitespace-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--size--2) var(--size--1); margin-block-end: var(--size--1); }
 .file-line .file-path { font-family: var(--font-mono, ui-monospace, monospace); font-size: var(--font-size--1); overflow-wrap: anywhere; }
 .file-line .file-counts { white-space: nowrap; }
-.file-line .badge { margin: 0; }
+:is(.file-line, .whitespace-line) .badge { margin: 0; }
 .badge.viewed { background: var(--ok-3); color: var(--ok-3-on); }
-.file-line .file-acts { display: flex; gap: var(--size--2); margin-inline-start: auto; }
+.file-acts { display: flex; gap: var(--size--2); margin-inline-start: auto; }
 .file-acts > button { font: inherit; font-size: var(--font-size--1); padding: 0 var(--size--1); border: var(--border-width-1) solid var(--neutral-5); border-radius: var(--border-radius-2); background: var(--neutral-1); color: var(--neutral-1-on); cursor: pointer; }
 .file-acts > button:is(:hover, :focus-visible) { background: var(--neutral-3); color: var(--neutral-3-on); }
 .file-acts > button:disabled { opacity: 0.5; }

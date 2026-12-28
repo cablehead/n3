@@ -4,6 +4,7 @@ use fold.nu
 use markdown.nu [diff-html diff-file]
 export use markdown.nu [esc-html]
 use types
+use rows.nu
 
 export def send-box [sig: string, url: string, placeholder: string, --label: string = "Send", --area]: nothing -> string {
   let busy = $"($sig)_busy"
@@ -152,15 +153,23 @@ def stack-card [s: record]: nothing -> record {
   {id: ($s.id | into string) kind: response noun: stack status: done at: "" label: $"#s($s.id)" href: $"/($s.id)" html: (stack-says $s) raw: ($s.name | esc-html) no_fork: true}
 }
 
+# A made-up document on /design carries its text; a stored one is read from the
+# store.
+def clip-text [c: record]: nothing -> string { if $c.text? != null { $c.text } else { .cas $c.hash | default "" | into string } }
+
 # annotate is where the document's marked-up copy goes: its thread, or a new one
 # about it in its stack.
 def clip-card [c: record, annotate?: any]: nothing -> record {
-  # A made-up document on /design carries its text; a stored one is read from the
-  # store.
-  let text = if $c.text? != null { $c.text } else { .cas $c.hash | default "" | into string }
+  let text = clip-text $c
   # A file's diff has a line of its own over it, to mark it viewed and to
   # collapse it. A thread's card (card-clip) has no hash to mark.
   let file = if "hash" in ($c | columns) { $text | diff-file } else { null }
+  # With whitespace changes hidden, what is left of a file's diff, which may
+  # be nothing. What you copy or edit is still the whole diff.
+  let left = if $c.quiet? == null { $file } else { $file | merge ($c.quiet | diff-file) }
+  let html = if $c.quiet? == null { $c | upsert text $text | types draw } else if $left.added + $left.removed == 0 { "<p>Only whitespace changed in this file.</p>" } else {
+    $c | upsert text $c.quiet | types draw | str replace '<figure class="diff" ' $'<figure class="diff" data-quiet="($c.id)" '
+  }
   {
     id: ($c.id | into string) kind: response noun: document status: done at: "" label: $"#($c.id)" href: $"#c-($c.id)"
     ver: ($c.versions? | default [] | length | if $in > 1 { {of: $in url: $"/clips/($c.id)/versions/"} } else { null })
@@ -172,8 +181,8 @@ def clip-card [c: record, annotate?: any]: nothing -> record {
     # A render of its type draws it (types/). By default only a document made
     # as html, such as a PR's status, draws its HTML. Any other shows HTML
     # as text, as examples in a document must (n3 #15110).
-    file: (if $file == null { null } else { $file | merge ($c | fold mark) })
-    html: ($c | upsert text $text | types draw) raw: ($text | esc-html | str replace -a "\n" "&#10;")
+    file: (if $file == null { null } else { $left | merge ($c | fold mark) })
+    html: $html raw: ($text | esc-html | str replace -a "\n" "&#10;")
   }
 }
 
@@ -190,7 +199,19 @@ export def stacks [doc_card: closure, --only: list<string>]: record -> list {
   $b.stacks | values | where {|s| $only == null or ($s.id | into string) in $only } | each {|s|
     let cs = $s.clips | each {|i| $b | fold item $i } | compact
     let annotate = {url: $"/followup/s($s.id)" sig: $"fus($s.id)"}
-    {id: ($s.id | into string) name: $s.name n: ($cs | length) ms: (ms-of $s.at) clips: ($cs | each {|c| do $doc_card (if $c.kind? == null { clip-card $c $annotate } else { card-clip $c }) })}
+    # Where the board has both texts of a file here, the document has a switch
+    # that hides whitespace changes, over its first file (cards.html).
+    let sided = $cs | where {|c| $c.kind? == null and ($c | fold sides) != null }
+    let switch = ($sided | is-not-empty) and (rows on)
+    let hide = $switch and ($s.hide_whitespace? | default false)
+    let quiet = if $hide { rows quiet ($sided | each {|c| {id: $c.id text: (clip-text $c) sides: $c.sides} }) } else { {} }
+    let cards = $cs | each {|c| if $c.kind? == null { clip-card ($c | upsert quiet ($quiet | get -o ($c.id | into string))) $annotate } else { card-clip $c } }
+    # A file with lines both added and removed, and no texts to compare,
+    # still shows its whitespace changes, and says so.
+    let cards = if not $hide { $cards } else { $cards | each {|c| if $c.file? != null and $c.file.added > 0 and $c.file.removed > 0 and $c.id not-in $quiet { $c | insert file.whole true } else { $c } } }
+    let first = if $switch { $cards | enumerate | where {|e| $e.item.file? != null } | get 0?.index } else { null }
+    let cards = if $first == null { $cards } else { $cards | update $first { insert whitespace {stack: $s.id hide: $hide} } }
+    {id: ($s.id | into string) name: $s.name n: ($cs | length) ms: (ms-of $s.at) clips: ($cards | each {|c| do $doc_card $c })}
   }
 }
 

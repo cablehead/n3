@@ -661,7 +661,10 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
     ["POST" "/diff-rows"] => {
       let q = $raw | from json
       let id = $q.id? | default "" | into string
-      let html = if $id !~ '^df-[0-9a-f]{32}$' { null } else { rows draw ($q.diff? | default "" | into string) }
+      # a diff with whitespace changes hidden names its clip (view.nu)
+      let clip = if $q.clip? == null { null } else { (board).clips | get -o ($q.clip | into string) }
+      let sides = if $clip == null { null } else { $clip | fold sides }
+      let html = if $id !~ '^df-[0-9a-f]{32}$' { null } else if $sides != null { rows draw-quiet $sides } else { rows draw ($q.diff? | default "" | into string) }
       if $html == null { return (null | metadata set { merge {'http.response': {status: 204}} }) }
       let n = {|k| $html | split row $'<div class="row ($k)">' | length | $in - 1 }
       diff-figure $id (do $n add) (do $n del) $html | to datastar-patch-elements --selector $"[id=\"($id)\"]" --mode replace | to sse
@@ -988,6 +991,22 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
       let set = $m | select -o viewed open | transpose k v | where v != null
       if $clip == null or ($set | is-empty) or ($set | any {|s| ($s.v | describe) != "bool" }) { return ("A mark needs a document, and viewed or open, true or false" | metadata set { merge {'http.response': {status: 400}} }) }
       .append n3.viewed --meta ({clip: $clip.id hash: ($m.hash? | default $clip.hash)} | merge ($set | reduce --fold {} {|s, acc| $acc | insert $s.k $s.v }) | merge {ua: (ua-of $req) at: (now)}) | ignore
+      ok
+    }
+    # Both texts of a PR's files, from engine pr, and the clips they go with.
+    ["POST" "/sides"] => {
+      let files = try { ($raw | from json).files } catch { [] }
+      let clips = (board).clips
+      if ($files | is-empty) or ($files | any {|f| ($clips | get -o ($f.clip? | default "" | into string)) == null or ([hash path old new] | any {|k| ($f | get -o $k | describe) != "string" }) }) { return ("Each file needs its clip, the clip's hash, a path, and the old and new texts" | metadata set { merge {'http.response': {status: 400}} }) }
+      $files | select path old new | to json -r | .append n3.sides --meta {clips: ($files | select clip hash path) at: (now)} | ignore
+      ok
+    }
+    # A document's diffs with whitespace changes hidden, or shown.
+    ["POST" "/whitespace"] => {
+      let m = try { $raw | from json } catch { {} } | default {}
+      let id = $m.stack? | default "" | into string
+      if ((board).stacks | get -o $id) == null or ($m.hide? | describe) != "bool" { return ("This needs a document, and hide, true or false" | metadata set { merge {'http.response': {status: 400}} }) }
+      .append n3.whitespace --meta {stack: ($id | into int) hide: $m.hide ua: (ua-of $req) at: (now)} | ignore
       ok
     }
     # Sleep and Wake send their tag in the address, and the page's menu sends

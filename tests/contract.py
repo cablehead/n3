@@ -4186,6 +4186,51 @@ def diff_colours(b, port):
     finally: p.terminate(); p.wait()
 
 
+def diff_whitespace(b, port):
+    # A document's button hides whitespace changes in all its diffs, and
+    # shows them again, kept by the board (n3 #2674).
+    diff = lambda p, body: f"```diff\ndiff --git a/{p} b/{p}\n--- a/{p}\n+++ b/{p}\n{body}\n```"
+    old, new = "fn dig() {\n    let depth = 1;\n    go(depth);\n}\n", "fn dig() {\n    if soft {\n        let depth = 1;\n        go(depth, 2);\n    }\n}\n"
+    dig = diff("src/dig.rs", "@@ -1,4 +1,6 @@\n fn dig() {\n-    let depth = 1;\n-    go(depth);\n+    if soft {\n+        let depth = 1;\n+        go(depth, 2);\n+    }\n }")
+    a, z, n = [int(json.loads(http(port, "/clips", {"text": x}))["id"]) for x in (dig, diff("src/nest.rs", "@@ -1 +1 @@\n-a\n+  a"), diff("src/no.rs", "@@ -1 +1 @@\n-b\n+  b"))]
+    s = json.loads(http(port, "/stacks", {"name": "Diffs with whitespace changes", "clips": [a, z, n]}))["id"]
+    clip = lambda c: json.loads(http(port, f"/clips.json?only={c}"))[0]
+    pg = page(b, port, f"#col-s{s}")
+    look = lambda p, c: p.evaluate("""(c) => { const k = document.querySelector(`#c-${c}`); if (!k) return null; const f = k.querySelector('figure.diff');
+      return {counts: [...k.querySelectorAll('.file-counts > span')].map((x) => x.textContent).join(' '), says: k.querySelector(':scope > .text').innerText.trim(), viewed: !!k.querySelector('.badge.viewed'), badges: [...k.querySelectorAll('.file-line .badge')].map((x) => x.textContent),
+              rows: [...(f?.querySelectorAll('.row:not(.hunk-header)') ?? [])].map((r) => [[...r.classList].find((x) => x != 'row'), ...[...r.querySelectorAll('.no')].map((x) => x.textContent), r.querySelector('.code').textContent]), words: [...(f?.querySelectorAll('.dw') ?? [])].map((x) => x.textContent)}; }""", c)
+    button = lambda p: p.locator(".whitespace-line button")
+    until(lambda: look(pg, a), "the document didn't draw")
+    assert button(pg).count() == 0, "a document whose files the board has no texts for offers to hide whitespace changes"
+    code, _ = post_status(port, "/sides", {"files": [{"clip": a, "hash": clip(a)["hash"], "path": "src/dig.rs", "old": old}]})
+    assert code == 400, f"a file with no new text answered {code}"
+    http(port, "/sides", {"files": [{"clip": a, "hash": clip(a)["hash"], "path": "src/dig.rs", "old": old, "new": new}, {"clip": z, "hash": clip(z)["hash"], "path": "src/nest.rs", "old": "a\n", "new": "  a\n"}]})
+    until(lambda: button(pg).count() == 1, "the document has no one button to hide whitespace changes")
+    until(lambda: len(look(pg, a)["rows"]) == 8, "the whole diff isn't drawn before whitespace changes are hidden")
+    http(port, "/viewed", {"clip": a, "hash": clip(a)["hash"], "viewed": True, "open": True})
+    until(lambda: look(pg, a)["viewed"], "the file isn't marked viewed")
+    button(pg).click()
+    left = [["ctx", "1", "1", "fn dig() {"], ["add", "", "2", "    if soft {"], ["ctx", "2", "3", "        let depth = 1;"], ["del", "3", "", "    go(depth);"], ["add", "", "4", "        go(depth, 2);"], ["add", "", "5", "    }"], ["ctx", "4", "6", "}"]]
+    hidden = lambda p: until(lambda: (lambda v: v and v["rows"] == left and v)(look(p, a)), "a line that was only indented isn't drawn as no change")
+    v = hidden(pg)
+    assert v["counts"] == "+3 \u22121" and v["viewed"], f"with whitespace changes hidden the file has {v['counts']}, viewed {v['viewed']}"
+    assert v["words"] and all(w.strip() for w in v["words"]), f"indentation is marked as changed: {v['words']}"
+    v = look(pg, z); assert v["counts"] == "+0 \u22120" and v["says"] == "Only whitespace changed in this file.", f"a file with only whitespace changes says {v}"
+    v = look(pg, n); assert v["counts"] == "+1 \u22121" and "whitespace changes shown" in v["badges"], f"a file the board has no texts for says {v}"
+    assert clip(a)["text"] == dig and pg.locator(f"#c-{a} .copy-act").get_attribute("data-raw") == dig, "hiding whitespace changes changed what the clip holds, or what copy takes"
+    again = page(b, port, f"#col-s{s}"); hidden(again); again.close()
+    ph = b.new_context(user_agent=IPHONE_UA, viewport={"width": 390, "height": 800}).new_page(); ph.goto(f"http://127.0.0.1:{port}/{s}")
+    hidden(ph); button(ph).click()
+    until(lambda: look(ph, a)["counts"] == "+4 \u22122" and look(ph, a)["viewed"], "the iPhone didn't show the whitespace changes again")
+    until(lambda: len(look(pg, a)["rows"]) == 8 and look(pg, z)["counts"] == "+1 \u22121", "whitespace changes shown on the iPhone stayed hidden on the board")
+    ph.context.close()
+    # a push changes the diff, and the texts sent with the old one aren't its
+    button(pg).click(); hidden(pg)
+    http(port, f"/clips/{a}", {"clip_text": diff("src/dig.rs", "@@ -1 +1 @@\n-c\n+  c"), "quiet": True})
+    until(lambda: look(pg, a)["counts"] == "+1 \u22121" and "whitespace changes shown" in look(pg, a)["badges"], "a changed diff was drawn from the old one's texts")
+    pg.close()
+
+
 def clip_versions(b, port):
     c = json.loads(http(port, "/clips", {"text": "## Keys\n\nThe first version."}))["id"]
     s = str(json.loads(http(port, "/stacks", {"name": "Versions stack", "clips": [int(c)]}))["id"])
@@ -4814,7 +4859,7 @@ def pages_draw(b, port):
 CHECKS = {"eval.route": eval_route, "board.draws": board_draws, "pages.draw": pages_draw, "share.target": share_target, "share.screenshots": share_screenshots, "paisho.ink": paisho_ink, "penstar.fastink": penstar_fastink, "penstar.page": penstar_page, "penstar.count": penstar_count, "penstar.read": penstar_read, "penstar.actions": penstar_actions, "penstar.tables": penstar_tables, "penstar.headings": penstar_headings, "penstar.end": penstar_end, "penstar.new": penstar_new, "penstar.listink": penstar_listink, "penstar.covers": penstar_covers, "penstar.live": penstar_live, "iphone.page": iphone_page, "request.ua": request_ua, "iphone.search": iphone_search, "iphone.home.rows": iphone_home_rows, "penstar.covers.stacks": penstar_covers_docs, "respond.inflight": respond_inflight, "card.shape": card_shape, "penstar.zoom": penstar_zoom, "penstar.turn": penstar_turn,
           "followup.menu": followup_menu, "footer.here": footer_here, "footer.wide": footer_wide, "menu.room": menu_room, "scroll.rules": scroll_rules, "menu.ghost": menu_ghost, "menu.slide": menu_slide, "clear.note": clear_note, "clear.place": clear_place, "clear.fade": clear_fade, "activity.returns": activity_returns, "keys.stash": keys_stash, "menu.server": menu_server, "tag.filter": tag_filter, "tag.prefix": tag_prefix, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
           "board.idle": board_idle, "board.quiet": board_quiet, "focus.stack": focus_stack, "focus.inplace": focus_inplace, "focus.still": focus_still, "stack.diff": stack_diff, "tab.focus": tab_focus, "tabs.glide": tabs_glide, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.stack": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "keys.tag": keys_tag, "add.menu": add_menu, "stack.card": doc_card, "paste.menu": paste_menu, "box.one": box_one, "keys.head": keys_head, "find.fts": find_fts, "find.filter": find_filter, "find.engine": find_engine, "drafts.column": drafts_column, "recent.undo": recent_undo, "engine.inflight": engine_inflight, "find.gone": find_gone, "find.last20": find_last20, "keys.escape": keys_escape, "find.mid": find_mid, "board.name": board_name, "drop.clip": drop_clip, "stack.ids": stack_ids, "bookmark": bookmark, "numbers.made": numbers_made, "rename.stack": rename_doc, "menu.scroll": menu_scroll, "menu.hover": menu_hover, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "column.kept": column_kept, "clip.far": clip_far, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "about.first": about_first, "edit.vim": edit_vim, "thread.tab": thread_tab,
-          "stack.title": stack_title, "stack.projected": stack_projected, "live.column": live_column, "live.move": live_move, "row.still": row_still, "view.gap": view_gap, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "clip.still": clip_still, "clip.retype": clip_retype, "clip.types": clip_types, "clip.viewed": clip_viewed, "clip.sticky": clip_sticky, "diff.colours": diff_colours, "design.draws": design_draws, "chart.palette": chart_palette, "board.window": board_window, "board.slide": board_slide, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "chess.board": chess_board, "chess.moves": chess_moves, "chess.phone": chess_phone, "chess.notes": chess_notes, "zoom.slides": zoom_slides, "treemap.zoom": treemap_zoom, "treemap.links": treemap_links, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "card.html": card_html, "table.typed": table_typed, "start.kept": start_kept, "start.stopped": start_stopped, "start.log": start_log, "setup.fetch": setup_fetch, "real.store": real_store, "real.apart": real_apart}
+          "stack.title": stack_title, "stack.projected": stack_projected, "live.column": live_column, "live.move": live_move, "row.still": row_still, "view.gap": view_gap, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "clip.still": clip_still, "clip.retype": clip_retype, "clip.types": clip_types, "clip.viewed": clip_viewed, "clip.sticky": clip_sticky, "diff.colours": diff_colours, "diff.whitespace": diff_whitespace, "design.draws": design_draws, "chart.palette": chart_palette, "board.window": board_window, "board.slide": board_slide, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "chess.board": chess_board, "chess.moves": chess_moves, "chess.phone": chess_phone, "chess.notes": chess_notes, "zoom.slides": zoom_slides, "treemap.zoom": treemap_zoom, "treemap.links": treemap_links, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "card.html": card_html, "table.typed": table_typed, "start.kept": start_kept, "start.stopped": start_stopped, "start.log": start_log, "setup.fetch": setup_fetch, "real.store": real_store, "real.apart": real_apart}
 
 
 # What a check's pages do, said to the check as it happens: each key
@@ -4932,9 +4977,13 @@ a = sys.argv[1:3]
 if a == ["pr", "view"]:
     print(json.dumps({"title": "feat: a wombat", "url": "https://github.com/example/zoo/pull/7", "state": "OPEN", "headRefName": "wombat", "baseRefName": "main", "body": "Adds a wombat.", "statusCheckRollup": [{"name": "test", "status": "COMPLETED", "conclusion": "SUCCESS"}], "additions": 6, "deletions": 2}))
 elif a == ["pr", "diff"]:
-    sys.stdout.write("diff --git a/crates/burrow/src/wombat.rs b/crates/burrow/src/wombat.rs\n--- a/crates/burrow/src/wombat.rs\n+++ b/crates/burrow/src/wombat.rs\n@@ -1 +1,2 @@\n-old\n+new\n+more\n"
+    sys.stdout.write("diff --git a/crates/burrow/src/wombat.rs b/crates/burrow/src/wombat.rs\nindex aaaaaa1..aaaaaa2 100644\n--- a/crates/burrow/src/wombat.rs\n+++ b/crates/burrow/src/wombat.rs\n@@ -1 +1,2 @@\n-old\n+new\n+more\n"
                      "diff --git a/crates/burrow/src/den/tunnel.rs b/crates/burrow/src/den/tunnel.rs\n--- a/crates/burrow/src/den/tunnel.rs\n+++ b/crates/burrow/src/den/tunnel.rs\n@@ -1 +1,3 @@\n--- a dug line\n+++ a new line\n+one\n+two\n"
-                     "diff --git a/README.md b/README.md\n--- a/README.md\n+++ b/README.md\n@@ -1 +1,2 @@\n+a wombat\n")
+                     "diff --git a/README.md b/README.md\nindex bbbbbb1..bbbbbb2 100644\n--- a/README.md\n+++ b/README.md\n@@ -1 +1,2 @@\n+a wombat\n")
+elif a == ["api", "graphql"]:
+    assert "bbbbbb1" not in sys.argv[4], "asked for the texts of a file whose lines are only added"
+    text = lambda t: {"text": t, "byteSize": len(t), "isTruncated": False}
+    print(json.dumps({"data": {"repository": {"taaaaaa1": text("old\n"), "taaaaaa2": text("new\nmore\n")}}}))
 elif a != ["pr", "checks"]:
     sys.exit(f"the stand-in gh has no {a}")
 """
@@ -4960,6 +5009,9 @@ def pr_stack(b, port):
     st, desc, tm, *files = [text[i] for i in s["clips"]]
     assert s["clips"][:3] == [doc["status"], doc["description"], doc["areas"]], f"the stack's documents are {s['clips']}, not its status, description and lines by area first: {doc}"
     assert '<p data-pr="zoo #7" data-state="open" data-checks="green">' in st and f"Made in [#{t}](/{t})" in st, f"the status document says {st!r}"
+    # both texts of a file with lines added and removed, once
+    sided = [c for c in json.loads(http(port, "/clips.json")) if c.get("sides") and c["id"] in s["clips"]]
+    assert [(c["id"], c["sides"]["path"], c["sides"]["hash"] == c["hash"]) for c in sided] == [(s["clips"][3], "crates/burrow/src/wombat.rs", True)], f"the files with both texts are {[(c['id'], c['sides']) for c in sided]}"
     assert desc == "Adds a wombat.", f"the description document says {desc!r}"
     assert [re.match(r"```diff\ndiff --git a/\S+ b/(\S+)", f).group(1) for f in files] == ["crates/burrow/src/wombat.rs", "crates/burrow/src/den/tunnel.rs", "README.md"], f"the file documents are {[f[:40] for f in files]}"
     # an area is a file's second and third folders, src left out, or its one
@@ -5632,13 +5684,16 @@ def term_outdated(b, port):
     local = os.path.join(WORK, "outdated")
     shutil.rmtree(local, ignore_errors=True); os.makedirs(local)
     k = free_port()
-    env = {**os.environ, "N3_PORT": str(k), "N3_STORE": os.path.join(local, "store"), "N3_TLS": "", "N3_URL": f"http://127.0.0.1:{k}", "N3_LOCAL": local, "N3_GHOSTTY": script, "N3_PLUGIN_SERVER": "", "N3_HTTP_NU": HTTP_NU}
+    env = {**os.environ, "N3_PORT": str(k), "N3_STORE": os.path.join(local, "store"), "N3_TLS": "", "N3_URL": f"http://127.0.0.1:{k}", "N3_LOCAL": local, "N3_GHOSTTY": script, "N3_DIFF": script.replace("ghostty", "diff"), "N3_PLUGIN_SERVER": "", "N3_HTTP_NU": HTTP_NU}
+    # and a nu_plugin_diff from before --ignore-whitespace
+    shutil.copy(script, env["N3_DIFF"])
     engine = lambda cmd: subprocess.run(["nu", "-c", f"use engine.nu; engine {cmd}"], cwd=N3, env=env, capture_output=True, text=True, timeout=120)
     says = "engine fetch nu_plugin_ghostty"
     try:
         r = engine("start")
         assert r.returncode == 0, f"the board doesn't start beside an old plugin: {r.stderr[-300:]!r}"
         assert says in r.stdout, f"engine start doesn't say what gets the board its terminals: {r.stdout[-300:]!r}"
+        assert "engine fetch nu_plugin_diff" in r.stdout, f"engine start doesn't say what gets its diffs their colours: {r.stdout[-300:]!r}"
         t = request(k, "A thread on a board with an old plugin.")
         pg = page(b, k, f"#col-{t}")
         assert says in pg.inner_text("#engine-col"), f"the engine's column doesn't say what gets the board its terminals: {pg.inner_text('#engine-col')!r}"
@@ -6668,6 +6723,10 @@ def main():
         print("nu_plugin_ghostty here is older than n3 needs, so its checks are skipped: engine fetch nu_plugin_ghostty", flush=True)
         outdated = True; os.environ["N3_GHOSTTY"] = ""
     else: outdated = False
+    diffs = os.environ.get("N3_DIFF")
+    if diffs and "true" not in subprocess.run([HTTP_NU, "eval", "--plugin", diffs, "-c", 'scope commands | where name == "diff open" | get signatures | to json | str contains "ignore-whitespace"'], capture_output=True, text=True).stdout:
+        print("nu_plugin_diff here is older than n3 needs, so its checks are skipped: engine fetch nu_plugin_diff", flush=True)
+        os.environ["N3_DIFF"] = ""
     has = {"gpu": sys.platform == "darwin" or bool(glob.glob("/dev/dri/renderD*")),
            "ghostty": bool(os.environ.get("N3_GHOSTTY")),
            "diff": bool(os.environ.get("N3_DIFF")),

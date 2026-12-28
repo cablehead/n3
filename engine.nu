@@ -269,7 +269,9 @@ export def start [] {
   # runs on until engine fetch replaces it and the board reloads
   let outdated = plugin-outdated $s
   let plugin = if ($s.ghostty | is-empty) or $outdated { [] } else { [--plugin (terminal-plugin $s)] }
-  let plugin = $plugin | append (if ($s.diff | is-empty) { [] } else { [--plugin $s.diff] })
+  let old_diff = diff-outdated $s
+  if $old_diff { print "nu_plugin_diff here is older than n3 needs, so diffs show without their code's colours: engine fetch nu_plugin_diff, then engine reload" }
+  let plugin = $plugin | append (if ($s.diff | is-empty) or $old_diff { [] } else { [--plugin $s.diff] })
   # One log, local/server.log, as JSON lines: every request, with its
   # headers, so the user agent tells your devices apart (n3 #4163). A start
   # adds to it.
@@ -431,6 +433,14 @@ def term-text [s: record]: nothing -> string {
 def plugin-outdated [s: record]: nothing -> bool {
   if ($s.ghostty | is-empty) { return false }
   let r = do { ^$s.http_nu eval --plugin $s.ghostty -c 'scope commands | where name == "ghostty open" | is-not-empty' } | complete
+  ($r.stdout | str trim) == "false"
+}
+
+# Whether this host's nu_plugin_diff is from before --ignore-whitespace
+# (v0.3.0), which rows.nu names.
+def diff-outdated [s: record]: nothing -> bool {
+  if ($s.diff | is-empty) { return false }
+  let r = do { ^$s.http_nu eval --plugin $s.diff -c 'scope commands | where name == "diff open" | get signatures | to json | str contains "ignore-whitespace"' } | complete
   ($r.stdout | str trim) == "false"
 }
 
@@ -1119,6 +1129,7 @@ export def pr [
   let status = pr-status $v $short $number $entry
   let entry = if $entry.stack? == null { pr-make $s $v $short $number $entry $status $files } else { pr-refresh $s $v $short $number $entry $status $files }
   $book | upsert $key $entry | save -f $book_f
+  pr-sides $s $repo $entry.stack $files
   let checks = $v.statusCheckRollup | each {|c| pr-check $c } | where res != "" | group-by res | items {|k, l| $"($l | length) ($k)" } | str join ", "
   print $"($short) #($number) ($state)(if $checks == '' { '' } else { $', checks: ($checks)' }): stack ($entry.stack), status ($entry.status), description ($entry.description? | default 'unknown'), areas ($entry.areas? | default 'unknown'), ($files | length) file documents"
 }
@@ -1163,8 +1174,8 @@ def pr-status [v: record, short: string, number: int, entry: record]: nothing ->
 }
 
 # the diff, a piece for each file, keyed by its path after the change, with
-# the lines its hunks add and remove
-def pr-files []: string -> list<record<path: string, added: int, removed: int, text: string>> {
+# the lines its hunks add and remove, and git's ids of its old and new texts
+def pr-files []: string -> list<record<path: string, added: int, removed: int, ids: any, text: string>> {
   let ls = $in | split row "\n"
   let starts = $ls | enumerate | where {|l| $l.item | str starts-with "diff --git " } | get index
   $starts | enumerate | each {|st|
@@ -1175,9 +1186,50 @@ def pr-files []: string -> list<record<path: string, added: int, removed: int, t
       let body = $piece | lines | skip until {|l| $l | str starts-with "@@" }
       let added = $body | where {|l| $l | str starts-with "+" } | length
       let removed = $body | where {|l| $l | str starts-with "-" } | length
-      {path: $m.b added: $added removed: $removed text: $"```diff\n($piece)\n```"}
+      {path: $m.b added: $added removed: $removed ids: ($piece | parse -r '(?m)^index (?<old>[0-9a-f]+)\.\.(?<new>[0-9a-f]+)' | get 0?) text: $"```diff\n($piece)\n```"}
     }
   } | compact
+}
+
+# Sends the board both texts of each file it has none for, so it can hide
+# whitespace changes (rows.nu). Only a file with lines both added and removed
+# can read differently with them hidden, so a new, deleted, binary or merely
+# renamed file sends none.
+def pr-sides [s: record, repo: string, stack: int, files: list] {
+  let order = pr-get $s /stacks.json | where id == $stack | get 0.clips
+  let clips = pr-get $s $"/clips.json?only=($order | str join ',')"
+  let want = $files | where {|f| $f.added > 0 and $f.removed > 0 and $f.ids != null } | each {|f|
+    let c = $clips | where text == $f.text | get 0?
+    if $c == null or $c.sides?.hash? == $c.hash { null } else { {clip: $c.id hash: $c.hash path: $f.path ids: $f.ids} }
+  } | compact
+  if ($want | is-empty) { return }
+  let texts = pr-texts $repo ($want | each {|f| [$f.ids.old $f.ids.new] } | flatten | uniq)
+  let found = $want | each {|f| $f | reject ids | merge {old: ($texts | get -o $f.ids.old) new: ($texts | get -o $f.ids.new)} } | where old != null and new != null
+  if ($found | is-not-empty) { pr-post $s /sides {files: $found} | ignore }
+}
+
+# Texts by git's ids for them, from a clone of the repository in your home
+# folder where it has them, and the rest from GitHub. A binary file has none,
+# nor one over PR_TEXT_MOST bytes.
+const PR_TEXT_MOST = 1_000_000
+def pr-texts [repo: string, ids: list<string>]: nothing -> record {
+  let clone = $nu.home-dir | path join ($repo | split row / | last)
+  let origin = if ($clone | path join .git | path exists) { ^git -C $clone remote get-url origin | complete | get stdout | str trim | str replace -r '\.git$' '' } else { "" }
+  let here = if not ($origin | str ends-with $repo) { {} } else {
+    $ids | reduce --fold {} {|id, acc|
+      let blob = ^git -C $clone cat-file blob $id | complete
+      if $blob.exit_code != 0 { return $acc }
+      $acc | insert $id (if ($blob.stdout | describe) != "string" or ($blob.stdout | str length) > $PR_TEXT_MOST { null } else { $blob.stdout })
+    }
+  }
+  let name = $repo | split row /
+  $ids | where $it not-in $here | chunks 40 | reduce --fold $here {|some, acc|
+    let ask = $some | each {|id| $"t($id): object\(expression: \"($id)\"\) { ... on Blob { text byteSize isTruncated } }" } | str join " "
+    let got = ^gh api graphql -f $"query={ repository\(owner: \"($name.0)\", name: \"($name.1)\"\) { ($ask) } }" | complete
+    if $got.exit_code != 0 { return $acc }
+    let r = $got.stdout | from json | get data.repository
+    $some | reduce --fold $acc {|id, acc| let t = $r | get -o $"t($id)"; $acc | insert $id (if $t.text? == null or $t.isTruncated or $t.byteSize > $PR_TEXT_MOST { null } else { $t.text }) }
+  }
 }
 
 # A file's area: its second and third folders, leaving out any src, as

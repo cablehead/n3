@@ -49,7 +49,7 @@ An LLM harness running as the engine follows [ENGINE.md](ENGINE.md). It waits fo
 
 ### Terminal
 
-A diff on the board shows its code in colour, with the words that changed marked, where the board has [nu_plugin_diff](https://github.com/cablehead/nu_plugin_diff): `engine fetch nu_plugin_diff` downloads its release as `local/nu_plugin_diff`, or build it as its README says and link it there, or name it with `N3_DIFF`. Without it a diff is coloured by line only.
+A diff on the board shows its code in colour, with the words that changed marked, where the board has [nu_plugin_diff](https://github.com/cablehead/nu_plugin_diff): `engine fetch nu_plugin_diff` downloads its release as `local/nu_plugin_diff`, or build it as its README says and link it there, or name it with `N3_DIFF`. Without it, or with one from before v0.3.0, a diff is coloured by line only.
 
 The board has two terminals. Ctrl and the backquote key slide yours down over the board, for your own commands, and slide it away. The engine's is the last column of the row, and Engine at the top of every page on an iPhone opens it. Both need [nu_plugin_ghostty](https://github.com/cablehead/nu_plugin_ghostty): `engine fetch nu_plugin_ghostty` downloads its release as `local/nu_plugin_ghostty`, or build it as its README says and link it there, or name it with `N3_GHOSTTY`. Without it the board has no terminal. With one from before v0.3.0, which opens none by name, the board has none either, and its last column says how to get the newer one.
 
@@ -142,6 +142,8 @@ Every write appends a frame on an `n3.*` topic.
 | `n3.clip.update` | `{id, at}` |
 | `n3.render` | `{clip, render, at}` |
 | `n3.viewed` | `{clip, hash, viewed, open, at}` |
+| `n3.sides` | `{clips, at}` |
+| `n3.whitespace` | `{stack, hide, at}` |
 | `n3.stack` | `{name, clips, at}` |
 | `n3.stack.update` | `{id, name?, clips?, at}` |
 

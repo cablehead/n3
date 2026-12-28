@@ -60,6 +60,12 @@
 #                                       viewed or not, and opened or collapsed,
 #                                       each on its own; hash is the text it was
 #                                       done on, and new text starts it afresh
+#   n3.sides        {clips, at}         content: both texts of a PR's files, as
+#                                       JSON, [{path, old, new}]; clips says
+#                                       whose they are, [{clip, hash, path}],
+#                                       hash the clip's text they go with
+#   n3.whitespace   {stack, hide, at}   a document's diffs drawn with
+#                                       whitespace changes hidden, or shown
 #   n3.stack        {name, clips, task?, of?, at}  task: the thread that made it,
 #                                       which is in it; a stack named as one
 #                                       already is, that one (Stacks2: one name, one stack)
@@ -111,6 +117,10 @@ export def mark []: record -> record<hash: any, viewed: bool, open: bool> {
   let fresh = {hash: $c.hash? viewed: false open: true}
   if $c.mark? != null and $c.mark.hash == $c.hash? { $c.mark } else { $fresh }
 }
+
+# Both texts of the file a clip is the diff of, or null where the board has
+# none for the clip's text as it is now.
+export def sides []: record -> any { let c = $in; if $c.sides? != null and $c.sides.hash == $c.hash? { $c.sides } else { null } }
 
 # A thread's list, its items as the fold keeps them, its first card among
 # them: its cards, what it was forked from, and what was added to it, less
@@ -378,6 +388,16 @@ export def step [f: record]: record -> record {
       let c = $b.clips | get -o $k
       if $c == null or $m.hash? != $c.hash { return $b }
       $b | update clips { upsert $k ($c | upsert mark ($c | mark | merge ([viewed open] | where {|x| ($m | get -o $x) != null } | reduce --fold {} {|x, acc| $acc | insert $x ($m | get $x) }))) }
+    }
+    "n3.sides" => {
+      $m.clips? | default [] | reduce --fold $b {|x, acc|
+        let k = $x.clip | into string
+        if ($acc.clips | get -o $k) == null { $acc } else { $acc | update clips { update $k { upsert sides {hash: $x.hash? path: $x.path cas: $f.hash} } } }
+      }
+    }
+    "n3.whitespace" => {
+      let s = $b.stacks | get -o ($m.stack? | default "" | into string)
+      if $s == null { $b } else { $b | put-stack ($s | upsert hide_whitespace ($m.hide? | default false)) }
     }
     "n3.stack" => {
       let name = $m.name? | default "" | str trim

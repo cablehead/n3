@@ -8,7 +8,7 @@ export def esc-html []: string -> string { str replace -a '&' '&amp;' | str repl
 
 # Run as a diff comes into view. Datastar would otherwise drop a request when
 # another starts to the same address, as when two diffs show at once.
-const DIFF_SEEN = "@post('/diff-rows', {payload: {id: el.id, diff: [...el.querySelectorAll('pre code > span')].map((l) => l.textContent).join('\\n')}, requestCancellation: 'disabled'})"
+const DIFF_SEEN = "@post('/diff-rows', {payload: {id: el.id, clip: el.dataset.quiet, diff: [...el.querySelectorAll('pre code > span')].map((l) => l.textContent).join('\\n')}, requestCancellation: 'disabled'})"
 
 # A diff's lines, each marked with its kind. The header above a file's first
 # hunk is told by its place, as a removed line can start with --- too.
