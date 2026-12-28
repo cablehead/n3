@@ -2703,7 +2703,7 @@ def annotate(b, port):
     stored = lambda k: json.loads(http(port, f"/clips.json?only={k}"))[0]["text"]
     pg = page(b, port, s)
     def mark(k, keys, words):
-        if k == file: file_press(pg, k, "dots"); pg.locator("#dots button", has_text="Annotate").click()
+        if k == file: file_press(pg, k, "dots"); rows_in(pg); pg.keyboard.press("Enter")
         else: pg.click(f"#c-{k} [data-edit-url]:not([data-edit-mode])")
         pg.wait_for_selector(f"#c-{k} > form n3-vim .cm-content")
         pg.keyboard.type(keys); pg.keyboard.type(words); pg.keyboard.press("ControlOrMeta+Enter")
@@ -4105,7 +4105,7 @@ def clip_viewed(b, port):
     file_press(pg, a, "viewed"); stands(pg, a, False, True, "unchecking Viewed didn't take the mark off and leave the file open")
     file_press(pg, a, "viewed"); stands(pg, a, True, False, "the file couldn't be marked again")
     # its dots pick it, whichever was picked, so Cmd+U holds all its actions
-    file_press(pg, w, "dots"); pg.keyboard.press("ControlOrMeta+u"); rows_in(pg)
+    file_press(pg, w, "dots"); rows_in(pg); pg.keyboard.press("Escape"); pg.keyboard.press("ControlOrMeta+u"); rows_in(pg)
     menu = pg.locator("#niri-menu").inner_text()
     assert f"Document #{w}" in menu and all(x in menu for x in ("Edit", "Annotate", "Copy", "Fork", "Version before", "Version after")), f"Cmd+U after the dots opened {menu!r}"
     pg.locator("#niri-menu .choice", has_text="Version before").click()
@@ -4218,69 +4218,65 @@ def diff_colours(b, port):
 
 
 def dots_menu(b, port):
-    # The dots on a file's diff open a few of its actions under them, on the
-    # board (n3 #2674): a popover, over everything, worked by keys and pointer.
+    # The dots on a file's diff open the board's menu under them, at the
+    # file's few actions (n3 #2674).
     diff = lambda p, n: f"```diff\ndiff --git a/{p} b/{p}\n--- a/{p}\n+++ b/{p}\n@@ -1 +1,{n} @@\n-old\n" + "\n".join(f"+line {i}" for i in range(n)) + "\n```"
     a, z = [int(json.loads(http(port, "/clips", {"text": diff(p, n), "type": "diff"}))["id"]) for p, n in (("src/den.rs", 14), ("src/dune.rs", 60))]
     http(port, "/sides", {"files": [{"clip": a, "hash": json.loads(http(port, f"/clips.json?only={a}"))[0]["hash"], "path": "src/den.rs", "old": "a\n", "new": " a\nb\n"}]})
     s = json.loads(http(port, "/stacks", {"name": "Files with dots", "clips": [a, z]}))["id"]
-    other = request(port, "a thread beside the files with dots")
     pg = page(b, port, f"#col-s{s}"); pg.set_viewport_size({"width": 1400, "height": 900})
-    look = lambda: pg.evaluate("""() => { const m = document.getElementById('dots'), r = m.getBoundingClientRect(), on = document.activeElement;
-      return {open: m.matches(':popover-open'), box: [r.left, r.top, r.right, r.bottom], rows: [...m.querySelectorAll('button')].map((x) => x.textContent + (x.getAttribute('aria-checked') === 'true' ? ' *' : '')), heads: [...m.querySelectorAll('.acts-head')].map((x) => x.textContent), text: m.querySelectorAll('input, textarea').length,
-              lit: m.contains(on) ? on.textContent : null, dots: on.matches('.acts-act') ? on.closest('.card').id : null}; }""")
-    def opened(c):
-        file_press(pg, c, "dots"); until(lambda: look()["open"] and look()["lit"] == "Annotate", "the dots didn't open their menu, its first row lit")
+    look = lambda: pg.evaluate("""() => { const m = document.getElementById('niri-menu'), q = (x) => m.querySelector(x), r = m.getBoundingClientRect(), l = q('.picked')?.getBoundingClientRect(), on = document.activeElement;
+      return {open: !m.hidden, box: [r.left, r.top, r.right, r.bottom], rows: [...m.querySelectorAll('.choice')].map((x) => (x.querySelector('.lbl') || x).firstChild.textContent + (x.dataset.do ? '' : ' *')), lit: q('.picked')?.firstChild.textContent, above: l && l.top - r.top,
+              typing: q('.send-box').offsetHeight, over: [[r.left + 9, r.top + 9], [r.right - 9, r.bottom - 9]].every(([x, y]) => m.contains(document.elementFromPoint(x, y))), long: m.scrollHeight > m.clientHeight, dots: on.matches('.acts-act') ? on.closest('.card').id : null}; }""")
+    at = lambda c: pg.evaluate("(c) => { const r = (x) => document.querySelector(`#nc-s%s #c-${c} > .file-line${x}`).getBoundingClientRect(); return [r(' .acts-act').right, r('').top, r('').bottom]; }" % s, c)
+    opened = lambda c: (file_press(pg, c, "dots"), rows_in(pg))
     closed = lambda c, what: until(lambda: (lambda v: not v["open"] and v["dots"] == f"c-{c}")(look()), what)
-    opened(z)
-    v = look(); assert v["rows"] == ["Annotate", "Copy", "Fork", "Bookmark", "default *", "source"] and v["heads"] == ["Render"] and not v["text"], f"the dots' menu holds {v}"
-    assert not pg.locator("#niri-menu").is_visible(), "the dots opened the Actions menu too"
-    file_press(pg, z, "dots"); closed(z, "the dots pressed again didn't close their menu")
-    # one menu: another file's dots move it there, with that file's rows
-    opened(z); opened(a)
-    v = look(); assert v["rows"][4:] == ["default *", "ignore-whitespace", "source"], f"a file with both its texts offers {v['rows']}"
-    # under the dots, its right edge with theirs, and not cut by the column
-    at = lambda c: pg.evaluate("(c) => { const r = document.querySelector(`#c-${c} > .file-line .acts-act`).getBoundingClientRect(), l = document.querySelector(`#c-${c} > .file-line`).getBoundingClientRect(); return [r.right, l.top, l.bottom]; }", c)
-    right, _, foot = at(a)
-    assert abs(v["box"][2] - right) < 2 and abs(v["box"][1] - foot) < 8, f"the menu at {v['box']} isn't under the dots, which end at {right}, {foot}"
-    assert pg.evaluate("() => { const m = document.getElementById('dots'), r = m.getBoundingClientRect(); return [[r.left + 9, r.top + 9], [r.right - 9, r.bottom - 9]].every(([x, y]) => m.contains(document.elementFromPoint(x, y))); }"), "something is drawn over the menu"
-    # arrows move the lit row, round from the first to the last, and the
-    # board's own keys wait
-    pg.keyboard.press("ArrowDown"); assert look()["lit"] == "Copy", f"Down lit {look()['lit']}"
-    pg.keyboard.press("ArrowUp"); pg.keyboard.press("ArrowUp"); assert look()["lit"] == "source", f"Up from the first row lit {look()['lit']}"
-    pg.keyboard.press("j"); pg.keyboard.press("?"); assert look()["lit"] == "source" and not pg.locator("#niri-keys").is_visible(), "the board took a key from the menu"
+    few = ["Annotate", "Copy", "Fork", "Bookmark"]
+    opened(z); v = look()
+    assert v["rows"] == [*few, "Render as default *", "Render as source"] and v["lit"] == "Annotate" and not v["typing"], f"the dots' menu holds {v}"
+    file_press(pg, z, "dots"); closed(z, "the dots pressed again didn't close the menu")
+    # another file's dots move the menu there, with that file's rows
+    opened(z); opened(a); v = look(); right, _, foot = at(a)
+    assert v["rows"][4:] == ["Render as default *", "Render as ignore-whitespace", "Render as source"], f"a file with both its texts offers {v['rows']}"
+    assert abs(v["box"][2] - right) < 2 and abs(v["box"][1] - foot) < 8 and v["over"], f"the menu isn't under the dots, over everything: {v}, the dots end at {right}, {foot}"
+    assert abs(v["above"]) < 1, f"{v['above']} px of the menu shows above its first row"
     pg.keyboard.press("Escape"); closed(a, "Escape didn't close the menu and go back to the dots")
     opened(a); pg.mouse.click(*pg.evaluate(f"(() => {{ const r = document.querySelector('#nc-s{s} .stack-head').getBoundingClientRect(); return [r.left + 5, r.top + 5]; }})()")); closed(a, "a press elsewhere didn't close the menu and go back to the dots")
-    # Enter picks the row lit: a render, which the menu ticks from then on
-    opened(a); pg.keyboard.press("ArrowUp"); pg.keyboard.press("ArrowUp")
-    with pg.expect_request(lambda r: r.method == "POST" and r.url.endswith("/acts/render")) as sent: pg.keyboard.press("Enter")
-    assert json.loads(sent.value.post_data) == {"target": f"s{s}", "item": str(a), "to": "ignore-whitespace"}, f"a render picked sent {sent.value.post_data}"
-    closed(a, "a picked render didn't close the menu")
+    # the arrows and Enter pick a render, marked from then on
+    opened(a); pg.keyboard.press("ArrowUp"); pg.keyboard.press("ArrowUp"); pg.keyboard.press("Enter"); closed(a, "a picked render didn't close the menu")
     until(lambda: json.loads(http(port, f"/clips.json?only={a}"))[0].get("render") == "ignore-whitespace", "the render picked wasn't kept")
-    opened(a); assert look()["rows"][4:] == ["default", "ignore-whitespace *", "source"], f"the menu ticks {look()['rows']}"
+    opened(a); assert look()["rows"][4:] == ["Render as default", "Render as ignore-whitespace *", "Render as source"], f"the menu marks {look()['rows']}"
     # a column redrawn under it leaves it open where it was
     http(port, f"/clips/{z}", {"clip_text": diff("src/dune.rs", 61), "type": "diff", "quiet": True})
     until(lambda: "+61" in pg.locator(f"#c-{z} > .file-line").inner_text(), "the column wasn't redrawn")
     v = look(); assert v["open"] and abs(v["box"][2] - at(a)[0]) < 2, f"a redraw moved or closed the menu: {v}"
-    # Annotate opens the editor, with the focus in it, of the card whose dots
-    # they are, though a fork beside it holds the same file
+    pg.keyboard.press("Escape")
+    # with the same file in two columns, it acts on the card whose dots were
+    # pressed
     f = json.loads(http(port, "/acts/fork", {"target": f"s{s}", "item": str(z)}))["go"]
-    until(lambda: pg.locator(f"#nc-{f} #c-{a}").count(), "the fork wasn't drawn")
-    pg.locator("#dots button", has_text="Annotate").click()
-    until(lambda: pg.evaluate(f"document.querySelector('#nc-s{s} #c-{a} > form n3-vim')?.contains(document.activeElement)"), "Annotate from the dots didn't open the file's editor")
-    pg.keyboard.type(":q"); pg.keyboard.press("Enter")
+    for col in (f, f"s{s}"):
+        d = pg.locator(f"#nc-{col} #c-{z} > .file-line .acts-act"); d.wait_for(); d.click(); rows_in(pg)
+        assert abs(look()["box"][2] - pg.evaluate("(e) => e.getBoundingClientRect().right", d.element_handle())) < 2, f"the menu isn't at the dots in {col}"
+        pg.keyboard.press("Enter")
+        until(lambda: pg.evaluate(f"document.querySelector('#nc-{col} #c-{z} > form n3-vim')?.contains(document.activeElement)"), f"Annotate from the dots in {col} didn't open that card's editor")
+        pg.keyboard.type(":q"); pg.keyboard.press("Enter"); until(lambda: not pg.locator(f"#nc-{col} n3-vim").count(), ":q didn't close the editor")
     http(port, "/acts/clear", {"target": f}); until(lambda: not pg.locator(f"#nc-{f}").count(), "the fork wasn't cleared")
-    # Cmd+U opens the Actions menu in its place
-    opened(z); pg.keyboard.press("ControlOrMeta+u"); rows_in(pg); assert not look()["open"], "the dots' menu stayed open under the Actions menu"
+    # Cmd+U opens the whole menu in its place, with its box
+    opened(z); pg.keyboard.press("Escape"); pg.keyboard.press("ControlOrMeta+u"); rows_in(pg); v = look()
+    assert v["typing"] and "Edit" in v["rows"] and pg.locator(f"#nc-s{s} #niri-menu").count(), f"Cmd+U after the dots opened {v}"
     pg.keyboard.press("Escape")
-    # over the dots where the window ends under them
+    # over the dots where the window ends under them, and scrolling where
+    # there's room on neither side, never past the window's edges
+    def near(high, y):
+        pg.set_viewport_size({"width": 1400, "height": high}); pg.wait_for_timeout(500)
+        until(lambda: abs(pg.evaluate("""([c, y]) => { const k = document.querySelector(`#c-${c}`); let s = k.parentElement; while (s && !(s.scrollHeight > s.clientHeight && /auto|scroll/.test(getComputedStyle(s).overflowY))) s = s.parentElement; s?.scrollBy({top: k.getBoundingClientRect().top - y, behavior: 'instant'}); return k.getBoundingClientRect().top; }""", [z, y]) - y) < 3, f"the second file's row didn't come to {y}")
+        opened(z); v = look(); row = at(z); pg.keyboard.press("Escape"); return v, row
     http(port, "/acts/render", {"target": f"s{s}", "item": str(a), "to": "default"})
-    pg.set_viewport_size({"width": 1400, "height": 660})
-    down = """(c) => { const k = document.querySelector(`#c-${c}`); let s = k.parentElement; while (s && !(s.scrollHeight > s.clientHeight && /auto|scroll/.test(getComputedStyle(s).overflowY))) s = s.parentElement; s?.scrollBy({top: k.getBoundingClientRect().top - 500, behavior: 'instant'}); return k.getBoundingClientRect().top; }"""
-    until(lambda: pg.evaluate(down, z) > 400, "the second file's row didn't come near the foot of the window")
-    opened(z); v = look(); top = at(z)[1]
-    assert v["box"][3] <= top + 8 and v["box"][1] >= 0, f"the menu at {v['box']} isn't over its row at {top}, in a window 660 high"
-    pg.keyboard.press("Escape")
+    until(lambda: "+14" in pg.locator(f"#c-{a} > .file-line").inner_text(), "the first file wasn't drawn by default again")
+    v, row = near(660, 500)
+    assert v["box"][3] <= row[1] + 8 and v["box"][1] >= 0 and not v["long"], f"the menu at {v['box']} isn't over its row at {row[1]}, in a window 660 high"
+    v, row = near(400, 180)
+    assert abs(v["box"][1] - row[2]) < 8 and v["box"][3] <= 400 and v["long"], f"the menu at {v['box']} doesn't fit under its row, in a window 400 high"
     pg.set_viewport_size({"width": 1400, "height": 900}); pg.close()
 
 
@@ -4348,7 +4344,7 @@ def diff_whitespace(b, port):
     # a push changes the diff, and the texts sent with the old one aren't its
     assert named() == [None] * 4, f"Render all as default left {named()}"
     # one file alone, by its dots
-    file_press(pg, a, "dots"); pg.locator("#dots button", has_text=ig).click()
+    file_press(pg, a, "dots"); rows_in(pg); pg.locator("#niri-menu .choice", has_text=ig).click()
     hidden(pg); assert named() == [ig, None, None, None], f"one file's render set {named()}"
     http(port, f"/clips/{a}", {"clip_text": diff("src/dig.rs", "@@ -1 +1 @@\n-c\n+  c"), "quiet": True})
     until(lambda: look(pg, a)["counts"] == "+1 \u22121", "a changed diff was drawn from the old one's texts")

@@ -8,7 +8,6 @@ use fold.nu
 use view.nu
 use terminal.nu
 use types
-use acts.nu
 
 const HERE = path self .
 const START = path self templates/getting-started.md
@@ -208,7 +207,6 @@ export const CATALOG = [
   {slug: "phone-compose" title: "phone writing box" desc: "a box over the whole screen made for writing, on an iPhone: Close and Send on its top row, any pictures pasted under them, and the words filling the rest. New request, in the header of every page, opens one, which opens the thread it made once sent; Follow up, in a thread's Actions, opens one, which closes on the thread as it sends."}
   {slug: "phone-thread" title: "phone thread" desc: "one thread alone, as the iPhone page shows it: its name, its cards oldest first, and Actions kept at the bottom of the screen, which opens a sheet of what can be done to the thread; or one stack alone, its documents drawn as cards, as a link to a document in it opens it, with the same Actions under them."}
   {slug: "actions" title: "actions" desc: "every action on a thread or a stack, and on a card or document in it, from one list the server keeps for every device: the board's Actions menu, the iPhone's Actions sheet and the Penstar's Actions page draw the same rows, and post what is picked to the same address. A thread and a stack have the same actions, but for Take out of, which only a thread in a stack has. Move to, Add to and Tag list the rows to pick from, and Rename takes the new name."}
-  {slug: "dots" title: "dots menu" desc: "the few actions on a file's diff, in a small menu under the dots in its row, on the board: Annotate, Copy, Fork and Bookmark, then its renders, the one it is drawn by ticked. The rows are from the list the server keeps for every device (actions), whose others stay in the Actions menu; on the iPhone the dots open the sheet. The row lit is the one Enter runs: the arrows move it, and Escape or a press elsewhere closes the menu. It opens over the dots where the window ends under them."}
   {slug: "penstar-actions" title: "Penstar actions" desc: "Actions in the Penstar's top bar, on a thread or a stack, opening a page of big rows for the pen, from the list the server keeps for every device (actions): the thread's or stack's rows, then the rows of the card or document at the top of the page shown. Follow up, and Annotate or Edit, are left out, as the Penstar does those in ink on the page itself. A row that puts the stack away says it leaves the list. A row with rows to pick from opens a page of them, and Rename a box holding the name."}
   {slug: "penstar-covers" title: "Penstar covers" desc: "the Penstar's list of threads and stacks as covers, nine a page, the newest change first: a thread started in ink shows that page cropped to the ink, filed with it by Send, or cropped as the list draws when it was sent before Send filed one; a typed thread shows its name; a stack shows its name on a small pile of sheets; under each, its name and where it stands, or that it is a stack, and when it last changed."}
   {slug: "penstar-diagram" title: "Penstar diagram" desc: "a diagram in a card on the Penstar draws in the text column, its words small; a tap shows it alone over the page, as large as the page holds it, edge to edge, and a second tap or a turn of the page puts it back; a wide one, which a quarter turn draws at least a fifth bigger, turns clockwise over the whole screen instead, read with the Penstar turned to the left."}
@@ -226,12 +224,6 @@ export const CATALOG = [
   {slug: "engine-terminal" title: "engine's terminal" desc: "the terminal the engine runs in, apart from your drop-down: the board's last column, at the right end of the row beside the threads, shows it live. It is selected or focused: focused, it takes every key, to answer what the engine's harness asks; selected, the board's keys work, and D doubles its width. L from the last thread selects it, and Enter or a click focuses it. It runs while nothing shows it, and every page shows the same one, at the size of the page that showed it last. On the iPhone, Engine at the top of every page opens it as a page of its own, where a tap types into it."}
   {slug: "first-run" title: "first run" desc: "a new board starts with one real stack, Getting started, which says what the board is and how to ask the engine for something. It is written once, when a board that never held anything starts, and doesn't come back once cleared. A board with nothing open says so, and Cmd and U there still sends a request."}
 ]
-
-# The dots menu standing open on an item (www/acts.js), for its stories.
-export def dots [b: record, item: int]: nothing -> string {
-  let target = $b.stacks | values | where {|s| $item in $s.clips } | first | $"s($in.id)"
-  $'<n3-dots rows="(acts short $b $target $item | to json -r | view esc-html)"></n3-dots>'
-}
 
 # A made-up board for the actions' stories: a finished thread, its title
 # and a tag, in a stack of two documents; a thread being worked on; and a
@@ -623,7 +615,7 @@ export def stories [slug: string]: nothing -> list {
         {topic: "n3.clip" meta: {type: "diff" text: "```diff\ndiff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml\n--- a/.github/workflows/ci.yml\n+++ b/.github/workflows/ci.yml\n@@ -8,0 +9 @@\n+      - run: cargo audit\n```" at: (ago 10)}}
         {topic: "n3.stack" meta: {name: "yoke #6 deps: bump the lockfile" clips: [($b + 1) ($b + 2) ($b + 3) ($b + 4)] at: (ago 10)}}
       ] }}
-      {label: "a file's diff, with one row for its head, marked viewed and collapsed each on its own, the dots opening its menu (dots menu): not viewed and open, as a file starts; viewed, which collapses it to one line; viewed, then opened again to look; collapsed without being viewed. A push that changes a file's diff starts it afresh" frames: {|b| [
+      {label: "a file's diff, with one row for its head, marked viewed and collapsed each on its own, the dots opening its actions: not viewed and open, as a file starts; viewed, which collapses it to one line; viewed, then opened again to look; collapsed without being viewed. A push that changes a file's diff starts it afresh" frames: {|b| [
         {topic: "n3.clip" meta: {type: "diff" text: "```diff\ndiff --git a/src/tabs/strip.rs b/src/tabs/strip.rs\n--- a/src/tabs/strip.rs\n+++ b/src/tabs/strip.rs\n@@ -1,3 +1,4 @@\n use crate::store;\n+use crate::width;\n fn main() {\n }\n```" at: (ago 10)}}
         {topic: "n3.clip" meta: {type: "diff" text: "```diff\ndiff --git a/src/tabs/wait.rs b/src/tabs/wait.rs\n--- a/src/tabs/wait.rs\n+++ b/src/tabs/wait.rs\n@@ -4,3 +4,3 @@\n fn wait() {\n-  now();\n+  next_frame();\n }\n```" at: (ago 10)}}
         {topic: "n3.clip" meta: {type: "diff" text: "```diff\ndiff --git a/src/tabs/strip.rs b/src/tabs/strip.rs\n--- a/src/tabs/strip.rs\n+++ b/src/tabs/strip.rs\n@@ -1,3 +1,4 @@\n use crate::store;\n+use crate::width;\n fn main() {\n }\n```" at: (ago 10)}}
@@ -1018,11 +1010,7 @@ export def stories [slug: string]: nothing -> list {
       {label: "Move to on a thread: the threads to move it to, newest first" phone: {|b| $b + 1} sheet: true pick: move frames: {|b| acts-board $b }}
       {label: "Tag on a thread: its own tags to take off, then the board's others, and a box that narrows them, or makes a new one" phone: {|b| $b + 1} sheet: true pick: tag frames: {|b| acts-board $b }}
       {label: "Rename on a thread: a box holding its name, and Save" phone: {|b| $b + 1} sheet: true pick: rename frames: {|b| acts-board $b }}
-    ]
-    "dots" => [
-      {label: "a file with both its texts on the board, drawn by default" dots: {|b| $b + 1} frames: {|b| indented $b }}
-      {label: "drawn by ignore-whitespace" dots: {|b| $b + 1} frames: {|b| indented $b | append {topic: "n3.render" meta: {clip: ($b + 1) render: ignore-whitespace at: (ago 5)}} }}
-      {label: "a file whose texts the board hasn't, so whitespace can't be ignored" dots: {|b| $b + 4} frames: {|b| indented $b }}
+      {label: "a file's few, which the dots in its row open under them on the board: Annotate, Copy, Fork and Bookmark, then its renders, the one it is drawn by marked now" menu: {|b| {target: $"s($b + 5)" item: ($b + 1) mode: file} } frames: {|b| indented $b }}
     ]
     "attachments" => [
       {label: "a request with a picture and a file" frames: {|b| [

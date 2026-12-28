@@ -225,7 +225,7 @@ def glance [v: record]: nothing -> string {
 }
 def chips [f: list, names: record]: nothing -> string {
   let terms = $f | each {|x| if $x.not { $"-($x.tag)" } else { $x.tag } }
-  $'<span id="filter-chips" class="filter-chips" data-f="($terms | str join "," | view esc-html)"><button type="button" class="chip" id="filter-add" title="the filter: change it">(chip-label $f $names | view esc-html)<span aria-hidden="true">▾</span></button></span>'
+  $'<span id="filter-chips" class="filter-chips" data-f="($terms | str join "," | view esc-html)"><button type="button" class="chip" id="filter-add" data-menu="filter" title="the filter: change it">(chip-label $f $names | view esc-html)<span aria-hidden="true">▾</span></button></span>'
 }
 # What the filter chip says: All, Open for the usual board, or its terms.
 def chip-label [f: list, names: record]: nothing -> string {
@@ -264,7 +264,7 @@ def design-page [b: record, slug: string, --bare]: nothing -> string {
         # One with `page` turns to the page it names, as a frame has no
         # address to keep it; past the last, it stops there (n3 #5888).
         let ink = if $e.item.page? == null { $ink } else { $ink + "<script>addEventListener('load', () => setTimeout(() => { for (let i = 1; i < " + ($e.item.page | into string) + "; i++) document.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight'})); }, 300));</script>" }
-        let html = if $e.item.phone? != null { $'<div class="phone-frame">(iphone draw $d (do $e.item.phone (900000 + ($e.index + 1) * 1000)) --sheet=($e.item.sheet? | default false) --item (if $e.item.item? == null { '' } else { do $e.item.item (900000 + ($e.index + 1) * 1000) | into string }) --pick ($e.item.pick? | default ''))</div>' } else if $e.item.home? != null { $'<div class="phone-frame">(iphone home $d {|q| search find-in $d $q } ($e.item.home.q? | default ""))</div>' } else if $e.item.penstar? != null { $'<div class="penstar-frame"><iframe title="the Penstar" srcdoc="(penstar draw $d (do $e.item.penstar (900000 + ($e.index + 1) * 1000)) --still --search {|q| search find-in $d $q } | str replace '<head>' $'<head>($ink)' | view esc-html)"></iframe></div>' } else if $e.item.compose? != null { $'<div class="phone-frame">(if $e.item.compose == follow { iphone follow 1 --open } else { iphone compose --open })</div>' } else if ($e.item.part? | default "") == "tabs" { $'<div class="bar">(if $e.item.drafts? == null { $v.tabs } else { do $e.item.drafts (900000 + ($e.index + 1) * 1000) | reduce --fold $v.tabs {|id, h| $h | str replace $'data-id="($id)"' $'data-id="($id)" data-draft' } })</div>' } else { ($e.item.controls? | default "") + $cols + (if $e.item.dots? == null { "" } else { design dots $d (do $e.item.dots (900000 + ($e.index + 1) * 1000)) }) + ($e.item.after? | default "") }
+        let html = if $e.item.phone? != null { $'<div class="phone-frame">(iphone draw $d (do $e.item.phone (900000 + ($e.index + 1) * 1000)) --sheet=($e.item.sheet? | default false) --item (if $e.item.item? == null { '' } else { do $e.item.item (900000 + ($e.index + 1) * 1000) | into string }) --pick ($e.item.pick? | default ''))</div>' } else if $e.item.home? != null { $'<div class="phone-frame">(iphone home $d {|q| search find-in $d $q } ($e.item.home.q? | default ""))</div>' } else if $e.item.penstar? != null { $'<div class="penstar-frame"><iframe title="the Penstar" srcdoc="(penstar draw $d (do $e.item.penstar (900000 + ($e.index + 1) * 1000)) --still --search {|q| search find-in $d $q } | str replace '<head>' $'<head>($ink)' | view esc-html)"></iframe></div>' } else if $e.item.compose? != null { $'<div class="phone-frame">(if $e.item.compose == follow { iphone follow 1 --open } else { iphone compose --open })</div>' } else if ($e.item.part? | default "") == "tabs" { $'<div class="bar">(if $e.item.drafts? == null { $v.tabs } else { do $e.item.drafts (900000 + ($e.index + 1) * 1000) | reduce --fold $v.tabs {|id, h| $h | str replace $'data-id="($id)"' $'data-id="($id)" data-draft' } })</div>' } else if $e.item.menu? != null { $'<div id="niri-menu" data-from="file" style="inline-size: 28rem">(menu draw $d (menu state (do $e.item.menu (900000 + ($e.index + 1) * 1000))) {} | get rows)</div>' } else { ($e.item.controls? | default "") + $cols + ($e.item.after? | default "") }
         {label: $e.item.label html: $html}
       }
     }
@@ -1010,11 +1010,11 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
     }
     # Every action on a stack, one list for every device (acts.nu, n3
     # #5757): the rows for a target and the item picked in it, or with pick,
-    # the rows to pick from for that action, or with short, a file's few.
+    # the rows to pick from for that action.
     ["GET" "/acts.json"] => {
       let q = $req.query
       let b = board
-      let rows = if $q.short? != null { acts short $b ($q.target? | default "") ($q.item? | default null) } else if ($q.pick? | default "") == "" { acts list $b ($q.target? | default "") ($q.item? | default null) } else { acts picks $b $q.pick ($q.target? | default "") ($q.item? | default null) --recent {|| recent $b 30 } }
+      let rows = if ($q.pick? | default "") == "" { acts list $b ($q.target? | default "") ($q.item? | default null) } else { acts picks $b $q.pick ($q.target? | default "") ($q.item? | default null) --recent {|| recent $b 30 } }
       $rows | to json -r | metadata set { merge {'http.response': {headers: {content-type: "application/json"}}} }
     }
     # Each device posts what was picked here, and acts.nu does it. Recent

@@ -41,9 +41,6 @@
   #niri-keys tr { display: flex; justify-content: space-between; gap: var(--size-0); }
   #niri-keys td { padding: 4px 0; border: 0; }
   @media (max-width: 40rem) { #niri-keys table { grid-auto-flow: row; grid-template-rows: none; grid-template-columns: 1fr; } }
-  /* A key on the lit row keeps its cap: the row's fill is the keys' own. */
-  #niri-menu .choice.picked kbd { background: var(--neutral-5); }
-  #niri-menu { overflow-y: auto; border-radius: 8px 8px 0 0; background: var(--neutral-3); box-shadow: var(--shadow-3); color: var(--neutral-1-on); font-size: var(--font-size-0); }
   /* The menu opens in the column you're on, as the last of its rows, so flex
      sets it out: the column's cards end where it starts, and it is as wide
      as they are (n3 #4603, #4546). The server draws each column an empty
@@ -88,15 +85,10 @@
     html.fold .sf-row .conn .ms { display: none; }
     html.fold .sf-row > #settings { margin-left: auto; }
   }
-  /* As the Stacks menu: the box is the top line, with no frame of its own and
-     one thin line under it (n2 #12516). */
-  /* One left edge for the picture, the typing line and the rows' words, and
-     room above a picture for its x (n2 #12646). */
-  #niri-menu { padding: 0; --mi: 12px; }
   /* The picked column is the anchor the footer's items line up under and its
      line breaks under, so CSS places them and no script measures (n3 #550,
      #5437).
-     The filter chip is the menu's anchor when it opens the menu (n3 #631).
+     A button that opens the menu is its anchor (n3 #631, #2674).
      They are fixed, so the viewport is what they're placed in, as an anchor
      must sit inside the placed element's containing block. The column is each
      one's default anchor, the only kind whose scrolling the browser follows
@@ -104,7 +96,14 @@
   :is(.niri-col, .engine-col).here { anchor-name: --here; }
   #niri-foot { anchor-name: --foot; }
   #filter-add { anchor-name: --chip; }
-  #niri-foot > #niri-menu.from-chip { position-anchor: --chip; top: anchor(bottom); bottom: auto; left: anchor(left); right: auto; width: min(28rem, calc(100vw - 2 * var(--size-1))); max-height: 70dvh; border-radius: 0 0 8px 8px; }
+  #niri-foot > #niri-menu[data-from] { position-anchor: --chip; top: anchor(bottom); bottom: auto; left: anchor(left); right: auto; width: min(28rem, calc(100vw - 2 * var(--size-1))); max-height: 70dvh; border-radius: 0 0 8px 8px; }
+  /* Under a file's dots, its right edge with theirs, or over them where the
+     window ends, or, with room for it on neither side, under them and
+     scrolling. It has no box to type in, which keeps the focus and the keys. */
+  .niri-col.here .card.picked > .file-line > .acts-act { anchor-name: --dots; }
+  #niri-foot > #niri-menu[data-from="file"] { position-anchor: --dots; margin-block: calc(-1 * var(--size--2)); left: auto; right: anchor(right); border-radius: 8px; position-try-fallbacks: flip-block, --cut; }
+  @position-try --cut { bottom: 0; margin-bottom: 0; }
+  #niri-menu[data-from="file"] .send-box { height: 0; overflow: hidden; }
   /* / opens Find stack in the middle of the board, over all the columns, as
      ? opens the keys (n3 #1668), on a dimmed board that a click closes. */
   #niri-foot > #niri-menu.mid { z-index: 51; top: 20dvh; bottom: auto; left: 50%; right: auto; transform: translateX(-50%); width: min(36rem, calc(100vw - 2 * var(--size-1))); max-height: 60dvh; border-radius: 8px; }
@@ -119,16 +118,11 @@
   /* In the middle, the typing line shows whole from the first frame. */
   #niri-foot > #niri-menu.opening:not(.mid) { max-height: 0.75rem; }
   #niri-menu .send-chips:not(:empty) { padding: 12px var(--mi) 0; }
-  /* The typing line stays at the top while the rows scroll under it. */
+  /* As the Stacks menu: the box is the top line, with no frame of its own and
+     one thin line under it (n2 #12516). It stays there while the rows scroll
+     under it. */
   #niri-menu .send-box { margin: 0; position: sticky; top: 0; z-index: 1; background: var(--neutral-3); }
   #niri-menu .send-box input { border: 0; border-radius: 0; background: none; box-shadow: none; outline: none; padding: var(--size--1) var(--mi); }
-  #niri-menu .choices { flex-direction: column; margin: 0; padding: 4px 0; border-top: 1px solid var(--neutral-4); }
-  #niri-menu .choice { padding: 4px var(--mi); }
-  /* One row lit at a time, the whole line: the one Enter runs. The row under
-     the pointer isn't lit, as hovering picks nothing (n3 #8235). */
-  #niri-menu .choice { width: 100%; border-radius: 0; }
-  #niri-menu .choice:hover { background: none; }
-  #niri-menu .choice.picked { background: var(--neutral-4); }
   #niri-menu > p { margin: 0; padding: 4px var(--mi) 0; border-top: 1px solid var(--neutral-4); font-size: var(--font-size--1); color: var(--neutral-1-dim); }
   /* The column you're in sits in the middle of the window, its neighbours
      showing on both sides (n2 #11684, #12599). The row has room at each end,
@@ -146,8 +140,6 @@
     per column's boxes, made the stream's address too long for HTTP/2's
     headers (431), so the board refused the stream after a restart. -#}
 <div id="niri" data-view="{{ view }}" data-around="{{ around }}" data-init="@get('{{ sse }}', {openWhenHidden: true, filterSignals: {include: /^$/}})">{{ live | safe }}</div>
-<n3-dots id="dots" popover role="menu" aria-label="actions on this file"></n3-dots>
-<script src="/static/acts.js?v={{ rev }}"></script>
 <div id="niri-keys" hidden role="dialog" aria-label="keyboard shortcuts"></div>
 <footer id="niri-foot" class="board-foot"><div id="niri-menu" hidden><form class="send-box" onsubmit="return false"><div class="send-chips"></div><input placeholder="Type a follow-up, a note, or search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="the menu: a note, or a search"></form><p id="menu-head" hidden></p><div id="menu-rows" class="choices" role="listbox"></div></div><div class="nf-here"><span class="nf-place"></span><div class="undo-note" hidden></div><button type="button" class="act nf-menu">Actions <kbd>⌘</kbd><kbd>U</kbd></button></div></footer>
 {#- The board's terminals, when it has them (www/term.js): the drop-down
@@ -607,10 +599,11 @@
     // type is a note: alone, the first row sends it; on a choice, it goes
     // with the choice. With no ask, it searches the rows.
     const menuEl = document.getElementById('niri-menu');
-    // The dimmed board behind the middle menu: a press on it closes the menu
-    // and gives the focus back to where it was before.
+    // The dimmed board behind the middle menu: a press on it closes the menu.
     const scrimEl = Object.assign(document.createElement('div'), {id: 'niri-scrim', hidden: true});
     document.body.append(scrimEl);
+    // The button that opened the menu, or what had the focus before the middle
+    // one opened, takes the focus back as it closes.
     let before = null;
     scrimEl.addEventListener('mousedown', (e) => { e.preventDefault(); close(); });
     let slides = 0;
@@ -657,7 +650,7 @@
       try { const r = await go(p.urls); p.done(!!r?.ok); } catch { p.done(false); }
     };
     // mode is the list open in the menu, if any, and straight whether a key
-    // or the filter chip opened it (see open). pickRow is the action a pick
+    // or a button opened it (see open). pickRow is the action a pick
     // lists the rows of, and proofFor the words Proofread was picked for.
     let mode = '', straight = false, pickRow = null, proofFor = null;
     const put = (i, t) => { i.value = t; i.dispatchEvent(new Event('input', {bubbles: true})); };
@@ -780,8 +773,7 @@
     const close = () => {
       if (menuEl.hidden) return;
       const c = slotCol(); if (c) held = menuEl.scrollTop + room(c);
-      menuEl.hidden = true; menuEl.classList.remove('from-chip');
-      const wasMid = menuEl.classList.contains('mid'); menuEl.classList.remove('mid'); scrimEl.hidden = true;
+      menuEl.hidden = true; delete menuEl.dataset.from; menuEl.classList.remove('mid'); scrimEl.hidden = true;
       // The menu stays drawn while it slides away, and its box kept the
       // focus till then, so a key pressed then, such as T just after
       // Escape, was typed into the closed menu instead of opening its list
@@ -791,7 +783,7 @@
       if (!mode) draftSet(menuFor, t.trim() ? t : '');
       mode = ''; entered = false; clearTimeout(slowT); menuEl.classList.remove('opening', 'slow');
       holdDraft();
-      if (wasMid && before?.isConnected && before !== document.body) before.focus({preventScroll: true});
+      if (document.activeElement === document.body) before?.focus({preventScroll: true});
       before = null;
     };
     // A row that opens one of the menu's modes, such as Rename… or Sleep…,
@@ -807,12 +799,12 @@
       if (keep && !was && mode && typed && !named) draftSet(menuFor, typed);
     };
     // The menu opens in the slot at the foot of the column you're on, or
-    // over the footer when there is none, or under the filter chip that
-    // opened it (n3 #4603), or, for / , in the middle of the board (n3 #1668).
-    const seat = (chip, mid) => {
-      const to = (!chip && !mid && colOf(here)?.querySelector(':scope > .menu-slot')) || footEl;
+    // over the footer when there is none, or at the button that opened it (n3
+    // #4603), or, for / , in the middle of the board (n3 #1668).
+    const seat = (from, mid) => {
+      const to = (!from && !mid && colOf(here)?.querySelector(':scope > .menu-slot')) || footEl;
       if (menuEl.parentElement !== to) to.append(menuEl);
-      menuEl.classList.toggle('from-chip', !!chip);
+      if (from) menuEl.dataset.from = from.dataset.menu;
       menuEl.classList.toggle('mid', !!mid);
       scrimEl.hidden = !mid;
     };
@@ -822,24 +814,32 @@
     new MutationObserver(() => { if (!menuEl.hidden && !menuEl.isConnected) { seat(); mIn.focus({preventScroll: true}); } }).observe(box, {childList: true, subtree: true});
     // open(m) opens the menu at list m, or at its actions with none. A row
     // picked in the open menu opens its list in place, and Escape goes back
-    // to the actions; a key or the filter chip opens the list straight, and
-    // Escape closes the menu (n3 #5598).
-    const open = (m = '', chip) => {
+    // to the actions; a key or a button opens the list straight, and Escape
+    // closes the menu (n3 #5598).
+    const open = (m = '', from) => {
       const within = !menuEl.hidden && running;
       if (!menuEl.hidden && !within) close();
       mode = m; straight = !within; mIn.value = m ? '' : drafts[here] || ''; proofFor = null;
       if (within) return build(true);
       // It starts to slide up at once, a sliver, and its rows finish the
       // slide; a sliver still waiting for them after half a second flashes.
-      const mid = m === 'find' && !chip;
-      if (mid) before = document.activeElement;
-      seat(chip, mid); rowsEl().replaceChildren(); menuEl.querySelector('#menu-head').hidden = true;
+      const mid = m === 'find' && !from;
+      before = from || (mid ? document.activeElement : null);
+      seat(from, mid); rowsEl().replaceChildren(); menuEl.querySelector('#menu-head').hidden = true;
       menuEl.classList.add('opening'); clearTimeout(slowT); slowT = setTimeout(() => menuEl.classList.add('slow'), 500);
       menuEl.hidden = false; menuFor = here; if (!m) draftSet(here, '');
       build(true); const c = slotCol(); if (c) { held = Math.min(menuEl.scrollHeight, cap(c)); hold(); }
       mIn.focus({preventScroll: true});
     };
-    document.addEventListener('click', (e) => { if (e.target.closest?.('#filter-add')) open('filter', true); });
+    // A button names in data-menu the list it opens, and pressed again closes
+    // it. One on a card picks the card, for the list to act on.
+    document.addEventListener('mousedown', (e) => { if (!menuEl.hidden && e.target.closest?.('[data-menu]')) e.preventDefault(); });
+    document.addEventListener('click', (e) => {
+      const b = e.target.closest?.('[data-menu]'); if (!b) return;
+      if (menuEl.dataset.from && before === b) return close();
+      const k = b.closest('.card'); if (k) { cardPick = k.id; markCard(); }
+      open(b.dataset.menu, b);
+    });
     // Clear (n3 #974, #1167): the server clears a thread or a stack, and
     // asks the engine to settle it (acts.nu). Clearing the column you're on,
     // in a stack, lands you on the stack rather than the column
@@ -924,9 +924,9 @@
     box.addEventListener('click', (e) => {
       pressing = false; pick(e);
       // A click on a card picks it, unless it works a control or ends a
-      // selection. A file's dots pick its card too.
+      // selection.
       const k = e.target.closest('.card, .stack-head');
-      if (k && colOf(here)?.contains(k) && !e.target.closest('a, button:not(.acts-act), input, textarea, select, [contenteditable]') && !getSelection().toString()) { cardPick = k.id; markCard(); }
+      if (k && colOf(here)?.contains(k) && !e.target.closest('a, button, input, textarea, select, [contenteditable]') && !getSelection().toString()) { cardPick = k.id; markCard(); }
     });
     box.addEventListener('focusin', (e) => { if (!pressing) pick(e); if (onEng) footEng(); });
     box.addEventListener('focusout', () => { if (onEng) setTimeout(footEng); });

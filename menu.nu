@@ -6,8 +6,9 @@
 #
 # What you type is a note: alone, the first row sends it; on a choice, it
 # goes with the choice. With no ask, it searches the rows. The menu's modes
-# list one action's choices (pick), the board's filter (filter), the stacks
-# (find) and the changes made on the board's pages (recent).
+# list one action's choices (pick), a file's few actions (file), the board's
+# filter (filter), the stacks (find) and the changes made on the board's pages
+# (recent).
 use acts.nu
 use fold.nu
 
@@ -35,6 +36,7 @@ export def draw [b: record, s: record, x: record, proof?: record]: nothing -> re
   let p = if $s.target == "" { null } else { acts place $b $s.target (if $s.item == "" { null } else { $s.item }) }
   let m = if $proof != null { proofread $s $proof } else { match $s.mode {
     "pick" => { pick $b $s $p $x }
+    "file" => { file $b $s }
     "filter" => { filter $b $s $x }
     "recent" => { recent $b $s $x }
     "find" => { find $b $s $x }
@@ -92,22 +94,32 @@ def pick [b: record, s: record, p: any, x: record]: nothing -> record {
     "sleep" => $"(if $is_stack or $p.lane == moving { 'Stash' } else { 'Stash or sleep' }) ($what)"
     _ => ($r.label | str replace -r '…$' '')
   }
-  let body = {|extra| {target: $s.target} | merge (if $r.of == item { {item: $item} } else { {} }) | merge $extra }
+  let body = {target: $s.target} | merge (if $r.of == item { {item: $item} } else { {} })
   let picks = if $r.pick == words { [] } else { acts picks $b $r.name $s.target (if $item == "" { null } else { $item }) --recent {|| do $x.recent $b } }
   let say = $r.say? | default ""
   let own = if $say != "" and $t != "" and $t != ($r.value? | default "") and not ($picks | any {|c| ($c.to? | default "") == ($t | str downcase) }) {
-    [{label: ($r.say | str replace "%" ($t | acts cut)) do: act typed: true data: {name: $r.name body: (do $body {})}}]
+    [{label: ($r.say | str replace "%" ($t | acts cut)) do: act typed: true data: {name: $r.name body: $body}}]
   } else { [] }
   let rows = if $r.pick == words { $own } else {
-    $own | append ($picks | where {|c| $t == "" or (hit $t $c.label) } | each {|c|
-      let sent = if $c.sleep? != null { {name: $r.name body: (do $body {}) sleep: $c.sleep} } else { {name: $r.name body: (do $body ({to: $c.to? on: $c.on? after: $c.after?} | compact))} }
-      {label: $c.label note: ($c.note? | default "") do: (if ($c.off? | default false) { null } else { "act" }) data: $sent}
-    })
+    $own | append ($picks | where {|c| $t == "" or (hit $t $c.label) } | each {|c| pick-row $r.name $body $c })
   }
   let rows = if ($rows | is-not-empty) { $rows } else { [{head: (if $t != "" { "Nothing matches" } else if $r.pick == words { "Type the new name" } else { "Nothing to pick" })}] }
   {rows: $rows sel: (first-run $rows) head: $head}
 }
 
+# A row to pick from (acts picks), and what it sends.
+def pick-row [name: string, body: record, c: record]: nothing -> record {
+  {label: $c.label note: ($c.note? | default "") do: (if ($c.off? | default false) { null } else { "act" })
+   data: {name: $name body: ($body | merge ({to: $c.to? on: $c.on? after: $c.after?} | compact)) sleep: $c.sleep?}}
+}
+
+# The dots on a file's diff open these under them (n3 #2674): what is done to
+# the file at once, then the renders it offers, with no box to type in.
+def file [b: record, s: record]: nothing -> record {
+  let own = item-rows (acts list $b $s.target $s.item) $s | where name in [annotate copy fork bookmark]
+  let renders = acts picks $b render $s.target $s.item | each {|c| pick-row render {target: $s.target item: $s.item} $c }
+  {rows: ($own | append {line: true} | append $renders) sel: 0}
+}
 
 # Filter… changes the board's filter. The address carries it, so Back undoes
 # a change (n3 #541). A tag picked on the usual board shows its stashed
@@ -196,10 +208,8 @@ def actions [b: record, s: record, p: any]: nothing -> record {
   # Move to… and Add to… act on the card or document picked, when there is one,
   # and on the column when not. Render all… stays, as the document's own row
   # draws that document alone.
-  let its = $list | where of == item
-  # Cmd+Enter opens the first of Edit and Annotate, as on the card.
-  let mine = $its | each {|r| act-row $r $s } | enumerate | each {|e| if $e.index == 0 and $e.item.name in [edit annotate] { $e.item | update key "⌘↵" } else { $e.item } }
-  let stack = $list | where {|r| $r.of == stack and $r.pick != box and $r.name != recent and ($r.name == render or $r.name not-in ($its | each { get name })) } | each {|r| act-row $r $s }
+  let mine = item-rows $list $s
+  let stack = $list | where {|r| $r.of == stack and $r.pick != box and $r.name != recent and ($r.name == render or $r.name not-in ($mine | each { get name })) } | each {|r| act-row $r $s }
   # A PR's stack offers its squash merge first, from any of its documents,
   # sent to the engine as a thread in the stack, as Fork is (n3 #343).
   # Its status document says which PR and where it stands. While its checks run
@@ -239,6 +249,12 @@ def actions [b: record, s: record, p: any]: nothing -> record {
   let sel = if $t != "" { $rows | enumerate | where {|e| $e.item.send? | default false } | get 0?.index | default (-1) } else { first-run $rows }
   let q = if $ask == null { "" } else { $ask.text | parse -r '\*\*(?<q>[^*]+)\*\*' | get -o q | last | default "" | str trim }
   {rows: $rows sel: $sel head: (if $q == "" { "" } else { $"#($s.target) asks: ($q)" })}
+}
+
+# The rows of the card or document picked. Cmd+Enter opens the first of Edit
+# and Annotate, as on the card.
+def item-rows [list: list, s: record]: nothing -> list {
+  $list | where of == item | each {|r| act-row $r $s } | enumerate | each {|e| if $e.index == 0 and $e.item.name in [edit annotate] { $e.item | update key "⌘↵" } else { $e.item } }
 }
 
 # A row of the server's list: one that needs something picked opens its
