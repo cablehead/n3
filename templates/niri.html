@@ -108,6 +108,13 @@
   /* / opens Find stack in the middle of the board, over all the columns, as
      ? opens the keys (n3 #1668), on a dimmed board that a click closes. */
   #niri-foot > #niri-menu.mid { z-index: 51; top: 20dvh; bottom: auto; left: 50%; right: auto; transform: translateX(-50%); width: min(36rem, calc(100vw - 2 * var(--size-1))); max-height: 60dvh; border-radius: 8px; }
+  /* It slides down from above the window at the pace the Actions menu slides
+     up, by a length and not a share of its height, as its rows can come
+     while it moves and make it taller. */
+  @media (prefers-reduced-motion: no-preference) {
+    #niri-foot > #niri-menu.mid { transition: translate 0.18s ease-out; }
+    @starting-style { #niri-foot > #niri-menu.mid { translate: 0 calc(-20dvh - 4rem); } }
+  }
   #niri-scrim { position: fixed; inset: 0; z-index: 50; background: rgb(0 0 0 / 0.35); }
   /* In the middle, the typing line shows whole from the first frame. */
   #niri-foot > #niri-menu.opening:not(.mid) { max-height: 0.75rem; }

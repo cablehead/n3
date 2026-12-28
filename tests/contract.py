@@ -2073,6 +2073,18 @@ def find_mid(b, port):
         pg.keyboard.press("Escape")
         until(shut, f"Escape didn't close Find stack at {w}px")
     pg.set_viewport_size({"width": 1300, "height": 800})
+    # it slides down into place, as the Actions menu slides up
+    pg.evaluate("""() => { const m = document.getElementById('niri-menu'); window.SL = null;
+      m.addEventListener('transitionrun', (e) => { if (e.target === m && e.propertyName === 'translate') { const a = m.getAnimations().find((x) => x.transitionProperty === 'translate');
+        window.SL = {ms: a.effect.getTiming().duration, from: a.effect.getKeyframes()[0].translate, typing: document.activeElement === m.querySelector('input:not([type=hidden])')}; } }); }""")
+    pg.keyboard.press("/"); rows_in(pg)
+    sl = until(lambda: pg.evaluate("window.SL"), "Find stack didn't slide down as it opened")
+    up = pg.evaluate("""() => { const s = document.createElement('div'); s.className = 'menu-slot'; const m = document.createElement('div'); m.id = 'niri-menu'; s.append(m); document.body.append(s);
+      const d = parseFloat(getComputedStyle(m).transitionDuration) * 1000; s.remove(); return d; }""")
+    assert sl["ms"] == up and "-" in sl["from"] and sl["typing"], f"Find stack's slide isn't down, at the Actions menu's {up} ms, with the typing line in focus: {sl}"
+    until(lambda: abs(pg.evaluate(st)["top"] - 0.2) < 0.01, "Find stack didn't settle in its place after its slide")
+    pg.keyboard.press("Escape")
+    until(shut, "Escape didn't close Find stack after its slide")
     # the typing line is whole from the start, with the server's rows held back
     pg.route("**/menu/**", lambda r: (time.sleep(0.6), r.continue_()))
     pg.keyboard.press("/")
