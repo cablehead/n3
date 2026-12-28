@@ -131,7 +131,7 @@ Every write appends a frame on an `n3.*` topic.
 
 | topic | meta |
 |---|---|
-| `n3.request` | `{text, re?, page?, from?, at}` |
+| `n3.request` | `{text, re?, page?, focus?, about?, on?, from?, at}` |
 | `n3.respond` | `{task, text, status?, steps?, choices?, card, at}` |
 | `n3.card` | `{id, text?, status?, steps?}` |
 | `n3.answer` | `{card, answer}` |

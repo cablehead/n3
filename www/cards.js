@@ -313,15 +313,15 @@ document.addEventListener('click', (e) => {
   }, true);
 })();
 
-// Fork (n3 #3222) makes a new thread holding the card's or document's stack up
-// to it, and goes there: on the board once its column is drawn (n3Went), on
-// the iPhone to its page. A document forked in a stack joins that stack.
+// Fork (n3 #3222) makes a new thread holding the card's thread up to it, or a
+// new stack holding the document's stack up to it (id s<n>), and goes there: on
+// the board once its column is drawn (n3Went), on the iPhone to its page.
 document.addEventListener('click', (e) => {
   const b = e.target.closest?.('.fork-act'), k = b?.closest('.card'); if (!k) return;
   e.preventDefault();
   const at = (b.closest('[data-target]')?.dataset.target || b.closest('.niri-col')?.dataset.thread || '').replace(/^s/, '');
   fetch(`/fork/${k.id.slice(2)}?in=${at}`, {method: 'POST'}).then((r) => r.json())
-    .then(({id}) => (window.n3Went || ((n) => { location.href = `/${n}`; }))(`${id}`));
+    .then(({id}) => (window.n3Went || ((n) => { location.href = `/${n.replace(/^s/, '')}`; }))(`${id}`));
 });
 
 // A folded thread's head (n3 #6731) swaps the fold for the cards it folded,

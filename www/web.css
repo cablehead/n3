@@ -201,6 +201,8 @@ html.fold {
 /* A column is narrow, so its replies and follow-ups run its full width (n2
    #12209). */
 .niri-col .card:is(.response, .request.followup) { margin-left: 0; }
+/* a thread's first request follows a card in a fork or a conversation */
+.niri-col .card + .card.request { margin-top: var(--card-gap); }
 /* A column you clear fades at once, and pulses once the server has taken a
    second to answer (n3 #4990). */
 .niri-col.clearing { opacity: 0.2; pointer-events: none; transition: opacity 120ms ease-out; animation: clear-pulse 1.1s ease-in-out 1s infinite; }

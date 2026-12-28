@@ -51,6 +51,7 @@ def thread-cards [b: record, id: string]: nothing -> list {
   if $q == null { return [] }
   fold listed $b $q | each {|c|
     if $c.kind? == null { return {id: $c.id label: "Document" html: ($c | upsert text (clip-text $c) | types draw)} }
+    if $c.kind == stack { return {id: $c.id label: "Stack" html: (view stack-says $c)} }
     let who = if $c.kind == request { "You" } else { "Engine" }
     let steps = $c.steps | each {|s| $"<li>(if $s.done { '&#10003;' } else { '&#9744;' }) ($s.label | view esc-html)</li>" } | str join ""
     let pics = $c.images | each {|u| $"<img class=\"sent\" src=\"($u)\" alt=\"sent with it\">" } | str join ""

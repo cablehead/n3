@@ -2702,6 +2702,7 @@ def annotate(b, port):
     assert heads[:2] == ["edit", "annotate"], f"a stack's document has {heads}"
     a = mark(note, "GA", " Says who?")
     assert a["re"] == "" and a["text"] == f"Annotated document #{note}." and "+Its second line. Says who?" in a["diff"] and a["focus"] == f"/{s}/{note}@1", f"the document's annotation was {a}"
+    assert a["clips"] == [int(note), a["id"]], f"the annotation's thread doesn't start with the document: {a['clips']}"
     until(lambda: on_board(port, str(a["id"]), f"s{s}"), "the annotation's thread isn't in the document's stack")
     d = mark(file, "9GA", " // why 5?")
     assert d["text"] == f"Annotated document #{file}, the diff of src/peer.rs." and "-+    sleep(5);\n++    sleep(5); // why 5?" in d["diff"], f"the diff's annotation was {d}"
@@ -2839,16 +2840,74 @@ def fork_action(b, port):
     g = json.loads(http(port, "/acts/fork", {"target": f, "item": own[3][2:]}))["go"]
     pg.close(); pg = page(b, port, g)
     until(lambda: shown(g) == own[:4] + [f"c-{g}"], f"a fork of the fork holds {shown(g)}, not {own[:4]} and its own card")
-    # a stack's clip: the fork holds the stack up to it, and is in it
+    # a stack's document: the fork is another stack, of the same documents
     ids = [json.loads(http(port, "/clips", {"text": f"## Okapi document {i}"}))["id"] for i in range(3)]
-    s = str(json.loads(http(port, "/stacks", {"name": "Okapi stack", "clips": [int(i) for i in ids]}))["id"])
+    name = f"Okapi stack {time.time()}"
+    s = str(json.loads(http(port, "/stacks", {"name": name, "clips": [int(i) for i in ids]}))["id"])
     pg.close(); pg = page(b, port, f"{s}/{ids[1]}")
+    stacks = lambda: {x["name"]: x for x in json.loads(http(port, "/stacks.json"))}
+    n = len(cards(port))
     pg.click(f"#nc-s{s} #c-{ids[1]} .fork-act")
-    d = until(lambda: next((str(c["id"]) for c in cards(port) if c.get("from") == int(ids[1]) and not c.get("re")), None), "Fork on a document stored no fork")
-    until(lambda: here() == d, "Fork on a document didn't go to the fork")
-    assert shown(d) == [f"c-{ids[0]}", f"c-{ids[1]}", f"c-{d}"], f"the document's fork holds {shown(d)}"
-    assert on_board(port, d, f"s{s}"), "the document's fork isn't in its stack"
+    d = until(lambda: stacks().get(f"Fork of {name}"), "Fork on a document made no stack")
+    until(lambda: here() == f"s{d['id']}", "Fork on a document didn't go to the new stack")
+    assert d["clips"] == [int(i) for i in ids[:2]] and len(cards(port)) == n, f"the document's fork holds {d['clips']}, not {ids[:2]}, or made a card"
+    # the second fork of the same stack is one of its own
+    http(port, "/acts/fork", {"target": f"s{s}", "item": ids[0]})
+    assert stacks()[f"Fork of {name} 2"]["clips"] == [int(ids[0])] and stacks()[f"Fork of {name}"]["clips"] == d["clips"], "a second fork went into the first"
     pg.close()
+
+
+def about_first(b, port):
+    # Follow up on a document or a stack starts a thread with that thing
+    # first in it, the thing itself (n3 #3073)
+    x, y = (json.loads(http(port, "/clips", {"text": t}))["id"] for t in ("## Quokka tabs\n\nOne per column.", "## Quokka keys\n\nH and L."))
+    name = f"Quokka stack {time.time()}"
+    s = str(json.loads(http(port, "/stacks", {"name": name, "clips": [int(x), int(y)]}))["id"])
+    made = lambda t: until(lambda: next((c for c in cards(port) if c["text"] == t), None), f"{t!r} wasn't stored")
+    drawn = lambda pg, t: pg.evaluate(f"[...document.querySelectorAll('#nc-{t} .thread-cards > .card')].map((k) => [k.id, k.querySelector('.text')?.innerText.trim() || ''])")
+    pg = page(b, port, f"{s}/{x}")
+    pg.keyboard.press("ControlOrMeta+u"); rows_in(pg); pg.keyboard.type("quokka: when they don't fit?"); rows_in(pg); pg.keyboard.press("Enter")
+    q = made("quokka: when they don't fit?"); t = str(q["id"])
+    assert q["clips"] == [int(x), q["id"]] and q["focus"] == f"/{s}/{x}@1", f"the question doesn't start with document #{x}, at its version: {q['clips']}, {q['focus']}"
+    until(lambda: on_board(port, t, f"s{s}"), "the document's thread isn't in its stack")
+    pg.close(); http(port, f"/clips/{x}", {"clip_text": "## Quokka tabs\n\nThey scroll sideways.", "quiet": True})
+    pg = page(b, port, t)
+    d = until(lambda: (lambda c: c if c and "scroll sideways" in c[0][1] else None)(drawn(pg, t)), "an edit of the document doesn't show in its thread")
+    assert [k for k, _ in d] == [f"c-{x}", f"c-{t}"], f"the thread draws {d}"
+    head = pg.inner_text(f"#sh-{t}"); said = pg.inner_text(f"#c-{t} .card-head"); lane = pg.evaluate(f"document.getElementById('nc-{t}').dataset.lane")
+    assert "1 card" in head and "1 cards" not in head and f"@1" in said and lane == "moving", f"the thread's head says {head!r}, its question {said!r}, its lane {lane}"
+    pg.close()
+    # the whole stack, by its head: one card, which follows the stack
+    pg = page(b, port, f"{s}/{x}")
+    pg.keyboard.press("Shift+K"); until(lambda: pg.query_selector(f"#nc-s{s} > .stack-head.picked"), "Shift+K didn't pick the stack")
+    pg.keyboard.press("ControlOrMeta+u"); rows_in(pg); pg.keyboard.type("quokka: which are built?"); rows_in(pg); pg.keyboard.press("Enter")
+    q = made("quokka: which are built?"); w = str(q["id"])
+    assert q["clips"] == [int(s), q["id"]], f"the question doesn't start with stack #{s}: {q['clips']}"
+    pg.close(); pg = page(b, port, w)
+    d = until(lambda: drawn(pg, w), "the stack's thread wasn't drawn")
+    assert d[0] == [f"c-{s}", f"{name}, 2 documents"] and len(d) == 2, f"the thread doesn't start with the stack as one card: {d}"
+    assert pg.get_attribute(f"#nc-{w} #c-{s} .text a", "href") == f"/{s}", "the stack's card doesn't link to it"
+    http(port, "/acts/drop", {"target": f"s{s}", "item": y})
+    until(lambda: drawn(pg, w)[0][1] == f"{name}, 1 document", "the stack's card didn't change with the stack")
+    acts = [r["name"] for r in acts_of(port, w, s) if r["of"] == "item"]
+    assert acts == ["drop"], f"the stack's card in a thread offers {acts}"
+    pg.close()
+    # something added to the thread leaves the stack's card where it is
+    http(port, "/acts/add", {"target": f"s{s}", "item": x, "to": w})
+    q = next(c for c in cards(port) if str(c["id"]) == w)
+    assert q["clips"] == [int(s), int(w), int(x)], f"Add to left the thread's list {q['clips']}"
+    # on the iPhone and the Penstar
+    http(port, f"/followup/s{s}", {f"fus{s}": "quokka: from the phone"})
+    q = made("quokka: from the phone"); assert q["clips"] == [int(s), q["id"]], f"the iPhone's follow-up on a stack starts with {q['clips']}"
+    ctx = b.new_context(user_agent=IPHONE_UA, viewport={"width": 393, "height": 852}); ph = ctx.new_page(); ph.goto(f"http://127.0.0.1:{port}/{w}")
+    assert name in ph.inner_text(f"#thread #c-{s}"), "the iPhone doesn't draw the stack's card"
+    ctx.close()
+    ctx = b.new_context(user_agent=PENSTAR_UA, viewport={"width": 677, "height": 902}); ctx.add_init_script(PAISHO); pen = ctx.new_page(); pen.goto(f"http://127.0.0.1:{port}/{w}")
+    until(lambda: name in pen.inner_text(f"#doc #c-{s}"), "the Penstar doesn't draw the stack's card")
+    ctx.close()
+    # a squash merge is no question about the document picked
+    http(port, f"/request?focus=/{s}/{x}@2&about=1", {"input": "quokka: squash merge"})
+    q = made("quokka: squash merge"); assert q["clips"] == [q["id"]], f"a request with no on starts with {q['clips']}"
 
 
 def board_idle(b, port):
@@ -4746,7 +4805,7 @@ def pages_draw(b, port):
 
 CHECKS = {"eval.route": eval_route, "board.draws": board_draws, "pages.draw": pages_draw, "share.target": share_target, "share.screenshots": share_screenshots, "paisho.ink": paisho_ink, "penstar.fastink": penstar_fastink, "penstar.page": penstar_page, "penstar.count": penstar_count, "penstar.read": penstar_read, "penstar.actions": penstar_actions, "penstar.tables": penstar_tables, "penstar.headings": penstar_headings, "penstar.end": penstar_end, "penstar.new": penstar_new, "penstar.listink": penstar_listink, "penstar.covers": penstar_covers, "penstar.live": penstar_live, "iphone.page": iphone_page, "request.ua": request_ua, "iphone.search": iphone_search, "iphone.home.rows": iphone_home_rows, "penstar.covers.stacks": penstar_covers_docs, "respond.inflight": respond_inflight, "card.shape": card_shape, "penstar.zoom": penstar_zoom, "penstar.turn": penstar_turn,
           "followup.menu": followup_menu, "footer.here": footer_here, "footer.wide": footer_wide, "menu.room": menu_room, "scroll.rules": scroll_rules, "menu.ghost": menu_ghost, "menu.slide": menu_slide, "clear.note": clear_note, "clear.place": clear_place, "clear.fade": clear_fade, "activity.returns": activity_returns, "keys.stash": keys_stash, "menu.server": menu_server, "tag.filter": tag_filter, "tag.prefix": tag_prefix, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
-          "board.idle": board_idle, "board.quiet": board_quiet, "focus.stack": focus_stack, "focus.inplace": focus_inplace, "focus.still": focus_still, "stack.diff": stack_diff, "tab.focus": tab_focus, "tabs.glide": tabs_glide, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.stack": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "keys.tag": keys_tag, "add.menu": add_menu, "stack.card": doc_card, "paste.menu": paste_menu, "box.one": box_one, "keys.head": keys_head, "find.fts": find_fts, "find.filter": find_filter, "find.engine": find_engine, "drafts.column": drafts_column, "recent.undo": recent_undo, "engine.inflight": engine_inflight, "find.gone": find_gone, "find.last20": find_last20, "keys.escape": keys_escape, "find.mid": find_mid, "board.name": board_name, "drop.clip": drop_clip, "stack.ids": stack_ids, "bookmark": bookmark, "numbers.made": numbers_made, "rename.stack": rename_doc, "menu.scroll": menu_scroll, "menu.hover": menu_hover, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "column.kept": column_kept, "clip.far": clip_far, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "edit.vim": edit_vim, "thread.tab": thread_tab,
+          "board.idle": board_idle, "board.quiet": board_quiet, "focus.stack": focus_stack, "focus.inplace": focus_inplace, "focus.still": focus_still, "stack.diff": stack_diff, "tab.focus": tab_focus, "tabs.glide": tabs_glide, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.stack": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "keys.tag": keys_tag, "add.menu": add_menu, "stack.card": doc_card, "paste.menu": paste_menu, "box.one": box_one, "keys.head": keys_head, "find.fts": find_fts, "find.filter": find_filter, "find.engine": find_engine, "drafts.column": drafts_column, "recent.undo": recent_undo, "engine.inflight": engine_inflight, "find.gone": find_gone, "find.last20": find_last20, "keys.escape": keys_escape, "find.mid": find_mid, "board.name": board_name, "drop.clip": drop_clip, "stack.ids": stack_ids, "bookmark": bookmark, "numbers.made": numbers_made, "rename.stack": rename_doc, "menu.scroll": menu_scroll, "menu.hover": menu_hover, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "column.kept": column_kept, "clip.far": clip_far, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "about.first": about_first, "edit.vim": edit_vim, "thread.tab": thread_tab,
           "stack.title": stack_title, "stack.projected": stack_projected, "live.column": live_column, "live.move": live_move, "row.still": row_still, "view.gap": view_gap, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "clip.still": clip_still, "clip.retype": clip_retype, "clip.types": clip_types, "clip.viewed": clip_viewed, "clip.sticky": clip_sticky, "diff.colours": diff_colours, "design.draws": design_draws, "chart.palette": chart_palette, "board.window": board_window, "board.slide": board_slide, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "chess.board": chess_board, "chess.moves": chess_moves, "chess.phone": chess_phone, "chess.notes": chess_notes, "zoom.slides": zoom_slides, "treemap.zoom": treemap_zoom, "treemap.links": treemap_links, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "card.html": card_html, "table.typed": table_typed, "start.kept": start_kept, "start.stopped": start_stopped, "start.log": start_log, "setup.fetch": setup_fetch, "real.store": real_store, "real.apart": real_apart}
 
 

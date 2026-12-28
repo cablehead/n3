@@ -123,13 +123,14 @@ export def threads [--all, --only: list<string>]: record -> list {
 }
 
 # A thread's items as its column draws them: each card, an answered ask
-# with your answer after it, and a document added to the thread as a document, as a
-# stack draws it (n3 #7081). fold is its fold's document, by id, which goes
+# with your answer after it, a document as a stack draws it (n3 #7081), and a
+# stack as one small card. fold is its fold's document, by id, which goes
 # nowhere but its thread.
 def views [b: record, cs: list, edit: any, --fold: any]: nothing -> list {
   $cs | each {|c|
     if $c.id == $fold { return [(clip-card $c $edit | merge {noun: fold page: "" page_href: "" page_label: "" no_fork: true})] }
     if $c.kind? == null { return [(clip-card $c $edit)] }
+    if $c.kind == stack { return [(stack-card $c)] }
     let v = card-view (if $c.from? == null or $c.re != "" { $c } else { $c | merge (from-link $b $c) }) $edit
     if ($c.choices | is-not-empty) and $c.answer != "" { [$v (answer-view $c)] } else { [$v] }
   } | flatten
@@ -142,6 +143,13 @@ def fold-view [t: record, history: list]: nothing -> record {
   let turns = fold turns $t.request $t.responses | where at <= $t.fold.upto | length
   let cards = $t.cards | skip until {|c| $c.id == $t.request.id } | take until {|c| $c.id == $t.fold.clip } | length
   {task: ($t.request.id | into string) turns: $turns cards: $cards history: $history}
+}
+
+# A stack a thread is about, as one card in the thread: its name, which links
+# to it, and how many documents it holds now (n3 #3073).
+export def stack-says [s: record]: nothing -> string { let n = $s.clips | length; $"<p><a href=\"/($s.id)\">($s.name | esc-html)</a>, ($n) document(if $n == 1 { '' } else { 's' })</p>" }
+def stack-card [s: record]: nothing -> record {
+  {id: ($s.id | into string) kind: response noun: stack status: done at: "" label: $"#s($s.id)" href: $"/($s.id)" html: (stack-says $s) raw: ($s.name | esc-html) no_fork: true}
 }
 
 # annotate is where the document's marked-up copy goes: its thread, or a new one

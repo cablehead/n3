@@ -78,7 +78,7 @@ engine feed | adapters/<name> [flags...] | engine show
 | `followup` | a follow-up in a task | the task's first request (`re`) |
 | `answer` | the person picked a choice, or typed, on an ask | the task's first request (`re`) |
 
-An item carries `images`, what was pasted or dropped with it as paths on the board (`/uploads/<id>/<name>`): read them from there. A short question with an image is about what the image shows, so read the image before tying the question to the thread before it. A request that is only a shared file gets an ask at once, saying what it shows and offering what to do with it. A share from another app's share sheet (a picture from the iPhone, a screenshot from the Penstar) is not a request: it lands in the Shared stack and never reaches the engine. The person sends one on to a thread with Move to, and their words about it there do. A fork is a thread whose first card has no words, only `from`: the card or document it was forked from, which `engine thread` names. Its context is that card's or document's stack, up to it. The fork itself does not reach the engine; the person's first words in it come as a `followup` on it. The thread `engine wait` prints shows the rest of each card:
+An item carries `images`, what was pasted or dropped with it as paths on the board (`/uploads/<id>/<name>`): read them from there. A short question with an image is about what the image shows, so read the image before tying the question to the thread before it. A request that is only a shared file gets an ask at once, saying what it shows and offering what to do with it. A share from another app's share sheet (a picture from the iPhone, a screenshot from the Penstar) is not a request: it lands in the Shared stack and never reaches the engine. The person sends one on to a thread with Move to, and their words about it there do. A fork is a thread whose first card has no words, only `from`: the card it was forked from, which `engine thread` names. Its context is that card's thread, up to it. The fork itself does not reach the engine; the person's first words in it come as a `followup` on it. The thread `engine wait` prints shows the rest of each card:
 
 - `sent from`: where the person was when they asked, as the board's address (`/188/549@2` is version 2 of document 549 in stack 188).
 - a diff: a request `Edited document #N in "<stack>".` is the person editing a document, and the diff is their change. Answer what it asks, in the document first. On a card from before the rename these say clip for document.
@@ -129,13 +129,13 @@ A **stack** is a document whose content is an ordered list of other documents. T
 
 Two ways to start a thread from something already on the board:
 
-- A **conversation about** a document or a collection is a thread whose first entry is that thing. The entry is the thing itself, not a copy, so an edit made during the conversation shows there.
-- A **fork** goes on from a card another way. It is a thread that starts from a copy of another thread's list, up to that card. The list is copied, not the cards.
+- A **conversation about** a document or a collection is a thread whose first entry is that thing. The entry is the thing itself, not a copy, so an edit made during the conversation shows there. A collection shows as one card with its name. Follow up and Annotate start one, and the first card says which version of the document it was about.
+- A **fork** goes on from a card another way. It is a thread that starts from a copy of another thread's list, up to that card. The list is copied, not the cards. A fork of a collection is another collection, which holds the same documents.
 
 Not built yet:
 
-- A conversation about a document or a collection links to it, and does not list it. Editing a document starts such a thread, with the diff.
-- Forking a document in a collection gives a thread, with the documents above it drawn in grey.
+- Editing a document starts a thread that holds the diff and links to the document. It does not start with the document.
+- A question about a collection does not say which version of the collection it was asked of. One about a document does.
 - A stack can't go inside another stack, be annotated as a whole, or show its older versions.
 
 The person's rule is that every action works the same on every stack: Move to, Add to, Fork, Drop, Clear and Stash. Where the board still treats threads and collections apart in any other way than the two kinds above, that is a gap in the code to close, not a difference to build on. A thread and a collection are linked, each to the other, as peers; never write that a thread is in a collection. The code still keeps the link on the thread alone, in its `stacks` field, as if it were containment, which is a gap of the same kind. The stacks a focus brings along are still being designed, in the n3 design stack. A tag is a label on any stack, and is itself a list: what carries it, newest first. Clear and stash are tags.

@@ -4,14 +4,17 @@
 # that made it, so a write can find its number in the fold after appending
 # (serve.nu's made, n3 #1362).
 #
-#   n3.request  {text, re?, page?, focus?, about?, from?, cover?, at}  a new
+#   n3.request  {text, re?, page?, focus?, about?, on?, from?, cover?, at}  a new
 #               task, or a follow-up; a new task whose text starts with a
 #               word and a colon ("family: ...") carries that word as a tag (n3 #3310);
 #               focus is what had focus when it was sent, as
 #               /<stack>/<document>@<version> or /<stack>/<thread>/<card>;
 #               about, that it joins the stack its focus is in (a
 #               fork's, or an old Fork's from a stack's document); from: the
-#               card an old task was forked from; cover: the page the
+#               card an old task was forked from; on: the thread is a
+#               conversation about the document focus names, or its stack
+#               when it names no document, which stands first in the thread's
+#               list (n3 #3073); cover: the page the
 #               Penstar sent, cropped to its ink, which its list shows for
 #               the thread (n3 #5824)
 #   n3.share    {text, images, at}  a share from another app's share sheet
@@ -116,9 +119,17 @@ export def listed [b: record, q: record]: nothing -> list {
   let ids = $q.clips? | default [] | each { into string }
   if ($ids | is-empty) { return [] }
   let cs = $b.cards | select -o ...$ids | values
-  # a document added to a thread is no card, so it comes from the documents
+  # a document or a stack in a thread is no card, so it comes from its own
   if (null not-in $cs) { return $cs }
-  $cs | zip $ids | each {|p| $p.0 | default ($b.clips | get -o $p.1) } | compact
+  $cs | zip $ids | each {|p| $p.0 | default ($b.clips | get -o $p.1) | default ($b.stacks | get -o $p.1 | if $in == null { null } else { insert kind stack }) } | compact
+}
+# What a conversation is about: the document or card focus names in a stack,
+# or the stack.
+def about-of [b: record, focus: string]: nothing -> list {
+  let p = $focus | parse -r '^/(?<s>\d+)(?:/(?<i>\d+))?' | get 0? | default {s: "" i: ""}
+  let s = $b.stacks | get -o $p.s
+  let i = $p.i | default "" | if $in == "" { null } else { into int }
+  if $s == null { [] } else if $i in $s.clips { [$i] } else { [$s.id] }
 }
 # What a new thread starts with, before its first card: a fork's copy of the
 # list it was forked from, up to the card or document picked (n3 #3073). The
@@ -135,7 +146,7 @@ def copied [b: record, q: record]: nothing -> list {
   if $has != null { $has | take until {|x| $x == $i } | append $i } else if $src != null { $lists | last | append $i } else { [$i] }
 }
 # A thread's own cards after its first, for its turns and its lane.
-export def own [b: record, q: record]: nothing -> list { let t = $q.id | into string; listed $b $q | where {|c| $c.kind? != null and $c.re == $t } }
+export def own [b: record, q: record]: nothing -> list { let t = $q.id | into string; listed $b $q | where {|c| $c.re? == $t } }
 # A card or document put in a thread's list at its place by number, after the
 # thread's first card, so a moved card sits among the thread's cards in the
 # order they were sent.
@@ -248,7 +259,8 @@ export def step [f: record]: record -> record {
       if $m.re? == null {
         let w = word ($m.text? | default "")
         let q = do $new request null
-        let b = $b | update n { $in + 1 } | put ($q | insert clips (copied $b $q | append $q.id))
+        let about = if ($m.on? | default false) { about-of $b $q.focus } else { [] }
+        let b = $b | update n { $in + 1 } | put ($q | insert clips [...$about ...(copied $b $q) $q.id])
         let b = if (woke $m) { $b | wake-thread ($b.n | into string) } else { $b }
         return (if $w == null { $b } else { $b | upsert tags {|x| $x.tags? | default {} | upsert ($b.n | into string) [$w] } })
       }
@@ -428,7 +440,7 @@ export def step [f: record]: record -> record {
       if $s == null {
         let q = $b | card $m.id
         if $q == null or $q.re != "" or $m.clips? == null { return $b }
-        let clips = $m.clips | each { into int } | where {|i| ($b | item $i) != null }
+        let clips = $m.clips | each { into int } | where {|i| $i in ($q.clips? | default []) or ($b | item $i) != null }
         # A frame from before a thread's first card was in its list names
         # what comes after it.
         let clips = if $q.id in $clips { $clips } else { $q.clips? | default [] | take until {|i| $i == $q.id } | append $q.id | append $clips | uniq }

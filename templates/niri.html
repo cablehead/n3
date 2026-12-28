@@ -688,7 +688,7 @@
       copy: () => pickedCard()?.querySelector('.copy-act')?.click(),
       clear: () => { const c = colOf(here); if (c) clear(c); },
       followup: (d, t) => send(key(), (images) => json(`/followup/${d.to}`, {[`fu${d.to}`]: t, [`fu${d.to}_images`]: images})),
-      ask: (d, t) => askNew([d.words, 'typed' in d ? t : ''].filter(Boolean).join(', ')),
+      ask: (d, t) => askNew([d.words, 'typed' in d ? t : ''].filter(Boolean).join(', '), !d.words),
       say: (d, t) => send(key(), (images) => json(`/answer/${d.card}`, {[`ans${d.card}`]: t, [`ans${d.card}_images`]: images})),
       answer: (d, t) => { const ch = document.querySelector(`#c-${d.card} > .choices > .choice[data-answer$="?c=${d.c}"]`); if (ch) send(key(), (images) => window.n3Answer(ch, 'typed' in d ? t : '', images)); },
       go: (d) => go(d.to),
@@ -984,8 +984,9 @@
     };
     // Follow up in a stack, and a PR stack's Squash merge, post your
     // words at once as a new thread in the stack, its place what has
-    // focus, with the pictures held for the stack's draft.
-    const askNew = (x) => { const at = placeOf(); send(`col:${menuFor}`, (images) => json(`/request?focus=${encodeURIComponent(at)}&about=1`, {input: x, input_images: images})); };
+    // focus, with the pictures held for the stack's draft. A follow-up's
+    // thread starts with that document or stack (on).
+    const askNew = (x, on) => { const at = placeOf(); send(`col:${menuFor}`, (images) => json(`/request?focus=${encodeURIComponent(at)}&about=1${on ? '&on=1' : ''}`, {input: x, input_images: images})); };
     // D doubles the width of the column you're on, and D again puts it back
     // (n3 #1063). The wide columns are a style of their own, by id, so a
     // redrawn column stays wide, and this browser remembers them. The

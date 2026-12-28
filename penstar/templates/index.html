@@ -471,7 +471,7 @@
       sel?.removeAllRanges();
       const {kind, id, name} = pages.dataset, quote = words.split('\n').map(l => `> ${l}`.trimEnd()).join('\n');
       const [to, body] = kind === 'thread' ? [`/followup/${id}`, {[`fu${id}`]: `Asked about these words in ${n ? `card #${n}` : 'this thread'} on the Penstar:\n\n${quote}`}]
-        : kind === 'stack' ? [`/request?${n ? `focus=${encodeURIComponent(`/${id}/${n}@${clip.dataset.v || 1}`)}&about=1` : `page=${encodeURIComponent(`/stacks/${id}/`)}`}`, {input: `Asked about these words in "${name}" on the Penstar:\n\n${quote}`}]
+        : kind === 'stack' ? [`/request?focus=${encodeURIComponent(n ? `/${id}/${n}@${clip.dataset.v || 1}` : `/${id}`)}&about=1&on=1`, {input: `Asked about these words in "${name}" on the Penstar:\n\n${quote}`}]
         : ['/request', {input: `Asked about these words on the Penstar:\n\n${quote}`}];
       at.textContent = 'asking';
       try {

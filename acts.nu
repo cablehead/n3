@@ -45,7 +45,7 @@ export def place [b: record, target: string, item: any = null]: nothing -> any {
   let marks = ($t.lane in [finished snoozed] or $t.ask_lane? == needs) and not ($c != null and $c.text == "" and $c.from? != null)
   {kind: thread key: $target id: $target name: (columns thread-entry $b $t | get name) tags: (columns own-tags $b $target) lane: $t.lane asleep: $t.asleep marks: $marks
    stacks: (fold stacks-of $b $t.request | each { str substring 1.. }) clips: ($ids | into int)
-   item: (if $i == null { null } else { {id: $i kind: (if $i == ($t.fold?.clip? | default "" | into string) { "fold" } else if $i == $target { "first" } else { "card" })} })}
+   item: (if $i == null { null } else { {id: $i kind: (if $i == ($t.fold?.clip? | default "" | into string) { "fold" } else if $i == $target { "first" } else if $i in $b.stacks { "stack" } else { "card" })} })}
 }
 
 # The rows for a target, and for the item picked in it: the item's first,
@@ -55,7 +55,10 @@ export def list [b: record, target: string, item: any = null]: nothing -> list {
   if $p == null { return [] }
   let is_stack = $p.kind == stack
   let k = $p.item
-  let items = if $k == null { [] } else {
+  let items = if $k == null { [] } else if $k.kind == stack {
+    # A stack a thread is about is worked in its own column.
+    [{name: drop label: "Drop stack from this thread" of: item pick: ""}]
+  } else {
     # A thread's fold is edited, and goes nowhere but its thread: it is
     # added to a stack or bookmarked as itself (n3 #6731).
     let fold = $k.kind == fold
@@ -202,8 +205,11 @@ export def do-it [b: record, name: string, a: record, ua: string]: nothing -> re
     "followup" => {
       if $words == "" { return {error: "A follow-up needs words"} }
       let images = $a.images? | default []
+      # In a stack it starts a conversation about the document picked, at the
+      # version on show, or about the stack (n3 #3073).
       if $is_stack {
-        .append n3.request --meta {text: $words focus: $"/($p.id)(if $k == null { '' } else { '/' + $k.id })" about: true images: $images ua: $ua wake: true at: $at} | ignore
+        let vs = if $k == null { 0 } else { $b.clips | get -o $k.id | get -o versions | default [] | length }
+        .append n3.request --meta {text: $words focus: $"/($p.id)(if $k == null { '' } else { '/' + $k.id })(if $vs > 0 { $'@($vs)' } else { '' })" about: true on: true images: $images ua: $ua wake: true at: $at} | ignore
       } else {
         .append n3.request --meta {text: $words re: ($p.id | into int) images: $images ua: $ua wake: true at: $at} | ignore
       }
@@ -260,7 +266,14 @@ export def do-it [b: record, name: string, a: record, ua: string]: nothing -> re
       }
       {}
     }
+    # A fork of a stack is another stack, holding the same documents up to the
+    # one picked, and a fork of a thread another thread (n3 #3073).
     "fork" => {
+      if $is_stack {
+        let name = 1.. | each {|n| $"Fork of ($p.name)(if $n == 1 { '' } else { $' ($n)' })" } | where {|x| ($x | str downcase) not-in $b.names } | first
+        let f = .append n3.stack --meta {name: $name clips: ($p.clips | take until {|i| $i == ($k.id | into int) } | append ($k.id | into int)) at: $at}
+        return {go: $"s(made $f)"}
+      }
       let f = .append n3.fork --meta {from: ($k.id | into int) focus: $"/($p.id)/($k.id)" at: $at}
       {go: (made $f | into string)}
     }

@@ -195,10 +195,11 @@ export const CATALOG = [
   {slug: "clear" title: "clear" desc: "Clear on a column: it fades at once, then the server's update removes it and the next column glides into its place. With the live stream down, no update comes, and it pulses where it stood. The footer under the column you're on says what was cleared, with Undo beside Actions, for five seconds."}
   {slug: "footer" title: "footer" desc: "the bar under the board's columns, and in it, under the column you're on and lined up with its cards: where you are at the left, as the column's place in the row and its status; Actions and its keys at the right; and beside Actions, what you can do just now, such as Undo after a Clear. They move with the column as the row slides."}
   {slug: "far" title: "far column" desc: "a column more than 5 columns from the middle of your screen: it keeps its place in the row, empty, and the stream fills it in once you move or scroll near it."}
-  {slug: "annotate" title: "annotate" desc: "your marked-up copy of a card or a document, sent to the engine as what changed; the card or document stays as it was. In a thread it is a follow-up. In a stack it starts a thread, which links to the document."}
+  {slug: "annotate" title: "annotate" desc: "your marked-up copy of a card or a document, sent to the engine as what changed; the card or document stays as it was. In a thread it is a follow-up. In a stack it starts a thread about the document, which stands above your marks."}
   {slug: "clip-edit" title: "document edit" desc: "editing a document in place, in an editor with Vim's keys on the board, and your edit, filed as a task in the document's stack, with what changed. Annotate opens a thread's card in the same editor. The iPhone's is a plain text box."}
   {slug: "in-a-document" title: "in a stack" desc: "a thread that belongs to a stack, and carries tags: links to each."}
-  {slug: "fork" title: "fork" desc: "a new thread forked from a card or a document: its list starts as a copy of the list it came from, up to that card or document, and what is written in it comes after."}
+  {slug: "fork" title: "fork" desc: "a fork starts with a copy of the list it came from, up to the card or document picked. A thread's fork is a new thread, and what is written in it comes after. A stack's fork is a new stack, holding the same documents."}
+  {slug: "about" title: "about" desc: "a thread about a document or a stack, from Follow up or Annotate: it starts with the thing itself, not a copy, so an edit shows there. A stack shows as one card, with its name and how many documents it holds. Your question says which version of the document you were looking at."}
   {slug: "fold" title: "fold" desc: "a thread of three turns or more, folded: every turn before the latest is held in one document in the thread's list, which the engine rewrites as it answers each turn, and the column draws it above the latest turn's cards. A line above it says what it folded, and its button shows those cards in its place, each as it was sent, and back. You edit the fold in place, and your edit reaches the engine as a follow-up in the thread. On the Penstar, the fold is the thread's first page. The board's Actions menu answers an ask only while it is the column's last card, so your words on a thread with an older ask nobody answered follow up at its end."}
   {slug: "attachments" title: "attachments" desc: "pictures and files in a card: a picture drawn, which a tap opens to fill the window, and a file as a plate to download."}
   {slug: "send-box" title: "send box" desc: "the box you write in: a new request, a follow-up, a note on an ask."}
@@ -698,10 +699,10 @@ export def stories [slug: string]: nothing -> list {
         (resp ($b + 1) "**Nushell's docs are static HTML built with VuePress 2 and served by GitHub Pages.** On every push to `main`, a workflow runs `vuepress build` and publishes the output." 25)
         (req $"Annotated card #($b + 2)." 10 --re ($b + 1) --from ($b + 2) --diff "@@ -1,1 +1,1 @@\n-**Nushell's docs are static HTML built with VuePress 2 and served by GitHub Pages.** On every push to `main`, a workflow runs `vuepress build` and publishes the output.\n+**Nushell's docs are static HTML built with VuePress 2 and served by GitHub Pages.** Which workflow? Link it. On every push to `main`, a workflow runs `vuepress build` and publishes the output.")
       ] }}
-      {label: "a stack's document annotated, a file's diff here: a thread with your marks, linked to the document. The first mark on a line is yours, the second the file's" frames: {|b| [
+      {label: "a stack's document annotated, a file's diff here: a thread about the document, which stands above your marks. The first mark on a line is yours, the second the file's" frames: {|b| [
         {topic: "n3.clip" meta: {type: "Markdown" text: "```diff\ndiff --git a/src/peer.rs b/src/peer.rs\nindex 1f2a..9c4d 100644\n--- a/src/peer.rs\n+++ b/src/peer.rs\n@@ -1,3 +1,3 @@\n fn wait() {\n-    sleep(1);\n+    sleep(5);\n }\n```" at: (ago 30)}}
         {topic: "n3.stack" meta: {name: "http-nu #12 Wait longer for a peer" clips: [($b + 1)] at: (ago 30)}}
-        (req $"Annotated document #($b + 1), the diff of src/peer.rs." 5 --from ($b + 1) --diff "@@ -7,5 +7,6 @@\n  fn wait() {\n -    sleep(1);\n-+    sleep(5);\n++    sleep(BACKOFF);\n+Name the wait, rather than write a number.\n  }\n ```" | update meta { insert focus $"/($b + 2)/($b + 1)@1" | insert about true })
+        (req $"Annotated document #($b + 1), the diff of src/peer.rs." 5 --from ($b + 1) --diff "@@ -7,5 +7,6 @@\n  fn wait() {\n -    sleep(1);\n-+    sleep(5);\n++    sleep(BACKOFF);\n+Name the wait, rather than write a number.\n  }\n ```" | update meta { insert focus $"/($b + 2)/($b + 1)@1" | insert about true | insert on true })
       ] }}
     ]
     "clip-edit" => [
@@ -742,12 +743,28 @@ export def stories [slug: string]: nothing -> list {
         {topic: "n3.fork" meta: {from: ($b + 5) focus: $"/($b + 3)/($b + 5)" at: (ago 10)}}
         (req "Try it on the tabs as well." 9 --re ($b + 6))
       ] }}
-      {label: "forked from a stack's document, nothing written yet: the stack up to that document" frames: {|b| [
+      {label: "forked from a stack's document: another stack, holding the same documents up to that one" frames: {|b| [
         {topic: "n3.clip" meta: {type: "Markdown" text: "## Tabs\n\nOne per column, newest first." at: (ago 60)}}
         {topic: "n3.clip" meta: {type: "Markdown" text: "## Focus\n\nF narrows the board to a stack and its threads." at: (ago 60)}}
         {topic: "n3.clip" meta: {type: "Markdown" text: "## Keys\n\nH and L move between columns." at: (ago 60)}}
         {topic: "n3.stack" meta: {name: "Board window" clips: [($b + 1) ($b + 2) ($b + 3)] at: (ago 60)}}
-        {topic: "n3.fork" meta: {from: ($b + 2) focus: $"/($b + 4)/($b + 2)" at: (ago 5)}}
+        {topic: "n3.stack" meta: {name: "Fork of Board window" clips: [($b + 1) ($b + 2)] at: (ago 5)}}
+      ] }}
+    ]
+    "about" => [
+      {label: "Follow up on a document, and the document edited since: it stands at the top as it is now, and your question says it was asked of version 1" frames: {|b| [
+        {topic: "n3.clip" meta: {type: "Markdown" text: "## Tabs\n\nOne per column, newest first." at: (ago 60)}}
+        {topic: "n3.stack" meta: {name: "Board window" clips: [($b + 1)] at: (ago 60)}}
+        (req "What happens when they don't fit?" 20 | update meta { merge {focus: $"/($b + 2)/($b + 1)@1" about: true on: true} })
+        {topic: "n3.clip.update" meta: {id: ($b + 1) text: "## Tabs\n\nOne per column, newest first. They scroll sideways when they don't fit." at: (ago 15)}}
+        (resp ($b + 3) "**They scroll sideways.** The document says so now." 14)
+      ] }}
+      {label: "Follow up on a whole stack: the stack is one card, which links to it" frames: {|b| [
+        {topic: "n3.clip" meta: {type: "Markdown" text: "## Tabs\n\nOne per column, newest first." at: (ago 60)}}
+        {topic: "n3.clip" meta: {type: "Markdown" text: "## Focus\n\nF narrows the board to a stack and its threads." at: (ago 60)}}
+        {topic: "n3.stack" meta: {name: "Board window" clips: [($b + 1) ($b + 2)] at: (ago 60)}}
+        (req "Which of these are built?" 20 | update meta { merge {focus: $"/($b + 3)" about: true on: true} })
+        (resp ($b + 4) "**Both.**" 14)
       ] }}
     ]
     "fold" => [

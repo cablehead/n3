@@ -697,9 +697,10 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
       let s = $raw | signals $req
       let text = $s.input? | default "" | str trim
       # about=1, from Follow up in a stack's Cmd+U menu, puts the request in the stack its focus is in.
+      # on=1 makes it a conversation about what its focus names, which stands first in it (n3 #3073).
       # input_cover, from the Penstar's Send, is its page cropped to the ink (n3 #5824).
       let cover = $s.input_cover? | default "" | into string | parse -r '^(?<u>/uploads/\S+)$' | get 0?.u
-      let f = if $text != "" { .append n3.request --meta ({text: $text page: ($req.query.page? | default "") focus: ($req.query.focus? | default "") about: (($req.query.about? | default "") == "1") images: (images $s input) ua: (ua-of $req) wake: true at: (now)} | if $cover != null { insert cover $cover } else { $in }) } else { null }
+      let f = if $text != "" { .append n3.request --meta ({text: $text page: ($req.query.page? | default "") focus: ($req.query.focus? | default "") about: (($req.query.about? | default "") == "1") on: (($req.query.on? | default "") == "1") images: (images $s input) ua: (ua-of $req) wake: true at: (now)} | if $cover != null { insert cover $cover } else { $in }) } else { null }
       # input_made is the thread the request made, which the iPhone's box opens (n3 #4078).
       {input: "" input_images: "" input_busy: false input_made: (if $f == null { "" } else { made $f | default "" | into string })} | to datastar-patch-signals | to sse
     }
@@ -708,9 +709,10 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
       if ($b.cards | get -o $id) == null and ($b.clips | get -o $id) == null { return ("No such card or document" | metadata set { merge {'http.response': {status: 404}} }) }
       # in names the column it was picked in, a stack's or a thread's
       let lists = $b.stacks | values | append ($b.cards | values | where re == "") | where {|s| ($id | into int) in ($s.clips? | default [] | each { into int }) } | get id | each { into string }
-      let at = if ($req.query.in? | default "") in $lists { $req.query.in } else { $lists | get 0? }
-      let f = .append n3.fork --meta ({from: ($id | into int) at: (now)} | if $at != null { insert focus $"/($at)/($id)" } else { $in })
-      {id: (made $f)} | to json
+      let at = if ($req.query.in? | default "") in $lists { $req.query.in } else { $lists | get 0? | default "" }
+      let r = acts do-it $b fork {target: (if $at in $b.stacks { $"s($at)" } else { $at }) item: $id} (ua-of $req)
+      if $r.error? != null { return ($r.error | metadata set { merge {'http.response': {status: 400}} }) }
+      {id: $r.go} | to json
     }
     ["POST" "/followup/:id"] => {
       let s = $raw | signals $req
@@ -1031,7 +1033,7 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
       let mark = if $text == "" { null } else { annotation $s $"fu($k)" }
       if $mark != null {
         let vs = (board).clips | get -o ($mark.from | into string) | get -o versions | default [] | length
-        .append n3.request --meta ($mark | merge {focus: $"/($k | str substring 1..)/($mark.from)(if $vs > 0 { $'@($vs)' } else { '' })" about: true images: [] ua: (ua-of $req) wake: true at: (now)}) | ignore
+        .append n3.request --meta ($mark | merge {focus: $"/($k | str substring 1..)/($mark.from)(if $vs > 0 { $'@($vs)' } else { '' })" about: true on: true images: [] ua: (ua-of $req) wake: true at: (now)}) | ignore
       } else if $text != "" { acts do-it (board) followup {target: $k words: $text images: (images $s $"fu($k)")} (ua-of $req) | ignore }
       {$"fu($k)": "" $"fu($k)_images": "" $"fu($k)_busy": false} | to datastar-patch-signals | to sse
     }
