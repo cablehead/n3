@@ -34,16 +34,16 @@ def sent-from [page: string]: nothing -> record {
   let col = if $col == null and $stack != null { $"s($stack)" } else { $col }
   if $col == null { return {page: ""} }
   let is_stack = $col | str starts-with "s"
-  let what = if $is_stack { $"document #($col)" } else { $"#($col)" }
+  let what = if $is_stack { $"stack #($col)" } else { $"#($col)" }
   {
     page: $page
     page_href: $"/($col | str replace 's' '')(if $card == null { '' } else { $'/($card)' })"
-    page_label: (if $card == null or $card == ($col | str replace "s" "") { $what } else { $"($what), (if $is_stack { 'clip' } else { 'card' }) #($card)" })
+    page_label: (if $card == null or $card == ($col | str replace "s" "") { $what } else { $"($what), (if $is_stack { 'document' } else { 'card' }) #($card)" })
   }
 }
 
-# An older focus path put a thread's document first:
-# /<document>/<thread>/<card> (n3 #1392).
+# An older focus path put a thread's stack first:
+# /<stack>/<thread>/<card> (n3 #1392).
 def focus-from [c: record]: nothing -> record {
   {page: $c.focus page_label: $c.focus page_href: ($c.focus | str replace -r '@\d+$' '' | str replace -r '^/\d+(/\d+/\d+)$' '$1')}
 }
@@ -77,22 +77,22 @@ def answer-view [c: record]: nothing -> record {
 }
 
 # A fork's context (n3 #3222): the stack it was forked from, up to the card or
-# clip it was forked from, after that stack's own context when it is a fork
+# document it was forked from, after that stack's own context when it is a fork
 # too.
 export def forked [b: record, q: record, --depth: int = 0]: nothing -> record {
   let from = $q.from? | default "" | into string
-  # An annotation of a clip is a thread of its own. It holds the marks, and
-  # links to the clip in place of drawing its document.
+  # An annotation of a document is a thread of its own. It holds the marks, and
+  # links to the document in place of drawing its stack.
   if ($q.diff? | default "") != "" { return {before: [] from_href: $"/($q.focus_doc? | default '' | if $in == '' { '' } else { $'($in)/' })($from)"} }
-  let doc = if ($b.clips | get -o $from) == null { null } else { $b.stacks | get -o ($q.focus_doc? | default "" | into string) }
-  if $doc != null {
-    let cs = $doc.clips | take until {|i| ($i | into string) == $from } | append ($from | into int) | each {|i| $b.clips | get -o ($i | into string) } | compact
-    return {before: $cs from_href: $"/($doc.id)/($from)" from_label: $"($doc.name), clip #($from)" page: ""}
+  let stack = if ($b.clips | get -o $from) == null { null } else { $b.stacks | get -o ($q.focus_doc? | default "" | into string) }
+  if $stack != null {
+    let cs = $stack.clips | take until {|i| ($i | into string) == $from } | append ($from | into int) | each {|i| $b.clips | get -o ($i | into string) } | compact
+    return {before: $cs from_href: $"/($stack.id)/($from)" from_label: $"($stack.name), document #($from)" page: ""}
   }
   let src = $b.cards | get -o $from
   if $src == null or $depth > 3 { return {before: []} }
   let root = if $src.re == "" { $src } else { $b.cards | get -o $src.re }
-  # The thread's list up to the card, as a document's up to its clip.
+  # The thread's list up to the card, as a stack's up to its document.
   let cs = [$root] | append (fold listed $b $root | take until {|c| $c.id == $src.id } | append (if $src.id == $root.id { [] } else { [$src] }))
   {before: ((forked $b $root --depth ($depth + 1)).before | append $cs) from_href: $"/($root.id)/($from)" from_label: $"#($root.id), card #($from)"}
 }
@@ -126,8 +126,8 @@ export def threads [--all, --only: list<string>]: record -> list {
 }
 
 # A thread's items as its column draws them: each card, an answered ask
-# with your answer after it, and a clip added to the thread as a clip, as a
-# document draws it (n3 #7081).
+# with your answer after it, and a document added to the thread as a document, as a
+# stack draws it (n3 #7081).
 def views [cs: list, edit: any]: nothing -> list {
   $cs | each {|c|
     if $c.kind? == null { return [(clip-card $c $edit)] }
@@ -137,7 +137,7 @@ def views [cs: list, edit: any]: nothing -> list {
 }
 
 # A folded thread's fold (n3 #6731), as its column draws it above the
-# latest turn: its document's clips, each edited in place, and the cards it
+# latest turn: its stack's documents, each edited in place, and the cards it
 # folded, every one as it was sent, which its head shows in their place. A
 # thread not folded has none.
 def fold-view [b: record, t: record, request: record, before: list, edit: any]: nothing -> any {
@@ -151,32 +151,32 @@ def fold-view [b: record, t: record, request: record, before: list, edit: any]: 
   {task: ($t.request.id | into string) stack: $t.fold.stack name: ($s.name? | default "") turns: $turns cards: (($cs | length) + 1) clips: $clips history: ($before | append $request | append $history)}
 }
 
-# annotate is where the clip's marked-up copy goes: its thread, or a new one
-# about it in its document.
+# annotate is where the document's marked-up copy goes: its thread, or a new one
+# about it in its stack.
 def clip-card [c: record, annotate?: any]: nothing -> record {
-  # A made-up clip on /design carries its text; a stored one is read from the
+  # A made-up document on /design carries its text; a stored one is read from the
   # store.
   let text = if $c.text? != null { $c.text } else { .cas $c.hash | default "" | into string }
   # A file's diff has a line of its own over it, to mark it viewed and to
   # collapse it. A thread's card (card-clip) has no hash to mark.
   let file = if "hash" in ($c | columns) { $text | diff-file } else { null }
   {
-    id: ($c.id | into string) kind: response noun: clip status: done at: "" label: $"#($c.id)" href: $"#c-($c.id)"
+    id: ($c.id | into string) kind: response noun: document status: done at: "" label: $"#($c.id)" href: $"#c-($c.id)"
     ver: ($c.versions? | default [] | length | if $in > 1 { {of: $in url: $"/clips/($c.id)/versions/"} } else { null })
     edit: {url: $"/clips/($c.id)" sig: clip_text}
     annotate: $annotate
     page: (if $c.source? == null { "" } else { $"/($c.source)" })
     page_href: (if $c.source? == null { "" } else { $"/($c.source)" })
     page_label: (if $c.source? == null { "" } else { $"#($c.source)" })
-    # A render of its type draws it (types/). By default only a clip made
+    # A render of its type draws it (types/). By default only a document made
     # as html, such as a PR's status, draws its HTML. Any other shows HTML
-    # as text, as examples in a clip must (n3 #15110).
+    # as text, as examples in a document must (n3 #15110).
     file: (if $file == null { null } else { $file | merge ($c | fold mark) })
     html: ($c | upsert text $text | types draw) raw: ($text | esc-html | str replace -a "\n" "&#10;")
   }
 }
 
-# A thread's card in a document is drawn as a clip with its thread as its
+# A thread's card in a stack is drawn as a document with its thread as its
 # source. A card is history, so it has no edit (n3 #5123),
 # and it is annotated in its own thread.
 def card-clip [c: record]: nothing -> record {
@@ -193,7 +193,7 @@ export def stacks [doc_card: closure, --only: list<string>]: record -> list {
   }
 }
 
-# One version of a clip, n counting from 1: its text, what changed from the
+# One version of a document, n counting from 1: its text, what changed from the
 # version before, and the thread that made it. A version on /design carries
 # its text; a stored one carries its hash.
 export def clip-version [n: int]: record -> record {

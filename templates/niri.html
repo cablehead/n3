@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{#- The board: threads and documents as columns (n2 #11081). The column
+{#- The board: threads and stacks as columns (n2 #11081). The column
     you are in keeps its place on screen, and when you send in it, it
     becomes the newest and the view moves with it. -#}
 {% block head %}
@@ -20,7 +20,7 @@
   #niri { height: 100%; min-height: 0; }
   html.fold .sf-row .request-area:not(:focus-within):not(.sf-open):not(.new-open) { display: none; }
   /* A picture pasted into the Cmd+U menu waits in the New box's place, as a
-     document's request goes through it, but the box stays out of sight while
+     stack's request goes through it, but the box stays out of sight while
      the menu is open (n3 #983). */
   html.fold body:has(#niri-menu:not([hidden])) .sf-row .request-area:not(:focus-within):not(.new-open) { display: none; }
   html.fold .sf-row .request-area:is(:focus-within, .sf-open, .new-open) { position: fixed; inset: auto; top: 30dvh; left: 50%; transform: translateX(-50%); width: min(100ch, calc(100vw - 2 * var(--gutter))); margin: 0; z-index: 10; }
@@ -318,10 +318,10 @@
       const r = e.target.getBoundingClientRect(), v = s.getBoundingClientRect();
       aim(s, k, (r.top + r.bottom - v.top - v.bottom) / 2, 'smooth');
     });
-    // A document's head comes first: picked, a request is about the whole
-    // document rather than one clip (n2 #13971). A projected document's clips
+    // A stack's head comes first: picked, a request is about the whole
+    // stack rather than one document (n2 #13971). A projected stack's documents
     // each sit in their comparison (n3 #2669).
-    // A folded thread's cards are its fold's clip, or the cards it folded
+    // A folded thread's cards are its fold's document, or the cards it folded
     // once its head shows them (n3 #6731), then its latest turn.
     const cardsOf = (c) => [...c.querySelectorAll(':scope > .stack-head, :scope > .thread-cards > .card, :scope > .thread-cards > .fold-history > .card, :scope > .stack-clips > .doc-card > .card, :scope > .stack-clips > .clip-diff > .doc-card > .card')].filter((k) => !(k.classList.contains('fold') || k.parentElement.classList.contains('fold-history')) || k.getClientRects().length);
     // Scrolling never picks a card: only a click, J or K does (n2 #13893,
@@ -467,7 +467,7 @@
       const el = tabsEl(); if (!el) return;
       const cur = box.querySelector(`.niri-col[data-thread="${here}"]:not(.gone)`);
       const lit = !cur ? [] : cur.dataset.lane === 'stack' || !cur.dataset.stack ? [cur.dataset.thread] : cur.dataset.stack.split(' ');
-      // A thread in no document has a tab of its own; one in documents marks theirs.
+      // A thread in no stack has a tab of its own; one in stacks marks theirs.
       const drafted = new Set(draftIds().flatMap((id) => { const c = colOf(id); return !c ? [] : c.dataset.lane === 'stack' || !c.dataset.stack ? [id] : stackOf(c); }));
       for (const b of el.querySelectorAll('.stack-tab')) { b.toggleAttribute('aria-current', lit.includes(b.dataset.id)); b.toggleAttribute('data-draft', drafted.has(b.dataset.id)); }
       const on = el.querySelector('[aria-current]');
@@ -518,7 +518,7 @@
     addEventListener('resize', tabsKeep);
     document.fonts?.ready.then(tabsKeep);
     tabsKeep();
-    // Shift-click on a document's tab focuses it, or leaves its focus (n3
+    // Shift-click on a stack's tab focuses it, or leaves its focus (n3
     // #2677). Each click in the tab bar goes in the page's diagnostics (n3
     // #2731).
     document.addEventListener('click', (e) => {
@@ -646,7 +646,7 @@
     };
     // What the menu sends goes to the column's own address: a follow-up to
     // /followup/<thread>, a note or a pick to /answer/<ask>, a request in a
-    // document to /request. The pictures held for the column go with it,
+    // stack to /request. The pictures held for the column go with it,
     // once their uploads have finished, and go from the draft once it is
     // sent (n3 #2825).
     const json = (url, body) => fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
@@ -726,9 +726,9 @@
         .finally(() => { if (s.proof) return; out = false; const q = queued; queued = null; if (q !== null) build(q); else came(); });
     };
     // A search hit goes where it is (n3 #518): on the page, slid to; in a
-    // stashed document, unstashed; a cleared thread, brought back. A hit on
-    // words since removed opens the clip at the version that had them (n3
-    // #1173), and a dropped clip is put back at the end of its document (n3
+    // stashed stack, unstashed; a cleared thread, brought back. A hit on
+    // words since removed opens the document at the version that had them (n3
+    // #1173), and a dropped document is put back at the end of its stack (n3
     // #1326).
     const land = (h) => {
       if (h.clip == null) return;
@@ -841,9 +841,9 @@
       mIn.focus({preventScroll: true});
     };
     document.addEventListener('click', (e) => { if (e.target.closest?.('#filter-add')) open('filter', true); });
-    // Clear (n3 #974, #1167): the server clears a thread or a document, and
+    // Clear (n3 #974, #1167): the server clears a thread or a stack, and
     // asks the engine to settle it (acts.nu). Clearing the column you're on,
-    // in a document, lands you on the document rather than the column
+    // in a stack, lands you on the stack rather than the column
     // sliding into its place. Undo brings it back once the clear is in.
     let landOn = '';
     const clear = (c) => {
@@ -859,17 +859,17 @@
     const noteClear = (c, sent) => {
       if (!noteEl) return;
       const id = c.dataset.thread, what = document.createElement('span'), a = document.createElement('a'), b = document.createElement('button');
-      a.href = pathOf(id); a.textContent = c.dataset.lane === 'stack' ? c.querySelector(':scope > .stack-head b')?.textContent.trim() || `document ${id.slice(1)}` : `#${id}`;
+      a.href = pathOf(id); a.textContent = c.dataset.lane === 'stack' ? c.querySelector(':scope > .stack-head b')?.textContent.trim() || `stack ${id.slice(1)}` : `#${id}`;
       what.className = 'what'; what.append('Cleared ', a, '.');
       b.type = 'button'; b.className = 'act'; b.textContent = 'Undo';
       b.addEventListener('click', () => { noteEl.hidden = true; c.classList.remove('clearing'); sent.then(() => postAct(c, {name: 'back', of: 'stack'})); drawn(id, () => go(id)); });
       noteEl.replaceChildren(what, b); noteEl.hidden = false;
       clearTimeout(noteT); noteT = setTimeout(() => { noteEl.hidden = true; }, 5000);
     };
-    // A document off the page is unstashed, then gone to once it's drawn (n3
+    // A stack off the page is unstashed, then gone to once it's drawn (n3
     // #808).
-    // A thread or document kept off the page, stashed or cleared, or a thread
-    // with every document it is in, comes back by undoing what hides it
+    // A thread or stack kept off the page, stashed or cleared, or a thread
+    // with every stack it is in, comes back by undoing what hides it
     // (/reach names each, n3 #531, #8110). One a filter hides, as a tag's or a
     // focus's does, takes the page back to the usual board (n3 #8271).
     const bring = (n, then) => fetch(`/reach/${n}`).then((r) => r.json()).then((w) => {
@@ -944,16 +944,16 @@
       cardPick = to.id; markCard();
       // The picked card comes fully into view, as far as it fits, even when
       // the pick didn't change, as with J at the last card (n3 #945). A
-      // document's head sits above its clips, so picking it goes to their
+      // stack's head sits above its documents, so picking it goes to their
       // top.
       if (!to.classList.contains('stack-head')) reveal(to, 'smooth');
       else { const s = scroller(c), k = cardsOf(c).find((x) => s.contains(x)); if (k) aim(s, k, -s.scrollTop, 'smooth'); }
     };
-    // Focus is the filter with a document's id in it (n3 #633): the document
+    // Focus is the filter with a stack's id in it (n3 #633): the stack
     // and its threads, as the filter already narrows them. F adds the picked
-    // column's document; Esc, or focusing again, takes it off.
+    // column's stack; Esc, or focusing again, takes it off.
     const terms = () => (document.getElementById('filter-chips')?.dataset.f || '').split(',').filter(Boolean);
-    // F on a thread in no document, or Shift-click on its tab, focuses the
+    // F on a thread in no stack, or Shift-click on its tab, focuses the
     // thread alone (n3 #2677).
     const focused = () => terms().find((x) => /^s?\d+$/.test(x)) || '';
     const focusOn = (id, self = false) => {
@@ -970,21 +970,21 @@
       history.replaceState(history.state, '', addr(spotPath())); history.pushState(null, '', spotPath() + q); tell();
     };
     // What has focus, as a new thread's place (n3 #1392, #3191):
-    // /<stack>/<clip>, with @<version> for a document's clip.
+    // /<stack>/<document>, with @<version> for a stack's document.
     const placeOf = () => {
       const c = colOf(here), k = pickedCard(), card = k?.classList.contains('card') ? k.id.slice(2) : '';
       const v = k?.querySelector(':scope > .card-head .ver')?.dataset.verN || '1';
       return !c ? '' : pathOf(here, card) + (card && c.dataset.lane === 'stack' ? `@${v}` : '');
     };
-    // N opens the request box, for a thread in no document.
+    // N opens the request box, for a thread in no stack.
     const newTask = () => {
       const f = document.querySelector('.request-area form.send-box'), a = f?.getAttribute('data-on:submit');
       if (a) f.setAttribute('data-on:submit', a.replace(/\/request\?(?:page|focus)=[^']*/, `/request?focus=${encodeURIComponent(placeOf())}`));
       window.n3New?.();
     };
-    // Follow up in a document, and a PR document's Squash merge, post your
-    // words at once as a new thread in the document, its place what has
-    // focus, with the pictures held for the document's draft.
+    // Follow up in a stack, and a PR stack's Squash merge, post your
+    // words at once as a new thread in the stack, its place what has
+    // focus, with the pictures held for the stack's draft.
     const askNew = (x) => { const at = placeOf(); send(`col:${menuFor}`, (images) => json(`/request?focus=${encodeURIComponent(at)}&about=1`, {input: x, input_images: images})); };
     // D doubles the width of the column you're on, and D again puts it back
     // (n3 #1063). The wide columns are a style of their own, by id, so a
@@ -1009,11 +1009,11 @@
     // columns it applies to, and what it does to one. The menu's rows are
     // the server's (menu.nu), and a key does what its row does. rest acts on
     // no one column.
-    const kindOf = (c) => c?.dataset.lane === 'stack' ? 'document' : 'thread';
+    const kindOf = (c) => c?.dataset.lane === 'stack' ? 'stack' : 'thread';
     const tagsOf = (c) => (c?.dataset.tags || '').split(' ').filter(Boolean);
     const clipOf = (c) => { const k = c?.dataset.lane === 'stack' ? pickedCard() : null; return k?.closest('.stack-clips > .doc-card') ? k : null; };
     // A card picked in a thread, other than its first card or its head, is
-    // one Add to… puts in a document alone, the card itself (n3 #5123).
+    // one Add to… puts in a stack alone, the card itself (n3 #5123).
     const cardOf = (c) => {
       if (!c || kindOf(c) !== 'thread' || c.querySelector(':scope > .stack-head.picked')) return null;
       const k = pickedCard(), first = c.querySelector(`#c-${c.dataset.thread}`);
@@ -1036,7 +1036,7 @@
       {label: 'First column', key: '\u21e7H', run: () => { const n = col(-Infinity); if (n) go(n.dataset.thread); }},
       {label: 'Last column', key: '\u21e7L', run: () => { const n = col(Infinity); if (n) go(n.dataset.thread); }},
       {label: 'Last card', key: '\u21e7J', run: () => step(Infinity)},
-      {label: 'The whole document or thread', key: '\u21e7K', run: () => step(-Infinity)},
+      {label: 'The whole stack or thread', key: '\u21e7K', run: () => step(-Infinity)},
       // Clear fades the column at once (clear). Those that act on no one
       // column (rest) work on the engine's terminal too.
       {say: 'Clear', key: 'C', label: (c) => `Clear ${kindOf(c)}`, applies: (c) => c && !tagsOf(c).includes('cleared'), run: (c) => clear(c)},
@@ -1049,8 +1049,8 @@
       {label: 'Wake', key: 'W', applies: (c) => !!c && tagsOf(c).includes('stashed'), run: (c) => postAct(c, {name: 'unstash', of: 'stack'})},
       {label: 'Double the column\u2019s width, or undo it', key: 'D', run: () => toggleWide()},
       {label: 'Back, as the browser\u2019s Back button', key: 'B', run: () => history.back()},
-      {label: 'The clip\u2019s version before', key: '[', run: () => window.n3StepVersion?.(pickedCard(), -1)},
-      {label: 'The clip\u2019s version after', key: ']', run: () => window.n3StepVersion?.(pickedCard(), 1)},
+      {label: 'The document\u2019s version before', key: '[', run: () => window.n3StepVersion?.(pickedCard(), -1)},
+      {label: 'The document\u2019s version after', key: ']', run: () => window.n3StepVersion?.(pickedCard(), 1)},
       {label: 'Focus on this column', key: 'F', run: () => focusOn(here)},
       {label: 'Leave the focus', key: 'Esc', run: () => focusOn('')},
       // On the engine's terminal (onEng), Enter focuses it, and Cmd and Enter
@@ -1094,7 +1094,7 @@
       e.preventDefault(); r.run(c);
     });
     // Where you are is kept in the address's path (n3 #1457, #3191): /<stack>
-    // for a column, /<stack>/<clip> for a card or clip in it. A document's
+    // for a column, /<stack>/<document> for a card or document in it. A stack's
     // column is s<id> on the page, plain <id> in the path. The server reads
     // the path, so a reload or a bookmark opens there.
     const pathOf = (id, k) => `/${id.replace(/^s/, '')}` + (k ? `/${k}` : '');
@@ -1136,7 +1136,7 @@
     // card, n3 #243): in its own column first, else wherever it is.
     const cardPath = (n) => { const k = [...document.querySelectorAll(`.niri-col #c-${n}`)].find((k) => k.closest('.niri-col').dataset.thread === n) || document.querySelector(`.niri-col #c-${n}`); return k ? pathOf(k.closest('.niri-col').dataset.thread, n) : `/${n}`; };
     // An old address's place after #: #k-N or #t-N a card, #col-X a column,
-    // #c-M a clip in the document a /stacks/N/ link was sent on to. The page
+    // #c-M a document in the stack a /stacks/N/ link was sent on to. The page
     // takes it as its path, once.
     const oldPath = (h) => {
       const m = h.match(/^#(k|t|col|c)-(s?\d+)$/); if (!m) return '';
@@ -1145,7 +1145,7 @@
     // A link to a place goes there on this page rather than leaving it (n2
     // #12485, #14813, n3 #2615): /N or /N/M, a card on this page as #c-M, or
     // an old /requests/#t-N, /stacks/N/ or /stacks/N/#c-M. A thread or
-    // document kept off the page comes back (bring). Each is a step Back
+    // stack kept off the page comes back (bring). Each is a step Back
     // undoes (n3 #451).
     const linkPath = (a) => {
       const s = a.pathname.match(/^\/stacks\/(\d+)\/$/), c = a.hash.match(/^#c-(\d+)$/);

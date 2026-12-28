@@ -1,4 +1,4 @@
-// The actions on a stack, or on a card or clip in it, as a sheet of rows
+// The actions on a stack, or on a card or document in it, as a sheet of rows
 // (n3 #5757). The rows are the list the server keeps for every device
 // (acts.nu), read from /acts.json; what is picked is posted to /acts/<name>.
 // A row whose pick is list opens the rows to pick from, words a box to type

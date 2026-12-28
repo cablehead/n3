@@ -63,7 +63,7 @@ def requests(n3):
     find = lambda pat: next(i for i, l in enumerate(s) if re.search(pat, l))
     # old addresses, sent on to where they are now (old-place)
     o = find(r"^def old-place")
-    for pat, name, match in [(r"\^/stacks/", "GET /stacks/N, an old address of a document", {"re": r"^/stacks/\d+/?$"}),
+    for pat, name, match in [(r"\^/stacks/", "GET /stacks/N, an old address of a stack", {"re": r"^/stacks/\d+/?$"}),
                              (r'"/requests/"', "GET /requests/, the board's old address", {"path": "/requests/"}),
                              (r"\$q\.at\?", "GET /?at=, ?s= or ?t=, the old addresses of a column or card", {"path": "/", "query": ["at", "s", "t"]})]:
         i = next(i for i in range(o, o + 20) if re.search(pat, s[i]))
@@ -189,7 +189,7 @@ def menu_rows(n3):
     # the rows the server draws in the menu (menu.nu), and its list of
     # actions on a stack (acts.nu): each label, and each say, the row your
     # typed words make; a label made as it is drawn reads as … for each part
-    # it makes, or thread or document for the stack's kind
+    # it makes, or thread or stack for the stack's kind
     rows = {}
     for f in ("acts.nu", "menu.nu"):
         for i, l in enumerate(_read(n3, f)):
@@ -208,8 +208,8 @@ def menu_rows(n3):
                         if len(text) == 1:
                             its.append(_item("row", text[0], where, label=text[0])); continue
                         kind = all(p.strip() == "$p.kind" for k, p in pieces if k == "part") and m[1] == "label"
-                        its.append(_item("row", ("thread or document" if kind else "…").join(text), where,
-                                         re="^" + ("(thread|document)" if kind else ".+").join(re.escape(s) for s in text) + "$"))
+                        its.append(_item("row", ("thread or stack" if kind else "…").join(text), where,
+                                         re="^" + ("(thread|stack)" if kind else ".+").join(re.escape(s) for s in text) + "$"))
                     if not its: raise ValueError(f"{where}: a {m[1]} the inventory can't read")
                 for it in its:
                     if it["name"] in rows: rows[it["name"]]["where"] += f", {where}"
@@ -232,7 +232,7 @@ def keys(n3):
     for i in range(a0 + 1, a1):
         if (k := re.search(r"key: '((?:[^'\\]|\\.)*)'", h[i])):
             lab = re.search(r"label: (?:\(c\) => )?['`]((?:[^'`\\]|\\.)*)['`]", h[i])
-            say = re.sub(r"\$\{kindOf\(c\)\}", "thread or document", _js(lab[1])) if lab else "?"
+            say = re.sub(r"\$\{kindOf\(c\)\}", "thread or stack", _js(lab[1])) if lab else "?"
             out.append(_item("key", f"{_js(k[1])}: {say}", f"templates/niri.html:{i + 1}", key=_js(k[1])))
     return out
 

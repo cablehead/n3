@@ -1,4 +1,4 @@
-# The board's columns as rows (n3 #791), one per thread and per document. The
+# The board's columns as rows (n3 #791), one per thread and per stack. The
 # columns actor (actors/columns.nu) keeps them in SQLite, in n3_cols, and
 # redraws only those an event changed. /design draws its made-up boards with
 # the same rows.
@@ -22,14 +22,14 @@ export def hold-note [b: record, k: string]: nothing -> string {
   $h.note
 }
 
-# A thread carries its documents' tags too, but stashed and cleared only once
-# every document it is in has them.
+# A thread carries its stacks' tags too, but stashed and cleared only once
+# every stack it is in has them.
 export def thread-tags [b: record, t: record]: nothing -> list {
   let own = own-tags $b ($t.request.id | into string)
-  let docs = $t.stacks | each {|s| own-tags $b $s }
-  let any = $docs | flatten | where $it not-in [stashed cleared]
-  let every = if ($docs | is-empty) { [] } else { [stashed cleared] | where {|x| $docs | all {|d| $x in $d } } }
-  # A document's id is a tag its threads hold, so focus is a filter with that
+  let stacks = $t.stacks | each {|s| own-tags $b $s }
+  let any = $stacks | flatten | where $it not-in [stashed cleared]
+  let every = if ($stacks | is-empty) { [] } else { [stashed cleared] | where {|x| $stacks | all {|d| $x in $d } } }
+  # A stack's id is a tag its threads hold, so focus is a filter with that
   # id in it (n3 #633). The thread's own id is one too, so focus on a thread
   # alone works the same way (n3 #2677). A fork of a card holds its thread's
   # id, so that focus shows its forks.
@@ -39,23 +39,23 @@ export def thread-tags [b: record, t: record]: nothing -> list {
 }
 
 # The rows for the columns named in only (thread numbers, s<n> for a
-# document), or for all of them. A row:
-#   id     the column: a thread's number, or s<n> for a document
+# stack), or for all of them. A row:
+#   id     the column: a thread's number, or s<n> for a stack
 #   kind   task or stack
 #   ms     when it last changed, for the order
-#   tags   the tags a filter matches it on (a document's own id among them)
+#   tags   the tags a filter matches it on (a stack's own id among them)
 #   html   the column, drawn by column.html
 #   meta   for the counts and the tabs: a thread's lane, cleared and
-#          documents; a document's name and short name
+#          stacks; a stack's name and short name
 export def rows [b: record, col_tpl: any, doc_tpl: any, --only: list<string>]: nothing -> list {
   let sonly = if $only == null { null } else { $only | where ($it | str starts-with "s") | each { str substring 1.. } }
   let tonly = if $only == null { null } else { $only | where not ($it | str starts-with "s") }
   let doc = {|c| {c: $c} | .mj render $doc_tpl }
-  # A thread's fold is drawn in the thread's column, so its document has
+  # A thread's fold is drawn in the thread's column, so its stack has
   # none of its own (n3 #6731).
   let sonly = if $sonly == null { $b.stacks | columns | where {|k| (fold fold-of $b $k) == null } } else { $sonly | where {|k| (fold fold-of $b $k) == null } }
   let ss = if ($sonly | is-empty) { [] } else { $b | view stacks --only $sonly $doc }
-  # A projected document draws the two it compares in place of clips of its
+  # A projected stack draws the two it compares in place of documents of its
   # own (n3 #2669).
   let ss = $ss | each {|s|
     let of = $b.stacks | get $s.id | get -o of.diff
@@ -70,7 +70,7 @@ export def rows [b: record, col_tpl: any, doc_tpl: any, --only: list<string>]: n
   let stacks = $ss | each {|s|
     let k = $"s($s.id)"
     let s = $s | insert tags (own-tags $b $k) | insert hold (hold-note $b $k)
-    # The Bookmarks document is always the leftmost column (n3 #4134): its
+    # The Bookmarks stack is always the leftmost column (n3 #4134): its
     # time, which orders the columns, is the latest a page can hold.
     let ms = if ($s.name | str downcase) == "bookmarks" { 8640000000000000 } else { $s.ms }
     {id: $k kind: stack ms: $ms tags: ($s.tags | append $k) html: ({col: {kind: stack ms: $ms s: $s}} | .mj render $col_tpl)
@@ -122,7 +122,7 @@ export def title-ask [b: record, k: string]: nothing -> any {
   let from = if $q.from? == null { "" } else { $b.cards | get -o ($q.from | into string) | get -o text | default "" | str substring 0..<300 }
   let page = $q.page? | default ""
   let sn = $page | parse -r '^/stacks/(?<n>\d+)/' | get 0?.n
-  let doc = if $sn == null { "" } else { $b.stacks | get -o $sn | get -o name | default "" }
+  let stack = if $sn == null { "" } else { $b.stacks | get -o $sn | get -o name | default "" }
   let old = $b.titles? | default {} | get -o $k | default ""
   [
     "Name this thread for a tab on a board of threads. Reply with the name only."
@@ -130,7 +130,7 @@ export def title-ask [b: record, k: string]: nothing -> any {
     "Weigh the latest cards most: when the thread has turned to something new, name that. When the current name still fits, reply with it unchanged."
     ""
     $"Current name: (if $old == '' { 'none yet' } else { $old })"
-    (if $doc == "" { "" } else { $"Asked from the document: ($doc)" })
+    (if $stack == "" { "" } else { $"Asked from the stack: ($stack)" })
     (if $from == "" { "" } else { $"Forked from a card that said: ($from)" })
     ""
     "The thread, oldest card first:"
@@ -172,14 +172,14 @@ export def prints [b: record]: nothing -> record {
     # it changes with that stack.
     let from = (view forked $b $t.request).before
     let names = $st | each {|s| $b.stacks | get -o ($s | str substring 1..) | get -o name }
-    # A folded thread changes with its fold's clips (n3 #6731).
+    # A folded thread changes with its fold's documents (n3 #6731).
     let fold = if $t.fold == null { null } else { $b.stacks | get -o ($t.fold.stack | into string) | if $in == null { null } else { $in.clips | each {|i| $b | fold item $i } } }
-    let src_of = {t: $t st: $st names: $names own: (own-tags $b $k) docs: ($st | each {|s| own-tags $b $s }) hold: (hold-note $b $k) from: $from title: ($b.titles? | default {} | get -o $k) fold: $fold}
+    let src_of = {t: $t st: $st names: $names own: (own-tags $b $k) stacks: ($st | each {|s| own-tags $b $s }) hold: (hold-note $b $k) from: $from title: ($b.titles? | default {} | get -o $k) fold: $fold}
     [$k ($src_of | to json -r | hash md5)]
   }
   let stacks = $b.stacks | values | where {|s| (fold fold-of $b $s.id) == null } | each {|s|
     let k = $"s($s.id)"
-    # A projected document changes with the two it compares.
+    # A projected stack changes with the two it compares.
     let from = $s.of?.diff? | default [] | each {|d| $b.stacks | get -o ($d | into string) } | compact
     let src_of = {s: $s clips: ($s.clips | append ($from | each {|f| $f.clips } | flatten) | each {|i| $b | fold item $i }) from: $from own: (own-tags $b $k) hold: (hold-note $b $k)}
     [$k ($src_of | to json -r | hash md5)]
@@ -206,23 +206,23 @@ export def cover [first: record]: nothing -> any {
 
 export def ms-at [at: string]: nothing -> int { try { $at | into datetime | into int | $in // 1000000 } catch { 0 } }
 
-# A thread or a document as the Penstar's list and the iPhone's home show it
+# A thread or a stack as the Penstar's list and the iPhone's home show it
 # (n3 #5824, #5964), from fold tasks' thread or from a stack:
-#   kind   thread or document
-#   key    its column: a thread's number, s<n> for a document
+#   kind   thread or stack
+#   key    its column: a thread's number, s<n> for a stack
 #   id     its number, as its link names it
-#   name   a thread's name, or its first words; a document's name
-#   at ms  when it last changed: a thread with its newest card, a document
-#          with a change to one of its clips (an upkeep rewrite, passed
+#   name   a thread's name, or its first words; a stack's name
+#   at ms  when it last changed: a thread with its newest card, a stack
+#          with a change to one of its documents (an upkeep rewrite, passed
 #          still, doesn't count)
-#   last   the card or clip that changed it: a thread's newest card, a
-#          document's newest clip (the last in it, if none is dated)
-#   lane   a thread's, as fold tasks gives it; a document has none
+#   last   the card or document that changed it: a thread's newest card, a
+#          stack's newest document (the last in it, if none is dated)
+#   lane   a thread's, as fold tasks gives it; a stack has none
 #   cover  a thread's cover, or null
-#   n      a document's clips
+#   n      a stack's documents
 export def thread-entry [b: record, t: record]: nothing -> record {
   let k = $t.request.id | into string
-  # its last card, as a clip added to the thread is no one's word (n3 #7081)
+  # its last card, as a document added to the thread is no one's word (n3 #7081)
   let last = $t.responses | where {|c| $c.kind? != null } | last | default $t.request
   # a fork's first words are the first written in it
   let words = [$t.request] | append $t.responses | where {|c| $c.kind? == request } | get text | where {|x| $x | str trim | is-not-empty } | get 0? | default ""
@@ -230,23 +230,23 @@ export def thread-entry [b: record, t: record]: nothing -> record {
   {kind: thread key: $k id: $k name: $name at: $last.at ms: (ms-at $last.at) last: $last lane: $t.lane cover: (cover $t.request) n: 0}
 }
 
-export def doc-entry [b: record, s: record]: nothing -> record {
+export def stack-entry [b: record, s: record]: nothing -> record {
   let items = $s.clips | each {|i| $b | fold item $i } | compact
   let dated = $items | where {|c| ($c.at? | default "") != "" and (ms-at $c.at) <= (ms-at $s.at) }
   let last = if ($dated | is-empty) { $items | last } else { $dated | sort-by {|c| ms-at $c.at } | last }
-  {kind: document key: $"s($s.id)" id: ($s.id | into string) name: $s.name at: $s.at ms: (ms-at $s.at) last: $last lane: null cover: null n: ($s.clips | length)}
+  {kind: stack key: $"s($s.id)" id: ($s.id | into string) name: $s.name at: $s.at ms: (ms-at $s.at) last: $last lane: null cover: null n: ($s.clips | length)}
 }
 
-# The open threads and documents, the newest change first (n3 #5824, #5964).
+# The open threads and stacks, the newest change first (n3 #5824, #5964).
 # A thread is open unless cleared or stashed, and leaves out the Shared stack
-# and a fork nobody has written in; a document is open unless cleared or
-# stashed, and has clips. threads keeps that many of the newest threads. Every
-# open document stays: there are few, and each was on the Penstar's list
+# and a fork nobody has written in; a stack is open unless cleared or
+# stashed, and has documents. threads keeps that many of the newest threads. Every
+# open stack stays: there are few, and each was on the Penstar's list
 # before.
 export def by-change [b: record, --threads: int]: nothing -> list {
   let shut = {|k| let tags = own-tags $b $k; "cleared" in $tags or "stashed" in $tags }
   let ts = $b | fold tasks | where {|t| $t.lane != "shared" and not ($t.request.text == "" and ($t.responses | is-empty)) and not (do $shut ($t.request.id | into string)) }
   | each {|t| thread-entry $b $t } | sort-by ms --reverse | if $threads == null { $in } else { first $threads }
-  let ds = $b.stacks | values | where {|s| ($s.clips | is-not-empty) and not (do $shut $"s($s.id)") and (fold fold-of $b $s.id) == null } | each {|s| doc-entry $b $s }
+  let ds = $b.stacks | values | where {|s| ($s.clips | is-not-empty) and not (do $shut $"s($s.id)") and (fold fold-of $b $s.id) == null } | each {|s| stack-entry $b $s }
   $ts | append $ds | sort-by ms --reverse
 }

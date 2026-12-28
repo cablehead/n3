@@ -51,7 +51,7 @@
   .story :is(.niri-col, .engine-col).here { anchor-name: --here; }
   .story .bar.board-foot { anchor-name: --foot; }
   .story .bar { display: flex; align-items: center; min-height: 46px; padding-inline: var(--size-1); background: var(--neutral-3); border-radius: 8px; }
-  /* ?bare shows only the stories, for a clip's frame. */
+  /* ?bare shows only the stories, for a document's frame. */
   body.bare :is(#sf-row, .design-nav, .design-preview > h1, .design-preview > h1 + p) { display: none; }
   body.bare .design-main { grid-template-columns: minmax(0, 1fr); padding: 0; }
   @media (max-width: 48rem) { .design-main { grid-template-columns: minmax(0, 1fr); } .design-nav { position: static; } }

@@ -13,7 +13,7 @@
 export const STATUSES = ["" "done" "in-flight" "snoozed" "settled"]
 const HERE = path self .
 
-# A card's or clip's type names a folder of renders, in types/ or this
+# A card's or document's type names a folder of renders, in types/ or this
 # host's local/types/ (types/mod.nu), its case ignored.
 export def types []: nothing -> list<string> {
   [($HERE | path join types) ($HERE | path join local types)] | where {|d| $d | path exists } | each {|d| ls $d | where type == dir | get name | path basename } | flatten | uniq

@@ -4,9 +4,9 @@ n3 is a local web board you share with an AI engine running on the same machine.
 
 Each card in a thread shows where that task stands. An in-flight card lists steps the engine ticks off while it works. An ask card presents choices with a reply box for decisions only you can make. A snoozed card marks work waiting on something outside the board. Finished work ends on a done card.
 
-You also share documents called stacks alongside your threads. Each stack is a column of Markdown or HTML clips you read and edit in place. Focusing a document shows only that document with the threads linked to it. Editing a clip files a task containing your diff so the engine sees what changed.
+A thread is a stack of cards. You also share stacks of documents, in Markdown or HTML, which you read and edit in place. Focusing a stack shows only that stack with the threads linked to it. Editing a document files a task containing your diff so the engine sees what changed.
 
-Press `N` to open the New box and start a thread. You can attach pasted images, or a take from the record button: the whole screen, with every key and pointer move logged beside it. Open a thread's `Cmd+U` menu to answer an ask or send a follow-up. That menu also adds threads to documents or removes them. `J` and `K` step through cards in a column. Press `/` to search threads by card text. Press `C` to clear a thread into the cleared filter. Tagging filters the board to matching threads. Stashing hides a thread until you bring it back. A stash can also wait for a time or for another task to finish. Anything new in a stashed or cleared thread or document brings it back: a request, a follow-up, an answer, a card from the engine, a new clip or an edit.
+Press `N` to open the New box and start a thread. You can attach pasted images, or a take from the record button: the whole screen, with every key and pointer move logged beside it. Open a thread's `Cmd+U` menu to answer an ask or send a follow-up. That menu also adds threads to stacks or removes them. `J` and `K` step through cards in a column. Press `/` to search threads by card text. Press `C` to clear a thread into the cleared filter. Tagging filters the board to matching threads. Stashing hides a thread until you bring it back. A stash can also wait for a time or for another task to finish. Anything new in a stashed or cleared thread or stack brings it back: a request, a follow-up, an answer, a card from the engine, a new document or an edit.
 
 ## Getting started
 
@@ -21,7 +21,7 @@ cd n3
 
 Then the engine relaunches itself in a terminal of its own on the board with `engine relaunch`. nu-plugin-server keeps that terminal running when the board reloads, so the engine keeps running too. The terminal you started it in can close.
 
-Open the address the engine gave you. A new board starts with one document, Getting started, which says how to ask the engine for something. The engine runs in the board's last column, at the right end of the row. Press `L` until you reach it, then click it to type there, as when the engine's harness asks you something.
+Open the address the engine gave you. A new board starts with one stack, Getting started, which says how to ask the engine for something. The engine runs in the board's last column, at the right end of the row. Press `L` until you reach it, then click it to type there, as when the engine's harness asks you something.
 
 Press `Cmd+U`, type what you want, and press `Enter`. The engine answers in a new column, first with a card saying what it is doing, then with its answer.
 
@@ -35,7 +35,7 @@ Start the board from this directory, then open `https://127.0.0.1:3093`.
 http-nu --datastar-rocket --services --tls cert.pem --store ./store 127.0.0.1:3093 serve.nu
 ```
 
-`cert.pem` holds a TLS certificate for `127.0.0.1` and its private key. Leave out `--tls cert.pem` to serve plain HTTP, which browsers also treat as secure on `127.0.0.1`. Keep `--services` so the background actors run. `N3_EMPTY=1` starts a new store without the Getting started document.
+`cert.pem` holds a TLS certificate for `127.0.0.1` and its private key. Leave out `--tls cert.pem` to serve plain HTTP, which browsers also treat as secure on `127.0.0.1`. Keep `--services` so the background actors run. `N3_EMPTY=1` starts a new store without the Getting started stack.
 
 You can also start n3 in the background with `engine.nu`.
 
@@ -85,7 +85,7 @@ N3_SIGN="Apple Development: <you>" tools/n3-rec/build.sh
 
 n3 renders Mermaid diagrams inside cards on the server through `n3-mermaid`: flowcharts, sequence diagrams, pie and bar charts and Gantt charts as SVG, and treemaps as HTML. Its Rust source lives in `tools/n3-mermaid` and uses [merman](https://crates.io/crates/merman). n3 runs without it by showing each diagram as its source text.
 
-A treemap box named as a Markdown link, `"[peer.rs](/12/34)": 222`, links to that place on the board: a pull request's document links each file's box to that file's diff.
+A treemap box named as a Markdown link, `"[peer.rs](/12/34)": 222`, links to that place on the board: a pull request's stack links each file's box to that file's diff.
 
 `engine fetch n3-mermaid` downloads its release as `bin/n3-mermaid`. A tag `n3-mermaid-v<version>` builds that release (`.github/workflows/n3-mermaid.yml`), so a change to `tools/n3-mermaid` needs a new tag, and its sums in `releases.json`. To build it instead, with Rust 1.95 or later:
 
@@ -111,7 +111,9 @@ Start n3 with `--services`, as above, so the notify actor runs.
 
 ## How it works
 
-Every action by you or the engine appends an event frame to the `xs` store. `serve.nu` handles HTTP routes and renders HTML from `templates/`. `fold.nu` folds store frames from oldest to newest into the current board state. `view.nu` shapes that board state into what `templates/` expects. `columns.nu` renders each thread or document column with its HTML and metadata for filtering and ordering.
+The store, the routes and the code call a document a clip, its older name, so stored frames and old links keep working.
+
+Every action by you or the engine appends an event frame to the `xs` store. `serve.nu` handles HTTP routes and renders HTML from `templates/`. `fold.nu` folds store frames from oldest to newest into the current board state. `view.nu` shapes that board state into what `templates/` expects. `columns.nu` renders each thread or stack column with its HTML and metadata for filtering and ordering.
 
 ### Actors
 
@@ -143,13 +145,13 @@ Every write appends a frame on an `n3.*` topic.
 | `n3.stack` | `{name, clips, at}` |
 | `n3.stack.update` | `{id, name?, clips?, at}` |
 
-A clip's text is the content of its frame in the store's CAS. Editing a clip appends a new frame with the new text so earlier versions stay in the store. An `n3.stack` frame whose name is already in use adds its clips to that stack.
+A document's text is the content of its frame in the store's CAS. Editing a document appends a new frame with the new text so earlier versions stay in the store. An `n3.stack` frame whose name is already in use adds its documents to that stack.
 
-`n3.sleep` and `n3.wake` are legacy frames from before Sleep became a stash. `fold.nu` reads them as stashing until a time or unstashing. An older `closed` field on `n3.stack.update` is read as stashing the document.
+`n3.sleep` and `n3.wake` are legacy frames from before Sleep became a stash. `fold.nu` reads them as stashing until a time or unstashing. An older `closed` field on `n3.stack.update` is read as stashing the stack.
 
-### Clip types
+### Document types
 
-A clip is its text and its type. A type is a folder under `types/` holding its renders, and each render is a file holding one Nushell closure that takes the clip and returns its HTML. Markdown and html are the built-in types, each with a `default` render and a `source` render that shows the text as written.
+A document is its text and its type. A type is a folder under `types/` holding its renders, and each render is a file holding one Nushell closure that takes the document and returns its HTML. Markdown and html are the built-in types, each with a `default` render and a `source` render that shows the text as written.
 
 ```
 types/
@@ -157,7 +159,7 @@ types/
   html/      default.nu  source.nu
 ```
 
-A clip is drawn with the render it names, set by an `n3.render` frame (`POST /render`), so every view of it follows one change. A clip that names none is drawn with the render the place drawing it asks for, and otherwise with `default`. A name its type lacks draws `default` too. A host keeps its own types in `local/types/mod.nu`, whose `local-types` returns a record of renders by type, merged over the built-in ones (`types/mod.nu`).
+A document is drawn with the render it names, set by an `n3.render` frame (`POST /render`), so every view of it follows one change. A document that names none is drawn with the render the place drawing it asks for, and otherwise with `default`. A name its type lacks draws `default` too. A host keeps its own types in `local/types/mod.nu`, whose `local-types` returns a record of renders by type, merged over the built-in ones (`types/mod.nu`).
 
 ### The engine
 
@@ -165,7 +167,7 @@ A clip is drawn with the render it names, set by an `n3.render` frame (`POST /re
 
 Machine-specific files stay in `local/`, which git ignores. That folder holds `local/README.md`, `local/memories.md`, host scripts and server logs. A host script can put its own pills in the top bar, beside the connection's dot, by appending to the store's `n3.local-bar` topic with `--ttl last:1 --meta {pills: [{text, title}]}`; the bar shows the newest frame's pills, and an open page takes a new one at once.
 
-The engine answers tasks with `POST /respond/<task>` and updates existing cards with `POST /cards/<id>`. It manages clips, stacks, tags and task links through these routes.
+The engine answers tasks with `POST /respond/<task>` and updates existing cards with `POST /cards/<id>`. It manages documents, stacks, tags and task links through these routes.
 
 | route | body or query |
 |---|---|
@@ -179,7 +181,7 @@ The engine answers tasks with `POST /respond/<task>` and updates existing cards 
 | `GET /clips.json` | `?only=<ids>` |
 | `GET /stacks.json` | |
 
-Passing `quiet: true` on `POST /clips/<id>` lets the engine edit a clip without filing a new task in that clip's stacks.
+Passing `quiet: true` on `POST /clips/<id>` lets the engine edit a document without filing a new task in that document's stacks.
 
 ### Design catalog
 

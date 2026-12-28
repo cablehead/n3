@@ -2,7 +2,7 @@
 # its e-ink screen and its Chrome 116. serve.nu hands this module every
 # request whose user agent is the Penstar's. A request it has no route for
 # returns null and goes on to the board's own routes. The page lists threads
-# and documents a page at a time (n3 #2979), opens one in pages to write on in
+# and stacks a page at a time (n3 #2979), opens one in pages to write on in
 # ink, and sends the marked pages as pictures (n3 #3325). Each page holds a
 # stream open and draws itself again when the board changes what it shows (n3
 # #3345). /count tests a stream the Penstar holds open (n3 #3077). Its stream
@@ -31,12 +31,12 @@ def hhmm [at: string]: nothing -> string {
   if $at == "" { "" } else { $at | into datetime | date to-timezone local | format date "%H:%M" }
 }
 
-# The list (n3 #5824): the newest threads and every open document, as
+# The list (n3 #5824): the newest threads and every open stack, as
 # covers, the newest change first. A thread's caption says where it stands,
-# and a document's says it is one.
+# and a stack's says it is one.
 def covers [b: record]: nothing -> list {
   columns by-change $b --threads $THREADS | each {|s|
-    let stands = if $s.kind == document { "document" } else {
+    let stands = if $s.kind == stack { "stack" } else {
       let l = $s.last
       if $l.kind == response and ($l.choices | is-not-empty) and $l.answer == "" { "asks you" } else if $l.status == "in-flight" { "working" } else if $l.kind == request { "sent" } else { "answered" }
     }
@@ -45,12 +45,12 @@ def covers [b: record]: nothing -> list {
 }
 
 # A thread's first card and what its list holds (n3 #7081): its cards, and
-# a clip added to it, drawn as a clip.
+# a document added to it, drawn as a document.
 def thread-cards [b: record, id: string]: nothing -> list {
   let q = $b.cards | get -o $id
   if $q == null { return [] }
   [$q] | append (fold listed $b $q) | each {|c|
-    if $c.kind? == null { return {id: $c.id label: "Clip" html: ($c | upsert text (clip-text $c) | types draw)} }
+    if $c.kind? == null { return {id: $c.id label: "Document" html: ($c | upsert text (clip-text $c) | types draw)} }
     let who = if $c.kind == request { "You" } else { "Engine" }
     let steps = $c.steps | each {|s| $"<li>(if $s.done { '&#10003;' } else { '&#9744;' }) ($s.label | view esc-html)</li>" } | str join ""
     let pics = $c.images | each {|u| $"<img class=\"sent\" src=\"($u)\" alt=\"sent with it\">" } | str join ""
@@ -78,7 +78,7 @@ def choices [c: record]: nothing -> string {
 }
 
 # Find (n3 #5757), which the list's top bar opens: a box for words, and once
-# sent, each thread and document holding them all, best first, as the
+# sent, each thread and stack holding them all, best first, as the
 # board's and the iPhone's search finds them (search.nu). A row is its name,
 # the words around the ones found, and what it is; a cleared or stashed one
 # says so. A row opens it on its last page, as a cover does.
@@ -86,12 +86,12 @@ export def found [b: record, q: string, search: closure]: nothing -> record {
   let q = $q | str trim
   let hits = if $q == "" { [] } else {
     do $search $q | uniq-by target | each {|r|
-      let doc = $r.target | str starts-with "s"
+      let is_stack = $r.target | str starts-with "s"
       let id = $r.target | str replace -r '^s' ''
-      if ($doc and ($b.stacks | get -o $id) == null) or (not $doc and ($b.cards | get -o $id) == null) { return null }
+      if ($is_stack and ($b.stacks | get -o $id) == null) or (not $is_stack and ($b.cards | get -o $id) == null) { return null }
       let gone = $r.gone? | default false
-      let what = if $doc { if $gone { "document, stashed" } else { "document" } } else if $gone { "thread, cleared" } else { "thread" }
-      let name = if $doc { ($b.stacks | get $id).name } else { $b.titles? | default {} | get -o $id | default (($b.cards | get $id).text | lines | get 0? | default "" | str substring 0..<80) }
+      let what = if $is_stack { if $gone { "stack, stashed" } else { "stack" } } else if $gone { "thread, cleared" } else { "thread" }
+      let name = if $is_stack { ($b.stacks | get $id).name } else { $b.titles? | default {} | get -o $id | default (($b.cards | get $id).text | lines | get 0? | default "" | str substring 0..<80) }
       let said = gist $r.snippet | $"($in.head) ($in.words)" | str replace -ra '\s+' ' ' | str trim
       {href: $"/($id)?p=Infinity" title: $name said: $said what: $what}
     } | compact
@@ -99,12 +99,12 @@ export def found [b: record, q: string, search: closure]: nothing -> record {
   {read: {kind: find id: "" name: "Find"} find: {q: $q hits: $hits} back: "/"}
 }
 
-# A clip's text: its own on /design's made-up board, else from the store.
+# A document's text: its own on /design's made-up board, else from the store.
 def clip-text [c: record]: nothing -> string { if $c.text? != null { $c.text } else { .cas $c.hash | default "" | into string } }
 
-# A clip as its card on a document's overview (n3 #6080): its first line,
+# A document as its card on a stack's overview (n3 #6080): its first line,
 # a heading's marks taken off, and the words after it as plain text, with no
-# code, tables or markup. A clip that is only a table shows the table's: its
+# code, tables or markup. A document that is only a table shows the table's: its
 # header row for the first line, then its rows. The page shows as much of
 # them as the card holds.
 def gist [text: string]: nothing -> record {
@@ -118,8 +118,8 @@ def gist [text: string]: nothing -> record {
   {head: (do $plain ($lines | get 0)) words: ($lines | skip 1 | where {|l| not ($l =~ '^#+\s') } | each {|l| do $plain $l } | where {|l| $l != "" } | str join " " | str substring 0..<400)}
 }
 
-# A folded thread's first page is its fold (n3 #6731), as a document's is
-# its overview: what it folded, and its document's clips. Its cards start on
+# A folded thread's first page is its fold (n3 #6731), as a stack's is
+# its overview: what it folded, and its stack's documents. Its cards start on
 # the next page, from the latest turn. all shows every card instead, as they
 # were sent.
 def fold-page [b: record, q: record]: nothing -> any {
@@ -141,7 +141,7 @@ export def shows [b: record, n: any, --all]: nothing -> record {
   if $stack != null {
     let clips = $stack.clips | each {|i| $b | fold item $i } | compact | each {|c|
       let text = clip-text $c
-      # v, the clip's version, which Ask names (n3 #5893); a card has one
+      # v, the document's version, which Ask names (n3 #5893); a card has one
       {id: $c.id label: "" html: ($c | upsert text $text | types draw) v: ([($c.versions? | default [] | length) 1] | math max) gist: (gist $text)}
     }
     {read: {kind: stack id: $stack.id name: $stack.name} sections: $clips}
@@ -152,15 +152,15 @@ export def shows [b: record, n: any, --all]: nothing -> record {
     let shown = if $fold == null { thread-cards $b $t } else { thread-cards $b $t | where id > $fold.upto }
     {read: {kind: thread id: $t name: $name} sections: $shown fold: $fold}
   } else {
-    # A cleared or stashed thread or document is left out (n3 #4662).
+    # A cleared or stashed thread or stack is left out (n3 #4662).
     {covers: (covers $b)}
   }
 }
 
 # The Actions page (n3 #4662, #5757): what can be done to the thread or
-# document open, from the server's one list of actions (acts.nu), each a row
+# stack open, from the server's one list of actions (acts.nu), each a row
 # as big as a row of the list, for the pen. The stack's rows come first, as
-# Actions sits by its name, then the rows of the card or clip at the top of
+# Actions sits by its name, then the rows of the card or document at the top of
 # the page shown (c). Follow up, and Annotate or Edit, are left out: on the
 # Penstar you write those in ink on the page itself, and Send. A row with
 # rows to pick from, or words to type, opens a page of them (a, of); a pick
@@ -184,7 +184,7 @@ export def actions [b: record, n: string, q: record, recent?: closure]: nothing 
   let read = {kind: (if $stack != null { "stack" } else { "thread" }) id: $at.id name: $at.name}
   let r = if ($q.a? | default "") == "" { null } else { $all | where name == $q.a and of == ($q.of? | default stack) | get 0? }
   if $r == null {
-    let one = if $at.kind == document { "clip" } else { "card" }
+    let one = if $at.kind == stack { "document" } else { "card" }
     # its first line, cut at a word to fit the heading
     let line = if $c == "" { "" } else { gist (clip-text ($b | fold item $c)) | get head | if ($in | str length) > 50 { ($in | str substring 0..<50 | str replace -r '\s+\S*$' '') + "…" } else { $in } }
     let groups = [
@@ -206,8 +206,8 @@ export def actions [b: record, n: string, q: record, recent?: closure]: nothing 
 # A record without its empty fields.
 def lean []: record -> record { transpose k v | where v != null | reduce --fold {} {|e, acc| $acc | insert $e.k $e.v } }
 
-# A page as the Penstar draws it, at an address: a thread, a document, the
-# list, a thread's or document's Actions (/<n>/actions?p=&c=&a=&of=), or
+# A page as the Penstar draws it, at an address: a thread, a stack, the
+# list, a thread's or stack's Actions (/<n>/actions?p=&c=&a=&of=), or
 # Find (/find?q=), which searches with search. /design draws its stories
 # with it, still: with no stream.
 export def draw [b: record, at: string, --still, --search: closure]: nothing -> any {
@@ -277,7 +277,7 @@ def touches [b: record, at: string]: nothing -> closure {
       "n3.title" => { ($m.task? | default "" | into string) == $t }
       # a change to the thread's list (n3 #7081)
       "n3.stack.update" | "n3.stack.drop" => { ($m.id? | default "" | into string) == $t }
-      # its fold, and an edit of the fold's clip (n3 #6731)
+      # its fold, and an edit of the fold's document (n3 #6731)
       "n3.fold" => { ($m.task? | default "" | into string) == $t }
       "n3.clip" | "n3.clip.update" => { let fs = $b.cards | get -o $t | get -o fold.stack; $fs != null and (($m.stack? | default "" | into string) == ($fs | into string) or ($m.id? | default 0 | into int) in ($b.stacks | get -o ($fs | into string) | get -o clips | default [])) }
       _ => false

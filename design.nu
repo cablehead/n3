@@ -189,44 +189,44 @@ export const CATALOG = [
   {slug: "snoozed" title: "snoozed" desc: "a task waiting on something outside (CI, a release, a time), quiet until it moves."}
   {slug: "stashed" title: "stashed" desc: "a thread put away until something ends it: a time (Sleep), or another thread finishing; its column says which."}
   {slug: "markdown" title: "markdown" desc: "everything a card can say: headings, lists, links, code, a table, a quote, a diagram, a chess position, and a game you step through, with comments on its moves and links to them; a click on a table's header sorts it."}
-  {slug: "pr-card" title: "pr card" desc: "a pull request's document: its status clip, with one badge for its state and its lines added and removed, then a table of its lines added and removed by area, each area a link to its first file's diff, then each file's diff, which you mark viewed, and open or collapse."}
-  {slug: "document" title: "document" desc: "a stack: a column of clips, each edited in place, with its tags."}
-  {slug: "types" title: "clip types" desc: "a clip is its text and its type. A type is a folder of renders under types/, each a closure from the clip to its HTML. A clip is drawn by the render it names (POST /render), and otherwise by its type's default. A host's own types, in local/types/, show here too. Each story is named for its type and render."}
+  {slug: "pr-card" title: "pr card" desc: "a pull request's stack: its status document, with one badge for its state and its lines added and removed, then a table of its lines added and removed by area, each area a link to its first file's diff, then each file's diff, which you mark viewed, and open or collapse."}
+  {slug: "stack" title: "stack" desc: "a stack: a column of documents, each edited in place, with its tags."}
+  {slug: "types" title: "document types" desc: "a document is its text and its type. A type is a folder of renders under types/, each a closure from the document to its HTML. A document is drawn by the render it names (POST /render), and otherwise by its type's default. A host's own types, in local/types/, show here too. Each story is named for its type and render."}
   {slug: "clear" title: "clear" desc: "Clear on a column: it fades at once, then the server's update removes it and the next column glides into its place. With the live stream down, no update comes, and it pulses where it stood. The footer under the column you're on says what was cleared, with Undo beside Actions, for five seconds."}
   {slug: "footer" title: "footer" desc: "the bar under the board's columns, and in it, under the column you're on and lined up with its cards: where you are at the left, as the column's place in the row and its status; Actions and its keys at the right; and beside Actions, what you can do just now, such as Undo after a Clear. They move with the column as the row slides."}
   {slug: "far" title: "far column" desc: "a column more than 5 columns from the middle of your screen: it keeps its place in the row, empty, and the stream fills it in once you move or scroll near it."}
-  {slug: "annotate" title: "annotate" desc: "your marked-up copy of a card or a clip, sent to the engine as what changed; the card or clip stays as it was. In a thread it is a follow-up. In a document it starts a thread, which links to the clip."}
-  {slug: "clip-edit" title: "clip edit" desc: "editing a clip in place, in an editor with Vim's keys on the board, and your edit, filed as a task in the clip's document, with what changed. Annotate opens a thread's card in the same editor. The iPhone's is a plain text box."}
-  {slug: "in-a-document" title: "in a document" desc: "a thread that belongs to a document, and carries tags: links to each."}
-  {slug: "fork" title: "fork" desc: "a new thread forked from a card or a clip: the stack it came from, up to that card or clip, shown above what is written in it."}
-  {slug: "fold" title: "fold" desc: "a thread of three turns or more, folded: every turn before the latest is held in a document of the thread's own, which the engine rewrites as it answers each turn, and the column draws that document above the latest turn's cards. A line above it says what it folded, and its button shows those cards in its place, each as it was sent, and back. You edit the fold in place, and your edit reaches the engine as a follow-up in the thread. The fold's document has no column of its own. On the Penstar, the fold is the thread's first page. The board's Actions menu answers an ask only while it is the column's last card, so your words on a thread with an older ask nobody answered follow up at its end."}
+  {slug: "annotate" title: "annotate" desc: "your marked-up copy of a card or a document, sent to the engine as what changed; the card or document stays as it was. In a thread it is a follow-up. In a stack it starts a thread, which links to the document."}
+  {slug: "clip-edit" title: "document edit" desc: "editing a document in place, in an editor with Vim's keys on the board, and your edit, filed as a task in the document's stack, with what changed. Annotate opens a thread's card in the same editor. The iPhone's is a plain text box."}
+  {slug: "in-a-document" title: "in a stack" desc: "a thread that belongs to a stack, and carries tags: links to each."}
+  {slug: "fork" title: "fork" desc: "a new thread forked from a card or a document: the stack it came from, up to that card or document, shown above what is written in it."}
+  {slug: "fold" title: "fold" desc: "a thread of three turns or more, folded: every turn before the latest is held in a stack of the thread's own, which the engine rewrites as it answers each turn, and the column draws that stack above the latest turn's cards. A line above it says what it folded, and its button shows those cards in its place, each as it was sent, and back. You edit the fold in place, and your edit reaches the engine as a follow-up in the thread. The fold's stack has no column of its own. On the Penstar, the fold is the thread's first page. The board's Actions menu answers an ask only while it is the column's last card, so your words on a thread with an older ask nobody answered follow up at its end."}
   {slug: "attachments" title: "attachments" desc: "pictures and files in a card: a picture drawn, which a tap opens to fill the window, and a file as a plate to download."}
   {slug: "send-box" title: "send box" desc: "the box you write in: a new request, a follow-up, a note on an ask."}
-  {slug: "phone-home" title: "phone home" desc: "what an iPhone opens to: a search over threads and documents, then the threads and documents you pinned, then every other open thread and document in one list, the newest change first. Each is a row: its name, the first words of its newest card or clip, where it stands and when that changed, and, for a thread started on the Penstar, its cover at the right."}
+  {slug: "phone-home" title: "phone home" desc: "what an iPhone opens to: a search over threads and stacks, then the threads and stacks you pinned, then every other open thread and stack in one list, the newest change first. Each is a row: its name, the first words of its newest card or document, where it stands and when that changed, and, for a thread started on the Penstar, its cover at the right."}
   {slug: "phone-compose" title: "phone writing box" desc: "a box over the whole screen made for writing, on an iPhone: Close and Send on its top row, any pictures pasted under them, and the words filling the rest. New request, in the header of every page, opens one, which opens the thread it made once sent; Follow up, in a thread's Actions, opens one, which closes on the thread as it sends."}
-  {slug: "phone-thread" title: "phone thread" desc: "one thread alone, as the iPhone page shows it: its name, its cards oldest first, and Actions kept at the bottom of the screen, which opens a sheet of what can be done to the thread; or one document alone, its clips drawn as cards, as a link to a clip in it opens it, with the same Actions under them."}
-  {slug: "actions" title: "actions" desc: "every action on a thread or a document, and on a card or clip in it, from one list the server keeps for every device: the board's Actions menu, the iPhone's Actions sheet and the Penstar's Actions page draw the same rows, and post what is picked to the same address. A thread and a document have the same actions, but for Take out of, which only a thread in a document has. Move to, Add to and Tag list the rows to pick from, and Rename takes the new name."}
-  {slug: "penstar-actions" title: "Penstar actions" desc: "Actions in the Penstar's top bar, on a thread or a document, opening a page of big rows for the pen, from the list the server keeps for every device (actions): the thread's or document's rows, then the rows of the card or clip at the top of the page shown. Follow up, and Annotate or Edit, are left out, as the Penstar does those in ink on the page itself. A row that puts the stack away says it leaves the list. A row with rows to pick from opens a page of them, and Rename a box holding the name."}
-  {slug: "penstar-covers" title: "Penstar covers" desc: "the Penstar's list of threads and documents as covers, nine a page, the newest change first: a thread started in ink shows that page cropped to the ink, filed with it by Send, or cropped as the list draws when it was sent before Send filed one; a typed thread shows its name; a document shows its name on a small pile of sheets; under each, its name and where it stands, or that it is a document, and when it last changed."}
+  {slug: "phone-thread" title: "phone thread" desc: "one thread alone, as the iPhone page shows it: its name, its cards oldest first, and Actions kept at the bottom of the screen, which opens a sheet of what can be done to the thread; or one stack alone, its documents drawn as cards, as a link to a document in it opens it, with the same Actions under them."}
+  {slug: "actions" title: "actions" desc: "every action on a thread or a stack, and on a card or document in it, from one list the server keeps for every device: the board's Actions menu, the iPhone's Actions sheet and the Penstar's Actions page draw the same rows, and post what is picked to the same address. A thread and a stack have the same actions, but for Take out of, which only a thread in a stack has. Move to, Add to and Tag list the rows to pick from, and Rename takes the new name."}
+  {slug: "penstar-actions" title: "Penstar actions" desc: "Actions in the Penstar's top bar, on a thread or a stack, opening a page of big rows for the pen, from the list the server keeps for every device (actions): the thread's or stack's rows, then the rows of the card or document at the top of the page shown. Follow up, and Annotate or Edit, are left out, as the Penstar does those in ink on the page itself. A row that puts the stack away says it leaves the list. A row with rows to pick from opens a page of them, and Rename a box holding the name."}
+  {slug: "penstar-covers" title: "Penstar covers" desc: "the Penstar's list of threads and stacks as covers, nine a page, the newest change first: a thread started in ink shows that page cropped to the ink, filed with it by Send, or cropped as the list draws when it was sent before Send filed one; a typed thread shows its name; a stack shows its name on a small pile of sheets; under each, its name and where it stands, or that it is a stack, and when it last changed."}
   {slug: "penstar-diagram" title: "Penstar diagram" desc: "a diagram in a card on the Penstar draws in the text column, its words small; a tap shows it alone over the page, as large as the page holds it, edge to edge, and a second tap or a turn of the page puts it back; a wide one, which a quarter turn draws at least a fifth bigger, turns clockwise over the whole screen instead, read with the Penstar turned to the left."}
   {slug: "penstar-pagebar" title: "Penstar page bar" desc: "across the foot of the Penstar's top bar, a segment for each page, the page shown filled; a tap on a segment jumps to its page. With too many pages for a segment each, the bar is one outline with the page shown marked in it. A page with one page draws no segments."}
-  {slug: "penstar-headings" title: "Penstar headings" desc: "a document on the Penstar in pages: each clip after the first that opens with a heading, such as a part of the day in a plan, starts a new page with its heading at the top; a clip that opens without one runs on after the clip before, under a rule. A thread's cards run on as before."}
-  {slug: "penstar-overview" title: "Penstar overview" desc: "a document's first page on the Penstar: its name, then a card for each clip, two across and four down, each its first line, as many of its words as the card holds, and the page it starts on; a clip that is only a table shows the table's words. The four rows share what the name leaves of the page, so a long name keeps them on it. A tap on a card turns to that page. The clips start on the next page."}
+  {slug: "penstar-headings" title: "Penstar headings" desc: "a stack on the Penstar in pages: each document after the first that opens with a heading, such as a part of the day in a plan, starts a new page with its heading at the top; a document that opens without one runs on after the document before, under a rule. A thread's cards run on as before."}
+  {slug: "penstar-overview" title: "Penstar overview" desc: "a stack's first page on the Penstar: its name, then a card for each document, two across and four down, each its first line, as many of its words as the card holds, and the page it starts on; a document that is only a table shows the table's words. The four rows share what the name leaves of the page, so a long name keeps them on it. A tap on a card turns to that page. The documents start on the next page."}
   {slug: "penstar-choices" title: "Penstar choices" desc: "an ask on the Penstar: each choice a row big enough for the pen, and a tap sends it, as a tap on a choice does on the board and the iPhone; the one tapped turns black, and the others dashed, until the answered ask draws. Ink sent on the page still answers it in words. Once answered, every choice shows, the one picked checked, and under them the note sent with it, or the words sent instead of a choice."}
-  {slug: "penstar-find" title: "Penstar find" desc: "Find in the top bar of the Penstar's list, beside New, opens a page with a box for words; sent, it lists each thread and document holding them all, best first, as the board's and the iPhone's search finds them: a big row each, its name, the words around the ones found, and whether it is a thread or a document, and a cleared or stashed one says so. A row opens it on its last page. Back goes back to the list."}
+  {slug: "penstar-find" title: "Penstar find" desc: "Find in the top bar of the Penstar's list, beside New, opens a page with a box for words; sent, it lists each thread and stack holding them all, best first, as the board's and the iPhone's search finds them: a big row each, its name, the words around the ones found, and whether it is a thread or a stack, and a cleared or stashed one says so. A row opens it on its last page. Back goes back to the list."}
   {slug: "penstar-list-ink" title: "Penstar list ink" desc: "Fast ink on the Penstar's list: where Pai Sho offers it, the list's top bar has Fast ink beside New, and the pen marks up the page of the list shown, which Send files as a new request; while it's on, Send and Cancel stand in its place, and New leaves until the ink is sent or cancelled."}
-  {slug: "stack-diff" title: "document diff" desc: "two documents compared, clip by clip: in a changed clip, the words taken out struck through and the words put in marked; a clip in only one of them shown whole, put in or taken out."}
-  {slug: "tabs" title: "tabs" desc: "one tab per document shown, with its open threads counted, then one per thread in no document, by its name; the tab of the column you're in is marked on the board."}
+  {slug: "stack-diff" title: "stack diff" desc: "two stacks compared, document by document: in a changed document, the words taken out struck through and the words put in marked; a document in only one of them shown whole, put in or taken out."}
+  {slug: "tabs" title: "tabs" desc: "one tab per stack shown, with its open threads counted, then one per thread in no stack, by its name; the tab of the column you're in is marked on the board."}
   {slug: "filter" title: "filter" desc: "the top bar's filter: the tags the board shows, and those it hides."}
   {slug: "settings" title: "settings" desc: "settings: one card per section, each setting named on the left with its control on the right, two cards to a row when there's room."}
   {slug: "terminal" title: "terminal" desc: "the drop-down terminal, yours for your own commands: Ctrl and the backquote slide it over the top of the board, and away. It runs while it's away, and every page shows the same one."}
   {slug: "engine-terminal" title: "engine's terminal" desc: "the terminal the engine runs in, apart from your drop-down: the board's last column, at the right end of the row beside the threads, shows it live. It is selected or focused: focused, it takes every key, to answer what the engine's harness asks; selected, the board's keys work, and D doubles its width. L from the last thread selects it, and Enter or a click focuses it. It runs while nothing shows it, and every page shows the same one, at the size of the page that showed it last. On the iPhone, Engine at the top of every page opens it as a page of its own, where a tap types into it."}
-  {slug: "first-run" title: "first run" desc: "a new board starts with one real document, Getting started, which says what the board is and how to ask the engine for something. It is written once, when a board that never held anything starts, and doesn't come back once cleared. A board with nothing open says so, and Cmd and U there still sends a request."}
+  {slug: "first-run" title: "first run" desc: "a new board starts with one real stack, Getting started, which says what the board is and how to ask the engine for something. It is written once, when a board that never held anything starts, and doesn't come back once cleared. A board with nothing open says so, and Cmd and U there still sends a request."}
 ]
 
 # A made-up board for the actions' stories: a finished thread, its title
-# and a tag, in a document of two clips; a thread being worked on; and a
-# second document.
+# and a tag, in a stack of two documents; a thread being worked on; and a
+# second stack.
 def acts-board [b: int]: nothing -> list {
   [
     (req "Why does the tab strip jump when I press l?" 30)
@@ -329,8 +329,8 @@ def req [text: string, min: int, --re: int, --from: int, --page: string = "", --
 def resp [task: int, text: string, min: int, --status: string = "done", --steps: list = [], --choices: list = [], --type: string = ""]: nothing -> record {
   {topic: "n3.respond" meta: {task: $task text: $text type: $type status: $status steps: $steps choices: $choices at: (ago $min)}}
 }
-# A made-up document for the page bar's stories (n3 #5888): a month of garden
-# notes a clip, `months` of them, at ids b + 1 on and the document after.
+# A made-up stack for the page bar's stories (n3 #5888): a month of garden
+# notes a document, `months` of them, at ids b + 1 on and the stack after.
 def garden [b: int, months: int]: nothing -> list {
   let names = [January February March April May June July August September October November December]
   let clips = 0..<$months | each {|m|
@@ -349,7 +349,7 @@ def plan [b: int]: nothing -> list {
     {topic: "n3.stack" meta: {name: "The weekend" clips: [($b + 1) ($b + 2) ($b + 3) ($b + 4)] at: (ago 5)}}
   ]
 }
-# A document of six clips for the Penstar's overview, under a name of two
+# A stack of six documents for the Penstar's overview, under a name of two
 # lines: five a heading and a few paragraphs, one of them with a table its
 # card leaves out, and the last only a table, whose card shows its words.
 def moving [b: int]: nothing -> list {
@@ -365,7 +365,7 @@ def moving [b: int]: nothing -> list {
   | append {topic: "n3.stack" meta: {name: "Moving house, from packing the boxes to handing back the keys" clips: (1..6 | each {|i| $b + $i }) at: (ago 100)}}
 }
 # A thread folded at its third turn (n3 #6731): its first two turns, an ask
-# you passed by among them, are in its fold, b + 7 in the document b + 6;
+# you passed by among them, are in its fold, b + 7 in the stack b + 6;
 # the third turn, your follow-up b + 5 and my answer b + 8, is drawn as cards.
 def folded [b: int]: nothing -> list {
   [
@@ -383,7 +383,7 @@ def folded [b: int]: nothing -> list {
 def step-list [labels: list, done: int]: nothing -> list { $labels | enumerate | each {|e| {label: $e.item done: ($e.index < $done)} } }
 
 # Ids in a story are b + 1, b + 2, ... in the order its frames make cards,
-# clips and stacks.
+# documents and stacks.
 export def stories [slug: string]: nothing -> list {
   match $slug {
     "moving" => [
@@ -413,9 +413,9 @@ export def stories [slug: string]: nothing -> list {
         {topic: "n3.share" meta: {text: "New screenshot on N10Pro" images: ["/static/design-sample.png"] at: (ago 4)}}
       ] }}
       {label: "settled: the thread closed, each tangent closed or open in a linked thread" frames: {|b| [
-        (req "Why are there From lines at the end of clips?" 40)
-        (resp ($b + 1) "**They repeat each clip's source, so they're gone; the header shows it.**" 30)
-        (resp ($b + 1) "**Settled.**\n\n- From lines out of clip text: closed\n- the rule for clip sources: closed\n- links a clip carries: open in [#1383](/1383)" 5 --status settled)
+        (req "Why are there From lines at the end of documents?" 40)
+        (resp ($b + 1) "**They repeat each document's source, so they're gone; the header shows it.**" 30)
+        (resp ($b + 1) "**Settled.**\n\n- From lines out of document text: closed\n- the rule for document sources: closed\n- links a document carries: open in [#1383](/1383)" 5 --status settled)
       ] }}
       {label: "done: the answer leads with what changes for you" frames: {|b| [
         (req "How are Nushell's docs served?" 30)
@@ -426,7 +426,7 @@ export def stories [slug: string]: nothing -> list {
         (req "Can you find a Rocket component for CodeMirror?" 60)
         (resp ($b + 1) "**I found none.** The nearest is an editor built on `contenteditable`." 55)
         (req "What about Stacks2?" 50 --re ($b + 1))
-        (resp ($b + 1) "**Stacks2 has no CodeMirror either: its clip editor is a plain `textarea`.**" 45)
+        (resp ($b + 1) "**Stacks2 has no CodeMirror either: its document editor is a plain `textarea`.**" 45)
       ] }}
     ]
     "snoozed" => [
@@ -454,8 +454,8 @@ export def stories [slug: string]: nothing -> list {
         (resp ($b + 1) $MD_SAMPLE 10)
       ] }}
       {label: "diagrams sit side by side when they fit, and a treemap fills the line" frames: {|b| [
-        (req "How are the two documents laid out?" 9)
-        (resp ($b + 1) "Each document is a column of its clips:\n\n```mermaid\nflowchart TB\n  A[\"Routes\"] --> B[\"Brand\"] --> C[\"Links\"]\n```\n\n```mermaid\nflowchart TB\n  D[\"How a thread gets into a stack\"] --> E[\"Link types\"]\n```\n\nThe change's new lines, by file:\n\n```mermaid\ntreemap-beta\n\"Daemon\"\n  \"peer.rs\": 222\n  \"accept.rs\": 76\n\"Tests\"\n  \"live.rs\": 179\n```" 7)
+        (req "How are the two stacks laid out?" 9)
+        (resp ($b + 1) "Each stack is a column of its documents:\n\n```mermaid\nflowchart TB\n  A[\"Routes\"] --> B[\"Brand\"] --> C[\"Links\"]\n```\n\n```mermaid\nflowchart TB\n  D[\"How a thread gets into a stack\"] --> E[\"Link types\"]\n```\n\nThe change's new lines, by file:\n\n```mermaid\ntreemap-beta\n\"Daemon\"\n  \"peer.rs\": 222\n  \"accept.rs\": 76\n\"Tests\"\n  \"live.rs\": 179\n```" 7)
       ] }}
       {label: "prose: whole sentences that say the thing" html: (lint-code prose)}
       {label: "a table: every cell a value" html: (lint-code tables)}
@@ -472,11 +472,11 @@ export def stories [slug: string]: nothing -> list {
         (resp ($b + 1) "<p><strong>Maia 1100 against Maia 1900 is furthest from even, at 204 points.</strong> Click Elo to sort by it.</p>\n<table><thead><tr><th data-type=\"string\">first</th><th data-type=\"string\">second</th><th data-type=\"float\">Elo</th></tr></thead><tbody>\n<tr><td>Maia 1400</td><td>Maia 1500</td><td data-value=\"-21.4\">-21</td></tr>\n<tr><td>Stockfish 1400</td><td>Rodent 1400</td><td data-value=\"142.2\">+142</td></tr>\n<tr><td>Maia 1100</td><td>Maia 1900</td><td data-value=\"-204.1\">-204</td></tr>\n</tbody></table>" 6 --type html)
       ] }}
       {label: "a diagram: one the board can draw" html: (lint-code diagram)}
-      {label: "a diff clip: one three-backtick diff fence and nothing else, drawn as a diff; a four-backtick fence shows as plain code" frames: {|b| [
+      {label: "a diff document: one three-backtick diff fence and nothing else, drawn as a diff; a four-backtick fence shows as plain code" frames: {|b| [
         {topic: "n3.clip" meta: {type: "Markdown" text: "```diff\ndiff --git a/src/sync.rs b/src/sync.rs\n--- a/src/sync.rs\n+++ b/src/sync.rs\n@@ -1,3 +1,4 @@\n use crate::store;\n+use crate::protocol;\n```" at: (ago 30)}}
         {topic: "n3.stack" meta: {name: "sync.rs, changed" clips: [($b + 1)] at: (ago 30)}}
       ] }}
-      {label: "a drawing in an html clip: one img of an SVG data address, with its width and height, since the clip is read as Markdown too; never inline SVG with a style block" frames: {|b| [
+      {label: "a drawing in an html document: one img of an SVG data address, with its width and height, since the document is read as Markdown too; never inline SVG with a style block" frames: {|b| [
         {topic: "n3.clip" meta: {type: "html" text: "<p>Two parts, joined:</p>\n<img src=\"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNjAiIGhlaWdodD0iNjAiPjxyZWN0IHg9IjIiIHk9IjIiIHdpZHRoPSI3MCIgaGVpZ2h0PSI1NiIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJibGFjayIvPjxyZWN0IHg9Ijg4IiB5PSIyIiB3aWR0aD0iNzAiIGhlaWdodD0iNTYiIGZpbGw9Im5vbmUiIHN0cm9rZT0iYmxhY2siLz48cGF0aCBkPSJNNzIgMzAgSDg4IiBzdHJva2U9ImJsYWNrIi8+PC9zdmc+\" width=\"160\" height=\"60\" alt=\"two boxes joined by a line\">" at: (ago 20)}}
         {topic: "n3.stack" meta: {name: "A drawing" clips: [($b + 1)] at: (ago 20)}}
       ] }}
@@ -547,14 +547,14 @@ export def stories [slug: string]: nothing -> list {
       ] }}
     ]
     "types" => (type-stories)
-    "document" => [
-      {label: "a document: its name, its clips in order, and its tags" frames: {|b| [
+    "stack" => [
+      {label: "a stack: its name, its documents in order, and its tags" frames: {|b| [
         {topic: "n3.clip" meta: {type: "Markdown" text: "## Dates and numbers\n\nDanish writes 1.234,5 where English writes 1,234.5, and dates differ the same way.\n\n| project | formatting |\n|---|---|\n| Symfony | ICU |\n| Fluent | `NUMBER()` |\n| gettext | none |" at: (ago 30)}}
         {topic: "n3.clip" meta: {type: "Markdown" text: "## Keys\n\nA message's key is either its text in the base language or a name. gettext keys by the text; Fluent by a name." at: (ago 20)}}
         {topic: "n3.stack" meta: {name: "http-nu internationalisation" clips: [($b + 1) ($b + 2)] at: (ago 20)}}
         {topic: "n3.tag" meta: {target: $"s($b + 3)" tag: "http-nu" on: true}}
       ] }}
-      {label: "the document picked, with Shift+K, or K from its first clip: every clip shows as picked" pick: head frames: {|b| [
+      {label: "the stack picked, with Shift+K, or K from its first document: every document shows as picked" pick: head frames: {|b| [
         {topic: "n3.clip" meta: {type: "Markdown" text: "## Dates and numbers\n\nDanish writes 1.234,5 where English writes 1,234.5." at: (ago 20)}}
         {topic: "n3.clip" meta: {type: "Markdown" text: "## Keys\n\nA message's key is either its text in the base language or a name." at: (ago 20)}}
         {topic: "n3.stack" meta: {name: "http-nu internationalisation" clips: [($b + 1) ($b + 2)] at: (ago 20)}}
@@ -563,7 +563,7 @@ export def stories [slug: string]: nothing -> list {
         (req "Why does the tab strip jump when I press l?" 30)
         (resp ($b + 1) "**The strip scrolls the new tab into view before it has its width.** It now waits a frame." 25)
       ] }}
-      {label: "a projected document, of: {diff: [a, b]}: its clips are the two documents compared, drawn again when either changes, and its head names both" focus: {|b| $"s($b + 7)"} frames: {|b| [
+      {label: "a projected stack, of: {diff: [a, b]}: its documents are the two stacks compared, drawn again when either changes, and its head names both" focus: {|b| $"s($b + 7)"} frames: {|b| [
         {topic: "n3.clip" meta: {type: "Markdown" text: "## Keys\n\nn3 keys each message by its name, so a renamed message loses its translations." at: (ago 30)}}
         {topic: "n3.clip" meta: {type: "Markdown" text: "## Open\n\nWhether plural forms get keys of their own." at: (ago 30)}}
         {topic: "n3.stack" meta: {name: "Keys" clips: [($b + 1) ($b + 2)] at: (ago 30)}}
@@ -572,23 +572,23 @@ export def stories [slug: string]: nothing -> list {
         {topic: "n3.stack" meta: {name: "Keys, rewritten" clips: [($b + 4) ($b + 5)] at: (ago 20)}}
         {topic: "n3.stack" meta: {name: "Keys, rewritten against Keys" clips: [] of: {diff: [($b + 3) ($b + 6)]} at: (ago 10)}}
       ] }}
-      {label: "a pull request's document: each area in its table of lines links to its first file's diff, a clip of its own" frames: {|b| [
+      {label: "a pull request's stack: each area in its table of lines links to its first file's diff, a document of its own" frames: {|b| [
         {topic: "n3.clip" meta: {type: "html" text: $"## Lines by area\n\n<table><thead><tr><th data-type=\"string\">Area</th><th data-type=\"int\">Added</th><th data-type=\"int\">Removed</th><th></th></tr></thead><tbody>\n<tr><td><a href=\"/($b + 4)/($b + 3)\">tests</a></td><td class=\"added\" data-value=\"420\">+420</td><td class=\"removed\" data-value=\"12\">&minus;12</td><td><span class=\"line-bar\"><i class=\"added\" style=\"--n: 97.2\"></i><i class=\"removed\" style=\"--n: 2.8\"></i></span></td></tr>\n<tr><td><a href=\"/($b + 4)/($b + 2)\">xs</a></td><td class=\"added\" data-value=\"310\">+310</td><td class=\"removed\" data-value=\"44\">&minus;44</td><td><span class=\"line-bar\"><i class=\"added\" style=\"--n: 71.8\"></i><i class=\"removed\" style=\"--n: 10.2\"></i></span></td></tr>\n</tbody><tfoot><tr><td><b>Total</b></td><td class=\"added\">+730</td><td class=\"removed\">&minus;56</td><td></td></tr></tfoot></table>" at: (ago 30)}}
         {topic: "n3.clip" meta: {type: "Markdown" text: "```diff\ndiff --git a/src/sync.rs b/src/sync.rs\n--- a/src/sync.rs\n+++ b/src/sync.rs\n@@ -1,3 +1,4 @@\n use crate::store;\n+use crate::protocol;\n```" at: (ago 30)}}
         {topic: "n3.clip" meta: {type: "Markdown" text: "```diff\ndiff --git a/tests/sync_tests.rs b/tests/sync_tests.rs\n--- a/tests/sync_tests.rs\n+++ b/tests/sync_tests.rs\n@@ -0,0 +1,2 @@\n+#[test]\n+fn syncs_a_frame() {}\n```" at: (ago 30)}}
         {topic: "n3.stack" meta: {name: "xs #214 sync a store between two machines" clips: [($b + 1) ($b + 2) ($b + 3)] at: (ago 30)}}
       ] }}
-      {label: "a clip edited twice: its header steps through the versions" frames: {|b| [
+      {label: "a document edited twice: its header steps through the versions" frames: {|b| [
         {topic: "n3.clip" meta: {type: "Markdown" text: "## Keys\n\nA message's key is its text." at: (ago 90)}}
         {topic: "n3.stack" meta: {name: "http-nu internationalisation" clips: [($b + 1)] at: (ago 90)}}
         {topic: "n3.clip.update" meta: {id: ($b + 1) text: "## Keys\n\nA message's key is either its text in the base language or a name." source: 40 at: (ago 60)}}
         {topic: "n3.clip.update" meta: {id: ($b + 1) text: "## Keys\n\nA message's key is either its text in the base language or a name. gettext keys by the text; Fluent by a name." source: 41 at: (ago 20)}}
       ] }}
-      {label: "a clip made as HTML: a pull request's status, its badges drawn" frames: {|b| [
+      {label: "a document made as HTML: a pull request's status, its badges drawn" frames: {|b| [
         {topic: "n3.clip" meta: {type: "html" text: "**[xs PR #214](https://github.com/cablehead/xs/pull/214): docs: the page's contents on the right of a wide window**\n\nTry it: on a preview of its branch, in a window over 1300 px wide.\n\n<p data-pr=\"xs #214\" data-state=\"open\" data-checks=\"running\"><span class=\"badge st-info\">open</span> <span class=\"added\">+48</span> <span class=\"removed\">&minus;3</span></p>\n\n- Checks: <span class=\"badge st-ok\">5 passed</span> <span class=\"badge st-info\">2 running</span>\n- Branch: `docs-toc`, into `main`" at: (ago 10)}}
         {topic: "n3.stack" meta: {name: "xs #214 docs: the page's contents on the right" clips: [($b + 1)] at: (ago 10)}}
       ] }}
-      {label: "a timeline in a clip: a row for each thread, a dot for each thing sent to it, a tangent indented under the thread it came from, a rule between chains" frames: {|b| [
+      {label: "a timeline in a document: a row for each thread, a dot for each thing sent to it, a tangent indented under the thread it came from, a rule between chains" frames: {|b| [
         {topic: "n3.clip" meta: {type: "html" text: r#'<h2>A morning on the board</h2>
 <div class="timeline">
 <div><span></span><span class="tl-track"><time style="--t: 25">10:00</time><time style="--t: 50">11:00</time><time style="--t: 75">12:00</time></span><span></span></div>
@@ -608,7 +608,7 @@ export def stories [slug: string]: nothing -> list {
         {topic: "n3.clip" meta: {type: "Markdown" text: "```diff\ndiff --git a/src/tabs/width.rs b/src/tabs/width.rs\n--- a/src/tabs/width.rs\n+++ b/src/tabs/width.rs\n@@ -8,7 +8,8 @@ impl Strip {\n     /// The strip's width, or the last one measured.\n     pub fn width(&self) -> u32 {\n-        let gap = 4;\n-        self.tabs.iter().map(|t| t.width + gap).sum()\n+        let gap = 8;\n+        let tabs = self.tabs.iter().filter(|t| t.shown);\n+        tabs.map(|t| t.width + gap).sum()\n     }\n }\n```" at: (ago 10)}}
         {topic: "n3.stack" meta: {name: "tabs #14 fix: leave hidden tabs out of the width" clips: [($b + 1)] at: (ago 10)}}
       ] }}
-      {label: "a pull request's document: its status clip, a table of its lines by area, then a clip for each file's diff, which each area links to its first of" frames: {|b| [
+      {label: "a pull request's stack: its status document, a table of its lines by area, then a document for each file's diff, which each area links to its first of" frames: {|b| [
         {topic: "n3.clip" meta: {type: "html" text: "**[yoke PR #6](https://github.com/cablehead/yoke/pull/6): deps: bump the lockfile**\n\n<p data-pr=\"yoke #6\" data-state=\"ready\"><span class=\"badge st-ok\">ready to merge</span> <span class=\"added\">+20</span> <span class=\"removed\">&minus;18</span></p>\n\n- Branch: `deps-work`, into `main`" at: (ago 10)}}
         {topic: "n3.clip" meta: {type: "html" text: $"## Lines by area\n\n<table><thead><tr><th data-type=\"string\">Area</th><th data-type=\"int\">Added</th><th data-type=\"int\">Removed</th><th></th></tr></thead><tbody>\n<tr><td><a href=\"/($b + 5)/($b + 3)\">yoke</a></td><td class=\"added\" data-value=\"17\">+17</td><td class=\"removed\" data-value=\"18\">&minus;18</td><td><span class=\"line-bar\"><i class=\"added\" style=\"--n: 48.6\"></i><i class=\"removed\" style=\"--n: 51.4\"></i></span></td></tr>\n<tr><td><a href=\"/($b + 5)/($b + 4)\">workflows</a></td><td class=\"added\" data-value=\"3\">+3</td><td class=\"removed\" data-value=\"0\">&minus;0</td><td><span class=\"line-bar\"><i class=\"added\" style=\"--n: 8.6\"></i></span></td></tr>\n</tbody><tfoot><tr><td><b>Total</b></td><td class=\"added\">+20</td><td class=\"removed\">&minus;18</td><td></td></tr></tfoot></table>" at: (ago 10)}}
         {topic: "n3.clip" meta: {type: "Markdown" text: "```diff\ndiff --git a/Cargo.lock b/Cargo.lock\n--- a/Cargo.lock\n+++ b/Cargo.lock\n@@ -1 +1 @@\n-version = \"0.3.1\"\n+version = \"0.3.2\"\n```" at: (ago 10)}}
@@ -625,14 +625,14 @@ export def stories [slug: string]: nothing -> list {
         {topic: "n3.viewed" meta: {clip: ($b + 3) viewed: true open: true}}
         {topic: "n3.viewed" meta: {clip: ($b + 4) open: false}}
       ] }}
-      {label: "a status clip in each state: the badge names the first state that holds" frames: {|b| [
+      {label: "a status document in each state: the badge names the first state that holds" frames: {|b| [
         {topic: "n3.clip" meta: {type: "html" text: "**[xs PR #218](https://github.com/cablehead/xs/pull/218): docs: a wider search box**\n\n<p data-pr=\"xs #218\" data-state=\"checks-running\"><span class=\"badge st-neutral\">checks running</span> <span class=\"added\">+12</span> <span class=\"removed\">&minus;3</span></p>\n\n- Branch: `docs-work`, into `main`" at: (ago 10)}}
         {topic: "n3.clip" meta: {type: "html" text: "**[xs PR #219](https://github.com/cablehead/xs/pull/219): fix: the terminal keeps its size**\n\n<p data-pr=\"xs #219\" data-state=\"conflicts\"><span class=\"badge st-error\">conflicts</span> <span class=\"added\">+40</span> <span class=\"removed\">&minus;22</span></p>\n\n- Branch: `fix-work`, into `main`" at: (ago 10)}}
         {topic: "n3.clip" meta: {type: "html" text: "**[xs PR #220](https://github.com/cablehead/xs/pull/220): feat: a copy button on each code block**\n\n<p data-pr=\"xs #220\" data-state=\"needs-review\"><span class=\"badge st-warn\">needs review</span> <span class=\"added\">+7</span> <span class=\"removed\">&minus;1</span></p>\n\n- Branch: `feat-work`, into `main`" at: (ago 10)}}
         {topic: "n3.clip" meta: {type: "html" text: "**[xs PR #221](https://github.com/cablehead/xs/pull/221): docs: link previews carry a hash**\n\n<p data-pr=\"xs #221\" data-state=\"merged\"><span class=\"badge st-info\">merged</span> <span class=\"added\">+5</span> <span class=\"removed\">&minus;4</span></p>\n\n- Branch: `docs-work`, into `main`" at: (ago 10)}}
         {topic: "n3.stack" meta: {name: "xs pull requests" clips: [($b + 1) ($b + 2) ($b + 3) ($b + 4)] at: (ago 10)}}
       ] }}
-      {label: "a status clip's lint: its one badge is its state's" html: (lint-code pr)}
+      {label: "a status document's lint: its one badge is its state's" html: (lint-code pr)}
       {label: "a PR's states, each with its badge" frames: {|b| [
         {topic: "n3.clip" meta: {type: "html" text: r#'<h2>PR states</h2>
 <p>One badge per PR, for the first state in this list that holds: the one thing standing between it and merged.</p>
@@ -688,7 +688,7 @@ export def stories [slug: string]: nothing -> list {
         (req "Keep the footer one column wide under a wide column." 20)
         (resp ($b + 1) "**Under a double-width column, the footer's items stay one column wide, centred under it.**" 5)
       ] }}
-      {label: "after clearing a document with a long name: what was cleared and Undo, beside Actions, the name cut short first, so where you are and Undo stay in view" after: (foot-bar '<div class="undo-note"><span class="what">Cleared <a href="#">Which column the board lands on after a Clear, and how it keeps the row where you left it</a>.</span><button type="button" class="act">Undo</button></div>') frames: {|b| [
+      {label: "after clearing a stack with a long name: what was cleared and Undo, beside Actions, the name cut short first, so where you are and Undo stay in view" after: (foot-bar '<div class="undo-note"><span class="what">Cleared <a href="#">Which column the board lands on after a Clear, and how it keeps the row where you left it</a>.</span><button type="button" class="act">Undo</button></div>') frames: {|b| [
         (req "Why is the menu over my card?" 10)
         (resp ($b + 1) "**It opens over the column you're in.**" 8)
       ] }}
@@ -699,30 +699,30 @@ export def stories [slug: string]: nothing -> list {
         (resp ($b + 1) "**Nushell's docs are static HTML built with VuePress 2 and served by GitHub Pages.** On every push to `main`, a workflow runs `vuepress build` and publishes the output." 25)
         (req $"Annotated card #($b + 2)." 10 --re ($b + 1) --from ($b + 2) --diff "@@ -1,1 +1,1 @@\n-**Nushell's docs are static HTML built with VuePress 2 and served by GitHub Pages.** On every push to `main`, a workflow runs `vuepress build` and publishes the output.\n+**Nushell's docs are static HTML built with VuePress 2 and served by GitHub Pages.** Which workflow? Link it. On every push to `main`, a workflow runs `vuepress build` and publishes the output.")
       ] }}
-      {label: "a document's clip annotated, a file's diff here: a thread with your marks, linked to the clip. The first mark on a line is yours, the second the file's" frames: {|b| [
+      {label: "a stack's document annotated, a file's diff here: a thread with your marks, linked to the document. The first mark on a line is yours, the second the file's" frames: {|b| [
         {topic: "n3.clip" meta: {type: "Markdown" text: "```diff\ndiff --git a/src/peer.rs b/src/peer.rs\nindex 1f2a..9c4d 100644\n--- a/src/peer.rs\n+++ b/src/peer.rs\n@@ -1,3 +1,3 @@\n fn wait() {\n-    sleep(1);\n+    sleep(5);\n }\n```" at: (ago 30)}}
         {topic: "n3.stack" meta: {name: "http-nu #12 Wait longer for a peer" clips: [($b + 1)] at: (ago 30)}}
-        (req $"Annotated clip #($b + 1), the diff of src/peer.rs." 5 --from ($b + 1) --diff "@@ -7,5 +7,6 @@\n  fn wait() {\n -    sleep(1);\n-+    sleep(5);\n++    sleep(BACKOFF);\n+Name the wait, rather than write a number.\n  }\n ```" | update meta { insert focus $"/($b + 2)/($b + 1)@1" | insert about true })
+        (req $"Annotated document #($b + 1), the diff of src/peer.rs." 5 --from ($b + 1) --diff "@@ -7,5 +7,6 @@\n  fn wait() {\n -    sleep(1);\n-+    sleep(5);\n++    sleep(BACKOFF);\n+Name the wait, rather than write a number.\n  }\n ```" | update meta { insert focus $"/($b + 2)/($b + 1)@1" | insert about true })
       ] }}
     ]
     "clip-edit" => [
-      {label: "a clip open in the editor: its last line says which mode you're in, and takes your : commands and / searches" after: "<script>addEventListener('load', () => document.querySelector('[data-edit-url]').click());</script>" frames: {|b| [
+      {label: "a document open in the editor: its last line says which mode you're in, and takes your : commands and / searches" after: "<script>addEventListener('load', () => document.querySelector('[data-edit-url]').click());</script>" frames: {|b| [
         {topic: "n3.clip" meta: {type: "Markdown" text: "## Keys\n\nA message's key is its text or a name." at: (ago 30)}}
         {topic: "n3.stack" meta: {name: "http-nu internationalisation" clips: [($b + 1)] at: (ago 30)}}
       ] }}
-      {label: "you edited a clip: a task in its document, with your change" frames: {|b| [
+      {label: "you edited a document: a task in its stack, with your change" frames: {|b| [
         {topic: "n3.clip" meta: {type: "Markdown" text: "## Keys\n\nA message's key is its text or a name." at: (ago 30)}}
         {topic: "n3.stack" meta: {name: "http-nu internationalisation" clips: [($b + 1)] at: (ago 30)}}
-        (req $"Edited clip #($b + 1) in \"http-nu internationalisation\"." 5 --page $"/stacks/($b + 2)/" --diff "@@ -1,3 +1,3 @@\n ## Keys\n \n-A message's key is its text or a name.\n+A message's key is either its text in the base language or a name.")
+        (req $"Edited document #($b + 1) in \"http-nu internationalisation\"." 5 --page $"/stacks/($b + 2)/" --diff "@@ -1,3 +1,3 @@\n ## Keys\n \n-A message's key is its text or a name.\n+A message's key is either its text in the base language or a name.")
         {topic: "n3.task" meta: {task: ($b + 3) stack: ($"($b + 2)") out: false}}
       ] }}
     ]
     "in-a-document" => [
-      {label: "a thread in a document, tagged: the document's link and each tag's" frames: {|b| [
+      {label: "a thread in a stack, tagged: the stack's link and each tag's" frames: {|b| [
         {topic: "n3.clip" meta: {type: "Markdown" text: "## How Find stack searches\n\nNo index: each keystroke reads the text of every open column." at: (ago 50)}}
         {topic: "n3.stack" meta: {name: "Find stack" clips: [($b + 1)] at: (ago 50)}}
         (req "Should Find stack search cleared threads too?" 40 --page $"/stacks/($b + 2)/")
-        (resp ($b + 3) "**Yes: it now searches every card and clip, cleared and closed too.**" 30)
+        (resp ($b + 3) "**Yes: it now searches every card and document, cleared and closed too.**" 30)
         {topic: "n3.tag" meta: {target: $"($b + 3)" tag: "n3" on: true}}
       ] }}
     ]
@@ -733,23 +733,23 @@ export def stories [slug: string]: nothing -> list {
         {topic: "n3.fork" meta: {from: ($b + 2) at: (ago 10)}}
         (req "Use it for the Actions menu." 9 --re ($b + 3))
       ] }}
-      {label: "forked from a document's clip, nothing written yet: the document up to that clip" frames: {|b| [
+      {label: "forked from a stack's document, nothing written yet: the stack up to that document" frames: {|b| [
         {topic: "n3.clip" meta: {type: "Markdown" text: "## Tabs\n\nOne per column, newest first." at: (ago 60)}}
-        {topic: "n3.clip" meta: {type: "Markdown" text: "## Focus\n\nF narrows the board to a document and its threads." at: (ago 60)}}
+        {topic: "n3.clip" meta: {type: "Markdown" text: "## Focus\n\nF narrows the board to a stack and its threads." at: (ago 60)}}
         {topic: "n3.clip" meta: {type: "Markdown" text: "## Keys\n\nH and L move between columns." at: (ago 60)}}
         {topic: "n3.stack" meta: {name: "Board window" clips: [($b + 1) ($b + 2) ($b + 3)] at: (ago 60)}}
         {topic: "n3.fork" meta: {from: ($b + 2) focus: $"/($b + 4)/($b + 2)" at: (ago 5)}}
       ] }}
     ]
     "fold" => [
-      {label: "a thread folded at its third turn: what it folded, with a button that shows those cards; the fold, a document's clip in a document's colours, edited in place; then the latest turn, your words and my answer" frames: {|b| folded $b }}
+      {label: "a thread folded at its third turn: what it folded, with a button that shows those cards; the fold, a stack's document in a stack's colours, edited in place; then the latest turn, your words and my answer" frames: {|b| folded $b }}
       {label: "its cards shown: the button swaps the fold for the cards it folded, each as it was sent, and back" frames: {|b| folded $b } after: "<script>(() => { const s = document.currentScript.closest('.story'); customElements.whenDefined('n3-fold').then(() => s.querySelector('n3-fold button').click()); })();</script>"}
       {label: "your edit of the fold: a follow-up in its thread, with what changed, never a thread of its own; the fold steps back through its versions" frames: {|b| folded $b | append [
         {topic: "n3.clip.update" meta: {id: ($b + 7) text: "## Hall fixture bulbs\n\nThe hall fixture takes an E12 bulb, up to 40 W. Warm light, for the hall." at: (ago 2)}}
-        (req $"Edited the fold, clip #($b + 7)." 2 --re ($b + 1) --diff "@@ -1,3 +1,3 @@\n ## Hall fixture bulbs\n \n-The hall fixture takes an E12 bulb, up to 40 W. Warm or cool was left open.\n+The hall fixture takes an E12 bulb, up to 40 W. Warm light, for the hall.")
+        (req $"Edited the fold, document #($b + 7)." 2 --re ($b + 1) --diff "@@ -1,3 +1,3 @@\n ## Hall fixture bulbs\n \n-The hall fixture takes an E12 bulb, up to 40 W. Warm or cool was left open.\n+The hall fixture takes an E12 bulb, up to 40 W. Warm light, for the hall.")
       ] }}
       {label: "on the iPhone: the same, at a phone's width" phone: {|b| $b + 1 } frames: {|b| folded $b }}
-      {label: "on the Penstar: the fold is the thread's first page, as a document's overview is; the cards start on the next" penstar: {|b| $"/($b + 1)" } frames: {|b| folded $b }}
+      {label: "on the Penstar: the fold is the thread's first page, as a stack's overview is; the cards start on the next" penstar: {|b| $"/($b + 1)" } frames: {|b| folded $b }}
     ]
     "penstar-actions" => [
       {label: "a thread on the Penstar: Actions in its top bar, beside Fast ink when Pai Sho offers it" penstar: {|b| $"/($b + 1)" } frames: {|b| [
@@ -762,7 +762,7 @@ export def stories [slug: string]: nothing -> list {
         (resp ($b + 1) "**The hall fixture takes an E12 bulb, up to 40 W.** A 4 W LED candle bulb gives the same light." 35)
         {topic: "n3.title" meta: {task: ($b + 1) name: "Hall fixture bulbs"}}
       ] }}
-      {label: "a document's Actions page: its rows, then the rows of the clip at the top of the page shown, with Drop clip, which takes it out of the document" penstar: {|b| $"/($b + 3)/actions?p=1&c=($b + 1)" } frames: {|b| [
+      {label: "a stack's Actions page: its rows, then the rows of the document at the top of the page shown, with Drop document, which takes it out of the stack" penstar: {|b| $"/($b + 3)/actions?p=1&c=($b + 1)" } frames: {|b| [
         {topic: "n3.clip" meta: {type: "Markdown" text: "## Bulbs\n\nThe hall fixture takes E12 bulbs, up to 40 W." at: (ago 20)}}
         {topic: "n3.clip" meta: {type: "Markdown" text: "## Batteries\n\nThe smoke alarms take 9V." at: (ago 19)}}
         {topic: "n3.stack" meta: {name: "House notes" clips: [($b + 1) ($b + 2)] at: (ago 19)}}
@@ -793,7 +793,7 @@ export def stories [slug: string]: nothing -> list {
       ] }}
     ]
     "penstar-covers" => [
-      {label: "the list's first page, the newest change first: two threads started in ink, the newer with the cover Send filed and the older cropped as the list draws, typed ones each showing its name, and two documents among them, each its name on a pile of sheets" penstar: {|b| "/" } frames: {|b| [
+      {label: "the list's first page, the newest change first: two threads started in ink, the newer with the cover Send filed and the older cropped as the list draws, typed ones each showing its name, and two stacks among them, each its name on a pile of sheets" penstar: {|b| "/" } frames: {|b| [
         (req "Wrote a new request on the Penstar." 3 --images ["/static/design-ink/new-page-2.png"] | upsert meta.cover "/static/design-ink/new-page-2-cover.png")
         {topic: "n3.title" meta: {task: ($b + 1) name: "Friday dinner booking"}}
         (resp ($b + 1) "Looking for a table for four on Friday." 2 --status in-flight --steps (step-list ["Find places nearby" "Check Friday"] 1))
@@ -841,10 +841,10 @@ export def stories [slug: string]: nothing -> list {
       ] }}
     ]
     "penstar-pagebar" => [
-      {label: "a document on its first page: a segment for each page, the first filled" penstar: {|b| $"/($b + 13)" } page: 1 frames: {|b| garden $b 12 }}
-      {label: "the same document on its fifth page, as a tap on the fifth segment leaves it" penstar: {|b| $"/($b + 13)" } page: 5 frames: {|b| garden $b 12 }}
-      {label: "on its last page, where a thread or a document opens" penstar: {|b| $"/($b + 13)" } page: 99 frames: {|b| garden $b 12 }}
-      {label: "a document too long for a segment a page: one outline, the page shown marked at its place" penstar: {|b| $"/($b + 121)" } page: 40 frames: {|b| garden $b 120 }}
+      {label: "a stack on its first page: a segment for each page, the first filled" penstar: {|b| $"/($b + 13)" } page: 1 frames: {|b| garden $b 12 }}
+      {label: "the same stack on its fifth page, as a tap on the fifth segment leaves it" penstar: {|b| $"/($b + 13)" } page: 5 frames: {|b| garden $b 12 }}
+      {label: "on its last page, where a thread or a stack opens" penstar: {|b| $"/($b + 13)" } page: 99 frames: {|b| garden $b 12 }}
+      {label: "a stack too long for a segment a page: one outline, the page shown marked at its place" penstar: {|b| $"/($b + 121)" } page: 40 frames: {|b| garden $b 120 }}
       {label: "a thread of one page: the bar keeps its room and draws nothing" penstar: {|b| $"/($b + 1)" } frames: {|b| [
         (req "Which light bulbs fit the hall fixture?" 40)
         (resp ($b + 1) "**The hall fixture takes an E12 bulb, up to 40 W.** A 4 W LED candle bulb gives the same light." 35)
@@ -856,8 +856,8 @@ export def stories [slug: string]: nothing -> list {
       {label: "the page after: the next part starts at the top, its heading where the rule would be" penstar: {|b| $"/($b + 5)" } page: 3 frames: {|b| plan $b }}
     ]
     "penstar-overview" => [
-      {label: "a document opened on its first page: its overview under its name of two lines, a card for each of its six clips, the last a table's" penstar: {|b| $"/($b + 7)" } frames: {|b| moving $b }}
-      {label: "the fourth card tapped: the page its clip starts on" penstar: {|b| $"/($b + 7)" } tap: ".overview li:nth-child(4) a" frames: {|b| moving $b }}
+      {label: "a stack opened on its first page: its overview under its name of two lines, a card for each of its six documents, the last a table's" penstar: {|b| $"/($b + 7)" } frames: {|b| moving $b }}
+      {label: "the fourth card tapped: the page its document starts on" penstar: {|b| $"/($b + 7)" } tap: ".overview li:nth-child(4) a" frames: {|b| moving $b }}
     ]
     "penstar-choices" => [
       {label: "an ask on the Penstar: each choice a row big enough for the pen" penstar: {|b| $"/($b + 1)" } frames: {|b| [
@@ -893,7 +893,7 @@ export def stories [slug: string]: nothing -> list {
       {label: "Find opened: a box for words, and Back to the list" penstar: {|b| "/find" } frames: {|b| [
         (req "Which light bulbs fit the hall fixture?" 40)
       ] }}
-      {label: "words sent: each thread and document holding them all, best first, its name, the words around them and what it is" penstar: {|b| "/find?q=bulb" } frames: {|b| [
+      {label: "words sent: each thread and stack holding them all, best first, its name, the words around them and what it is" penstar: {|b| "/find?q=bulb" } frames: {|b| [
         (req "Which light bulbs fit the hall fixture?" 40)
         {topic: "n3.title" meta: {task: ($b + 1) name: "Hall fixture bulbs"}}
         (resp ($b + 1) "**The hall fixture takes an E12 bulb, up to 40 W.** A 4 W LED candle bulb gives the same light." 35)
@@ -922,7 +922,7 @@ export def stories [slug: string]: nothing -> list {
       {label: "Follow up, as a thread's Actions open it: the same box, named for what it sends" compose: follow frames: {|b| []}}
     ]
     "phone-home" => [
-      {label: "the home: a pinned thread, then the other threads and a document in one list, the newest change first, whether a thread asks you, is being worked on or is done, each its name, its newest words, where it stands and when; a document's row is in stellar's secondary blue, its document label a step darker, so it stands apart from the threads; a thread started on the Penstar shows its cover, and a page sent before Send filed covers is cropped to its ink as it draws" home: {} frames: {|b| [
+      {label: "the home: a pinned thread, then the other threads and a stack in one list, the newest change first, whether a thread asks you, is being worked on or is done, each its name, its newest words, where it stands and when; a stack's row is in stellar's secondary blue, its stack label a step darker, so it stands apart from the threads; a thread started on the Penstar shows its cover, and a page sent before Send filed covers is cropped to its ink as it draws" home: {} frames: {|b| [
         (req "Make the iPhone open to a home page I can search from." 300)
         (resp ($b + 1) "Building the home: a box for a new request, a search, and the newest requests." 290 --status in-flight --steps (step-list ["Draw it on /design" "Put it on the iPhone"] 1))
         {topic: "n3.title" meta: {task: ($b + 1) name: "iPhone home"}}
@@ -948,11 +948,11 @@ export def stories [slug: string]: nothing -> list {
         (req "Why is the garage door sensor offline?" 2)
         {topic: "n3.title" meta: {task: ($b + 16) name: "Garage door sensor"}}
       ] }}
-      {label: "searched for \"tab\": each thread and document with the word, with the words around it" home: {q: "tab"} frames: {|b| [
+      {label: "searched for \"tab\": each thread and stack with the word, with the words around it" home: {q: "tab"} frames: {|b| [
         (req "Why does the tab strip jump when I press l?" 30)
         (resp ($b + 1) "**The strip scrolls the new tab into view before it has its width.** It now waits a frame, so the tab lands where it stays." 25)
         {topic: "n3.title" meta: {task: ($b + 1) name: "Tab strip jump"}}
-        (req "Make the document tabs scroll when there are more than fit." 90)
+        (req "Make the stack tabs scroll when there are more than fit." 90)
         {topic: "n3.title" meta: {task: ($b + 3) name: "Scrolling tabs"}}
         {topic: "n3.clip" meta: {type: "Markdown" text: "## Keys\n\nl opens a new tab; h goes back to the last one." at: (ago 60)}}
         {topic: "n3.stack" meta: {name: "Board keys" clips: [($b + 4)] at: (ago 60)}}
@@ -969,17 +969,17 @@ export def stories [slug: string]: nothing -> list {
         (resp ($b + 1) "**The strip scrolls the new tab into view before it has its width.** It now waits a frame, so the tab lands where it stays." 25)
         {topic: "n3.title" meta: {task: ($b + 1) name: "Tab strip jump"}}
       ] }}
-      {label: "a document at a phone's width, as a link to a clip in it opens it: its name, its clips drawn as cards, each with actions of its own, and Actions under them" phone: {|b| $"s($b + 3)" } frames: {|b| [
+      {label: "a stack at a phone's width, as a link to a document in it opens it: its name, its documents drawn as cards, each with actions of its own, and Actions under them" phone: {|b| $"s($b + 3)" } frames: {|b| [
         {topic: "n3.clip" meta: {type: "Markdown" text: "## Dates and numbers\n\nDanish writes 1.234,5 where English writes 1,234.5, and dates differ the same way." at: (ago 20)}}
         {topic: "n3.clip" meta: {type: "Markdown" text: "## Keys\n\nA message's key is either its text in the base language or a name. gettext keys by the text; Fluent by a name." at: (ago 20)}}
         {topic: "n3.stack" meta: {name: "http-nu internationalisation" clips: [($b + 1) ($b + 2)] at: (ago 20)}}
       ] }}
     ]
     "actions" => [
-      {label: "a thread's actions, on the iPhone from Actions at its foot: Follow up, Move to, Add to, Take out of the document it is in, Rename, Tag, Stash, Sleep, Clear, and Recent to undo a change" phone: {|b| $b + 1} sheet: true frames: {|b| acts-board $b }}
-      {label: "a document's: the same, but for Take out of, as a document is in no other" phone: {|b| $"s($b + 7)" } sheet: true frames: {|b| acts-board $b }}
-      {label: "a card's own, from actions on the card: Annotate, Fork, Move it or Add it to any thread or document, Bookmark, and Drop clip, which takes it out of its thread. A thread's first card moves with its thread, by the thread's own Move to" phone: {|b| $b + 1} item: {|b| $b + 2} sheet: true frames: {|b| acts-board $b }}
-      {label: "a clip's own: the same, with Edit for Annotate, and Drop clip taking it out of its document" phone: {|b| $"s($b + 7)" } item: {|b| $b + 5} sheet: true frames: {|b| acts-board $b }}
+      {label: "a thread's actions, on the iPhone from Actions at its foot: Follow up, Move to, Add to, Take out of the stack it is in, Rename, Tag, Stash, Sleep, Clear, and Recent to undo a change" phone: {|b| $b + 1} sheet: true frames: {|b| acts-board $b }}
+      {label: "a stack's: the same, but for Take out of, as a stack is in no other" phone: {|b| $"s($b + 7)" } sheet: true frames: {|b| acts-board $b }}
+      {label: "a card's own, from actions on the card: Annotate, Fork, Move it or Add it to any thread or stack, Bookmark, and Drop document, which takes it out of its thread. A thread's first card moves with its thread, by the thread's own Move to" phone: {|b| $b + 1} item: {|b| $b + 2} sheet: true frames: {|b| acts-board $b }}
+      {label: "a document's own: the same, with Edit for Annotate, and Drop document taking it out of its stack" phone: {|b| $"s($b + 7)" } item: {|b| $b + 5} sheet: true frames: {|b| acts-board $b }}
       {label: "Move to on a thread: the threads to move it to, newest first" phone: {|b| $b + 1} sheet: true pick: move frames: {|b| acts-board $b }}
       {label: "Tag on a thread: its own tags to take off, then the board's others, and a box that narrows them, or makes a new one" phone: {|b| $b + 1} sheet: true pick: tag frames: {|b| acts-board $b }}
       {label: "Rename on a thread: a box holding its name, and Save" phone: {|b| $b + 1} sheet: true pick: rename frames: {|b| acts-board $b }}
@@ -1038,7 +1038,7 @@ export def stories [slug: string]: nothing -> list {
       ])}
     ]
     "stack-diff" => [
-      {label: "a document against its rewrite, at /diff/<a>/<b>/: a clip with words changed, a list item taken out, a clip only the rewrite has, and one it dropped" diff: {
+      {label: "a stack against its rewrite, at /diff/<a>/<b>/: a document with words changed, a list item taken out, a document only the rewrite has, and one it dropped" diff: {
         a: {id: 990100 name: "Keys" clips: [
           {id: 990101 text: "## Keys\n\nn3 keys each message by its name, so a renamed message loses its translations."}
           {id: 990102 text: "## Steps\n\n- Read the names\n- Match each to its key\n- Write the table"}
@@ -1052,7 +1052,7 @@ export def stories [slug: string]: nothing -> list {
       }}
     ]
     "tabs" => [
-      {label: "documents shown, newest first, each counting its open threads; an xs PR's tab is cut to its number; then a thread in no document, by its name" part: "tabs" frames: {|b| [
+      {label: "stacks shown, newest first, each counting its open threads; an xs PR's tab is cut to its number; then a thread in no stack, by its name" part: "tabs" frames: {|b| [
         {topic: "n3.clip" meta: {type: "Markdown" text: "## Keys" at: (ago 30)}}
         {topic: "n3.stack" meta: {name: "http-nu internationalisation" clips: [($b + 1)] at: (ago 30)}}
         (req "Which projects key messages by name?" 20 --page $"/stacks/($b + 2)/")
@@ -1061,7 +1061,7 @@ export def stories [slug: string]: nothing -> list {
         (req "can you see this crazy flickering?" 8)
         {topic: "n3.title" meta: {task: ($b + 6) name: "Column flicker, fixed"}}
       ] }}
-      {label: "a draft: what you typed in the Actions menu on a column and didn't send waits for that column, and its tab shows a pencil; here the xs #214 document holds one" part: "tabs" drafts: {|b| [$"s($b + 5)"]} frames: {|b| [
+      {label: "a draft: what you typed in the Actions menu on a column and didn't send waits for that column, and its tab shows a pencil; here the xs #214 stack holds one" part: "tabs" drafts: {|b| [$"s($b + 5)"]} frames: {|b| [
         {topic: "n3.clip" meta: {type: "Markdown" text: "## Keys" at: (ago 30)}}
         {topic: "n3.stack" meta: {name: "http-nu internationalisation" clips: [($b + 1)] at: (ago 30)}}
         (req "Which projects key messages by name?" 20 --page $"/stacks/($b + 2)/")
@@ -1070,7 +1070,7 @@ export def stories [slug: string]: nothing -> list {
         (req "can you see this crazy flickering?" 8)
         {topic: "n3.title" meta: {task: ($b + 6) name: "Column flicker, fixed"}}
       ] }}
-      {label: "a document in focus (Shift-click its tab, or F): its tab pressed in the brand's colour, and the only tab, as focus shows one document and its threads" part: "tabs" focus: {|b| $"s($b + 2)"} frames: {|b| [
+      {label: "a stack in focus (Shift-click its tab, or F): its tab pressed in the brand's colour, and the only tab, as focus shows one stack and its threads" part: "tabs" focus: {|b| $"s($b + 2)"} frames: {|b| [
         {topic: "n3.clip" meta: {type: "Markdown" text: "## Keys" at: (ago 30)}}
         {topic: "n3.stack" meta: {name: "http-nu internationalisation" clips: [($b + 1)] at: (ago 30)}}
         (req "Which projects key messages by name?" 20 --page $"/stacks/($b + 2)/")
@@ -1078,7 +1078,7 @@ export def stories [slug: string]: nothing -> list {
       ] }}
     ]
     "first-run" => [
-      {label: "a new board: its one document, Getting started" frames: {|b| [
+      {label: "a new board: its one stack, Getting started" frames: {|b| [
         {topic: "n3.clip" meta: {type: "Markdown" text: (open --raw $START) at: (ago 1)}}
         {topic: "n3.stack" meta: {name: "Getting started" clips: [($b + 1)] at: (ago 1)}}
       ] }}
@@ -1095,13 +1095,13 @@ export def stories [slug: string]: nothing -> list {
 # What each built-in render draws, said on its story; another type's
 # render is named only.
 const RENDERS = {
-  markdown: {default: "the text drawn as Markdown, any HTML in it shown as text, as examples in a clip must" source: "the text as written"}
+  markdown: {default: "the text drawn as Markdown, any HTML in it shown as text, as examples in a document must" source: "the text as written"}
   html: {default: "the text drawn as Markdown with its HTML drawn too, as a pull request's status draws its badges" source: "the text as written, HTML and all"}
 }
 const TYPE_SAMPLE = "## A heading\n\n**A bold lead-in**, a [link](https://github.com/cablehead/n3), and <span class=\"badge st-ok\">a badge</span> written in HTML."
 
-# One story for each render of each type, the clip naming its render in an
-# n3.render frame, as POST /render appends one, then a clip naming a render
+# One story for each render of each type, the document naming its render in an
+# n3.render frame, as POST /render appends one, then a document naming a render
 # its type lacks.
 def type-stories []: nothing -> list {
   let clip = {|b, type, render| [
@@ -1113,18 +1113,18 @@ def type-stories []: nothing -> list {
       let says = $RENDERS | get -o $t.type | get -o $r
       {label: $"($t.type), ($r)(if $says == null { '' } else { ': ' + $says })" frames: {|b| do $clip $b $t.type $r }}
     }
-  } | flatten | append {label: "a clip naming a render its type lacks, here html's chart: its type's default" frames: {|b| do $clip $b html chart }}
+  } | flatten | append {label: "a document naming a render its type lacks, here html's chart: its type's default" frames: {|b| do $clip $b html chart }}
 }
 
 export const FILTERS = [
   {label: "the usual board: not cleared, not stashed" q: "-cleared,-stashed"}
-  {label: "a tag picked: n3's threads and documents, stashed ones too" q: "n3,-cleared"}
-  {label: "a focus (F): one document and its open threads, the chip named for it" q: "s212,-cleared,-stashed"}
+  {label: "a tag picked: n3's threads and stacks, stashed ones too" q: "n3,-cleared"}
+  {label: "a focus (F): one stack and its open threads, the chip named for it" q: "s212,-cleared,-stashed"}
   {label: "everything put away for one project" q: "xs,stashed"}
-  {label: "no filter: every thread and document" q: ""}
+  {label: "no filter: every thread and stack" q: ""}
 ]
 
-# A clip carries its text, as no store holds it.
+# A document carries its text, as no store holds it.
 export def board [b: int, frames: list]: nothing -> record {
   $frames | reduce --fold (fold empty | update n $b) {|f, acc|
     let next = $acc | fold step ($f | insert hash null)

@@ -155,7 +155,7 @@ html.fold {
   .sf-hint { display: none; }
 }
 
-/* The documents as tabs across the top bar (n3 #426). */
+/* The stacks as tabs across the top bar (n3 #426). */
 /* The top bar and its row may be narrower than their tabs, so the tabs
    scroll. Left at min-width auto, they grew to every tab's width and pushed
    the page wider than the window (n3 #631). */
@@ -181,7 +181,7 @@ html.fold {
 #niri-menu .choices > .choice > .lbl > small { font-size: var(--font-size--2); color: var(--neutral-1-dim); font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* Tags (n3 #541): the filter's chips in the top bar, and a thread's or
-   document's own tags. */
+   stack's own tags. */
 .filter-chips { display: flex; gap: 4px; flex: none; align-items: center; margin-left: var(--size-1); }
 .filter-chips .chip { font: inherit; font-size: var(--font-size--1); padding: 1px 9px; border-radius: 999px; border: var(--border-width-1) solid var(--neutral-4); background: var(--neutral-3); color: var(--neutral-1-on); text-decoration: none; cursor: pointer; white-space: nowrap; }
 .filter-chips .chip > span { margin-left: 5px; opacity: 0.6; }
@@ -213,21 +213,21 @@ html.fold {
    comes and goes (n3 #5710). The engine's terminal, picked, is the column
    you're on too (niri.html, n3 #6918). */
 :is(.niri-col, .engine-col).here { --foot: calc(var(--size-2) + var(--size--1)); margin-bottom: 0; border-radius: 0; background: var(--primary-4); box-shadow: var(--shadow-3); clip-path: inset(0 -2rem); }
-/* Picked whole, the column takes a colour of its own, so a whole document
+/* Picked whole, the column takes a colour of its own, so a whole stack
    picked doesn't read as one card picked with the rest at full strength (n3
    #2925). */
 .niri-col.here:has(> .stack-head.picked) { background: var(--secondary-4); }
-/* With a column's head picked, the whole document or thread is, and every
-   clip or card shows as picked (n3 #2698, #2865). */
+/* With a column's head picked, the whole stack or thread is, and every
+   document or card shows as picked (n3 #2698, #2865). */
 .niri-col.here:not(:has(> .stack-head.picked)) .card:not(.picked) { opacity: 0.6; }
-/* A column is two rows: a document's title, or a thread's documents and tags,
-   then its clips or cards scrolling under it, so the first row stays in view
+/* A column is two rows: a stack's title, or a thread's stacks and tags,
+   then its documents or cards scrolling under it, so the first row stays in view
    without being pinned (n3 #778, #964). */
 .niri-col:is(.stack-col, .thread) { display: flex; flex-direction: column; overflow: hidden; }
 .niri-col:is(.stack-col, .thread) > :is(.stack-clips, .thread-cards) { flex: 1; min-height: 0; overflow-y: auto; }
 /* A thread's last card keeps the gap its cards have between them above
    what sits at the column's foot, the Actions menu as it slides and while
-   it is open (n3 #4774). A document's cards keep theirs in their own
+   it is open (n3 #4774). A stack's cards keep theirs in their own
    margins. */
 .niri-col.thread > .thread-cards { padding-bottom: var(--card-gap); }
 .niri-col.here :is(.card, .stack-head).picked, .niri-col.here:has(> .stack-head.picked) :is(.stack-clips > .doc-card, .thread-cards) > .card { box-shadow: var(--shadow-2); }
@@ -276,10 +276,10 @@ html.fold {
 .undo-note .what { flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .undo-note .act { flex: none; font-size: inherit; padding-right: var(--size-1); border-right: 1px solid var(--neutral-4); }
 
-/* The board's editor for a clip or an annotation, with Vim's keys (n3 #7860,
+/* The board's editor for a document or an annotation, with Vim's keys (n3 #7860,
    www/vim.js): as the textarea it stands in for (common.css), it has no box
    of its own and grows with its text, up to most of the window, so a long
-   clip's last line, where : and / are typed, stays in sight. The editor's own stylesheet comes
+   document's last line, where : and / are typed, stays in sight. The editor's own stylesheet comes
    later, so each rule here names the element as well. */
 n3-vim { display: block; min-width: 0; font-family: var(--font-mono); font-size: var(--font-size-0); color: var(--neutral-1-on); }
 n3-vim .cm-editor { max-height: 60dvh; }

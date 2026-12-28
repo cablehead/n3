@@ -5,28 +5,28 @@ use columns.nu
 use fold.nu
 use view.nu
 
-# A thread or document changed this many days ago ranks as it matches.
+# A thread or stack changed this many days ago ranks as it matches.
 # Newer ones rank higher, and older ones lower.
 const RECENT = 7
 
 # Puts the board's words in a SQLite full-text table kept in memory,
 # n3_search unless a table is named. Each card is a row, and so is each
-# document's name, each clip, and each earlier version of a clip among its
-# last 20: a clip a script rewrites every minute has thousands (n3 #5600). A row has
+# stack's name, each document, and each earlier version of a document among its
+# last 20: a document a script rewrites every minute has thousands (n3 #5600). A row has
 # four fields:
-#   doc     the thread ("4183") or document ("s3313") it belongs to
-#   target  the same, or for an earlier version "s3313@4260.2" (clip 4260,
-#           version 2), and "s3313!4260.2" when the document dropped the clip
-#   title   "#4183 " and the request's first line, or "Document " and its name
+#   col     the thread ("4183") or stack ("s3313") it belongs to
+#   target  the same, or for an earlier version "s3313@4260.2" (document 4260,
+#           version 2), and "s3313!4260.2" when the stack dropped the document
+#   title   "#4183 " and the request's first line, or "Stack " and its name
 #   body    the words searched
-# Given ids, it redoes only those threads and documents. Given none, it
+# Given ids, it redoes only those threads and stacks. Given none, it
 # builds the whole table again.
 export def index [b: record, ids?: list<string>, --table: string = "n3_search"]: nothing -> nothing {
   if $ids == null {
     try { stor open | query db $"DROP TABLE ($table)" | ignore } catch { null }
-    stor open | query db $"CREATE VIRTUAL TABLE ($table) USING fts5\(doc UNINDEXED, target UNINDEXED, title UNINDEXED, body\)" | ignore
+    stor open | query db $"CREATE VIRTUAL TABLE ($table) USING fts5\(col UNINDEXED, target UNINDEXED, title UNINDEXED, body\)" | ignore
   } else {
-    for id in $ids { stor open | query db $"DELETE FROM ($table) WHERE doc = ?" -p [$id] | ignore }
+    for id in $ids { stor open | query db $"DELETE FROM ($table) WHERE col = ?" -p [$id] | ignore }
   }
   let want = {|id| $ids == null or $id in $ids }
   # A thread is found by what its list holds (n3 #7081).
@@ -42,11 +42,11 @@ export def index [b: record, ids?: list<string>, --table: string = "n3_search"]:
       if $c != null { put $table $t.id $t.id $title (words $c) }
     }
   }
-  # each document's name, its clips, their earlier versions, and every
-  # version of a clip it dropped (n3 #1173)
+  # each stack's name, its documents, their earlier versions, and every
+  # version of a document it dropped (n3 #1173)
   for st in ($b.stacks | values | where {|st| (do $want $"s($st.id)") and ($b.folds? | default {} | get -o ($st.id | into string)) == null }) {
     let d = $"s($st.id)"
-    let title = $"Document ($st.name)"
+    let title = $"Stack ($st.name)"
     put $table $d $d $title $st.name
     for i in $st.clips {
       let c = $b.clips | get -o ($i | into string)
@@ -63,22 +63,22 @@ export def index [b: record, ids?: list<string>, --table: string = "n3_search"]:
     }
   }
 }
-# A clip's or a version's words: its own, on /design's made-up boards, where
+# A document's or a version's words: its own, on /design's made-up boards, where
 # no store holds them, or else from the store.
 def words [c: record]: nothing -> string { if $c.text? != null { $c.text } else { .cas $c.hash | default "" | into string } }
-def put [table: string, doc: string, target: string, title: string, body: string] {
-  stor open | query db $"INSERT INTO ($table) VALUES \(?, ?, ?, ?\)" -p [$doc $target $title $body] | ignore
+def put [table: string, col: string, target: string, title: string, body: string] {
+  stor open | query db $"INSERT INTO ($table) VALUES \(?, ?, ?, ?\)" -p [$col $target $title $body] | ignore
 }
 
-# Finds the threads and documents with a card or clip holding every word.
+# Finds the threads and stacks with a card or document holding every word.
 # A word needs two letters or more, and matches the start of a word, so
 # "drag" finds "dragon". Given f, a filter as serve.nu's filter-of reads it,
 # it finds only what that filter shows, or with --hidden, only what it hides.
 # It answers at most 20, each with its best passage, best first. SQLite's
 # match score (bm25) is weighed by how recently each changed (n3 #4188):
 # 1.5 for now, 1 for a week ago, 0.5 for long ago.
-# A document found only in an earlier version of a clip, or in a clip it
-# dropped, says which clip and which version.
+# A stack found only in an earlier version of a document, or in a document it
+# dropped, says which document and which version.
 # Given a table and cols (each column's ms and tags by id), it searches
 # those instead of the live board's.
 export def find [q: string, --f: any, --hidden, --table: string = "n3_search", --cols: any]: nothing -> list<record> {
@@ -87,32 +87,32 @@ export def find [q: string, --f: any, --hidden, --table: string = "n3_search", -
   let fts = $words | each {|w| $'"($w)"*' } | str join " "
   let rows = if $cols != null { $cols } else { try { stor open | query db "SELECT id, ms, tags FROM n3_cols" } catch { [] } | reduce --fold {} {|r, acc| $acc | insert $r.id {ms: $r.ms tags: ($r.tags | from json)} } }
   let now = (date now | into int) // 1_000_000
-  let hits = try { stor open | query db $"SELECT doc, target, title, snippet\(($table), 3, '', '', '...', 12\) AS snip, bm25\(($table)\) AS rank FROM ($table) WHERE ($table) MATCH ? ORDER BY rank LIMIT 1000" -p [$fts] } catch { [] }
+  let hits = try { stor open | query db $"SELECT col, target, title, snippet\(($table), 3, '', '', '...', 12\) AS snip, bm25\(($table)\) AS rank FROM ($table) WHERE ($table) MATCH ? ORDER BY rank LIMIT 1000" -p [$fts] } catch { [] }
   $hits
-  | where {|r| $f == null or (($rows | get -o $r.doc) != null and (columns fits ($rows | get $r.doc).tags $f) != $hidden) }
-  | update rank {|r| let ms = $rows | get -o $r.doc | get -o ms | default 0; $r.rank * (0.5 + 2 ** (-1 * ($now - $ms) / 86_400_000 / $RECENT)) }
+  | where {|r| $f == null or (($rows | get -o $r.col) != null and (columns fits ($rows | get $r.col).tags $f) != $hidden) }
+  | update rank {|r| let ms = $rows | get -o $r.col | get -o ms | default 0; $r.rank * (0.5 + 2 ** (-1 * ($now - $ms) / 86_400_000 / $RECENT)) }
   | sort-by rank
-  # A document can give two results (n3 #1177). The first is its text: as
+  # A stack can give two results (n3 #1177). The first is its text: as
   # it is now if the words are there, or else the newest earlier version
-  # that has them. The second is the best clip it dropped that matches.
+  # that has them. The second is the best document it dropped that matches.
   | insert kind {|r| if ($r.target | str contains "!") { "!" } else { "" } }
-  | insert key {|r| $"($r.doc)($r.kind)" }
+  | insert key {|r| $"($r.col)($r.kind)" }
   | group-by --to-table key | first 20
   | each {|g|
     let top = $g.items.0
-    let tags = $rows | get -o $top.doc | get -o tags | default []
+    let tags = $rows | get -o $top.col | get -o tags | default []
     # When it last changed, which the menu shows beside it (n3 #838).
-    let ms = $rows | get -o $top.doc | get -o ms | default 0
+    let ms = $rows | get -o $top.col | get -o ms | default 0
     let ago = if $ms > 0 { view ago-text $ms } else { "" }
-    let now = $g.items | where target == $top.doc | get 0?
-    if not ($top.doc | str starts-with "s") {
-      return {target: $top.doc title: $top.title snippet: ($top.snip | str replace -a "\n" " ") gone: ("cleared" in $tags) ago: $ago}
+    let now = $g.items | where target == $top.col | get 0?
+    if not ($top.col | str starts-with "s") {
+      return {target: $top.col title: $top.title snippet: ($top.snip | str replace -a "\n" " ") gone: ("cleared" in $tags) ago: $ago}
     }
-    let base = {target: $top.doc snippet: (($now | default $top).snip | str replace -a "\n" " ") gone: ("stashed" in $tags) ago: $ago}
+    let base = {target: $top.col snippet: (($now | default $top).snip | str replace -a "\n" " ") gone: ("stashed" in $tags) ago: $ago}
     if $now != null { return ($base | insert title $top.title) }
     let old = $g.items | each {|r| $r.target | parse -r '^s\d+(?<m>[@!])(?<c>\d+)\.(?<v>\d+)$' | get 0 | merge {snip: $r.snip} }
     let pick = if $top.kind == "!" { let c = $old.0.c; $old | where c == $c | sort-by {|x| $x.v | into int } | last } else { $old | sort-by {|x| $x.v | into int } | last }
-    let was = if $pick.m == "!" { ", in a dropped clip" } else { ", words since removed" }
+    let was = if $pick.m == "!" { ", in a dropped document" } else { ", words since removed" }
     $base | merge {title: $"($top.title)($was)" snippet: ($pick.snip | str replace -a "\n" " ") clip: ($pick.c | into int) version: ($pick.v | into int) dropped: ($pick.m == "!")}
   }
 }

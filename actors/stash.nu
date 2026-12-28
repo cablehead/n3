@@ -2,7 +2,7 @@
 # is met, with a "stashed off" frame that says why. until is a time in ms,
 # checked on each pulse. after is a thread, and the stash ends when that
 # thread next gets its finished card. Anything new in the stashed thread or
-# document ends its stash in the fold (fold.nu's wake, n3 #5852), so that
+# stack ends its stash in the fold (fold.nu's wake, n3 #5852), so that
 # needs no frame here. The actor reads the store from the start to learn the
 # stashes. What ended while it replayed is written once it is live
 # (xs.threshold), so a stash that ended while n3 was down still comes off.

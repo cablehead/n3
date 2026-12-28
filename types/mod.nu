@@ -1,5 +1,5 @@
-# A clip's types. A type is a folder of renders, and a render is a file
-# holding one closure: the clip in, its HTML out. Every type has a default
+# A document's types. A type is a folder of renders, and a render is a file
+# holding one closure: the document in, its HTML out. Every type has a default
 # render. Each render file is named in main below, since source reads its
 # file as this one is read. A host's own types are in local/types/mod.nu,
 # whose local-types returns a record shaped as main's, merged over it;
@@ -7,7 +7,7 @@
 #
 #   use types
 #   {text: "**Hi**" type: html} | types draw          # its default render
-#   {text: "**Hi**" type: html} | types draw source   # source, unless the clip names one
+#   {text: "**Hi**" type: html} | types draw source   # source, unless the document names one
 const LOCAL = if (path self ../local/types/mod.nu | path exists) { path self ../local/types/mod.nu } else { path self none.nu }
 use $LOCAL local-types
 
@@ -19,10 +19,10 @@ export def main []: nothing -> record {
   } | merge deep (local-types)
 }
 
-# A clip drawn: {text, type?, render?}. The render is the one the clip
+# A document drawn: {text, type?, render?}. The render is the one the document
 # names, else the one `want` names, else its type's default. A render its
 # type lacks draws the default, and a type with no folder draws as Markdown,
-# as a clip of type "" or "Markdown" does.
+# as a document of type "" or "Markdown" does.
 export def draw [want: string = ""]: record -> string {
   let c = $in
   let all = main

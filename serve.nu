@@ -46,10 +46,10 @@ if $TERM_ON { terminal follow }
 # serves at /ghostty/<name>, as the plugin it runs was built with them.
 let TERM_FILES = if $TERM_ON { terminal files } else { [] }
 
-# A board that never held anything starts with one document, so a newcomer
+# A board that never held anything starts with one stack, so a newcomer
 # has a stack to read, select and ask about (n3 #8097). These are the frames
 # that give out the board's first number, so once any was written, the
-# document never comes back, cleared or not. The clip takes number 1. Neither
+# stack never comes back, cleared or not. The document takes number 1. Neither
 # frame is a request, so the engine is asked nothing. N3_EMPTY=1 leaves a new
 # board empty, as the contract's are.
 if ($env.N3_EMPTY? | is-empty) and ([n3.request n3.fork n3.share n3.clip n3.stack] | all {|t| .cat -T $t --limit 1 | is-empty }) {
@@ -84,7 +84,7 @@ let proofread_action = open --raw ($DIR | path join actions proofread.nu) | str 
 let proofread_registered = .cat -T xs.action.proofread.create | last | if $in == null { "" } else { .cas $in.hash | into string }
 if $proofread_registered != $proofread_action { $proofread_action | .append xs.action.proofread.create | ignore }
 
-# The id the fold gave the card, clip or stack that frame f made. It is
+# The id the fold gave the card, document or stack that frame f made. It is
 # found by its frame, not taken as the newest id, because another write can
 # land between the append and this read (n3 #1362).
 def made [f: record]: nothing -> any {
@@ -100,8 +100,8 @@ def text-diff [a: string, b: string]: nothing -> string {
   $d
 }
 # With <sig>_from beside its text, a follow-up is the person's marked-up copy
-# of that card or clip, an annotation (n3 #1390). It is filed as what
-# changed, and the card or clip stays as it was. Null for any other.
+# of that card or document, an annotation (n3 #1390). It is filed as what
+# changed, and the card or document stays as it was. Null for any other.
 def annotation [s: record, sig: string]: nothing -> any {
   let id = $s | get -o $"($sig)_from" | default "" | into string | parse -r '^(?<n>\d+)$' | get 0?.n
   let c = if $id == null { null } else { board | fold item $id }
@@ -109,7 +109,7 @@ def annotation [s: record, sig: string]: nothing -> any {
   let card = $c.kind? != null
   let was = if $card { $c.text } else { .cas $c.hash | into string }
   let file = if $card { null } else { $was | diff-file }
-  let what = if $card { $"card #($id)" } else if $file == null { $"clip #($id)" } else { $"clip #($id), the diff of ($file.path)" }
+  let what = if $card { $"card #($id)" } else if $file == null { $"document #($id)" } else { $"document #($id), the diff of ($file.path)" }
   {text: $"Annotated ($what)." diff: (text-diff $was ($s | get $sig)) from: ($id | into int)}
 }
 # A hash of the files in www/ that pages load, taken as the server starts.
@@ -133,8 +133,8 @@ def filter-key [q: any]: nothing -> string { filter-of $q | each {|x| if $x.not 
 # (n3 #3831).
 const AROUND = 5
 def near [ids: list, focus: string, wide: list, was: list = []]: nothing -> list {
-  # The address /212 names document 212, whose column is s212. A thread and
-  # a document never share a number, so either form matches. A focus that
+  # The address /212 names stack 212, whose column is s212. A thread and
+  # a stack never share a number, so either form matches. A focus that
   # has left the row, as a Clear takes it, keeps its place in the row as it
   # was, where the column that takes its place now stands, so the redraw
   # doesn't empty the column you land on (n3 #5266).
@@ -156,7 +156,7 @@ def focus-of [path: string]: nothing -> string {
 # another is named (n3 #4243). SQLite picks the columns the filter shows,
 # newest first, so only those rows come back to Nushell. The rest of the
 # board comes back as small answers: the lanes the head counts, the
-# documents' names, and the brand and thread names rows.
+# stacks' names, and the brand and thread names rows.
 def board-rows [f: list, --table: string = "n3_cols"]: nothing -> record {
   let q = {|sql, p| try { stor open | query db $sql -p $p } catch { [] } }
   let parse = {|r| $r | update tags { from json } | update meta { from json } }
@@ -238,7 +238,7 @@ def chip-label [f: list, names: record]: nothing -> string {
 # The columns a filter shows, in the board's order, as Find stack lists them.
 def menu-cols [f: list]: nothing -> list {
   let b = board
-  board-rows $f | get shown | each {|r| if $r.kind == stack { {id: $r.id name: $"Document ($r.meta.name? | default '')"} } else {
+  board-rows $f | get shown | each {|r| if $r.kind == stack { {id: $r.id name: $"Stack ($r.meta.name? | default '')"} } else {
     {id: $r.id name: $"#($r.id) ($b.cards | get -o $r.id | get -o text | default '' | str replace -a -r '\s+' ' ' | str trim | acts cut)"}
   } }
 }
@@ -283,7 +283,7 @@ def diff-page [b: record, ia: int, ib: int]: nothing -> string {
   let z = diff side $b $ib
   if $a == null or $z == null { return null }
   {
-    title: $"n3: ($a.name) and ($z.name)" description: "two documents compared" current: "" rev: $CSS_REV pages: [] nav_rev: "" brand: "n3"
+    title: $"n3: ($a.name) and ($z.name)" description: "two stacks compared" current: "" rev: $CSS_REV pages: [] nav_rev: "" brand: "n3"
     brand_css: ($b.brand.css? | default "") brand_pick: (if $b.brand?.hue? == null { null } else { $b.brand | select hue chroma } | to json -r) own_stream: true datastar: $DATASTAR_ROCKET_JS_PATH icons: (view icons) sid: "" page_script: "" term_css: $TERM_CSS
     glance: "" brand_link: "<a id=\"brand-name\" href=\"/\" class=\"brand\">n3</a>" local_bar: (local-bar) rename_area: "" rename_box: ""
     a: $a b: $z cards: (diff-html $a $z)
@@ -360,7 +360,7 @@ def term-of [req: record]: nothing -> string { if ($req.path | str starts-with "
 # older threads were cleared by tag, so that tag is left out as the same change.
 const UNDOABLE = [n3.clear n3.tag n3.stack.drop n3.clip.update]
 def thread-name [b: record, k: string]: nothing -> string {
-  if ($k | str starts-with "s") { return $"document “($b.stacks | get -o ($k | str substring 1..) | get -o name | default $k)”" }
+  if ($k | str starts-with "s") { return $"stack “($b.stacks | get -o ($k | str substring 1..) | get -o name | default $k)”" }
   let t = $b.titles? | default {} | get -o $k | default ($b.cards | get -o $k | get -o text | default "" | lines | get 0? | default "" | str substring --grapheme-clusters 0..39)
   $"#($k) “($t)”"
 }
@@ -377,10 +377,10 @@ def change-label [b: record, f: record]: nothing -> string {
         _ => (if $on { $"Tagged ($x) ($m.tag)" } else { $"Took the tag ($m.tag) off ($x)" })
       }
     }
-    "n3.stack.drop" => { let x = thread-name $b (if ($b.stacks | get -o ($m.id | into string)) == null { $m.id | into string } else { $"s($m.id)" }); if ($m.undo? | default false) { $"Put clip #($m.clip) back in ($x)" } else { $"Dropped clip #($m.clip) from ($x)" } }
+    "n3.stack.drop" => { let x = thread-name $b (if ($b.stacks | get -o ($m.id | into string)) == null { $m.id | into string } else { $"s($m.id)" }); if ($m.undo? | default false) { $"Put document #($m.clip) back in ($x)" } else { $"Dropped document #($m.clip) from ($x)" } }
     "n3.clip.update" => {
       let x = $b.stacks | values | where {|s| ($m.id | into int) in ($s.clips | each { into int }) } | get 0? | if $in == null { "" } else { $" in (thread-name $b $"s($in.id)")" }
-      if $m.undid? == null { $"Edited clip #($m.id)($x)" } else { $"Took back an edit of clip #($m.id)($x)" }
+      if $m.undid? == null { $"Edited document #($m.id)($x)" } else { $"Took back an edit of document #($m.id)($x)" }
     }
     _ => $f.topic
   }
@@ -396,7 +396,7 @@ def recent [b: record, n: int]: nothing -> list<record> {
   $fs | each {|f| {frame: $f.id what: (change-label $b $f) ago: (if $f.meta.at? == null { "" } else { view ago-text ($f.meta.at | into datetime | into int | $in // 1000000) }) undone: ($f.id in $undone)} }
 }
 # An undo writes the change that reverses one, marked with the frame it undid.
-# An edit is undone by the clip's text before it, which tells the engine
+# An edit is undone by the document's text before it, which tells the engine
 # nothing, as the engine's own rewrites don't.
 def undo [f: record, ua: string]: nothing -> nothing {
   let m = $f.meta
@@ -518,7 +518,7 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
     ["GET" $d] if ($req.path | str starts-with "/design/") => {
       let slug = $req.path | str replace "/design/" "" | str trim -c "/"
       if $slug not-in ($design.CATALOG | get slug) { return ("No such component" | metadata set { merge {'http.response': {status: 404}} }) }
-      # ?bare draws only the stories, for a clip to show in a frame (n3 #1534).
+      # ?bare draws only the stories, for a document to show in a frame (n3 #1534).
       if ($req.query.bare? != null) { design-page (board) $slug --bare } else { design-page (board) $slug }
     }
     # A page POSTs /heartbeat and reads its beat back on this stream
@@ -696,7 +696,7 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
     ["POST" "/request"] => {
       let s = $raw | signals $req
       let text = $s.input? | default "" | str trim
-      # about=1, from Follow up in a document's Cmd+U menu, puts the request in the document its focus is in.
+      # about=1, from Follow up in a stack's Cmd+U menu, puts the request in the stack its focus is in.
       # input_cover, from the Penstar's Send, is its page cropped to the ink (n3 #5824).
       let cover = $s.input_cover? | default "" | into string | parse -r '^(?<u>/uploads/\S+)$' | get 0?.u
       let f = if $text != "" { .append n3.request --meta ({text: $text page: ($req.query.page? | default "") focus: ($req.query.focus? | default "") about: (($req.query.about? | default "") == "1") images: (images $s input) ua: (ua-of $req) wake: true at: (now)} | if $cover != null { insert cover $cover } else { $in }) } else { null }
@@ -705,10 +705,10 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
     }
     ["POST" "/fork/:id"] => {
       let b = board
-      if ($b.cards | get -o $id) == null and ($b.clips | get -o $id) == null { return ("No such card or clip" | metadata set { merge {'http.response': {status: 404}} }) }
-      let docs = if ($b.clips | get -o $id) == null { [] } else { $b.stacks | values | where {|s| ($id | into int) in $s.clips } | get id | each { into string } }
-      let doc = if ($req.query.in? | default "") in $docs { $req.query.in } else { $docs | get 0? }
-      let f = .append n3.fork --meta ({from: ($id | into int) at: (now)} | if $doc != null { insert focus $"/($doc)/($id)" } else { $in })
+      if ($b.cards | get -o $id) == null and ($b.clips | get -o $id) == null { return ("No such card or document" | metadata set { merge {'http.response': {status: 404}} }) }
+      let stacks = if ($b.clips | get -o $id) == null { [] } else { $b.stacks | values | where {|s| ($id | into int) in $s.clips } | get id | each { into string } }
+      let stack = if ($req.query.in? | default "") in $stacks { $req.query.in } else { $stacks | get 0? }
+      let f = .append n3.fork --meta ({from: ($id | into int) at: (now)} | if $stack != null { insert focus $"/($stack)/($id)" } else { $in })
       {id: (made $f)} | to json
     }
     ["POST" "/followup/:id"] => {
@@ -811,7 +811,7 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
     # A thread's fold (n3 #6731). GET says where a fold of it would end now,
     # and whether its fold is behind that: {turns, upto, folded, stack, due}.
     # POST {text} folds every turn before the latest into the thread's own
-    # document, made on its first fold, and rewrites its clip quietly after
+    # stack, made on its first fold, and rewrites its document quietly after
     # that. A thread folds from its third turn, and the Shared stack never.
     ["GET" "/folds/:id"] => {
       let b = board
@@ -838,12 +838,12 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
       let at = now
       let fk = $q.fold?.stack?
       let have = if $fk == null { null } else { $b.stacks | get -o ($fk | into string) }
-      # The fold is written before its clip, so the clip's thread doesn't
-      # join the document as a thread in it would (fold.nu, join-sources).
+      # The fold is written before its document, so the document's thread doesn't
+      # join the stack as a thread in it would (fold.nu, join-sources).
       let stack = if $have != null { $have.id } else { made (.append n3.stack --meta {name: $"#($q.id), folded" clips: [] at: $at}) }
-      # A document of that name made by hand is the one the name finds
+      # A stack of that name made by hand is the one the name finds
       # (fold.nu: one name, one stack), and isn't this thread's.
-      if $stack == null { return ($"A document named \"#($q.id), folded\" is already on the board" | metadata set { merge {'http.response': {status: 409}} }) }
+      if $stack == null { return ($"A stack named \"#($q.id), folded\" is already on the board" | metadata set { merge {'http.response': {status: 409}} }) }
       .append n3.fold --meta {task: $q.id stack: $stack upto: $upto at: $at} | ignore
       let clip = $have.clips?.0?
       if $clip == null {
@@ -874,20 +874,20 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
     ["POST" "/clips"] => {
       let b = $raw | from json
       let text = $b.text? | default ""
-      if ($text | str trim | is-empty) { return ("A clip needs text" | metadata set { merge {'http.response': {status: 400}} }) }
+      if ($text | str trim | is-empty) { return ("A document needs text" | metadata set { merge {'http.response': {status: 400}} }) }
       let f = $text | .append n3.clip --meta {type: ($b.type? | default "Markdown") stack: ($b.stack? | default null) source: ($b.source? | default null) wake: true at: (now)}
       {id: (made $f | into string)} | to json
     }
-    # An edit of a clip starts a thread in each of the clip's stacks,
+    # An edit of a document starts a thread in each of the document's stacks,
     # holding what changed, so it reaches the engine whatever became of the
-    # thread the clip came from (n3 #255). The engine's own rewrites pass
-    # quiet. Upkeep passes still too, which leaves the clip's stacks where
+    # thread the document came from (n3 #255). The engine's own rewrites pass
+    # quiet. Upkeep passes still too, which leaves the document's stacks where
     # they were among the most recent (n3 #4081).
     ["POST" "/clips/:id"] => {
       let b = $raw | from json
       let text = $b | get -o clip_text | default ""
       let clip = (board).clips | get -o $id
-      if ($text | str trim | is-empty) or $clip == null { return ("No such clip, or no text" | metadata set { merge {'http.response': {status: 400}} }) }
+      if ($text | str trim | is-empty) or $clip == null { return ("No such document, or no text" | metadata set { merge {'http.response': {status: 400}} }) }
       let old = .cas $clip.hash
       let src = $b | get -o source
       let type = $b | get -o type
@@ -900,12 +900,12 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
         # An edit of a thread's fold is a follow-up in that thread, so the
         # conversation stays in one place (n3 #6731).
         for s in ($all | where {|s| (fold fold-of $bd $s.id) != null }) {
-          .append n3.request --meta {text: $"Edited the fold, clip #($id)." diff: $d re: (fold fold-of $bd $s.id | into int) images: [] ua: (ua-of $req) wake: true at: (now)} | ignore
+          .append n3.request --meta {text: $"Edited the fold, document #($id)." diff: $d re: (fold fold-of $bd $s.id | into int) images: [] ua: (ua-of $req) wake: true at: (now)} | ignore
         }
         let ss = $all | where {|s| (fold fold-of $bd $s.id) == null }
         if ($ss | is-not-empty) or ($all | is-empty) {
           let where = $ss | each {|s| $"\"($s.name)\"" } | str join ", " | if $in == "" { "" } else { $" in ($in)" }
-          let tid = made (.append n3.request --meta {text: $"Edited clip #($id)($where)." diff: $d page: (if ($ss | is-empty) { "" } else { $"/stacks/($ss.0.id)/" }) images: [] ua: (ua-of $req) wake: true at: (now)})
+          let tid = made (.append n3.request --meta {text: $"Edited document #($id)($where)." diff: $d page: (if ($ss | is-empty) { "" } else { $"/stacks/($ss.0.id)/" }) images: [] ua: (ua-of $req) wake: true at: (now)})
           for s in $ss { .append n3.task --meta {task: $tid stack: ($s.id | into string) out: false} | ignore }
         }
       }
@@ -922,8 +922,8 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
     ["POST" "/stacks/:id"] => {
       let b = $raw | from json
       if ((board).stacks | get -o $id) == null { return ("No such stack" | metadata set { merge {'http.response': {status: 404}} }) }
-      # Drop clip sends only the clip taken out, and the fold works out the
-      # document's clips from it (n3 #3770).
+      # Drop document sends only the document taken out, and the fold works out the
+      # stack's documents from it (n3 #3770).
       if $b.drop? != null {
         .append n3.stack.drop --meta {id: ($id | into int) clip: ($b.drop | into int) ua: (ua-of $req) at: (now)} | ignore
       } else {
@@ -961,9 +961,9 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
       if ($s.endpoint? | default "") != "" { .append n3.push.unsubscribe --meta {endpoint: $s.endpoint} | ignore }
       ok
     }
-    # What keeps a thread or document off the page, so a link or a search hit
+    # What keeps a thread or stack off the page, so a link or a search hit
     # can bring it back (n3 #531, #8110): each stack to act on, with the action
-    # that undoes it. A document's tag hides a thread only when every document
+    # that undoes it. A stack's tag hides a thread only when every stack
     # the thread is in has it (columns.nu's thread-tags).
     ["GET" "/reach/:id"] => {
       let b = board
@@ -973,17 +973,17 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
       let c = $b.cards | get -o $id
       if $c == null { return ({} | to json -r) }
       let root = if $c.re == "" { $c } else { $b.cards | get -o $c.re }
-      let docs = fold stacks-of $b $root
-      let by = [stashed cleared] | where {|g| ($docs | is-not-empty) and ($docs | all {|s| $g in (columns own-tags $b $s) }) }
-      let hid = do $own ($root.id | into string) | append ($by | each {|g| $docs | each {|s| {target: $s act: ($undo | get $g)} } } | flatten)
+      let stacks = fold stacks-of $b $root
+      let by = [stashed cleared] | where {|g| ($stacks | is-not-empty) and ($stacks | all {|s| $g in (columns own-tags $b $s) }) }
+      let hid = do $own ($root.id | into string) | append ($by | each {|g| $stacks | each {|s| {target: $s act: ($undo | get $g)} } } | flatten)
       {thread: ($root.id | into string) card: ($c.id | into string) hid: $hid} | to json -r
     }
-    # The render a clip is drawn with (types/), by name: one frame, and every
-    # view of the clip follows. An empty name is its type's default again.
+    # The render a document is drawn with (types/), by name: one frame, and every
+    # view of the document follows. An empty name is its type's default again.
     ["POST" "/render"] => {
       let m = try { $raw | from json } catch { {} } | default {}
       let clip = (board).clips | get -o ($m.clip? | default "" | into string)
-      if $clip == null or ($m.render? | describe) not-in [string nothing] { return ("A render needs a clip and a render's name" | metadata set { merge {'http.response': {status: 400}} }) }
+      if $clip == null or ($m.render? | describe) not-in [string nothing] { return ("A render needs a document and a render's name" | metadata set { merge {'http.response': {status: 400}} }) }
       .append n3.render --meta {clip: $clip.id render: ($m.render? | default "" | str trim) ua: (ua-of $req) at: (now)} | ignore
       ok
     }
@@ -993,7 +993,7 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
       let m = try { $raw | from json } catch { {} } | default {}
       let clip = (board).clips | get -o ($m.clip? | default "" | into string)
       let set = $m | select -o viewed open | transpose k v | where v != null
-      if $clip == null or ($set | is-empty) or ($set | any {|s| ($s.v | describe) != "bool" }) { return ("A mark needs a clip, and viewed or open, true or false" | metadata set { merge {'http.response': {status: 400}} }) }
+      if $clip == null or ($set | is-empty) or ($set | any {|s| ($s.v | describe) != "bool" }) { return ("A mark needs a document, and viewed or open, true or false" | metadata set { merge {'http.response': {status: 400}} }) }
       .append n3.viewed --meta ({clip: $clip.id hash: ($m.hash? | default $clip.hash)} | merge ($set | reduce --fold {} {|s, acc| $acc | insert $s.k $s.v }) | merge {ua: (ua-of $req) at: (now)}) | ignore
       ok
     }
@@ -1030,12 +1030,12 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
       if $r.error? != null { return (do $no $r.error) }
       $r | to json -r | metadata set { merge {'http.response': {headers: {content-type: "application/json"}}} }
     }
-    # A follow-up in a document, from the iPhone's box, starts a thread in it.
+    # A follow-up in a stack, from the iPhone's box, starts a thread in it.
     ["POST" $f] if ($req.path =~ '^/followup/s\d+$') => {
       let k = $req.path | str substring 10..
       let s = $raw | signals $req
       let text = $s | get -o $"fu($k)" | default "" | str trim
-      # An annotation starts a thread in the document, as a follow-up does,
+      # An annotation starts a thread in the stack, as a follow-up does,
       # and names the version marked up.
       let mark = if $text == "" { null } else { annotation $s $"fu($k)" }
       if $mark != null {
@@ -1048,14 +1048,14 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
     ["GET" $d] if ($req.path =~ '^/diff/\d+/\d+/?$') => {
       let ids = $req.path | parse -r '^/diff/(?<a>\d+)/(?<b>\d+)' | first
       let html = diff-page (board) ($ids.a | into int) ($ids.b | into int)
-      if $html == null { "No such document" | metadata set { merge {'http.response': {status: 404}} } } else { $html }
+      if $html == null { "No such stack" | metadata set { merge {'http.response': {status: 404}} } } else { $html }
     }
     ["GET" "/stacks.json"] => { (board).stacks | values | sort-by id | to json }
     # Every version, drawn, all at once, so each step back after the first
     # is instant (n3 #1108).
     ["GET" $p] if ($req.path =~ '^/clips/\d+/versions/$') => {
       let clip = (board).clips | get -o ($req.path | parse -r '^/clips/(?<c>\d+)/' | get 0.c)
-      if $clip == null { return ("No such clip" | metadata set { merge {'http.response': {status: 404}} }) }
+      if $clip == null { return ("No such document" | metadata set { merge {'http.response': {status: 404}} }) }
       1..($clip.versions? | default [] | length) | each {|n| $clip | view clip-version $n } | to json -r | metadata set { merge {'http.response': {headers: {content-type: "application/json"}}} }
     }
     ["GET" "/clips.json"] => {

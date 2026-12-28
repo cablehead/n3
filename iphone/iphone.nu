@@ -1,7 +1,7 @@
 # n3 on an iPhone: its own routes and templates, sized for a phone. serve.nu
 # hands this module every request whose user agent is an iPhone's. A request
 # it has no route for returns null and goes on to the board's own routes. The
-# page shows one thread or document (n3 #2475, #4162), or the home when its
+# page shows one thread or stack (n3 #2475, #4162), or the home when its
 # address names neither (n3 #3886).
 use http-nu/datastar *
 use ../fold.nu
@@ -31,7 +31,7 @@ def thread-of [b: record, path: string]: nothing -> any {
   if $c == null { null } else if $c.re == "" { $c.id | into string } else { $c.re | into string }
 }
 
-# A card's or a clip's first words: its first line that isn't a heading,
+# A card's or a document's first words: its first line that isn't a heading,
 # with its tags and pictures taken out, and its links and bold reduced to
 # their words.
 def gist [text: string]: nothing -> string {
@@ -43,18 +43,18 @@ def gist [text: string]: nothing -> string {
 def item-text [c: record]: nothing -> string { if $c.text? != null { $c.text } else { .cas $c.hash | default "" | into string } }
 
 # A row of the home or of a search (n3 #3886, #5964), from a thread's or a
-# document's entry (columns thread-entry, doc-entry): its name, the newest
-# card's or clip's first words, where it stands and when that changed, and a
+# stack's entry (columns thread-entry, stack-entry): its name, the newest
+# card's or document's first words, where it stands and when that changed, and a
 # thread's Penstar cover. gone marks a search's cleared thread.
 def row [s: record, --gone]: nothing -> record {
-  let doc = $s.kind == document
-  let state = if $doc { "document" } else if $gone { "cleared" } else { match $s.lane { "needs" => "asks you" "moving" => "working" "snoozed" => "snoozed" _ => "done" } }
-  let badge = if $doc { "closed" } else { match $s.lane { "needs" => "needs" "moving" => "flight" _ => "closed" } }
-  {id: $s.id kind: $s.kind title: $s.name state: $state badge: $badge lane: ($s.lane | default document) text: (gist (item-text $s.last)) ms: $s.ms ago: (view ago-text $s.ms) cover: $s.cover}
+  let is_stack = $s.kind == stack
+  let state = if $is_stack { "stack" } else if $gone { "cleared" } else { match $s.lane { "needs" => "asks you" "moving" => "working" "snoozed" => "snoozed" _ => "done" } }
+  let badge = if $is_stack { "closed" } else { match $s.lane { "needs" => "needs" "moving" => "flight" _ => "closed" } }
+  {id: $s.id kind: $s.kind title: $s.name state: $state badge: $badge lane: ($s.lane | default stack) text: (gist (item-text $s.last)) ms: $s.ms ago: (view ago-text $s.ms) cover: $s.cover}
 }
 
-# Pinned threads and documents come first (n3 #5964), then every open thread
-# and document in one list, the newest change first, whatever its state (n3
+# Pinned threads and stacks come first (n3 #5964), then every open thread
+# and stack in one list, the newest change first, whatever its state (n3
 # #8046). Each row shows the time of the change it shows, so the order is the
 # times shown.
 export def list [b: record]: nothing -> string {
@@ -65,7 +65,7 @@ export def list [b: record]: nothing -> string {
   {pinned: $pinned recent: $recent} | .mj $LIST
 }
 
-# Each thread or document with every word typed, best first: a document's
+# Each thread or stack with every word typed, best first: a stack's
 # row shows the words found, as a thread's does.
 export def results [b: record, q: string, search: closure]: nothing -> string {
   let tasks = $b | fold tasks | reduce --fold {} {|t, acc| $acc | insert ($t.request.id | into string) $t }
@@ -73,7 +73,7 @@ export def results [b: record, q: string, search: closure]: nothing -> string {
     do $search $q | uniq-by target | each {|r|
       let e = if ($r.target | str starts-with "s") {
         let s = $b.stacks | get -o ($r.target | str substring 1..)
-        if $s == null or ($s.clips | is-empty) { null } else { columns doc-entry $b $s }
+        if $s == null or ($s.clips | is-empty) { null } else { columns stack-entry $b $s }
       } else {
         let t = $tasks | get -o $r.target
         if $t == null { null } else { columns thread-entry $b $t }
@@ -95,7 +95,7 @@ def box [id: string, name: string, sig: string, url: string, attrs: list<string>
   $"<dialog id=\"($id)\" class=\"phone-compose\" aria-label=\"($name)\" ($a)><header><button type=\"button\" data-close>Close</button><b>($name)</b></header>(view send-box $sig $url $name --area)</dialog>"
 }
 
-# New request sends where you were, a thread or a document, as the board's
+# New request sends where you were, a thread or a stack, as the board's
 # does (n3 #5757).
 export def compose [--open, --at: string = ""]: nothing -> string {
   let go = "$input_made && (el.close(), location.href = '/' + $input_made)"
@@ -103,15 +103,15 @@ export def compose [--open, --at: string = ""]: nothing -> string {
   box compose "New request" input $url ["data-signals:input_made__ifmissing=\"''\"" $"data-effect=\"($go)\""] --open=$open
 }
 
-# Follow up on a thread, or in a document, where it starts a thread (n3
-# #5757). k is the thread's id, or s<id> for a document.
+# Follow up on a thread, or in a stack, where it starts a thread (n3
+# #5757). k is the thread's id, or s<id> for a stack.
 export def follow [k: string, --open]: nothing -> string {
   box $"follow-($k)" "Follow up" $"fu($k)" $"/followup/($k)" ["data-sent-closes"] --open=$open
 }
 
-# Actions at the foot of a thread or a document, opening the sheet of every
+# Actions at the foot of a thread or a stack, opening the sheet of every
 # action on it (acts.nu, www/acts.js). --sheet draws the sheet open, with
-# its rows, for /design: the stack's, or with --item the card's or clip's,
+# its rows, for /design: the stack's, or with --item the card's or document's,
 # and with --pick the rows that action picks from, or its box for words.
 export def acts-foot [b: record, k: string, --sheet, --item: string = "", --pick: string = ""]: nothing -> string {
   let attr = {|x| $x | to json -r | str replace -a "&" "&amp;" | str replace -a '"' "&quot;" }
@@ -136,13 +136,13 @@ def ask-box []: record -> record {
   $c | merge {area: (view busy-area $"ans($c.id)") reply_box: (view send-box $"ans($c.id)" $"/answer/($c.id)" "Add a note, or say something else")}
 }
 
-# Each card and clip has actions of its own (acts), as a card picked on the
+# Each card and document has actions of its own (acts), as a card picked on the
 # board does.
 export def draw [b: record, id: any, --sheet, --item: string = "", --pick: string = ""]: nothing -> string {
   let mark = {|c| $c | insert acts true | ask-box }
   if ($id | default "" | into string | str starts-with "s") {
     let s = $b | view stacks --only [($id | str substring 1..)] {|c| do $mark $c } | get 0?
-    return ({title: $s.name label: $"document #($id | str substring 1..)" cards: $s.clips foot: (acts-foot $b $id --sheet=$sheet --item $item --pick $pick) attrs: $'data-doc="($id)" data-target="($id)"'} | .mj $THREAD)
+    return ({title: $s.name label: $"stack #($id | str substring 1..)" cards: $s.clips foot: (acts-foot $b $id --sheet=$sheet --item $item --pick $pick) attrs: $'data-doc="($id)" data-target="($id)"'} | .mj $THREAD)
   }
   let t = if $id == null { null } else { $b | view threads --all --only [($id | into string)] | get 0? }
   if $t == null { return '<main class="thread lone-thread" id="thread"><p class="sv-help">No open threads.</p></main>' }

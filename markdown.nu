@@ -1,4 +1,4 @@
-# A clip's Markdown drawn as HTML, with what n3 adds to Markdown: diff,
+# A document's Markdown drawn as HTML, with what n3 adds to Markdown: diff,
 # chess and mermaid fences, links to a game's moves, and videos. The
 # markdown and html types draw with it (types/).
 use chess.nu
@@ -33,7 +33,7 @@ export def diff-figure [id: string, added: int, removed: int, body: string, attr
   $"<figure class=\"diff\" id=\"($id)\" data-ignore-morph($attrs)><figcaption><span class=\"added\">+($added)</span> <span class=\"removed\">&minus;($removed)</span></figcaption><pre><code>($body)</code></pre></figure>"
 }
 
-# The one file a clip's text is the diff of, as engine pr writes a clip for
+# The one file a document's text is the diff of, as engine pr writes a document for
 # each file: its path, and the lines its hunks add and remove. Null for any
 # other text.
 export def diff-file []: string -> any {
@@ -130,8 +130,8 @@ def move-links [parts: list<string>, games: list<record>]: nothing -> list<strin
   }
 }
 
-# A clip may hold HTML of its own (--trusted), since only the person and the
-# engine write clips (n3 #340).
+# A document may hold HTML of its own (--trusted), since only the person and the
+# engine write documents (n3 #340).
 export def md-html [--trusted]: string -> string {
   let src = $in
   # A fence opens and closes at a line's start. Inside, every line of a diff

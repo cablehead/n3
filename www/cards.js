@@ -31,7 +31,7 @@
     }
     return {box, name};
   };
-  // The pictures and diagrams of one card or clip are a slide show (n3
+  // The pictures and diagrams of one card or document are a slide show (n3
   // #8726): with one open, the arrow keys, H and L, the buttons over it and a
   // swipe go to the next, and past the last to the first, so a before and an
   // after swap in place.
@@ -161,7 +161,7 @@ document.addEventListener('click', (e) => {
   }
   fetch('/viewed', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({clip: line.dataset.clip, hash: line.dataset.hash, ...JSON.parse(b.dataset.set)})}).then(free, free);
 });
-// Edit a clip, or annotate a card (n2 #1569, n3 #1390). The editor sits
+// Edit a document, or annotate a card (n2 #1569, n3 #1390). The editor sits
 // in the card's own empty form (cards.html), which a live update leaves
 // alone. It is a textarea, or <n3-vim>, an editor with Vim's keys (n3 #7860),
 // on a page whose tag for this file names it: the board's, not the iPhone's.
@@ -221,11 +221,11 @@ document.addEventListener('click', (e) => {
   const show = (form, raw, at, vim) => {
     const save = form.dataset.mode === 'save';
     const ta = document.createElement(vim ? 'n3-vim' : 'textarea');
-    ta.setAttribute('aria-label', save ? 'this clip\'s text: ' + key + '+Enter saves it' : 'a copy of the text: mark it up, then ' + key + '+Enter sends your annotation');
+    ta.setAttribute('aria-label', save ? 'this document\'s text: ' + key + '+Enter saves it' : 'a copy of the text: mark it up, then ' + key + '+Enter sends your annotation');
     ta.value = raw;
     const p = document.createElement('p'), k = (t) => `<kbd>${t}</kbd>`;
     const go = vim ? `${k(':w')} or ${k(key + '+Enter')}` : k(key + '+Enter'), back = vim ? `${k(':q')} closes it, and ${k(':q!')} drops your change.` : save ? `${k('Esc')} puts it back.` : `${k('Esc')} closes it.`;
-    p.innerHTML = save ? `${go} saves the clip; ${back}<button type="submit" class="act">save</button><button type="button" class="act">cancel</button>` : `${go} sends your annotation, and this stays as it is; ${back}<button type="submit" class="act">send</button><button type="button" class="act">cancel</button>`;
+    p.innerHTML = save ? `${go} saves the document; ${back}<button type="submit" class="act">save</button><button type="button" class="act">cancel</button>` : `${go} sends your annotation, and this stays as it is; ${back}<button type="submit" class="act">send</button><button type="button" class="act">cancel</button>`;
     p.querySelector('button[type=button]').addEventListener('click', () => close(form));
     form.replaceChildren(ta, p, document.createElement('output'));
     form.onsubmit = (e) => { e.preventDefault(); send(form); };
@@ -266,7 +266,7 @@ document.addEventListener('click', (e) => {
   document.addEventListener('click', (e) => { const b = e.target.closest('[data-edit-url]'); if (b) { e.preventDefault(); open(b.closest('.card'), b); } });
   // Edit or Annotate, from a list of actions: the card's own button for it.
   window.n3Edit = (card, name) => card?.querySelector(name === 'edit' ? '[data-edit-mode=save]' : '[data-edit-url]:not([data-edit-mode])')?.click();
-  // A clip's versions (n3 #1108). Which version each clip shows is kept
+  // A document's versions (n3 #1108). Which version each document shows is kept
   // here by its card's id, because the board redraws a column whenever it
   // changes. After a redraw, the older version is put back.
   const verAt = new Map(), verGet = new Map(), verAll = new Map();
@@ -313,9 +313,9 @@ document.addEventListener('click', (e) => {
   }, true);
 })();
 
-// Fork (n3 #3222) makes a new thread holding the card's or clip's stack up
+// Fork (n3 #3222) makes a new thread holding the card's or document's stack up
 // to it, and goes there: on the board once its column is drawn (n3Went), on
-// the iPhone to its page. A clip forked in a document joins that document.
+// the iPhone to its page. A document forked in a stack joins that stack.
 document.addEventListener('click', (e) => {
   const b = e.target.closest?.('.fork-act'), k = b?.closest('.card'); if (!k) return;
   e.preventDefault();

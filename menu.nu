@@ -13,12 +13,12 @@ use fold.nu
 
 # The keys of the rows the board has a key for, as niri.html's ACTIONS
 # names them, shown at the row's right, as Figma's menu does (n2 #12875).
-const KEYS = {"Tag…": "T" "Wake": "W" "Clear thread": "C" "Clear document": "C" "Stash thread": "S" "Stash document": "S"
+const KEYS = {"Tag…": "T" "Wake": "W" "Clear thread": "C" "Clear stack": "C" "Stash thread": "S" "Stash stack": "S"
   "New thread": "N" "Find stack…": "/" "Recent…": "R" "Keyboard shortcuts": "?"}
 
 def esc []: any -> string { into string | str replace -a '&' '&amp;' | str replace -a '<' '&lt;' | str replace -a '>' '&gt;' | str replace -a '"' '&quot;' }
 
-# What the page posts: the column you're on and the card or clip picked in
+# What the page posts: the column you're on and the card or document picked in
 # it, what is typed, and the mode with the action it picks for.
 export def state [m: record]: nothing -> record {
   let str = {|k| $m | get -o $k | default "" | into string }
@@ -81,15 +81,15 @@ def pick [b: record, s: record, p: any, x: record]: nothing -> record {
     | default (if $s.pick == sleep { {name: sleep label: "Sleep…" of: stack pick: list} })
   if $r == null { return {rows: [{head: "Nothing to pick"}] sel: 0} }
   let t = $s.words
-  let doc = $p.kind == document
-  let what = if $item != "" { $"(if $doc { 'clip' } else { 'card' }) #($item)" } else if $doc { $"document ($p.name)" | str trim } else { $"thread #($s.target)" }
-  let whole = if $doc and $item == "" { $p.name } else { $what }
+  let is_stack = $p.kind == stack
+  let what = if $item != "" { $"(if $is_stack { 'document' } else { 'card' }) #($item)" } else if $is_stack { $"stack ($p.name)" | str trim } else { $"thread #($s.target)" }
+  let whole = if $is_stack and $item == "" { $p.name } else { $what }
   let head = match $r.name {
-    "move" => $"Move ($whole) to a (if $doc { 'document' } else { 'thread' })"
-    "add" => $"Add ($whole) to a document"
-    "tag" => $"Tag (if $doc { 'document' } else { $what })"
+    "move" => $"Move ($whole) to a (if $is_stack { 'stack' } else { 'thread' })"
+    "add" => $"Add ($whole) to a stack"
+    "tag" => $"Tag (if $is_stack { 'stack' } else { $what })"
     "rename" => $"Rename ($what)"
-    "sleep" => $"(if $doc or $p.lane == moving { 'Stash' } else { 'Stash or sleep' }) ($what)"
+    "sleep" => $"(if $is_stack or $p.lane == moving { 'Stash' } else { 'Stash or sleep' }) ($what)"
     _ => ($r.label | str replace -r '…$' '')
   }
   let body = {|extra| {target: $s.target} | merge (if $r.of == item { {item: $item} } else { {} }) | merge $extra }
@@ -116,7 +116,7 @@ def filter [b: record, s: record, x: record]: nothing -> record {
   let t = $s.words
   let now = $s.f | default "" | split row "," | where $it != ""
   let names = do $x.names
-  let named = {|y| let g = $y | str replace -r '^-' ''; let d = if $g =~ '^s?\d+$' { $names | get -o $g | default (if ($g | str starts-with "s") { $"document ($g | str substring 1..)" } else { $"thread #($g)" }) } else { $g }; if ($y | str starts-with "-") { $"not ($d)" } else { $d } }
+  let named = {|y| let g = $y | str replace -r '^-' ''; let d = if $g =~ '^s?\d+$' { $names | get -o $g | default (if ($g | str starts-with "s") { $"stack ($g | str substring 1..)" } else { $"thread #($g)" }) } else { $g }; if ($y | str starts-with "-") { $"not ($d)" } else { $d } }
   let usual = ($now | length) == 2 and "-cleared" in $now and "-stashed" in $now
   let known = $b.tags? | default {} | values | flatten | append [stashed cleared] | uniq | sort
   let to = {|f| {f: ($f | str join ",")} }
@@ -142,7 +142,7 @@ def recent [b: record, s: record, x: record]: nothing -> record {
 }
 
 # Find stack… (n3 #197, #518): with nothing typed, the columns as they sit;
-# typed, the search over every thread and document, ranked, each with the
+# typed, the search over every thread and stack, ranked, each with the
 # passage that matched: first what the filter shows, then what it hides
 # (n3 #822, #4188, #8271).
 def find [b: record, s: record, x: record]: nothing -> record {
@@ -159,7 +159,7 @@ def find [b: record, s: record, x: record]: nothing -> record {
   {rows: $rows sel: (first-run $rows) head: "Find stack"}
 }
 
-# The column's actions, and the picked card's or clip's, are the server's
+# The column's actions, and the picked card's or document's, are the server's
 # rows (acts.nu); the menu has its own follow-up and Recent.
 def actions [b: record, s: record, p: any]: nothing -> record {
   let t = $s.words
@@ -181,11 +181,11 @@ def actions [b: record, s: record, p: any]: nothing -> record {
     (if $t != "" { [{label: $"Send “($cut)”" send: true do: say typed: true data: {card: $ask.id}}] } else { [] })
     | append ($chs | each {|e| {label: ($e.item + (if $t == "" { "" } else { $" + “($cut)”" })) do: answer typed: true data: (do $answer $e.index)} })
   }
-  # A thread takes a follow-up when it's finished or moving. A document and
+  # A thread takes a follow-up when it's finished or moving. A stack and
   # the Shared stack take none: Follow up there starts a new thread, its
-  # place the picked clip or share (n3 #7081).
+  # place the picked document or share (n3 #7081).
   let fu = $th != null and (($th.lane in [finished snoozed] and not ($th.asleep and $th.ask_lane? == needs)) or $th.lane == moving)
-  let shared = $p != null and ($p.kind == document or $p.lane == shared)
+  let shared = $p != null and ($p.kind == stack or $p.lane == shared)
   let follow = if $t != "" and ($chs | is-empty) and ($fu or $shared) {
     [(if $fu { {label: $"Follow up “($cut)”" send: true do: followup typed: true data: {to: $s.target}} } else { {label: $"Follow up “($cut)”" send: true do: ask typed: true} })]
   } else if $t != "" and $p == null {
@@ -193,27 +193,27 @@ def actions [b: record, s: record, p: any]: nothing -> record {
     [{label: $"New thread “($cut)”" send: true do: ask typed: true}]
   } else { [] }
   let list = if $p == null { [] } else { acts list $b $s.target (if $s.item == "" { null } else { $s.item }) }
-  # Move to… and Add to… act on the card or clip picked, when there is one,
+  # Move to… and Add to… act on the card or document picked, when there is one,
   # and on the column when not.
   let its = $list | where of == item
   # Cmd+Enter opens the first of Edit and Annotate, as on the card.
   let mine = $its | each {|r| act-row $r $s } | enumerate | each {|e| if $e.index == 0 and $e.item.name in [edit annotate] { $e.item | update key "⌘↵" } else { $e.item } }
   let stack = $list | where {|r| $r.of == stack and $r.pick != box and $r.name != recent and $r.name not-in ($its | each { get name }) } | each {|r| act-row $r $s }
-  # A PR's document offers its squash merge first, from any of its clips,
-  # sent to the engine as a thread in the document, as Fork is (n3 #343).
-  # Its status clip says which PR and where it stands. While its checks run
+  # A PR's stack offers its squash merge first, from any of its documents,
+  # sent to the engine as a thread in the stack, as Fork is (n3 #343).
+  # Its status document says which PR and where it stands. While its checks run
   # it offers the merge for when they pass (n3 #405); with a check failed,
   # neither. What you type goes with it, as a note on a choice does (n3
   # #411), in a row after Follow up, so Enter never merges (n3 #982).
-  let pr = if $p != null and $p.kind == document { squash $b $p } else { null }
+  let pr = if $p != null and $p.kind == stack { squash $b $p } else { null }
   let pr_typed = if $pr != null and $t != "" { [{label: $"($pr) + “($cut)”" do: ask typed: true data: {words: $pr}}] } else { [] }
   let stack = if $pr != null and $t == "" { [{label: $pr do: ask data: {words: $pr}}] | append $stack } else { $stack }
-  # The rows that work the page itself: a thread's documents, each a row
+  # The rows that work the page itself: a thread's stacks, each a row
   # that goes to it (n3 #389), then those that act on no one thing (rest).
-  # New thread is a document's own row, as it makes a thread in it.
-  let docs = if $th == null { [] } else { $p.stacks | each {|d| {label: $"Go to document ($b.stacks | get -o $d | get -o name | default $d)" do: go data: {to: $"s($d)"}} } }
-  let page = $docs | append [
-    {label: "New thread" do: new rest: ($p == null or $p.kind != document)}
+  # New thread is a stack's own row, as it makes a thread in it.
+  let stacks = if $th == null { [] } else { $p.stacks | each {|d| {label: $"Go to stack ($b.stacks | get -o $d | get -o name | default $d)" do: go data: {to: $"s($d)"}} } }
+  let page = $stacks | append [
+    {label: "New thread" do: new rest: ($p == null or $p.kind != stack)}
     {label: "Filter…" do: mode data: {mode: filter} keep: true rest: true}
     {label: "Find stack…" do: mode data: {mode: find} keep: true rest: true}
     {label: "Recent…" do: mode data: {mode: recent} keep: true rest: true}
@@ -223,15 +223,15 @@ def actions [b: record, s: record, p: any]: nothing -> record {
   let rows = if $t != "" {
     $sent | append $follow | append $pr_typed | append $named | append ($mine | append $acts | where {|r| hit $t $r.label })
   } else {
-    # Grouped, nearest first (n3 #478, #487): the picked clip or card, then
-    # its document or thread, each headed by its name, then the rows that
+    # Grouped, nearest first (n3 #478, #487): the picked document or card, then
+    # its stack or thread, each headed by its name, then the rows that
     # act on no one thing. The ask's choices come first, under its question,
     # as they answer what you'd type in the box (n3 #500). Edit or Annotate
     # first, then Copy, as Enter picks the first.
     let own = if $s.card == "" { [] } else { $mine | where name in [edit annotate] | append {label: "Copy" do: copy} | append ($mine | where name not-in [edit annotate]) }
-    let own = if ($own | is-empty) { [] } else { [{head: $"(if $p != null and $p.kind == document { 'Clip' } else { 'Card' }) #($s.card)"}] | append $own }
+    let own = if ($own | is-empty) { [] } else { [{head: $"(if $p != null and $p.kind == stack { 'Document' } else { 'Card' }) #($s.card)"}] | append $own }
     let col = $acts | where {|r| not ($r.rest? | default false) }
-    let col = if ($col | is-empty) { [] } else { [{head: (if $p.kind == document { $"Document ($p.name)" } else { $"Thread #($s.target)" })}] | append $col }
+    let col = if ($col | is-empty) { [] } else { [{head: (if $p.kind == stack { $"Stack ($p.name)" } else { $"Thread #($s.target)" })}] | append $col }
     $sent | append $own | append $col | append {line: true} | append ($acts | where {|r| $r.rest? | default false })
   }
   let rows = if $t == "" { $rows } else { $rows | append [{line: true} {label: $"Proofread “($cut)”" do: proof keep: true}] }
@@ -252,7 +252,7 @@ def act-row [r: record, s: record]: nothing -> record {
   {name: $r.name label: $r.label key: null keep: $pick} | merge $d
 }
 
-# A PR document's squash merge row, from its status clip's <p data-pr
+# A PR stack's squash merge row, from its status document's <p data-pr
 # data-state data-checks> (engine.nu), or null.
 def squash [b: record, p: record]: nothing -> any {
   let st = $p.clips | each {|i| $b | fold item $i | if $in == null { "" } else if $in.text? != null { $in.text } else { .cas $in.hash | default "" | into string } | parse -r '<p data-pr="(?<pr>[^"]+)" data-state="open" data-checks="(?<checks>green|running)"(?<rest>[^>]*)>' } | flatten | where {|m| $m.rest !~ 'data-scheduled' } | get 0?

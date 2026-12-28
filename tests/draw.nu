@@ -1,4 +1,4 @@
-# Every thread and document in a store, drawn as the board's column, the
+# Every thread and stack in a store, drawn as the board's column, the
 # Penstar's page and the iPhone's page draw it, and each that fails printed
 # as a FAIL line with why (n3 #3064). The store is folded once, so a store
 # of hundreds of threads takes a minute, not one fold per page.
@@ -24,9 +24,9 @@ let failed = $threads | each {|t| [
   (do $draw $"Penstar thread #($t)" { penstar page $b $t })
   (do $draw $"iPhone thread #($t)" { iphone draw $b $t })
 ] } | append ($stacks | each {|s| [
-  (do $draw $"board document ($s)" { columns rows $b $col $doc --only [$"s($s)"] })
-  (do $draw $"Penstar document ($s)" { penstar page $b $s })
+  (do $draw $"board stack ($s)" { columns rows $b $col $doc --only [$"s($s)"] })
+  (do $draw $"Penstar stack ($s)" { penstar page $b $s })
 ] }) | flatten | compact
 
-print $"drew ($threads | length) threads and ($stacks | length) documents"
+print $"drew ($threads | length) threads and ($stacks | length) stacks"
 $failed | each {|f| print $"FAIL ($f)" } | ignore

@@ -194,7 +194,7 @@ def share_target(b, port):
     assert len(images) == 1 and images[0].endswith("/IMG_0001.jpeg"), images
     assert urllib.request.urlopen(f"http://127.0.0.1:{port}{images[0]}", timeout=30).read() == photo, "the shared file changed on the way"
     # Follow up in the Cmd+U menu, with a share picked, starts a new thread
-    # sent from that share, as it does from a document's clip (n3 #7081)
+    # sent from that share, as it does from a stack's document (n3 #7081)
     pg = page(b, port, f"{root['id']}/{card['id']}")
     pg.click(f"#c-{card['id']} .card-head .who"); pg.wait_for_timeout(300)
     pg.keyboard.press("ControlOrMeta+u"); rows_in(pg); pg.keyboard.type("heron contract: about this share"); rows_in(pg)
@@ -339,9 +339,9 @@ def penstar_tables(b, port):
 
 
 def penstar_headings(b, port):
-    # In a document on the Penstar, each clip after the first that opens
-    # with a heading starts a new page, with no rule above it; a clip that
-    # opens without one runs on under the clip before; a thread's cards run
+    # In a stack on the Penstar, each document after the first that opens
+    # with a heading starts a new page, with no rule above it; a document that
+    # opens without one runs on under the document before; a thread's cards run
     # on as before (n3 #6280).
     texts = ["## Saturday morning\n\n- swim bag\n- towel", "Pack a snack for after the pool.",
              "## Saturday afternoon\n\n- lunch\n- the park", "## Sunday\n\n- pancakes"]
@@ -357,9 +357,9 @@ def penstar_headings(b, port):
     pg = ctx.new_page(); pg.goto(f"http://127.0.0.1:{port}/{s}?p=1"); pg.wait_for_selector("#doc .clip")
     pg.wait_for_function("document.getElementById('at').textContent.startsWith('page ')", timeout=5000)
     seen = pg.evaluate(where)
-    # page 0 is the document's overview (n3 #6080), so its clips start on page 1
-    assert [c["page"] for c in seen] == [1, 1, 2, 3], f"a heading doesn't start a page, or a clip without one doesn't run on: {seen}"
-    assert seen[1]["rule"] == "solid" and seen[2]["rule"] == "none" and seen[3]["rule"] == "none", f"the rules between clips are wrong: {seen}"
+    # page 0 is the stack's overview (n3 #6080), so its documents start on page 1
+    assert [c["page"] for c in seen] == [1, 1, 2, 3], f"a heading doesn't start a page, or a document without one doesn't run on: {seen}"
+    assert seen[1]["rule"] == "solid" and seen[2]["rule"] == "none" and seen[3]["rule"] == "none", f"the rules between documents are wrong: {seen}"
     assert pg.inner_text("#at").endswith("of 4"), f"the page bar doesn't count the new pages: {pg.inner_text('#at')}"
     pg.goto(f"http://127.0.0.1:{port}/{t}?p=1"); pg.wait_for_selector("#doc .clip")
     seen = pg.evaluate(where)
@@ -387,13 +387,13 @@ def penstar_end(b, port):
 
 
 def penstar_actions(b, port):
-    # A thread or a document open on the Penstar has Actions in its top bar,
+    # A thread or a stack open on the Penstar has Actions in its top bar,
     # opening a page of the server's rows for it (acts.same), then the rows
-    # of the card or clip at the top of the page shown (n3 #4662, #5757):
+    # of the card or document at the top of the page shown (n3 #4662, #5757):
     # Rename takes a name in a box; Sleep… lists times, and one puts the
     # thread to sleep and goes back to the list, and Wake brings it back;
     # Fork opens the new thread; Clear and Stash put it away and go back to
-    # the list, which leaves it out; Bookmark takes the clip at the top of
+    # the list, which leaves it out; Bookmark takes the document at the top of
     # the page shown and goes back to that page.
     t = request(port, "Penstar thread to clear")
     respond(port, t, {"text": "An answer to clear.", "status": "done"})
@@ -438,31 +438,31 @@ def penstar_actions(b, port):
     acts(); tap("Clear thread"); at(pg, "/", "Clear didn't go back to the list")
     until(lambda: next((c for c in cards(port) if str(c["id"]) == t and c.get("cleared")), None), "Clear on the Penstar didn't clear the thread")
     until(lambda: not (pg.reload(), listed(t))[1], "the list still shows the cleared thread")
-    # the list redraws itself 300 ms after a change, such as the document
+    # the list redraws itself 300 ms after a change, such as the stack
     # made next, and that reload cancelled the goto when it came late (n3
     # #5705), so the page leaves the list first
     pg.goto("about:blank")
-    s = document(port, "Penstar actions", clips=6)
+    s = stack(port, "Penstar actions", clips=6)
     pg.goto(f"{home}{s}"); pg.wait_for_selector("#doc")
     pg.keyboard.press("ArrowRight")
     top = pg.evaluate("""() => { const box = document.getElementById('pages').getBoundingClientRect();
       return [...document.querySelectorAll('#doc > .clip')].find((c) => [...c.getClientRects()].some((r) => r.left >= box.left - 1 && r.left < box.right - 1)).id.slice(2); }""")
-    pg.click("#actions"); at(pg, f"/{s}/actions", "Actions didn't open the document's Actions page")
+    pg.click("#actions"); at(pg, f"/{s}/actions", "Actions didn't open the stack's Actions page")
     q = urllib.parse.parse_qs(urllib.parse.urlparse(pg.url).query)
-    assert q.get("c") == [top] and q.get("p") == ["2"], f"Actions didn't carry the page shown and the clip at its top ({top}): {pg.url}"
-    assert "Stash document" in rows() and rows()[-1] == "Drop clip", f"the document's actions: {rows()}"
-    tap("Bookmark"); at(pg, f"/{s}", "Bookmark didn't go back to the document")
+    assert q.get("c") == [top] and q.get("p") == ["2"], f"Actions didn't carry the page shown and the document at its top ({top}): {pg.url}"
+    assert "Stash stack" in rows() and rows()[-1] == "Drop document", f"the stack's actions: {rows()}"
+    tap("Bookmark"); at(pg, f"/{s}", "Bookmark didn't go back to the stack")
     assert pg.url.endswith("?p=2"), f"Bookmark didn't go back to the page it came from: {pg.url}"
-    until(lambda: next((x for x in json.loads(http(port, "/stacks.json")) if x["name"] == "Bookmarks" and str(x["clips"][0]) == top), None), "Bookmark didn't put the clip at the top of Bookmarks")
-    pg.click("#actions"); at(pg, f"/{s}/actions", "Actions didn't open the document's Actions page again")
-    tap("Stash document"); at(pg, "/", "Stash didn't go back to the list")
-    until(lambda: not (pg.reload(), listed(s))[1], "the list still shows the stashed document")
+    until(lambda: next((x for x in json.loads(http(port, "/stacks.json")) if x["name"] == "Bookmarks" and str(x["clips"][0]) == top), None), "Bookmark didn't put the document at the top of Bookmarks")
+    pg.click("#actions"); at(pg, f"/{s}/actions", "Actions didn't open the stack's Actions page again")
+    tap("Stash stack"); at(pg, "/", "Stash didn't go back to the list")
+    until(lambda: not (pg.reload(), listed(s))[1], "the list still shows the stashed stack")
     ctx.close()
 
 
 def penstar_read(b, port):
-    for i in range(16): document(port, f"Penstar list {i}")
-    s = document(port, "Penstar read", clips=6)
+    for i in range(16): stack(port, f"Penstar list {i}")
+    s = stack(port, "Penstar read", clips=6)
     # the thread's request comes with a picture, as tall as a phone's screenshot
     up = urllib.request.Request(f"http://127.0.0.1:{port}/upload?name=sent.png", data=black_png(1200, 1600), headers={"Content-Type": "image/png"})
     t = request(port, "Penstar thread to read", images=json.loads(urllib.request.urlopen(up, timeout=30).read())["url"])
@@ -491,7 +491,7 @@ def penstar_read(b, port):
         if 0 <= pg.evaluate(f"document.querySelector('a[href=\"/{s}?p=Infinity\"]').getBoundingClientRect().left") < 930: break
         pg.keyboard.press("ArrowRight")
     pg.click(f'a[href="/{s}?p=Infinity"]'); pg.wait_for_selector("#doc")
-    # a document opens on its last page, where its newest clip is (n3 #4488)
+    # a stack opens on its last page, where its newest document is (n3 #4488)
     pg.wait_for_function("() => { const m = document.getElementById('at').textContent.match(/^page (\\d+) of (\\d+)$/); return m && m[1] === m[2] && +m[2] > 1; }", timeout=5000)
     pg.goto(f"http://127.0.0.1:{port}/{s}"); pg.wait_for_selector("#doc")
     assert at().startswith("page 1 of ") and not at().endswith(" 1"), f"the stack isn't in pages: {at()}"
@@ -802,7 +802,7 @@ def iphone_page(b, port):
     edge = pg.evaluate("(() => { const c = document.querySelector('#thread .card.response'), s = getComputedStyle(c), r = c.getBoundingClientRect(); return {border: s.borderLeftWidth, left: Math.round(r.left), right: Math.round(r.right), w: innerWidth}; })()")
     assert edge["border"] == "0px" and edge["left"] == 0 and edge["right"] == edge["w"], f"the iPhone thread's cards aren't edge to edge, unframed: {edge}"
     # the home (n3 #3886, #5964): a search, the pinned threads, then the
-    # newest threads and documents, each a row; the box for a new request is
+    # newest threads and stacks, each a row; the box for a new request is
     # in the header (n3 #4078)
     pinned = request(port, "a thread pinned on the phone")
     http(port, "/tag", {"target": pinned, "tag": "pinned"})
@@ -832,17 +832,17 @@ def iphone_page(b, port):
     at(pg, f"/{made['id']}", "Send in the phone's box didn't open the thread it made")
     # and records the browser that sent it (n3 #4166)
     assert made.get("ua") == IPHONE_UA, f"the phone's request didn't record its browser: {made.get('ua')!r}"
-    # a link to a clip (/<document>/<clip>) opens its document alone, at
-    # that clip, under the header; a clip's edit redraws it (n3 #4162)
-    sid = json.loads(http(port, "/stacks", {"name": f"A document on the phone {time.time()}", "clips": []}))["id"]
-    above = [json.loads(http(port, "/clips", {"text": f"a long clip {i}\n\n" + "words " * 300, "stack": str(sid)}))["id"] for i in range(3)]
-    cid = json.loads(http(port, "/clips", {"text": "the clip a link names", "stack": str(sid)}))["id"]
-    for i in range(3): http(port, "/clips", {"text": f"a long clip after {i}\n\n" + "words " * 300, "stack": str(sid)})
+    # a link to a document (/<stack>/<document>) opens its stack alone, at
+    # that document, under the header; a document's edit redraws it (n3 #4162)
+    sid = json.loads(http(port, "/stacks", {"name": f"A stack on the phone {time.time()}", "clips": []}))["id"]
+    above = [json.loads(http(port, "/clips", {"text": f"a long document {i}\n\n" + "words " * 300, "stack": str(sid)}))["id"] for i in range(3)]
+    cid = json.loads(http(port, "/clips", {"text": "the document a link names", "stack": str(sid)}))["id"]
+    for i in range(3): http(port, "/clips", {"text": f"a long document after {i}\n\n" + "words " * 300, "stack": str(sid)})
     pg.goto(f"http://127.0.0.1:{port}/{sid}/{cid}")
-    until(lambda: pg.evaluate(f"document.querySelector('#thread[data-doc=\"s{sid}\"] #c-{above[0]}') !== null"), "a link to a clip didn't open its document on the phone")
-    gap = until(lambda: pg.evaluate(f"(() => {{ const c = document.getElementById('c-{cid}').getBoundingClientRect().top, h = document.querySelector('.phone-head').getBoundingClientRect().bottom; return Math.abs(c - h) < 2 ? 'ok' : null; }})()"), "the phone didn't open the document at the clip the link names")
-    http(port, f"/clips/{cid}", {"clip_text": "the clip, edited", "quiet": True})
-    until(lambda: "the clip, edited" in pg.inner_text(f"#c-{cid}"), "a clip's edit didn't redraw the document on the phone")
+    until(lambda: pg.evaluate(f"document.querySelector('#thread[data-doc=\"s{sid}\"] #c-{above[0]}') !== null"), "a link to a document didn't open its stack on the phone")
+    gap = until(lambda: pg.evaluate(f"(() => {{ const c = document.getElementById('c-{cid}').getBoundingClientRect().top, h = document.querySelector('.phone-head').getBoundingClientRect().bottom; return Math.abs(c - h) < 2 ? 'ok' : null; }})()"), "the phone didn't open the stack at the document the link names")
+    http(port, f"/clips/{cid}", {"clip_text": "the document, edited", "quiet": True})
+    until(lambda: "the document, edited" in pg.inner_text(f"#c-{cid}"), "a document's edit didn't redraw the stack on the phone")
     ctx.close()
     # a finished thread's sheet holds Follow up, Sleep's three times and
     # Clear; Sleep and Clear put it away and go home (n3 #4167)
@@ -898,12 +898,12 @@ def request_ua(b, port):
     sent(f"/answer/{a}?c=0", {})
     got = until(lambda: next((c for c in cards(port) if str(c["id"]) == a and c.get("answer")), None), "the answer wasn't stored")
     assert got.get("answer_ua") == ua, f"the answer didn't record its browser: {got.get('answer_ua')!r}"
-    # a clip's edit records it on the thread the edit files
-    clip = json.loads(http(port, "/clips", {"text": "## A clip to edit from a browser"}))["id"]
-    http(port, "/stacks", {"name": f"A document edited from a browser {time.time()}", "clips": [int(clip)]})
-    sent(f"/clips/{clip}", {"clip_text": "## A clip edited from a browser"})
-    e = until(lambda: next((c for c in cards(port) if c["text"].startswith(f"Edited clip #{clip} ")), None), "the clip's edit filed no thread")
-    assert e.get("ua") == ua, f"the clip's edit didn't record its browser: {e.get('ua')!r}"
+    # a document's edit records it on the thread the edit files
+    clip = json.loads(http(port, "/clips", {"text": "## A document to edit from a browser"}))["id"]
+    http(port, "/stacks", {"name": f"A stack edited from a browser {time.time()}", "clips": [int(clip)]})
+    sent(f"/clips/{clip}", {"clip_text": "## A document edited from a browser"})
+    e = until(lambda: next((c for c in cards(port) if c["text"].startswith(f"Edited document #{clip} ")), None), "the document's edit filed no thread")
+    assert e.get("ua") == ua, f"the document's edit didn't record its browser: {e.get('ua')!r}"
     for k in (t["id"], e["id"]):
         out = subprocess.run(["nu", "-c", f"use engine.nu; engine thread {k}"], cwd=N3, capture_output=True, text=True, env={**os.environ, "N3_URL": f"http://127.0.0.1:{port}"}).stdout
         assert f"(sent with {ua})" in out, f"engine thread {k} didn't show the browser:\n{out[-600:]}"
@@ -932,10 +932,10 @@ def iphone_search(b, port):
 
 
 def iphone_home_rows(b, port):
-    # the home is one list of rows, threads and documents, the newest change
+    # the home is one list of rows, threads and stacks, the newest change
     # first, each its name, its newest words, where it stands and when; a
     # thread started on the Penstar shows its cover; the search finds a
-    # document (n3 #5964); an ask and a thread being worked on sit at their
+    # stack (n3 #5964); an ask and a thread being worked on sit at their
     # own time among them, and no open thread is left out (n3 #8046)
     stamp = f"{time.time():.0f}"
     # an ask with more threads after it than the 15 the home once stopped at
@@ -949,13 +949,13 @@ def iphone_home_rows(b, port):
     http(port, "/request", {"input": text, "input_images": cover, "input_cover": cover})
     inked = until(lambda: next((str(c["id"]) for c in cards(port) if c["text"] == text and not c.get("re")), None), "the inked request wasn't stored")
     respond(port, inked, {"text": "The Penstar request is answered.", "status": "done"})
-    d = document(port, f"Phone home wombatfig {stamp}")
+    d = stack(port, f"Phone home wombatfig {stamp}")
     respond(port, older, {"text": "**The newest words** on the older thread.", "status": "done"})
     work = request(port, f"a thread being worked on, on the phone {stamp}")
     ctx = b.new_context(user_agent=IPHONE_UA, viewport={"width": 393, "height": 852})
     pg = ctx.new_page(); pg.goto(f"http://127.0.0.1:{port}/")
     row = lambda x: f'#home-list a.thread-summary[href="/{x}"]'
-    until(lambda: all(pg.query_selector(row(x)) is not None for x in (older, inked, d, ask, work)), "the home doesn't list every open thread and the document")
+    until(lambda: all(pg.query_selector(row(x)) is not None for x in (older, inked, d, ask, work)), "the home doesn't list every open thread and the stack")
     hrefs = pg.eval_on_selector_all("#home-list a.thread-summary", "(as) => as.map((a) => a.getAttribute('href'))")
     i = lambda x: hrefs.index(f"/{x}")
     assert i(work) < i(older) < i(d) < i(inked) < i(ask), f"the home isn't in order of the newest change: {work} filed last, then {older} answered, then {d} made, then {inked}, and the ask {ask} before them all: {hrefs[:24]}"
@@ -969,8 +969,8 @@ def iphone_home_rows(b, port):
     assert got["text"].startswith("The newest words on the older thread") and got["state"] == "done" and (got["ago"].endswith("ago") or got["ago"] == "just now"), f"the row doesn't show its newest words, where it stands and when: {got}"
     doc = pg.evaluate(f"""(() => {{ const a = document.querySelector('{row(d)}');
       return {{name: a.querySelector('.name').textContent, text: a.querySelector('.text').textContent, state: a.querySelector('.when .badge').textContent}}; }})()""")
-    assert doc["name"] == f"Phone home wombatfig {stamp}" and doc["state"] == "document" and doc["text"].startswith("A line of the clip."), f"the document's row isn't its name, its clip's words and document: {doc}"
-    # a document's row is stellar's secondary role and a thread's stays
+    assert doc["name"] == f"Phone home wombatfig {stamp}" and doc["state"] == "stack" and doc["text"].startswith("A line of the document."), f"the stack's row isn't its name, its document's words and stack: {doc}"
+    # a stack's row is stellar's secondary role and a thread's stays
     # neutral-1 (n3 #6009): each colour against the token drawn on a probe
     paint = pg.evaluate(f"""(() => {{
       const token = (v) => {{ const p = document.createElement('i'); p.style.color = `var(${{v}})`; document.body.append(p); const c = getComputedStyle(p).color; p.remove(); return c; }};
@@ -979,7 +979,7 @@ def iphone_home_rows(b, port):
         doc: [bg('{row(d)}'), fg('{row(d)} .name'), bg('{row(d)} .badge'), fg('{row(d)} .badge')],
         want: [token('--secondary-2'), token('--secondary-2-on'), token('--secondary-3'), token('--secondary-3-on')],
         thread: bg('{row(older)}'), neutral: token('--neutral-1') }}; }})()""")
-    assert paint["doc"] == paint["want"], f"the document's row isn't secondary-2 with secondary-2-on, its label secondary-3: {paint}"
+    assert paint["doc"] == paint["want"], f"the stack's row isn't secondary-2 with secondary-2-on, its label secondary-3: {paint}"
     assert paint["thread"] == paint["neutral"], f"a thread's row isn't neutral-1: {paint}"
     # the Penstar cover at the right of its thread's row, and none on a typed one
     assert pg.get_attribute(f"{row(inked)} img.cover", "src") == cover, "the inked thread's row doesn't show its cover"
@@ -987,11 +987,11 @@ def iphone_home_rows(b, port):
     box = pg.evaluate(f"""(() => {{ const a = document.querySelector('{row(inked)}').getBoundingClientRect(), c = document.querySelector('{row(inked)} img.cover').getBoundingClientRect(), n = document.querySelector('{row(inked)} .name').getBoundingClientRect();
       return [a.right - c.right, c.left - n.right, c.width, c.height]; }})()""")
     assert 0 <= box[0] < 40 and box[1] >= 0 and 30 < box[2] < 100 and abs(box[2] - box[3]) < 1, f"the cover isn't small at the row's right: {box}"
-    # the search finds the document
+    # the search finds the stack
     indexed(port, "wombatfig", f"s{d}")
     pg.fill("#home .phone-search input", "wombatfig")
-    until(lambda: pg.query_selector(f'#results a.thread-summary[href="/{d}"]') is not None, "the search didn't find the document")
-    assert pg.inner_text(f'#results a.thread-summary[href="/{d}"] .badge') == "document", "the search's document row doesn't say document"
+    until(lambda: pg.query_selector(f'#results a.thread-summary[href="/{d}"]') is not None, "the search didn't find the stack")
+    assert pg.inner_text(f'#results a.thread-summary[href="/{d}"] .badge') == "stack", "the search's stack row doesn't say stack"
     assert not pg.is_visible("#home-list"), "the home's list still shows under the search's results"
     pg.fill("#home .phone-search input", "")
     until(lambda: pg.is_visible("#home-list"), "the home's list didn't come back when the search was cleared")
@@ -1001,26 +1001,26 @@ def iphone_home_rows(b, port):
 
 
 def penstar_covers_docs(b, port):
-    # a document is a cover among the threads, by when each last changed, its
-    # name on a pile of sheets and "document" under it (n3 #5824)
+    # a stack is a cover among the threads, by when each last changed, its
+    # name on a pile of sheets and "stack" under it (n3 #5824)
     stamp = f"{time.time():.0f}"
-    before = request(port, f"Penstar thread before the document {stamp}")
-    name = f"Penstar document cover {stamp}"
-    d = document(port, name)
-    after = request(port, f"Penstar thread after the document {stamp}")
+    before = request(port, f"Penstar thread before the stack {stamp}")
+    name = f"Penstar stack cover {stamp}"
+    d = stack(port, name)
+    after = request(port, f"Penstar thread after the stack {stamp}")
     ctx = b.new_context(user_agent=PENSTAR_UA, viewport={"width": 677, "height": 858}); ctx.add_init_script(PAISHO)
     pg = ctx.new_page(); pg.goto(f"http://127.0.0.1:{port}/"); pg.wait_for_selector("ul.covers")
     hrefs = pg.eval_on_selector_all(".covers li a", "(as) => as.map((a) => a.getAttribute('href'))")
     i = lambda x: hrefs.index(f"/{x}?p=Infinity")
-    assert i(after) < i(d) < i(before), f"the document isn't among the threads by when each last changed: {hrefs[:5]}"
+    assert i(after) < i(d) < i(before), f"the stack isn't among the threads by when each last changed: {hrefs[:5]}"
     a = f'.covers a[href="/{d}?p=Infinity"]'
-    assert pg.query_selector(f"{a} .face.doc") is not None and pg.inner_text(f"{a} .face .title") == name, "the document's cover isn't its name on a pile of sheets"
-    assert pg.inner_text(f"{a} .cap b") == name and pg.inner_text(f"{a} .cap small").startswith("document, "), f"the document's caption isn't its name and document: {pg.inner_text(a + ' .cap')!r}"
-    assert pg.query_selector("ul.stacks") is None, "the list still has rows of documents"
+    assert pg.query_selector(f"{a} .face.stack") is not None and pg.inner_text(f"{a} .face .title") == name, "the stack's cover isn't its name on a pile of sheets"
+    assert pg.inner_text(f"{a} .cap b") == name and pg.inner_text(f"{a} .cap small").startswith("stack, "), f"the stack's caption isn't its name and stack: {pg.inner_text(a + ' .cap')!r}"
+    assert pg.query_selector("ul.stacks") is None, "the list still has rows of stacks"
     # its caption lines up with the threads' in its row
     tops = pg.evaluate(f"""(() => {{ const li = document.querySelector('{a}').closest('li'), top = li.getBoundingClientRect().top;
       return [...document.querySelectorAll('.covers li')].filter((x) => Math.abs(x.getBoundingClientRect().top - top) < 1).map((x) => Math.round(x.querySelector('.cap').getBoundingClientRect().top)); }})()""")
-    assert len(tops) > 1 and len(set(tops)) == 1, f"the document's caption isn't in line with its row's: {tops}"
+    assert len(tops) > 1 and len(set(tops)) == 1, f"the stack's caption isn't in line with its row's: {tops}"
     ctx.close()
 
 
@@ -1338,24 +1338,24 @@ def footer_here(b, port):
     assert len({f["here"] for f in frames}) >= 3 and len({(f["here"], f["x"]) for f in frames}) > 6, f"the row didn't slide under the footer: {[(f['here'], f['x']) for f in frames][::10]}"
     off = [(f["here"], f["x"], f["left"] and round(f["left"]), f["right"] and round(f["right"])) for f in frames if f["here"] is None or abs(f["left"]) > 1.5 or abs(f["right"]) > 1.5]
     assert not off, f"the footer's items left the column you're on in {len(off)} of {len(frames)} frames (column, its left, px off at left and right): {off[:5]}"
-    # A document with a long name, cleared: its name gives up its room first,
+    # A stack with a long name, cleared: its name gives up its room first,
     # so where you are, Undo and Actions stay whole, within the column.
-    name = "A document whose name runs on " + "and on " * 14 + "past the column"
-    t = request(port, "a thread in the document with a long name")
-    s = document(port, name, task=t)
+    name = "A stack whose name runs on " + "and on " * 14 + "past the column"
+    t = request(port, "a thread in the stack with a long name")
+    s = stack(port, name, task=t)
     respond(port, t, {"text": "Done.", "status": "done"})
-    until(lambda: on_board(port, t, f"s{s}"), "the thread isn't in its document")
+    until(lambda: on_board(port, t, f"s{s}"), "the thread isn't in its stack")
     pg.close(); pg = page(b, port, f"#col-{t}")
     pg.keyboard.press("c")
-    until(lambda: pg.evaluate("document.querySelector('.niri-col.here')?.dataset.thread") == f"s{s}", "clearing the thread didn't land on its document")
+    until(lambda: pg.evaluate("document.querySelector('.niri-col.here')?.dataset.thread") == f"s{s}", "clearing the thread didn't land on its stack")
     pg.wait_for_timeout(400); pg.keyboard.press("c")
-    until(lambda: pg.evaluate("document.querySelector('.niri-col.here')?.dataset.thread") not in (f"s{s}", None), "clearing the document didn't land on another column")
+    until(lambda: pg.evaluate("document.querySelector('.niri-col.here')?.dataset.thread") not in (f"s{s}", None), "clearing the stack didn't land on another column")
     pg.wait_for_timeout(800)
     fit = pg.evaluate("""() => { const f = document.getElementById('niri-foot'), c = document.querySelector('#niri-cols > .niri-col.here'), r = c.getBoundingClientRect(), cs = getComputedStyle(c), l = r.left + parseFloat(cs.paddingLeft), rr = r.right - parseFloat(cs.paddingRight);
       const el = (q) => f.querySelector(q), cut = (q) => el(q).scrollWidth > el(q).clientWidth + 1, box = (q) => el(q).getBoundingClientRect();
       return {what: el('.undo-note .what').textContent, shown: !el('.undo-note').hidden, cut: cut('.undo-note .what'), placeCut: cut('.nf-place'),
         within: ['.nf-place', '.undo-note .what', '.undo-note .act', '.nf-menu'].every((q) => box(q).width > 0 && box(q).left >= l - 1 && box(q).right <= rr + 1)}; }""")
-    assert fit["shown"] and name in fit["what"], f"the footer didn't name the document cleared: {fit}"
+    assert fit["shown"] and name in fit["what"], f"the footer didn't name the stack cleared: {fit}"
     assert fit["cut"] and not fit["placeCut"] and fit["within"], f"a long name cleared didn't give up its room first, with where you are, Undo and Actions whole within the column: {fit}"
     pg.close()
 
@@ -1449,21 +1449,21 @@ def clear_settled(b, port):
 
 
 def clear_doc(b, port):
-    t = request(port, "a thread in a document, to clear")
-    s = document(port, "Clear lands here", task=t)
+    t = request(port, "a thread in a stack, to clear")
+    s = stack(port, "Clear lands here", task=t)
     respond(port, t, {"text": "Done.", "status": "done"})
-    until(lambda: on_board(port, t, f"s{s}"), "the thread isn't in its document")
+    until(lambda: on_board(port, t, f"s{s}"), "the thread isn't in its stack")
     pg = page(b, port, f"#col-{t}")
     pg.keyboard.press("c")
-    until(lambda: pg.evaluate("document.querySelector('.niri-col.here')?.dataset.thread") == f"s{s}", "clearing the thread didn't land on its document")
+    until(lambda: pg.evaluate("document.querySelector('.niri-col.here')?.dataset.thread") == f"s{s}", "clearing the thread didn't land on its stack")
     pg.close()
     # the same from Clear thread in the Actions menu
-    u = request(port, "another thread in the document, to clear")
+    u = request(port, "another thread in the stack, to clear")
     http(port, f"/tasks/{u}", {"stack": int(s)})
     respond(port, u, {"text": "Done.", "status": "done"})
     pg = page(b, port, f"#col-{u}")
     menu_click(pg, "Clear thread")
-    until(lambda: pg.evaluate("document.querySelector('.niri-col.here')?.dataset.thread") == f"s{s}", "Clear thread in the menu didn't land on its document")
+    until(lambda: pg.evaluate("document.querySelector('.niri-col.here')?.dataset.thread") == f"s{s}", "Clear thread in the menu didn't land on its stack")
     pg.close()
 
 
@@ -1489,19 +1489,19 @@ def code_colours(b, port):
         pg.close()
 
 
-def doc_projected(b, port):
-    # a projected document draws two others compared, and an edit in either
+def stack_projected(b, port):
+    # a projected stack draws two others compared, and an edit in either
     # redraws it on an open page (n3 #2669)
-    a, z = document(port, "Projected source"), document(port, "Projected rewrite")
+    a, z = stack(port, "Projected source"), stack(port, "Projected rewrite")
     p = json.loads(http(port, "/stacks", {"name": "Projected rewrite against source", "clips": [], "of": {"diff": [int(a), int(z)]}}))["id"]
     pg = page(b, port, f"?f=s{p}#col-s{p}")
     col = f"#nc-s{p}"
     pg.wait_for_selector(f"{col} .stack-clips.stack-diff > .clip-diff[data-change=changed] > .doc-card", timeout=15000)
     head = pg.inner_text(f"{col} .stack-head")
-    assert "Projected rewrite against Projected source" in head, f"its head doesn't name both documents: {head!r}"
+    assert "Projected rewrite against Projected source" in head, f"its head doesn't name both stacks: {head!r}"
     x = next(d for d in json.loads(http(port, "/stacks.json")) if str(d["id"]) == z)["clips"][0]
     http(port, f"/clips/{x}", {"clip_text": "## Projected rewrite 0\n\nA line put in by an edit.", "quiet": True})
-    until(lambda: "A line put in by an edit" in pg.inner_text(col), "an edit in a source didn't redraw the projected document", timeout=15)
+    until(lambda: "A line put in by an edit" in pg.inner_text(col), "an edit in a source didn't redraw the projected stack", timeout=15)
     pg.close()
 
 
@@ -1789,8 +1789,8 @@ def scroll_rules(b, port):
     t = request(port, "a column whose place is kept")
     ids = [respond(port, t, {"text": f"Card {i}. " + "A line to fill the column. " * 30, "status": "done"}) for i in range(8)]
     for i in range(10): request(port, f"a newer thread, {i + 1} of 10")
-    clips = [json.loads(http(port, "/clips", {"text": f"## Clip {i}\n\n" + "A line of the clip. " * 40}))["id"] for i in range(8)]
-    d = json.loads(http(port, "/stacks", {"name": "A document that moves", "clips": clips}))["id"]
+    clips = [json.loads(http(port, "/clips", {"text": f"## Document {i}\n\n" + "A line of the document. " * 40}))["id"] for i in range(8)]
+    d = json.loads(http(port, "/stacks", {"name": "A stack that moves", "clips": clips}))["id"]
     pg = page(b, port, f"#col-{t}")
     S = f"#nc-{t} > .thread-cards"
     at = lambda k, sel=S: pg.evaluate("""([sel, id]) => { const s = document.querySelector(sel), k = document.getElementById('c-' + id), v = s.getBoundingClientRect(), r = k.getBoundingClientRect();
@@ -1957,8 +1957,8 @@ def scroll_rules(b, port):
 
     def reorder():
         D = f"#nc-s{d} > .stack-clips"
-        n = request(port, "a thread newer than the document")
-        until(lambda: pg.evaluate(f"!!document.querySelector('#nc-{n}') && !!document.querySelector('{D}')"), "the newer thread and the document weren't drawn", timeout=10)
+        n = request(port, "a thread newer than the stack")
+        until(lambda: pg.evaluate(f"!!document.querySelector('#nc-{n}') && !!document.querySelector('{D}')"), "the newer thread and the stack weren't drawn", timeout=10)
         # The page notes your place when the browser sends the scroll event,
         # a frame after the scroll. A redraw in that frame, as the newer
         # thread's can be, puts back the place noted before it, so the scroll
@@ -1969,16 +1969,16 @@ def scroll_rules(b, port):
           l.addEventListener('scroll', () => requestAnimationFrame(() => ok(l.scrollTop === 300)), {once: true});
           setTimeout(() => ok(false), 1000);
           l.scrollTop = 300;
-        })""", D), "the document doesn't hold a scroll of 300", timeout=10)
+        })""", D), "the stack doesn't hold a scroll of 300", timeout=10)
         pg.wait_for_timeout(300)
         y = pg.evaluate(f"document.querySelector('{D}').scrollTop")
-        assert abs(y - 300) <= 1, f"before its clip changed, the document's scroll went from 300 to {y}"
-        http(port, f"/clips/{clips[-1]}", {"clip_text": "## Clip 7\n\nIt changed.", "quiet": True})
-        until(lambda: pg.evaluate(f"document.querySelector('{D}')?.textContent.includes('It changed')"), "the document's clip didn't change", timeout=10)
-        until(lambda: pg.evaluate("document.querySelector('#niri-cols > .niri-col:not(.gone)')?.dataset.thread") == f"s{d}", "the document with a changed clip didn't move to the front", timeout=5)
+        assert abs(y - 300) <= 1, f"before its document changed, the stack's scroll went from 300 to {y}"
+        http(port, f"/clips/{clips[-1]}", {"clip_text": "## Document 7\n\nIt changed.", "quiet": True})
+        until(lambda: pg.evaluate(f"document.querySelector('{D}')?.textContent.includes('It changed')"), "the stack's document didn't change", timeout=10)
+        until(lambda: pg.evaluate("document.querySelector('#niri-cols > .niri-col:not(.gone)')?.dataset.thread") == f"s{d}", "the stack with a changed document didn't move to the front", timeout=5)
         pg.wait_for_timeout(800)
         y = pg.evaluate(f"document.querySelector('{D}').scrollTop")
-        assert abs(y - 300) <= 1, f"the document moved to the front, and its scroll went from 300 to {y}"
+        assert abs(y - 300) <= 1, f"the stack moved to the front, and its scroll went from 300 to {y}"
     row("row reorders (Keep)", reorder)
 
     pg.close()
@@ -2144,18 +2144,18 @@ def menu_server(b, port):
 
 def keys_stash(b, port):
     # S opens a list with Stash first and picked, so S then Enter stashes a
-    # document or a thread; on a finished thread the Sleep times follow
+    # stack or a thread; on a finished thread the Sleep times follow
     # Stash (n3 #5542).
     rows = "[...document.querySelectorAll('#niri-menu .choice')].map((e) => ({text: e.textContent.trim(), picked: e.classList.contains('picked')}))"
-    s = document(port, "S stashes this document")
-    until(lambda: on_board(port, f"s{s}"), "the document isn't on the board")
+    s = stack(port, "S stashes this stack")
+    until(lambda: on_board(port, f"s{s}"), "the stack isn't on the board")
     pg = page(b, port, f"#col-s{s}")
     pg.keyboard.press("s"); rows_in(pg)
     r = pg.evaluate(rows)
-    assert r and r[0]["text"].startswith("Stash document") and r[0]["picked"], f"S on a document didn't open a list with Stash first and picked: {r}"
-    assert not any(x["text"].startswith("Sleep") for x in r), f"S on a document offered Sleep times: {r}"
+    assert r and r[0]["text"].startswith("Stash stack") and r[0]["picked"], f"S on a stack didn't open a list with Stash first and picked: {r}"
+    assert not any(x["text"].startswith("Sleep") for x in r), f"S on a stack offered Sleep times: {r}"
     pg.keyboard.press("Enter")
-    until(lambda: not on_board(port, f"s{s}"), "S then Enter didn't stash the document")
+    until(lambda: not on_board(port, f"s{s}"), "S then Enter didn't stash the stack")
     pg.close()
     t = request(port, "a finished thread for S to stash")
     respond(port, t, {"text": "Done.", "status": "done"})
@@ -2177,17 +2177,17 @@ def keys_stash(b, port):
     assert said == "Stash at once", f"the keys list names \u21e7S {said!r}"
     pg.close()
     # Shift S stashes at once, with no list (n3 #5570).
-    s = document(port, "Shift S stashes this document")
-    until(lambda: on_board(port, f"s{s}"), "the document isn't on the board")
+    s = stack(port, "Shift S stashes this stack")
+    until(lambda: on_board(port, f"s{s}"), "the stack isn't on the board")
     pg = page(b, port, f"#col-s{s}")
     pg.keyboard.press("Shift+S"); pg.wait_for_timeout(400)
     assert pg.evaluate("document.querySelector('#niri-menu').hidden"), "Shift S opened a list"
-    until(lambda: not on_board(port, f"s{s}"), "Shift S didn't stash the document")
+    until(lambda: not on_board(port, f"s{s}"), "Shift S didn't stash the stack")
     pg.close()
 
 
 def activity_returns(b, port):
-    # Anything new in a stashed or cleared thread or document brings it back
+    # Anything new in a stashed or cleared thread or stack brings it back
     # to the board; finishing a clear and upkeep don't (n3 #5852).
     def gone(col, what): until(lambda: not on_board(port, col), what)
     def back(col, what): until(lambda: on_board(port, col), what, timeout=15)
@@ -2222,23 +2222,23 @@ def activity_returns(b, port):
     stays(c, "the settled card brought the cleared thread back")
     respond(port, c, {"text": "Working on something new.", "status": "in-flight", "steps": [{"label": "New", "done": False}]})
     back(c, "the cleared thread didn't come back with the engine's in-flight card")
-    # documents: a still rewrite leaves a stashed one put, an edit brings it
-    # back, and a new clip brings back a cleared one
+    # stacks: a still rewrite leaves a stashed one put, an edit brings it
+    # back, and a new document brings back a cleared one
     clip = lambda text, **kw: json.loads(http(port, "/clips", {"text": text, **kw}))["id"]
-    a = clip("A clip in a document to stash.")
+    a = clip("A document in a stack to stash.")
     s = json.loads(http(port, "/stacks", {"name": f"Activity contract {time.time()}", "clips": [a]}))["id"]
     d = f"s{s}"
-    until(lambda: on_board(port, d), "the new document isn't on the board")
+    until(lambda: on_board(port, d), "the new stack isn't on the board")
     http(port, "/tag", {"target": d, "tag": "stashed"})
-    gone(d, "the stashed document is still on the board")
+    gone(d, "the stashed stack is still on the board")
     http(port, f"/clips/{a}", {"clip_text": "Redrawn as upkeep.", "quiet": True, "still": True})
-    stays(d, "a still rewrite brought the stashed document back")
+    stays(d, "a still rewrite brought the stashed stack back")
     http(port, f"/clips/{a}", {"clip_text": "Edited for real."})
-    back(d, "the stashed document didn't come back with an edit")
+    back(d, "the stashed stack didn't come back with an edit")
     http(port, "/tag", {"target": d, "tag": "cleared"})
-    gone(d, "the cleared document is still on the board")
-    clip("A new clip in the cleared document.", stack=s)
-    back(d, "the cleared document didn't come back with a new clip")
+    gone(d, "the cleared stack is still on the board")
+    clip("A new document in the cleared stack.", stack=s)
+    back(d, "the cleared stack didn't come back with a new document")
 
 
 def tag_filter(b, port):
@@ -2325,8 +2325,8 @@ def tag_zoom(b, port):
     pg.close()
 
 
-def document(port, name, clips=1, task=None):
-    ids = [json.loads(http(port, "/clips", {"text": f"## {name} {i}\n\n" + "A line of the clip. " * 40}))["id"] for i in range(clips)]
+def stack(port, name, clips=1, task=None):
+    ids = [json.loads(http(port, "/clips", {"text": f"## {name} {i}\n\n" + "A line of the document. " * 40}))["id"] for i in range(clips)]
     body = {"name": name, "clips": ids}
     if task: body["task"] = int(task)
     return str(json.loads(http(port, "/stacks", body))["id"])
@@ -2346,12 +2346,12 @@ def stack_diff(b, port):
     pg.close()
 
 
-def focus_document(b, port):
-    a, z = request(port, "a task in the document"), request(port, "a task outside it")
-    s = document(port, "Contract document", task=a)
-    until(lambda: on_board(port, a, f"s{s}"), "the document's thread isn't in its focus")
-    assert on_board(port, f"s{s}", f"s{s}"), "the document isn't in its own focus"
-    assert not on_board(port, z, f"s{s}"), "a thread outside the document is in its focus"
+def focus_stack(b, port):
+    a, z = request(port, "a task in the stack"), request(port, "a task outside it")
+    s = stack(port, "Contract stack", task=a)
+    until(lambda: on_board(port, a, f"s{s}"), "the stack's thread isn't in its focus")
+    assert on_board(port, f"s{s}", f"s{s}"), "the stack isn't in its own focus"
+    assert not on_board(port, z, f"s{s}"), "a thread outside the stack is in its focus"
 
 
 def focus_still(b, port):
@@ -2379,22 +2379,22 @@ def focus_still(b, port):
 def focus_inplace(b, port):
     # a filter is a step in the page: its stream redraws the board around the
     # column you're on (n3 #4243)
-    a, z = request(port, "a thread in the in-place document"), request(port, "a thread outside the in-place document")
-    s = document(port, "In-place focus document", task=a)
-    until(lambda: on_board(port, a, f"s{s}"), "the document's thread isn't in its focus")
+    a, z = request(port, "a thread in the in-place stack"), request(port, "a thread outside the in-place stack")
+    s = stack(port, "In-place focus stack", task=a)
+    until(lambda: on_board(port, a, f"s{s}"), "the stack's thread isn't in its focus")
     pg = page(b, port, a)
     pg.evaluate("window.n3SamePage = true")
     shown = lambda: pg.evaluate("[...document.querySelectorAll('.niri-col:not(.gone)')].map((c) => c.dataset.thread)")
     here = lambda: pg.evaluate("document.querySelector('.niri-col.here')?.dataset.thread")
     pg.keyboard.press("F")
-    until(lambda: z not in shown() and a in shown(), f"F didn't redraw the board as the document's focus: {shown()}")
+    until(lambda: z not in shown() and a in shown(), f"F didn't redraw the board as the stack's focus: {shown()}")
     assert f"s{s}" in urllib.parse.unquote(pg.url), f"the address didn't take the focus: {pg.url}"
     assert here() == a, f"the column you were on changed to {here()}"
     pg.keyboard.press("Escape")
-    until(lambda: z in shown(), "Esc didn't bring back the threads outside the document")
+    until(lambda: z in shown(), "Esc didn't bring back the threads outside the stack")
     assert here() == a, f"after Esc, the column you were on changed to {here()}"
     pg.go_back()
-    until(lambda: z not in shown(), "Back didn't bring back the document's focus")
+    until(lambda: z not in shown(), "Back didn't bring back the stack's focus")
     assert pg.evaluate("window.n3SamePage === true"), "a new page was loaded"
     pg.close()
 
@@ -2402,15 +2402,15 @@ def focus_inplace(b, port):
 def tabs_glide(b, port):
     # the tabs glide as the columns do (n3 #4340): each tab's animations are
     # noted as they start, as one that's over is gone by the time it's looked at
-    a, z = request(port, "a thread in the gliding tabs' document"), request(port, "a thread outside the gliding tabs' document")
-    s = document(port, "Gliding tabs document", task=a)
-    until(lambda: on_board(port, a, f"s{s}"), "the document's thread isn't in its focus")
+    a, z = request(port, "a thread in the gliding tabs' stack"), request(port, "a thread outside the gliding tabs' stack")
+    s = stack(port, "Gliding tabs stack", task=a)
+    until(lambda: on_board(port, a, f"s{s}"), "the stack's thread isn't in its focus")
     pg = page(b, port, a)
     pg.evaluate("""(() => { window.n3TabMoves = []; const animate = Element.prototype.animate;
       Element.prototype.animate = function (k, o) { if (this.classList?.contains('stack-tab')) n3TabMoves.push(this.classList.contains('gone') ? 'gone' : this.dataset.id); return animate.call(this, k, o); }; })()""")
     tabs = lambda: pg.evaluate("[...document.querySelectorAll('#stack-tabs .stack-tab[data-id]')].map((t) => t.dataset.id)")
     moves = lambda: pg.evaluate("n3TabMoves")
-    until(lambda: z in tabs() and f"s{s}" in tabs(), f"the tabs didn't show the thread and the document: {tabs()}")
+    until(lambda: z in tabs() and f"s{s}" in tabs(), f"the tabs didn't show the thread and the stack: {tabs()}")
     pg.keyboard.press("F")
     until(lambda: z not in tabs(), f"F didn't take the outside thread's tab away: {tabs()}")
     until(lambda: "gone" in moves(), f"the outside thread's tab didn't fade out where it was: {moves()}")
@@ -2422,8 +2422,8 @@ def tabs_glide(b, port):
 
 
 def tab_focus(b, port):
-    t = request(port, "a thread in the tab's document")
-    s = document(port, "Tab focus document", task=t)
+    t = request(port, "a thread in the tab's stack")
+    s = stack(port, "Tab focus stack", task=t)
     pg = page(b, port)
     tab = f'#stack-tabs .stack-tab[data-id="s{s}"]'
     pg.click(tab, modifiers=["Shift"])
@@ -2431,7 +2431,7 @@ def tab_focus(b, port):
     pg.wait_for_selector(tab + '[aria-pressed="true"]', timeout=15000)
     pg.click(tab, modifiers=["Shift"])
     pg.wait_for_url(lambda u: f"s{s}" not in u, timeout=15000)
-    # a thread in no document has a tab of its own: Shift-click shows it alone (n3 #2677)
+    # a thread in no stack has a tab of its own: Shift-click shows it alone (n3 #2677)
     o, z = request(port, "a thread to focus alone"), request(port, "a thread focus hides")
     tab = f'#stack-tabs .stack-tab[data-id="{o}"]'
     # both tabs first: tabs are newest first, so the second thread's tab
@@ -2452,71 +2452,71 @@ def tab_focus(b, port):
 
 
 def takeout_menu(b, port):
-    s = document(port, "Take-out document")
-    t = request(port, "a task sent from the document", page=f"/stacks/{s}/")
-    until(lambda: on_board(port, t, f"s{s}"), "the thread sent from the document isn't in it")
+    s = stack(port, "Take-out stack")
+    t = request(port, "a task sent from the stack", page=f"/stacks/{s}/")
+    until(lambda: on_board(port, t, f"s{s}"), "the thread sent from the stack isn't in it")
     pg = page(b, port, f"#col-{t}")
     menu_click(pg, "Take out of")
-    until(lambda: not on_board(port, t, f"s{s}"), "the thread is still in the document")
+    until(lambda: not on_board(port, t, f"s{s}"), "the thread is still in the stack")
     assert on_board(port, t), "the thread left the board"
     pg.close()
 
 
 def add_menu(b, port):
-    s = document(port, "Add-to document")
-    t = request(port, "a task to add to a document")
+    s = stack(port, "Add-to stack")
+    t = request(port, "a task to add to a stack")
     pg = page(b, port, f"#col-{t}")
     menu_click(pg, "Add to\u2026")
     pg.wait_for_timeout(500); pg.focus("#niri-menu input:not([type=hidden])"); pg.keyboard.type("add-to")
-    until(lambda: pg.evaluate("(() => { const r = [...document.querySelectorAll('#niri-menu .choice')].find((e) => e.textContent.trim().startsWith('Add to Add-to document')); if (r) r.click(); return !!r; })()"), "no row for the document")
-    until(lambda: on_board(port, t, f"s{s}"), "the thread isn't in the document")
+    until(lambda: pg.evaluate("(() => { const r = [...document.querySelectorAll('#niri-menu .choice')].find((e) => e.textContent.trim().startsWith('Add to Add-to stack')); if (r) r.click(); return !!r; })()"), "no row for the stack")
+    until(lambda: on_board(port, t, f"s{s}"), "the thread isn't in the stack")
     pg.close()
-    # a picked clip joins the document picked, and stays in its own (n3 #2772)
-    a = document(port, "Clip's own document")
+    # a picked document joins the stack picked, and stays in its own (n3 #2772)
+    a = stack(port, "Document's own stack")
     x = next(d for d in json.loads(http(port, "/stacks.json")) if str(d["id"]) == a)["clips"][0]
     pg = page(b, port, f"?f=s{a}#col-s{a}")
     pg.click(f"#c-{x} .card-head .who"); pg.wait_for_timeout(300)
     menu_click(pg, "Add to\u2026")
     pg.wait_for_timeout(500); pg.focus("#niri-menu input:not([type=hidden])"); pg.keyboard.type("add-to")
-    until(lambda: pg.evaluate("(() => { const r = [...document.querySelectorAll('#niri-menu .choice')].find((e) => e.textContent.trim().startsWith('Add to Add-to document')); if (r) r.click(); return !!r; })()"), "no row for the document, with a clip picked")
+    until(lambda: pg.evaluate("(() => { const r = [...document.querySelectorAll('#niri-menu .choice')].find((e) => e.textContent.trim().startsWith('Add to Add-to stack')); if (r) r.click(); return !!r; })()"), "no row for the stack, with a document picked")
     clips = lambda i: next(d for d in json.loads(http(port, "/stacks.json")) if str(d["id"]) == i)["clips"]
-    until(lambda: x in clips(s), f"the clip isn't in the document: {clips(s)}")
-    assert x in clips(a), "the clip left its own document"
+    until(lambda: x in clips(s), f"the document isn't in the stack: {clips(s)}")
+    assert x in clips(a), "the document left its own stack"
     pg.close()
-    # a document picked whole adds its clips to the end of the one picked, and keeps them (n3 #2949)
-    w = document(port, "Whole document added", clips=2)
+    # a stack picked whole adds its documents to the end of the one picked, and keeps them (n3 #2949)
+    w = stack(port, "Whole stack added", clips=2)
     ws = clips(w)
     pg = page(b, port, f"?f=s{w}#col-s{w}")
     pg.click(f"#c-{ws[0]} .card-head .who"); pg.wait_for_timeout(200); pg.keyboard.press("k")
-    until(lambda: pg.query_selector(f"#nc-s{w} > .stack-head.picked"), "K from the first clip didn't pick the document whole")
+    until(lambda: pg.query_selector(f"#nc-s{w} > .stack-head.picked"), "K from the first document didn't pick the stack whole")
     menu_click(pg, "Add to\u2026")
     pg.wait_for_timeout(500); pg.focus("#niri-menu input:not([type=hidden])"); pg.keyboard.type("add-to")
-    until(lambda: pg.evaluate("(() => { const r = [...document.querySelectorAll('#niri-menu .choice')].find((e) => e.textContent.trim().startsWith('Add to Add-to document')); if (r) r.click(); return !!r; })()"), "no row for the document, with a document picked whole")
-    until(lambda: clips(s)[-2:] == ws, f"the document's clips aren't at the end of the other: {clips(s)}")
-    assert clips(w) == ws, f"the document added lost its clips: {clips(w)}"
+    until(lambda: pg.evaluate("(() => { const r = [...document.querySelectorAll('#niri-menu .choice')].find((e) => e.textContent.trim().startsWith('Add to Add-to stack')); if (r) r.click(); return !!r; })()"), "no row for the stack, with a stack picked whole")
+    until(lambda: clips(s)[-2:] == ws, f"the stack's documents aren't at the end of the other: {clips(s)}")
+    assert clips(w) == ws, f"the stack added lost its documents: {clips(w)}"
     pg.close()
 
 
-# Add to… with a thread's card picked puts the card itself in the document,
-# and the document draws it (n3 #5123)
+# Add to… with a thread's card picked puts the card itself in the stack,
+# and the stack draws it (n3 #5123)
 def doc_card(b, port):
-    t = request(port, "a thread whose card a document takes")
-    r = respond(port, t, {"text": "The card a document holds as well."})
-    s = document(port, "Card-holding document")
+    t = request(port, "a thread whose card a stack takes")
+    r = respond(port, t, {"text": "The card a stack holds as well."})
+    s = stack(port, "Card-holding stack")
     pg = page(b, port, f"#col-{t}")
     pg.click(f"#c-{r} .card-head .who"); pg.wait_for_timeout(300)
     menu_click(pg, "Add to\u2026")
     pg.wait_for_timeout(500); pg.focus("#niri-menu input:not([type=hidden])"); pg.keyboard.type("card-holding")
-    until(lambda: pg.evaluate("(() => { const r = [...document.querySelectorAll('#niri-menu .choice')].find((e) => e.textContent.trim().startsWith('Add to Card-holding document')); if (r) r.click(); return !!r; })()"), "no row for the document, with a card picked")
+    until(lambda: pg.evaluate("(() => { const r = [...document.querySelectorAll('#niri-menu .choice')].find((e) => e.textContent.trim().startsWith('Add to Card-holding stack')); if (r) r.click(); return !!r; })()"), "no row for the stack, with a card picked")
     clips = lambda i: next(d for d in json.loads(http(port, "/stacks.json")) if str(d["id"]) == i)["clips"]
-    until(lambda: int(r) in clips(s), f"the card isn't in the document: {clips(s)}")
+    until(lambda: int(r) in clips(s), f"the card isn't in the stack: {clips(s)}")
     re_of = next(c for c in cards(port) if str(c["id"]) == str(r)).get("re")
     assert str(re_of) == str(t), f"the card left its thread: re is {re_of}"
     pg.close()
     pg = page(b, port, f"?f=s{s}#col-s{s}")
-    until(lambda: pg.evaluate("(r) => !!document.querySelector(`#nc-s${r.s} #c-${r.r}`)?.textContent.includes('The card a document holds as well.')", {"s": s, "r": r}), "the document doesn't draw the card")
-    assert not pg.query_selector(f"#nc-s{s} #c-{r} [data-edit-url]"), "the card has an edit button in the document"
-    assert pg.query_selector(f"#nc-s{s} #c-{r} a[href='/{t}']"), "the card in the document doesn't link its thread"
+    until(lambda: pg.evaluate("(r) => !!document.querySelector(`#nc-s${r.s} #c-${r.r}`)?.textContent.includes('The card a stack holds as well.')", {"s": s, "r": r}), "the stack doesn't draw the card")
+    assert not pg.query_selector(f"#nc-s{s} #c-{r} [data-edit-url]"), "the card has an edit button in the stack"
+    assert pg.query_selector(f"#nc-s{s} #c-{r} a[href='/{t}']"), "the card in the stack doesn't link its thread"
     pg.close()
 
 
@@ -2544,20 +2544,20 @@ def move_menu(b, port):
     until(lambda: re_of(c2) == t, "the picked card didn't move")
     assert re_of(c) == "" and on_board(port, c), "the thread the card left moved too"
     pg.close()
-    s, d = document(port, "Moved-from document", clips=2), document(port, "Moved-to document")
+    s, d = stack(port, "Moved-from stack", clips=2), stack(port, "Moved-to stack")
     clips = lambda i: next(x for x in json.loads(http(port, "/stacks.json")) if str(x["id"]) == i)["clips"]
     x, y = clips(s)
     pg = page(b, port, f"?f=s{s}#col-s{s}")
     pg.click(f"#c-{x} .card-head .who"); pg.wait_for_timeout(300)
-    menu_click(pg, "Move to"); pg.wait_for_timeout(500); pick_row(pg, "Move to Moved-to document")
-    until(lambda: clips(d)[-1:] == [x] and clips(s) == [y], f"the clip didn't move: {clips(s)}, {clips(d)}")
+    menu_click(pg, "Move to"); pg.wait_for_timeout(500); pick_row(pg, "Move to Moved-to stack")
+    until(lambda: clips(d)[-1:] == [x] and clips(s) == [y], f"the document didn't move: {clips(s)}, {clips(d)}")
     pg.close()
     pg = page(b, port, f"?f=s{s}#col-s{s}")
     pg.click(f"#c-{y} .card-head .who"); pg.wait_for_timeout(200); pg.keyboard.press("k")
-    until(lambda: pg.query_selector(f"#nc-s{s} > .stack-head.picked"), "K from the first clip didn't pick the document whole")
-    menu_click(pg, "Move to"); pg.wait_for_timeout(500); pick_row(pg, "Move to Moved-to document")
-    until(lambda: clips(d)[-2:] == [x, y] and clips(s) == [], f"the document's clips didn't move: {clips(s)}, {clips(d)}")
-    until(lambda: not on_board(port, f"s{s}"), "the emptied document is still on the board")
+    until(lambda: pg.query_selector(f"#nc-s{s} > .stack-head.picked"), "K from the first document didn't pick the stack whole")
+    menu_click(pg, "Move to"); pg.wait_for_timeout(500); pick_row(pg, "Move to Moved-to stack")
+    until(lambda: clips(d)[-2:] == [x, y] and clips(s) == [], f"the stack's documents didn't move: {clips(s)}, {clips(d)}")
+    until(lambda: not on_board(port, f"s{s}"), "the emptied stack is still on the board")
     pg.close()
 
 
@@ -2635,20 +2635,20 @@ def box_one(b, port):
     pg.close()
 
 def keys_head(b, port):
-    ids = [json.loads(http(port, "/clips", {"text": f"## Clip {i}\n\nA line."}))["id"] for i in range(3)]
+    ids = [json.loads(http(port, "/clips", {"text": f"## Document {i}\n\nA line."}))["id"] for i in range(3)]
     s = str(json.loads(http(port, "/stacks", {"name": "Keys to the head", "clips": [int(i) for i in ids]}))["id"])
     whole(b, port, f"s{s}", [f"c-{i}" for i in ids], f"?f=s{s}#col-s{s}")
     # a thread works the same way: its head is above its first card (n3 #2865)
     t = request(port, "a thread to pick whole")
     rs = [respond(port, t, {"text": f"Card {i}.", "status": "done"}) for i in range(2)]
     whole(b, port, t, [f"c-{x}" for x in [t, *rs]], f"#col-{t}")
-    # a document of one clip: J from the head picks that clip
-    one = json.loads(http(port, "/clips", {"text": "## The only clip\n\nA line."}))["id"]
-    s1 = str(json.loads(http(port, "/stacks", {"name": "One clip to the head", "clips": [int(one)]}))["id"])
+    # a stack of one document: J from the head picks that document
+    one = json.loads(http(port, "/clips", {"text": "## The only document\n\nA line."}))["id"]
+    s1 = str(json.loads(http(port, "/stacks", {"name": "One document to the head", "clips": [int(one)]}))["id"])
     whole(b, port, f"s{s1}", [f"c-{one}"], f"?f=s{s1}#col-s{s1}")
 
 
-# Shift+K to a column's head; with the head picked, every clip or card shows
+# Shift+K to a column's head; with the head picked, every document or card shows
 # as picked; J steps off to the second, and K back on from the first
 def whole(b, port, col, ids, at):
     pg = page(b, port, at)
@@ -2665,7 +2665,7 @@ def whole(b, port, col, ids, at):
     # a redraw that resets the column's classes, as the stream's first patch can: the marks come back
     pg.evaluate(f"(() => {{ const c = document.getElementById('nc-{col}'); c.classList.remove('here'); c.querySelector('.stack-head').classList.remove('picked'); }})()")
     until(lambda: pg.evaluate(f"document.getElementById('nc-{col}').classList.contains('here')") and picked() == head, f"a redraw that reset the classes left {col} or its head unmarked")
-    # J from the head picks the first clip or card (n3 #4114)
+    # J from the head picks the first document or card (n3 #4114)
     pg.keyboard.press("j"); until(lambda: picked() == ids[0], f"J from the head didn't pick the first, in {col}: {picked()}")
     if len(ids) > 1:
         pg.keyboard.press("j"); until(lambda: picked() == ids[1], f"J from the first didn't pick the second in {col}: {picked()}")
@@ -2687,45 +2687,45 @@ def annotate(b, port):
     assert a["text"] == f"Annotated card #{k}." and "+The second line, which needs a source." in a["diff"], f"the annotation was {a}"
     assert next(c for c in cards(port) if str(c["id"]) == k)["text"] == "The first line.\nThe second line.", "the annotated card changed"
     pg.close()
-    # a document's clips, a note and a file's diff: each starts a thread
+    # a stack's documents, a note and a file's diff: each starts a thread
     diff = "```diff\ndiff --git a/src/peer.rs b/src/peer.rs\nindex 1f2a..9c4d 100644\n--- a/src/peer.rs\n+++ b/src/peer.rs\n@@ -1,3 +1,3 @@\n fn wait() {\n-    sleep(1);\n+    sleep(5);\n }\n```"
-    text = "The clip's first line.\nIts second line."
-    note, file, added = (json.loads(http(port, "/clips", {"text": x}))["id"] for x in (text, diff, "A clip added to the thread."))
+    text = "The document's first line.\nIts second line."
+    note, file, added = (json.loads(http(port, "/clips", {"text": x}))["id"] for x in (text, diff, "A document added to the thread."))
     s = str(json.loads(http(port, "/stacks", {"name": f"Annotate contract {time.time()}", "clips": [int(note), int(file)]}))["id"])
     stored = lambda k: json.loads(http(port, f"/clips.json?only={k}"))[0]["text"]
     pg = page(b, port, s)
     def mark(k, keys, words):
         pg.click(f"#c-{k} [data-edit-url]:not([data-edit-mode])"); pg.wait_for_selector(f"#c-{k} > form n3-vim .cm-content")
         pg.keyboard.type(keys); pg.keyboard.type(words); pg.keyboard.press("ControlOrMeta+Enter")
-        return until(lambda: next((c for c in cards(port) if c.get("from") == int(k)), None), f"the annotation of clip #{k} wasn't filed")
+        return until(lambda: next((c for c in cards(port) if c.get("from") == int(k)), None), f"the annotation of document #{k} wasn't filed")
     heads = pg.evaluate(f"[...document.querySelectorAll('#c-{note} .head-right > .act')].map((x) => x.textContent)")
-    assert heads[:2] == ["edit", "annotate"], f"a document's clip has {heads}"
+    assert heads[:2] == ["edit", "annotate"], f"a stack's document has {heads}"
     a = mark(note, "GA", " Says who?")
-    assert a["re"] == "" and a["text"] == f"Annotated clip #{note}." and "+Its second line. Says who?" in a["diff"] and a["focus"] == f"/{s}/{note}@1", f"the clip's annotation was {a}"
-    until(lambda: on_board(port, str(a["id"]), f"s{s}"), "the annotation's thread isn't in the clip's document")
+    assert a["re"] == "" and a["text"] == f"Annotated document #{note}." and "+Its second line. Says who?" in a["diff"] and a["focus"] == f"/{s}/{note}@1", f"the document's annotation was {a}"
+    until(lambda: on_board(port, str(a["id"]), f"s{s}"), "the annotation's thread isn't in the document's stack")
     d = mark(file, "9GA", " // why 5?")
-    assert d["text"] == f"Annotated clip #{file}, the diff of src/peer.rs." and "-+    sleep(5);\n++    sleep(5); // why 5?" in d["diff"], f"the diff's annotation was {d}"
-    assert stored(note) == text and stored(file) == diff, "an annotated clip changed"
+    assert d["text"] == f"Annotated document #{file}, the diff of src/peer.rs." and "-+    sleep(5);\n++    sleep(5); // why 5?" in d["diff"], f"the diff's annotation was {d}"
+    assert stored(note) == text and stored(file) == diff, "an annotated document changed"
     pg.goto(f"http://127.0.0.1:{port}/{d['id']}"); pg.wait_for_selector(f"#c-{d['id']} figure.diff", timeout=15000)
     x = pg.evaluate(f"(() => {{ const c = document.querySelector('#c-{d['id']}'); return {{link: [...c.querySelectorAll('.card-head a')].map((a) => a.getAttribute('href')), added: [...c.querySelectorAll('figure.diff .added')].map((e) => e.textContent), removed: [...c.querySelectorAll('figure.diff .removed')].map((e) => e.textContent), forked: c.textContent.includes('forked')}}; }})()")
-    assert f"/{s}/{file}" in x["link"] and not x["forked"], f"the annotation's thread doesn't link to the clip: {x}"
+    assert f"/{s}/{file}" in x["link"] and not x["forked"], f"the annotation's thread doesn't link to the document: {x}"
     assert "++    sleep(5); // why 5?" in x["added"] and "-+    sleep(5);" in x["removed"], f"the marks on a diff aren't drawn as marks: {x}"
     pg.wait_for_timeout(1000)
     assert pg.evaluate(f"document.querySelector('#c-{d['id']} figure.diff .row')") is None, "the marks on a diff were drawn as coloured rows"
     pg.close()
-    # a clip added to a thread is annotated as the thread's cards are
+    # a document added to a thread is annotated as the thread's cards are
     src = json.loads(http(port, "/stacks", {"name": f"Annotate source {time.time()}", "clips": [int(added)]}))["id"]
     http(port, "/acts/add", {"target": f"s{src}", "item": added, "to": t})
     respond(port, t, {"text": "The annotation, answered.", "status": "done"})
     pg = page(b, port, f"#col-{t}")
     e = mark(added, "GA", " Why?")
-    assert e["re"] == t and e["text"] == f"Annotated clip #{added}.", f"the annotation of a thread's clip was {e}"
+    assert e["re"] == t and e["text"] == f"Annotated document #{added}.", f"the annotation of a thread's document was {e}"
     pg.close()
-    # so is the clip a thread is folded into
+    # so is the document a thread is folded into
     t, _, made = folded_thread(port, f"fold annotate {time.time()}"); fold = str(made["clip"])
     pg = page(b, port, f"#col-{t}")
     f = mark(fold, "GA", " Why this?")
-    assert str(f["re"]) == t and f["text"] == f"Annotated clip #{fold}.", f"the annotation of a fold's clip was {f}"
+    assert str(f["re"]) == t and f["text"] == f"Annotated document #{fold}.", f"the annotation of a fold's document was {f}"
     pg.close()
 
 
@@ -2739,7 +2739,7 @@ def edit_vim(b, port):
     opened = lambda: pg.evaluate(f"!document.querySelector('#c-{clip} > form').hidden")
     value = lambda: pg.evaluate(f"document.querySelector('{box}').value")
     stored = lambda: next(c for c in json.loads(http(port, f"/clips.json?only={clip}")) if str(c["id"]) == str(clip))["text"]
-    # Escape goes to the board once the editor closes, so the clip is picked by its own button each time
+    # Escape goes to the board once the editor closes, so the document is picked by its own button each time
     def edit(): pg.click(f"#c-{clip} [data-edit-url]"); pg.wait_for_selector(f"{box} .cm-content")
     def ex(cmd): pg.keyboard.type(cmd); pg.keyboard.press("Enter")
     where = lambda: pg.evaluate("[location.pathname, document.querySelector('.niri-col.here')?.dataset.thread, document.querySelector('#niri-menu').hidden]")
@@ -2764,7 +2764,7 @@ def edit_vim(b, port):
         edit(); pg.keyboard.type(f"GoSaved {n}."); want += f"\nSaved {n}."
         if cmd[0] == ":": pg.keyboard.press("Escape"); ex(cmd)
         else: pg.keyboard.press(cmd)
-        until(lambda: not opened() and stored() == want, f"{cmd} didn't save the clip: {stored()!r}")
+        until(lambda: not opened() and stored() == want, f"{cmd} didn't save the document: {stored()!r}")
     # a live update moves the column, and the next key goes where the cursor was, in the same mode
     edit(); pg.keyboard.type("gg0wiA")
     http(port, f"/clips/{clip}", {"clip_text": "Changed elsewhere.", "quiet": True}); request(port, f"a new column beside the editor {time.time()}"); pg.wait_for_timeout(800)
@@ -2778,21 +2778,21 @@ def edit_vim(b, port):
 
 
 def focus_link(b, port):
-    clip = json.loads(http(port, "/clips", {"text": "## A clip with focus"}))["id"]
-    s = str(json.loads(http(port, "/stacks", {"name": "Focus link document", "clips": [int(clip)]}))["id"])
+    clip = json.loads(http(port, "/clips", {"text": "## A document with focus"}))["id"]
+    s = str(json.loads(http(port, "/stacks", {"name": "Focus link stack", "clips": [int(clip)]}))["id"])
     pg = page(b, port, f"?f=s{s}#col-s{s}")
     pg.click(f"#c-{clip} .card-head .who"); pg.wait_for_timeout(300)
     pg.keyboard.press("n"); pg.wait_for_timeout(400); pg.keyboard.type("lynx contract: started with N"); pg.keyboard.press("Enter")
     n = until(lambda: next((c for c in cards(port) if c["text"] == "lynx contract: started with N"), None), "the N request wasn't stored")
     assert n.get("focus") == f"/{s}/{clip}@1" and not n.get("about"), f"N kept {n.get('focus')!r}, about {n.get('about')!r}"
-    assert not on_board(port, str(n["id"]), f"s{s}"), "a thread started with N joined the document"
+    assert not on_board(port, str(n["id"]), f"s{s}"), "a thread started with N joined the stack"
     pg.click(f"#c-{clip} .card-head .who"); pg.wait_for_timeout(300)
     pg.keyboard.press("ControlOrMeta+u"); rows_in(pg); pg.keyboard.type("lynx contract: asked about it"); rows_in(pg)
-    until(lambda: pg.evaluate("[...document.querySelectorAll('#niri-menu .choice')].some((e) => e.textContent.startsWith('Follow up'))"), "a document's Actions menu offers no Follow up for typed words")
+    until(lambda: pg.evaluate("[...document.querySelectorAll('#niri-menu .choice')].some((e) => e.textContent.startsWith('Follow up'))"), "a stack's Actions menu offers no Follow up for typed words")
     pg.evaluate("[...document.querySelectorAll('#niri-menu .choice')].find((e) => e.textContent.startsWith('Follow up')).click()")
-    a = until(lambda: next((c for c in cards(port) if c["text"] == "lynx contract: asked about it"), None), "the document's Follow up wasn't stored")
+    a = until(lambda: next((c for c in cards(port) if c["text"] == "lynx contract: asked about it"), None), "the stack's Follow up wasn't stored")
     assert a.get("focus") == f"/{s}/{clip}@1" and a.get("about"), f"Follow up kept {a.get('focus')!r}, about {a.get('about')!r}"
-    until(lambda: on_board(port, str(a["id"]), f"s{s}"), "a thread started with Follow up in a document didn't join it")
+    until(lambda: on_board(port, str(a["id"]), f"s{s}"), "a thread started with Follow up in a stack didn't join it")
     pg.close()
 
 
@@ -2820,15 +2820,15 @@ def fork_action(b, port):
     frames = [json.loads(l) for l in subprocess.run(["curl", "-s", "--unix-socket", os.path.join(STORES[port], "sock"), "http://l/"], capture_output=True, text=True).stdout.splitlines()]
     assert any(x["topic"] == "n3.fork" and x["meta"]["from"] == int(k) for x in frames), "the fork isn't an n3.fork frame"
     assert any(x["topic"] == "n3.request" and x["meta"].get("re") == int(f) and x["meta"]["text"] == "okapi contract: in this direction" for x in frames), "the first words aren't a follow-up on the fork"
-    # a document's clip: the fork holds the document up to it, and is in it
-    ids = [json.loads(http(port, "/clips", {"text": f"## Okapi clip {i}"}))["id"] for i in range(3)]
-    s = str(json.loads(http(port, "/stacks", {"name": "Okapi document", "clips": [int(i) for i in ids]}))["id"])
+    # a stack's clip: the fork holds the stack up to it, and is in it
+    ids = [json.loads(http(port, "/clips", {"text": f"## Okapi document {i}"}))["id"] for i in range(3)]
+    s = str(json.loads(http(port, "/stacks", {"name": "Okapi stack", "clips": [int(i) for i in ids]}))["id"])
     pg.close(); pg = page(b, port, f"{s}/{ids[1]}")
     pg.click(f"#nc-s{s} #c-{ids[1]} .fork-act")
-    d = until(lambda: next((str(c["id"]) for c in cards(port) if c.get("from") == int(ids[1]) and not c.get("re")), None), "Fork on a clip stored no fork")
-    until(lambda: here() == d, "Fork on a clip didn't go to the fork")
-    assert shown(d) == [f"c-{ids[0]}", f"c-{ids[1]}", f"c-{d}"], f"the clip's fork holds {shown(d)}"
-    assert on_board(port, d, f"s{s}"), "the clip's fork isn't in its document"
+    d = until(lambda: next((str(c["id"]) for c in cards(port) if c.get("from") == int(ids[1]) and not c.get("re")), None), "Fork on a document stored no fork")
+    until(lambda: here() == d, "Fork on a document didn't go to the fork")
+    assert shown(d) == [f"c-{ids[0]}", f"c-{ids[1]}", f"c-{d}"], f"the document's fork holds {shown(d)}"
+    assert on_board(port, d, f"s{s}"), "the document's fork isn't in its stack"
     pg.close()
 
 
@@ -2878,13 +2878,13 @@ def followup_moving(b, port):
 
 
 def tab_order(b, port):
-    a = str(json.loads(http(port, "/stacks", {"name": "Tab order older document", "clips": []}))["id"])
+    a = str(json.loads(http(port, "/stacks", {"name": "Tab order older stack", "clips": []}))["id"])
     time.sleep(1.1)
-    z = str(json.loads(http(port, "/stacks", {"name": "Tab order newer document", "clips": []}))["id"])
-    t = request(port, "tapir contract: a thread in the older document")
+    z = str(json.loads(http(port, "/stacks", {"name": "Tab order newer stack", "clips": []}))["id"])
+    t = request(port, "tapir contract: a thread in the older stack")
     http(port, f"/tasks/{t}", {"stack": a})
     order = lambda: http(port, "/").split('id="stack-tabs"')[1].split('id="nav-status"')[0]
-    until(lambda: -1 < order().find(f'data-id="s{a}"') < order().find(f'data-id="s{z}"'), "the older document, with the newest thread, isn't the first of the two tabs")
+    until(lambda: -1 < order().find(f'data-id="s{a}"') < order().find(f'data-id="s{z}"'), "the older stack, with the newest thread, isn't the first of the two tabs")
 
 
 def settled(b, port):
@@ -2966,11 +2966,11 @@ def place_old(b, port):
         until(lambda: pg.evaluate("document.querySelector('.niri-col.here')?.dataset.thread") == t, f"/{old} didn't open at its thread")
         until(lambda: pg.evaluate("location.pathname + location.hash") == want, f"/{old} didn't become the path {want}: {pg.evaluate('location.href')}")
         pg.close()
-    clip = json.loads(http(port, "/clips", {"text": "## A clip an old link names"}))["id"]
-    s = str(json.loads(http(port, "/stacks", {"name": "Old link document", "clips": [int(clip)]}))["id"])
+    clip = json.loads(http(port, "/clips", {"text": "## A document an old link names"}))["id"]
+    s = str(json.loads(http(port, "/stacks", {"name": "Old link stack", "clips": [int(clip)]}))["id"])
     pg = page(b, port, f"stacks/{s}/#c-{clip}")
-    until(lambda: pg.evaluate("document.querySelector('.niri-col.here')?.dataset.thread") == f"s{s}", "an old link to a clip didn't open its document")
-    until(lambda: pg.evaluate("location.pathname + location.hash") == f"/{s}/{clip}", f"an old link to a clip didn't become its path: {pg.evaluate('location.href')}")
+    until(lambda: pg.evaluate("document.querySelector('.niri-col.here')?.dataset.thread") == f"s{s}", "an old link to a document didn't open its stack")
+    until(lambda: pg.evaluate("location.pathname + location.hash") == f"/{s}/{clip}", f"an old link to a document didn't become its path: {pg.evaluate('location.href')}")
     pg.close()
     # an address the board never had is a 404, not some page
     try:
@@ -2982,41 +2982,41 @@ def place_old(b, port):
 
 
 def clip_far(b, port):
-    # The document is far along the row, so its column is empty when the link
-    # is clicked; once drawn, it opens at the clip, not its newest (n3 #4949).
-    clips = [json.loads(http(port, "/clips", {"text": f"## Far clip {i}\n\n" + "A line of the document. " * 40}))["id"] for i in range(12)]
-    s = str(json.loads(http(port, "/stacks", {"name": "A document far along the row", "clips": [int(c) for c in clips]}))["id"])
-    ts = [request(port, f"a thread that pushes the document along the row {k}") for k in range(8)]
+    # The stack is far along the row, so its column is empty when the link
+    # is clicked; once drawn, it opens at the document, not its newest (n3 #4949).
+    clips = [json.loads(http(port, "/clips", {"text": f"## Far document {i}\n\n" + "A line of the stack. " * 40}))["id"] for i in range(12)]
+    s = str(json.loads(http(port, "/stacks", {"name": "A stack far along the row", "clips": [int(c) for c in clips]}))["id"])
+    ts = [request(port, f"a thread that pushes the stack along the row {k}") for k in range(8)]
     here, far = ts[-1], clips[3]
-    k = respond(port, here, {"text": f"See [the far clip](/{s}/{far}).", "status": "done"})
+    k = respond(port, here, {"text": f"See [the far document](/{s}/{far}).", "status": "done"})
     pg = page(b, port, f"#col-{here}")
-    assert pg.evaluate(f"document.getElementById('nc-s{s}')?.classList.contains('far')"), "the document's column was drawn, so this checks nothing"
+    assert pg.evaluate(f"document.getElementById('nc-s{s}')?.classList.contains('far')"), "the stack's column was drawn, so this checks nothing"
     pg.click(f'#c-{k} a[href="/{s}/{far}"]')
     until(lambda: pg.evaluate(f"""(() => {{ const k = document.querySelector('#nc-s{s} #c-{far}'), c = document.getElementById('nc-s{s}');
       if (!k || !c.classList.contains('here') || !k.classList.contains('picked')) return false;
       const r = k.getBoundingClientRect(), v = c.querySelector('.stack-clips').getBoundingClientRect();
-      return r.top < v.bottom && r.bottom > v.top; }})()"""), "a link to a clip in a far document didn't open it at the clip")
-    assert pg.evaluate("location.pathname") == f"/{s}/{far}", f"the clip isn't the place in the address: {pg.evaluate('location.pathname')}"
+      return r.top < v.bottom && r.bottom > v.top; }})()"""), "a link to a document in a far stack didn't open it at the document")
+    assert pg.evaluate("location.pathname") == f"/{s}/{far}", f"the document isn't the place in the address: {pg.evaluate('location.pathname')}"
     pg.close()
 
 
 def clip_link(b, port):
-    clips = [json.loads(http(port, "/clips", {"text": f"## Clip {i}\n\n" + "A line of the document. " * 40}))["id"] for i in range(12)]
-    s = str(json.loads(http(port, "/stacks", {"name": "A long document", "clips": [int(c) for c in clips]}))["id"])
+    clips = [json.loads(http(port, "/clips", {"text": f"## Document {i}\n\n" + "A line of the stack. " * 40}))["id"] for i in range(12)]
+    s = str(json.loads(http(port, "/stacks", {"name": "A long stack", "clips": [int(c) for c in clips]}))["id"])
     far = clips[-2]
-    here = request(port, "gnu contract: the thread with a link to a clip")
-    k = respond(port, here, {"text": f"See [the clip](/{s}/{far}).", "status": "done"})
+    here = request(port, "gnu contract: the thread with a link to a document")
+    k = respond(port, here, {"text": f"See [the document](/{s}/{far}).", "status": "done"})
     pg = page(b, port, f"#col-{here}")
     until(lambda: pg.evaluate("document.querySelector('.niri-col.here')?.dataset.thread") == here, "the page didn't open at the thread with the link")
     at_clip = lambda: pg.evaluate(f"""(() => {{ const k = document.querySelector('#nc-s{s} #c-{far}'), c = document.getElementById('nc-s{s}');
       if (!k || !c || !c.classList.contains('here') || !k.classList.contains('picked')) return false;
       const r = k.getBoundingClientRect(), v = (c.querySelector('.stack-clips') || c).getBoundingClientRect();
       return r.top < v.bottom && r.bottom > v.top; }})()""")
-    # the document is on the board: the link goes to its column, at the clip
+    # the stack is on the board: the link goes to its column, at the document
     pg.click(f'#c-{k} a[href="/{s}/{far}"]'); pg.wait_for_timeout(800)
-    until(at_clip, "a link to a clip in an open document didn't go to the clip")
+    until(at_clip, "a link to a document in an open stack didn't go to the document")
     # and its column is in the middle of the window, as far as the row's
-    # ends allow, where H and L put one (n3 #4338): bringing the clip into
+    # ends allow, where H and L put one (n3 #4338): bringing the document into
     # view used to scroll the row too, leaving the column at the window's edge
     # The engine's terminal, where the board has one, ends the row, and the
     # last column goes as far right as keeps it whole (n3 #6918).
@@ -3024,29 +3024,29 @@ def clip_link(b, port):
       const lo = all[0].offsetLeft - gap, hi = end.offsetLeft + end.offsetWidth + gap - row.clientWidth;
       const want = c === all.at(-1) && c !== end ? c.offsetLeft - gap : c.offsetLeft + (c.offsetWidth - row.clientWidth) / 2;
       return Math.abs(row.scrollLeft - Math.max(lo, Math.min(hi, want))) < 2; }})()""")
-    until(middle, "a link to a clip didn't put its document's column in the middle of the window")
-    assert pg.evaluate("location.pathname") == f"/{s}/{far}", "the clip isn't the place in the address"
-    # the document is closed: the link opens it, at the clip
+    until(middle, "a link to a document didn't put its stack's column in the middle of the window")
+    assert pg.evaluate("location.pathname") == f"/{s}/{far}", "the document isn't the place in the address"
+    # the stack is closed: the link opens it, at the document
     pg.go_back(); pg.wait_for_timeout(500)
     http(port, "/tag", {"target": f"s{s}", "tag": "stashed", "on": True})
-    until(lambda: not pg.evaluate(f"!!document.getElementById('nc-s{s}')"), "the stashed document stayed on the board")
+    until(lambda: not pg.evaluate(f"!!document.getElementById('nc-s{s}')"), "the stashed stack stayed on the board")
     pg.click(f'#c-{k} a[href="/{s}/{far}"]')
-    until(at_clip, "a link to a clip in a closed document didn't open it at the clip")
-    # a cleared document opens too, and so does a thread that is hidden only
-    # because its document is cleared, or cleared along with it (n3 #8110)
-    in_doc = request(port, "gnu contract: a thread in a cleared document")
+    until(at_clip, "a link to a document in a closed stack didn't open it at the document")
+    # a cleared stack opens too, and so does a thread that is hidden only
+    # because its stack is cleared, or cleared along with it (n3 #8110)
+    in_doc = request(port, "gnu contract: a thread in a cleared stack")
     http(port, f"/tasks/{in_doc}", {"stack": int(s)})
-    until(lambda: on_board(port, in_doc, f"s{s}"), "the thread didn't join the document")
-    k2 = respond(port, here, {"text": f"See [the document](/{s}) and [its thread](/{in_doc}).", "status": "done"})
+    until(lambda: on_board(port, in_doc, f"s{s}"), "the thread didn't join the stack")
+    k2 = respond(port, here, {"text": f"See [the stack](/{s}) and [its thread](/{in_doc}).", "status": "done"})
     shows = lambda n: pg.evaluate(f"document.querySelector('.niri-col.here')?.dataset.thread") == n
     hidden = lambda n: not pg.evaluate(f"!!document.querySelector('#nc-{n}:not(.gone)')")
     for own, to, want in ((False, s, f"s{s}"), (False, in_doc, in_doc), (True, in_doc, in_doc)):
         pg.goto(f"http://127.0.0.1:{port}/{here}"); until(lambda: shows(here), "the page didn't open at the thread with the links")
         http(port, "/tag", {"target": f"s{s}", "tag": "cleared", "on": True})
         if own: http(port, f"/tag", {"target": in_doc, "tag": "cleared", "on": True})
-        until(lambda: hidden(f"s{s}") and hidden(in_doc), "clearing the document didn't take it and its thread off the board")
+        until(lambda: hidden(f"s{s}") and hidden(in_doc), "clearing the stack didn't take it and its thread off the board")
         pg.click(f'#c-{k2} a[href="/{to}"]')
-        until(lambda: shows(want), f"a link to {want}, hidden by a cleared document, didn't open it")
+        until(lambda: shows(want), f"a link to {want}, hidden by a cleared stack, didn't open it")
     pg.close()
 
 
@@ -3068,16 +3068,16 @@ def column_kept(b, port):
 
 
 def clip_joins(b, port):
-    t = request(port, "eland contract: a thread that adds a clip")
-    s = str(json.loads(http(port, "/stacks", {"name": "Clip joins document", "clips": []}))["id"])
-    http(port, "/clips", {"text": "## A clip from the thread", "stack": int(s), "source": t})
-    until(lambda: on_board(port, t, f"s{s}"), "the thread that added a clip isn't in the clip's document")
-    # made on its own, then put in a document's list of clips (n3 #1664)
-    t2 = request(port, "eland contract: a thread whose clip is put in a document later")
-    s2 = str(json.loads(http(port, "/stacks", {"name": "Clip joins later", "clips": []}))["id"])
-    c = json.loads(http(port, "/clips", {"text": "## A clip placed afterwards", "source": t2}))["id"]
+    t = request(port, "eland contract: a thread that adds a document")
+    s = str(json.loads(http(port, "/stacks", {"name": "Document joins stack", "clips": []}))["id"])
+    http(port, "/clips", {"text": "## A document from the thread", "stack": int(s), "source": t})
+    until(lambda: on_board(port, t, f"s{s}"), "the thread that added a document isn't in the document's stack")
+    # made on its own, then put in a stack's list of documents (n3 #1664)
+    t2 = request(port, "eland contract: a thread whose document is put in a stack later")
+    s2 = str(json.loads(http(port, "/stacks", {"name": "Document joins later", "clips": []}))["id"])
+    c = json.loads(http(port, "/clips", {"text": "## A document placed afterwards", "source": t2}))["id"]
     http(port, f"/stacks/{s2}", {"clips": [int(c)]})
-    until(lambda: on_board(port, t2, f"s{s2}"), "the thread whose clip was put in a document's list isn't in that document")
+    until(lambda: on_board(port, t2, f"s{s2}"), "the thread whose document was put in a stack's list isn't in that stack")
 
 
 def menu_scroll(b, port):
@@ -3126,20 +3126,20 @@ def menu_hover(b, port):
 
 
 def thread_tab(b, port):
-    t = request(port, "kudu contract: a thread in no document")
+    t = request(port, "kudu contract: a thread in no stack")
     pg = page(b, port)
-    until(lambda: pg.evaluate(f"document.querySelector('#stack-tabs .stack-tab[data-id=\"{t}\"]')?.textContent") == "Named by the contract", "the thread in no document has no tab with the namer's name")
+    until(lambda: pg.evaluate(f"document.querySelector('#stack-tabs .stack-tab[data-id=\"{t}\"]')?.textContent") == "Named by the contract", "the thread in no stack has no tab with the namer's name")
     pg.click(f'#stack-tabs .stack-tab[data-id="{t}"]')
     until(lambda: pg.evaluate(f"document.querySelector('#stack-tabs .stack-tab[data-id=\"{t}\"]')?.hasAttribute('aria-current')"), "the thread's tab isn't marked when you're in its column")
     pg.close()
-    # one in a document is named too, and a name the person typed stays once
+    # one in a stack is named too, and a name the person typed stays once
     # another card lands (n3 #8648)
     s = json.loads(http(port, "/stacks", {"name": "Kudu names", "clips": []}))["id"]
-    http(port, f"/request?focus=/{s}&about=1", {"input": "kudu contract: a thread in a document"})
-    d = until(lambda: next((c for c in cards(port) if c["text"] == "kudu contract: a thread in a document"), None), "the request in a document wasn't stored")
-    assert str(d.get("focus_doc")) == str(s), f"the thread isn't in document {s}: {d}"
+    http(port, f"/request?focus=/{s}&about=1", {"input": "kudu contract: a thread in a stack"})
+    d = until(lambda: next((c for c in cards(port) if c["text"] == "kudu contract: a thread in a stack"), None), "the request in a stack wasn't stored")
+    assert str(d.get("focus_doc")) == str(s), f"the thread isn't in stack {s}: {d}"
     d = str(d["id"]); drawn = lambda: http(port, f"/?f={d}")
-    until(lambda: "Named by the contract" in drawn(), "the thread in a document wasn't named")
+    until(lambda: "Named by the contract" in drawn(), "the thread in a stack wasn't named")
     http(port, "/acts/rename", {"target": d, "words": "Kudu typed name"})
     until(lambda: "Kudu typed name" in drawn(), "Rename didn't rename the thread")
     respond(port, d, {"text": "Answered again.", "status": "done"})
@@ -3189,7 +3189,7 @@ def recent_undo(b, port):
     # a row undoes its change (n3 #2873)
     t = request(port, "a thread to clear and bring back")
     respond(port, t, {"text": "Done.", "status": "done"})
-    s = json.loads(http(port, "/stacks", {"name": "Recent's document", "clips": []}))["id"]
+    s = json.loads(http(port, "/stacks", {"name": "Recent's stack", "clips": []}))["id"]
     cs = [json.loads(http(port, "/clips", {"text": x, "stack": s}))["id"] for x in ("one", "two", "three")]
     clips = lambda: [str(x) for x in next(d for d in json.loads(http(port, "/stacks.json")) if str(d["id"]) == str(s))["clips"]]
     cleared = lambda: next(c for c in cards(port) if str(c["id"]) == t)["cleared"]
@@ -3199,14 +3199,14 @@ def recent_undo(b, port):
     pg.keyboard.press("c")
     until(cleared, "C didn't clear the thread")
     pg.evaluate("([p, x]) => fetch(p, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(x)})", [f"/stacks/{s}", {"drop": int(cs[1])}])
-    until(lambda: str(cs[1]) not in clips(), "the clip wasn't dropped")
+    until(lambda: str(cs[1]) not in clips(), "the document wasn't dropped")
     rows = lambda: pg.evaluate("[...document.querySelectorAll('#niri-menu .choice .lbl')].map((e) => e.firstChild.textContent)")
     pg.keyboard.press("ControlOrMeta+u"); rows_in(pg); pg.keyboard.type("recent"); rows_in(pg); pg.evaluate("(s) => [...document.querySelectorAll('#niri-menu .choice')].find((e) => e.textContent.trim().startsWith(s))?.click()", "Recent")
     got = until(lambda: len(rows()) >= 2 and rows(), "Recent… listed no changes")
-    assert got[0].startswith(f"Dropped clip #{cs[1]}") and got[1].startswith(f"Cleared #{t}"), f"Recent… listed {got}"
+    assert got[0].startswith(f"Dropped document #{cs[1]}") and got[1].startswith(f"Cleared #{t}"), f"Recent… listed {got}"
     assert not any("Edited" in r for r in got), f"Recent… listed the engine's rewrite: {got}"
     pg.keyboard.press("Enter")
-    until(lambda: clips() == [str(x) for x in cs], f"undoing the drop left the clips as {clips()}")
+    until(lambda: clips() == [str(x) for x in cs], f"undoing the drop left the documents as {clips()}")
     pg.keyboard.type(f"Cleared #{t}"); rows_in(pg); pg.keyboard.press("Enter")
     until(lambda: not cleared(), "undoing the clear didn't bring the thread back")
     # Escape leaves Recent… for the menu, and again closes the menu
@@ -3290,36 +3290,36 @@ def find_filter(b, port):
 
 
 def find_gone(b, port):
-    keep = json.loads(http(port, "/clips", {"text": "## Kept\n\nThis clip once said okapicontract."}))["id"]
-    drop = json.loads(http(port, "/clips", {"text": "## Dropped\n\nThis clip says gnucontract."}))["id"]
-    s = str(json.loads(http(port, "/stacks", {"name": "Search history document", "clips": [int(keep), int(drop)]}))["id"])
-    http(port, f"/clips/{keep}", {"clip_text": "## Kept\n\nThis clip says something else now.", "quiet": True})
+    keep = json.loads(http(port, "/clips", {"text": "## Kept\n\nThis document once said okapicontract."}))["id"]
+    drop = json.loads(http(port, "/clips", {"text": "## Dropped\n\nThis document says gnucontract."}))["id"]
+    s = str(json.loads(http(port, "/stacks", {"name": "Search history stack", "clips": [int(keep), int(drop)]}))["id"])
+    http(port, f"/clips/{keep}", {"clip_text": "## Kept\n\nThis document says something else now.", "quiet": True})
     http(port, f"/stacks/{s}", {"drop": int(drop)})
     hits = lambda q: json.loads(http(port, f"/search?q={q}"))
     # the index takes in the edit when the columns actor redraws the
-    # document, a moment after it (n3 #4258), so wait for the old version
+    # stack, a moment after it (n3 #4258), so wait for the old version
     old = until(lambda: next((h for h in hits("okapicontract") if h["target"] == f"s{s}" and h.get("version")), None), "an old version's words weren't found")
     assert old.get("version") == 1 and not old.get("dropped") and "words since removed" in old["title"], f"the old version's row was {old}"
-    gone = until(lambda: next((h for h in hits("gnucontract") if h["target"] == f"s{s}" and h.get("dropped")), None), "a dropped clip's words weren't found")
-    assert gone.get("dropped") and "in a dropped clip" in gone["title"], f"the dropped clip's row was {gone}"
+    gone = until(lambda: next((h for h in hits("gnucontract") if h["target"] == f"s{s}" and h.get("dropped")), None), "a dropped document's words weren't found")
+    assert gone.get("dropped") and "in a dropped document" in gone["title"], f"the dropped document's row was {gone}"
     pg = page(b, port, f"?f=s{s}")
     pg.keyboard.press("/"); pg.wait_for_timeout(300); pg.keyboard.type("okapicontract"); rows_in(pg)
     until(lambda: pg.evaluate("[...document.querySelectorAll('#niri-menu .choice')].some((e) => e.textContent.includes('words since removed'))"), "Find stack didn't list the old version")
     pg.keyboard.press("Enter")
-    until(lambda: "okapicontract" in (pg.evaluate(f"document.querySelector('#c-{keep} > .text')?.textContent") or ""), "the hit didn't open the clip at its old version")
+    until(lambda: "okapicontract" in (pg.evaluate(f"document.querySelector('#c-{keep} > .text')?.textContent") or ""), "the hit didn't open the document at its old version")
     pg.close()
     pg = page(b, port, f"?f=s{s}")
     pg.keyboard.press("/"); pg.wait_for_timeout(300); pg.keyboard.type("gnucontract"); rows_in(pg)
-    until(lambda: pg.evaluate("[...document.querySelectorAll('#niri-menu .choice')].some((e) => e.textContent.includes('put back: '))"), "Find stack didn't offer to put the dropped clip back")
+    until(lambda: pg.evaluate("[...document.querySelectorAll('#niri-menu .choice')].some((e) => e.textContent.includes('put back: '))"), "Find stack didn't offer to put the dropped document back")
     pg.keyboard.press("Enter")
-    until(lambda: pg.evaluate(f"!!document.querySelector('#nc-s{s} > .stack-clips > .doc-card > #c-{drop}')"), "put back didn't return the clip to the document")
+    until(lambda: pg.evaluate(f"!!document.querySelector('#nc-s{s} > .stack-clips > .doc-card > #c-{drop}')"), "put back didn't return the document to the stack")
     pg.close()
 
 
 def find_last20(b, port):
-    # Find stack reads only the last 20 versions of a clip (n3 #5600)
+    # Find stack reads only the last 20 versions of a document (n3 #5600)
     c = json.loads(http(port, "/clips", {"text": "## Versions\n\nzebucontract"}))["id"]
-    s = str(json.loads(http(port, "/stacks", {"name": "A clip of many versions", "clips": [int(c)]}))["id"])
+    s = str(json.loads(http(port, "/stacks", {"name": "A document of many versions", "clips": [int(c)]}))["id"])
     for n in range(2, 22):
         http(port, f"/clips/{c}", {"clip_text": f"## Versions\n\nversion {n}" + (" yakcontract" if n == 5 else "") + (" ibexcontract" if n == 21 else ""), "quiet": True})
     hits = lambda q: [h for h in json.loads(http(port, f"/search?q={q}")) if h["target"] == f"s{s}"]
@@ -3332,30 +3332,30 @@ def find_last20(b, port):
 
 
 def drop_clip(b, port):
-    keep = json.loads(http(port, "/clips", {"text": "## Kept clip"}))["id"]
-    drop = json.loads(http(port, "/clips", {"text": "## The clip to drop"}))["id"]
-    s = str(json.loads(http(port, "/stacks", {"name": "Drop a clip", "clips": [int(keep), int(drop)]}))["id"])
+    keep = json.loads(http(port, "/clips", {"text": "## Kept document"}))["id"]
+    drop = json.loads(http(port, "/clips", {"text": "## The document to drop"}))["id"]
+    s = str(json.loads(http(port, "/stacks", {"name": "Drop a document", "clips": [int(keep), int(drop)]}))["id"])
     pg = page(b, port, f"?f=s{s}#col-s{s}")
     pg.click(f"#c-{drop} .card-head .who"); pg.wait_for_timeout(300)
-    # it writes only which clip it took out (n3 #3770), as the action every
+    # it writes only which document it took out (n3 #3770), as the action every
     # device posts (n3 #5757)
     with pg.expect_request(lambda r: r.method == "POST" and "/acts/" in r.url) as sent:
-        menu_click(pg, "Drop clip")
-    assert sent.value.url.endswith("/acts/drop") and json.loads(sent.value.post_data) == {"target": f"s{s}", "item": str(drop)}, f"Drop clip wrote {sent.value.url} {sent.value.post_data}, not the one clip"
-    until(lambda: pg.evaluate(f"!document.getElementById('c-{drop}')"), "Drop clip didn't take the clip out of the document")
-    assert pg.evaluate(f"!!document.getElementById('c-{keep}')"), "Drop clip took the other clip too"
+        menu_click(pg, "Drop document")
+    assert sent.value.url.endswith("/acts/drop") and json.loads(sent.value.post_data) == {"target": f"s{s}", "item": str(drop)}, f"Drop document wrote {sent.value.url} {sent.value.post_data}, not the one document"
+    until(lambda: pg.evaluate(f"!document.getElementById('c-{drop}')"), "Drop document didn't take the document out of the stack")
+    assert pg.evaluate(f"!!document.getElementById('c-{keep}')"), "Drop document took the other document too"
     pg.close()
-    # so a clip that joined the document after the page drew it stays
-    late = json.loads(http(port, "/clips", {"text": "## A later clip", "stack": int(s)}))["id"]
+    # so a document that joined the stack after the page drew it stays
+    late = json.loads(http(port, "/clips", {"text": "## A later document", "stack": int(s)}))["id"]
     http(port, f"/stacks/{s}", {"drop": int(keep)})
-    st = until(lambda: next((x for x in json.loads(http(port, "/stacks.json")) if str(x["id"]) == s and int(keep) not in x["clips"]), None), "a drop didn't take the clip out")
-    assert int(late) in st["clips"], "a drop took out a clip that joined the document after it"
+    st = until(lambda: next((x for x in json.loads(http(port, "/stacks.json")) if str(x["id"]) == s and int(keep) not in x["clips"]), None), "a drop didn't take the document out")
+    assert int(late) in st["clips"], "a drop took out a document that joined the stack after it"
 
 
 
 def stack_ids(b, port):
     # Every stack is a list of ids (n3 #7081): a thread keeps one as a
-    # document does, so Drop clip, Add to and Move to run one path for both.
+    # stack does, so Drop document, Add to and Move to run one path for both.
     def pick_row(pg, starts):
         until(lambda: pg.evaluate("(s) => { const r = [...document.querySelectorAll('#niri-menu .choice')].find((e) => e.textContent.trim().startsWith(s)); if (r) r.click(); return !!r; }", starts), f"no row starting {starts!r}")
     listed = lambda t: next(c for c in cards(port) if str(c["id"]) == str(t)).get("clips") or []
@@ -3363,18 +3363,18 @@ def stack_ids(b, port):
     r1 = respond(port, t, {"text": "The card to drop."})
     r2 = respond(port, t, {"text": "The card that stays.", "status": "done"})
     assert listed(t) == [int(r1), int(r2)], f"the thread doesn't list its cards in the order sent: {listed(t)}"
-    # Drop clip takes a card out of its thread, as a clip out of a document
+    # Drop document takes a card out of its thread, as a document out of a stack
     pg = page(b, port, t)
     pg.click(f"#c-{r1} .card-head .who"); pg.wait_for_timeout(300)
     with pg.expect_request(lambda r: r.method == "POST" and "/acts/" in r.url) as sent:
-        menu_click(pg, "Drop clip")
-    assert sent.value.url.endswith("/acts/drop") and json.loads(sent.value.post_data) == {"target": t, "item": r1}, f"Drop clip wrote {sent.value.url} {sent.value.post_data}"
-    until(lambda: pg.evaluate(f"!document.querySelector('#nc-{t} #c-{r1}')"), "Drop clip didn't take the card out of its thread")
-    assert pg.evaluate(f"!!document.querySelector('#nc-{t} #c-{r2}')"), "Drop clip took the other card too"
+        menu_click(pg, "Drop document")
+    assert sent.value.url.endswith("/acts/drop") and json.loads(sent.value.post_data) == {"target": t, "item": r1}, f"Drop document wrote {sent.value.url} {sent.value.post_data}"
+    until(lambda: pg.evaluate(f"!document.querySelector('#nc-{t} #c-{r1}')"), "Drop document didn't take the card out of its thread")
+    assert pg.evaluate(f"!!document.querySelector('#nc-{t} #c-{r2}')"), "Drop document took the other card too"
     assert listed(t) == [int(r2)], f"the thread's list still holds the dropped card: {listed(t)}"
     # Recent puts it back where it was
     row = json.loads(http(port, f"/acts.json?target={t}&pick=recent"))[0]
-    assert row["label"] == f"Dropped clip #{r1} from #{t} \u201c" + row["label"].split("\u201c", 1)[1], f"Recent's newest change isn't the drop: {row['label']!r}"
+    assert row["label"] == f"Dropped document #{r1} from #{t} \u201c" + row["label"].split("\u201c", 1)[1], f"Recent's newest change isn't the drop: {row['label']!r}"
     http(port, "/acts/recent", {"target": t, "to": row["to"]})
     until(lambda: listed(t) == [int(r1), int(r2)], f"Recent didn't put the card back in its place: {listed(t)}")
     until(lambda: pg.evaluate(f"!!document.querySelector('#nc-{t} #c-{r1}')"), "the card put back isn't drawn in its thread")
@@ -3386,32 +3386,32 @@ def stack_ids(b, port):
     urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{port}/share", data=body, method="POST", headers={"Content-Type": f"multipart/form-data; boundary={boundary}"}), timeout=30).read()
     share = until(lambda: next((c for c in cards(port) if c["text"] == words), None), "the share wasn't stored")
     shared = str(share["re"])
-    assert "drop" in [a["name"] for a in acts_of(port, shared, share["id"])], "a share has no Drop clip"
+    assert "drop" in [a["name"] for a in acts_of(port, shared, share["id"])], "a share has no Drop document"
     http(port, "/acts/drop", {"target": shared, "item": str(share["id"])})
-    until(lambda: share["id"] not in listed(shared), "Drop clip didn't take the share out of Shared")
-    # Add to, with a document's clip picked, offers threads too, and the
-    # thread draws the clip after its cards
-    s = document(port, f"A document its clip leaves {time.time()}", clips=2)
+    until(lambda: share["id"] not in listed(shared), "Drop document didn't take the share out of Shared")
+    # Add to, with a stack's document picked, offers threads too, and the
+    # thread draws the document after its cards
+    s = stack(port, f"A stack its document leaves {time.time()}", clips=2)
     x, y = next(d for d in json.loads(http(port, "/stacks.json")) if str(d["id"]) == s)["clips"]
     pg = page(b, port, f"?f=s{s}#col-s{s}")
     pg.click(f"#c-{x} .card-head .who"); pg.wait_for_timeout(300)
     menu_click(pg, "Add to"); pg.wait_for_timeout(500); pick_row(pg, f"Add to #{t}")
-    until(lambda: listed(t)[-1:] == [x], f"Add to didn't put the clip in the thread: {listed(t)}")
-    assert x in next(d for d in json.loads(http(port, "/stacks.json")) if str(d["id"]) == s)["clips"], "Add to took the clip out of its document"
+    until(lambda: listed(t)[-1:] == [x], f"Add to didn't put the document in the thread: {listed(t)}")
+    assert x in next(d for d in json.loads(http(port, "/stacks.json")) if str(d["id"]) == s)["clips"], "Add to took the document out of its stack"
     pg.close()
     pg = page(b, port, t)
-    until(lambda: pg.evaluate(f"!!document.querySelector('#nc-{t} #c-{x}')"), "the thread doesn't draw the clip added to it")
-    # Move to, with a thread's card picked, offers documents too: the card
-    # leaves its thread's list for the document's
+    until(lambda: pg.evaluate(f"!!document.querySelector('#nc-{t} #c-{x}')"), "the thread doesn't draw the document added to it")
+    # Move to, with a thread's card picked, offers stacks too: the card
+    # leaves its thread's list for the stack's
     pg.click(f"#c-{r2} .card-head .who"); pg.wait_for_timeout(300)
-    menu_click(pg, "Move to"); pg.wait_for_timeout(500); pick_row(pg, "Move to A document its clip leaves")
+    menu_click(pg, "Move to"); pg.wait_for_timeout(500); pick_row(pg, "Move to A stack its document leaves")
     doc = lambda: next(d for d in json.loads(http(port, "/stacks.json")) if str(d["id"]) == s)["clips"]
-    until(lambda: int(r2) in doc() and int(r2) not in listed(t), f"Move to didn't move the card into the document: {doc()}, {listed(t)}")
+    until(lambda: int(r2) in doc() and int(r2) not in listed(t), f"Move to didn't move the card into the stack: {doc()}, {listed(t)}")
     pg.close()
 
 
 def acts_of(port, target, item=""):
-    # the server's one list of actions on a stack, and on a card or clip in it
+    # the server's one list of actions on a stack, and on a card or document in it
     return json.loads(http(port, f"/acts.json?target={target}&item={item}"))
 
 
@@ -3424,20 +3424,20 @@ def acts_same(b, port):
     # Every action on a stack is one list the server keeps (acts.nu), and
     # each device draws it (n3 #5757): the board's menu, the iPhone's sheet
     # and the Penstar's Actions page.
-    name = f"A document whose actions every device lists {time.time()}"
+    name = f"A stack whose actions every device lists {time.time()}"
     t = request(port, "a thread whose actions every device lists")
     r = respond(port, t, {"text": "A finished answer.", "status": "done"})
-    s = document(port, name, clips=2, task=t)
+    s = stack(port, name, clips=2, task=t)
     x, y = next(d for d in json.loads(http(port, "/stacks.json")) if str(d["id"]) == s)["clips"]
-    stack = lambda l: [a["label"] for a in l if a["of"] == "stack"]
+    whole = lambda l: [a["label"] for a in l if a["of"] == "stack"]
     own = lambda l: [a["label"] for a in l if a["of"] == "item"]
-    th, dc = stack(acts_of(port, t)), stack(acts_of(port, f"s{s}"))
-    assert f"Take out of {name}" in th and not any(a.startswith("Take out of") for a in dc), f"Take out of is a thread's in a document, and a document's in none: {th} {dc}"
+    th, dc = whole(acts_of(port, t)), whole(acts_of(port, f"s{s}"))
+    assert f"Take out of {name}" in th and not any(a.startswith("Take out of") for a in dc), f"Take out of is a thread's in a stack, and a stack's in none: {th} {dc}"
     plain = lambda l, kind: [a.replace(kind, "KIND") for a in l if not a.startswith("Take out of") and a != "Sleep…"]
-    assert plain(th, "thread") == plain(dc, "document"), f"a thread and a document don't have the same actions: {th} {dc}"
-    assert own(acts_of(port, t, r)) == ["Annotate", "Fork", "Move to…", "Add to…", "Bookmark", "Drop clip"], f"a card's own actions: {own(acts_of(port, t, r))}"
+    assert plain(th, "thread") == plain(dc, "stack"), f"a thread and a stack don't have the same actions: {th} {dc}"
+    assert own(acts_of(port, t, r)) == ["Annotate", "Fork", "Move to…", "Add to…", "Bookmark", "Drop document"], f"a card's own actions: {own(acts_of(port, t, r))}"
     assert own(acts_of(port, t, t)) == ["Annotate", "Fork", "Bookmark"], f"a thread's first card moves with its thread: {own(acts_of(port, t, t))}"
-    assert own(acts_of(port, f"s{s}", x)) == ["Edit", "Annotate", "Fork", "Move to…", "Add to…", "Bookmark", "Render…", "Drop clip"], f"a clip's own actions: {own(acts_of(port, f's{s}', x))}"
+    assert own(acts_of(port, f"s{s}", x)) == ["Edit", "Annotate", "Fork", "Move to…", "Add to…", "Bookmark", "Render…", "Drop document"], f"a document's own actions: {own(acts_of(port, f's{s}', x))}"
     w = request(port, "a thread the engine is working on")
     respond(port, w, {"text": "Working.", "status": "in-flight"})
     assert "Annotate" not in own(acts_of(port, w, w)), "a card is annotated while the engine works on its thread"
@@ -3451,7 +3451,7 @@ def acts_same(b, port):
     got = [a for a in menu_labels(pg) if a in want]
     assert got == want, f"the board's menu draws the thread's actions out of order: {got}"
     pg.keyboard.press("Escape"); pg.wait_for_timeout(300)
-    # Rename and Bookmark on a thread, as on a document
+    # Rename and Bookmark on a thread, as on a stack
     menu_click(pg, "Rename")
     until(lambda: pg.evaluate("document.querySelector('#niri-menu input:not([type=hidden])').value") != "", "Rename on a thread didn't put its name in the box")
     pg.keyboard.press("ControlOrMeta+a"); pg.keyboard.type("A thread renamed from the menu"); pg.wait_for_timeout(200); pg.keyboard.press("Enter")
@@ -3469,14 +3469,14 @@ def acts_same(b, port):
     # the iPhone's sheet draws the same list
     ctx = b.new_context(user_agent=IPHONE_UA, viewport={"width": 390, "height": 844})
     ph = ctx.new_page()
-    for k, l in ((t, stack(acts_of(port, t))), (s, dc)):
+    for k, l in ((t, whole(acts_of(port, t))), (s, dc)):
         ph.goto(f"http://127.0.0.1:{port}/{k}"); ph.click(".lone-acts [data-acts]")
         until(lambda: len(ph.eval_on_selector_all("#acts n3-acts button", "(bs) => bs.map((b) => b.textContent)")) > 2, f"Actions didn't open on the iPhone at /{k}")
         rows = ph.eval_on_selector_all("#acts n3-acts button", "(bs) => bs.map((b) => b.textContent)")
         assert rows == l + ["Cancel"], f"the iPhone's sheet at /{k} isn't the server's list: {rows} {l}"
     ctx.close()
     # the Penstar's Actions page draws it too, the stack's rows, then the
-    # rows of the card or clip at the top of the page shown, but for Follow
+    # rows of the card or document at the top of the page shown, but for Follow
     # up and Annotate or Edit, which the Penstar does in ink on the page
     ctx = b.new_context(user_agent=PENSTAR_UA, viewport={"width": 930, "height": 1240})
     pen = ctx.new_page()
@@ -3503,7 +3503,7 @@ def acts_same(b, port):
 
 
 def acts_iphone(b, port):
-    # On the iPhone a document, a card and a clip have the board's actions
+    # On the iPhone a stack, a card and a document have the board's actions
     # (n3 #5757).
     ctx = b.new_context(user_agent=IPHONE_UA, viewport={"width": 390, "height": 844})
     pg = ctx.new_page()
@@ -3513,14 +3513,14 @@ def acts_iphone(b, port):
     def tap(label):
         until(lambda: label in rows(), f"the sheet has no {label!r}: {rows()}")
         pg.click(f"#acts button:text-is('{label}')")
-    name = f"A document tended on a phone {time.time()}"
-    s = document(port, name, clips=2)
+    name = f"A stack tended on a phone {time.time()}"
+    s = stack(port, name, clips=2)
     x, y = next(d for d in json.loads(http(port, "/stacks.json")) if str(d["id"]) == s)["clips"]
     pg.goto(f"http://127.0.0.1:{port}/{s}")
     # Tag: a box narrows the tags, or makes a new one; Recent undoes it, and
     # stays on its list
     sheet(); tap("Tag…"); pg.fill("#acts input", "phonetag"); tap("Tag “phonetag”")
-    until(lambda: on_board(port, f"s{s}", "phonetag"), "Tag on the iPhone didn't tag the document")
+    until(lambda: on_board(port, f"s{s}", "phonetag"), "Tag on the iPhone didn't tag the stack")
     sheet(); tap("Recent…")
     until(lambda: any("phonetag" in r for r in rows()), f"Recent doesn't list the tag: {rows()}")
     pg.click("#acts button:has-text('phonetag')")
@@ -3529,7 +3529,7 @@ def acts_iphone(b, port):
     pg.click("#acts button:text-is('Back')"); pg.click("#acts button:text-is('Cancel')")
     # Rename takes the new name in a box
     sheet(); tap("Rename…")
-    assert pg.input_value("#acts input") == name, "Rename didn't hold the document's name"
+    assert pg.input_value("#acts input") == name, "Rename didn't hold the stack's name"
     # a read of the sheet's rows answered late, after the sheet moved on to
     # the box, draws nothing over it: one held back until the box shows
     held = []
@@ -3542,41 +3542,41 @@ def acts_iphone(b, port):
     pg.evaluate("new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))")
     assert rows()[:1] == ["Rename"] and pg.query_selector("#acts input"), f"a read answered late drew over Rename's box: the sheet is {rows()}"
     pg.fill("#acts input", name + " renamed"); pg.click("#acts form button")
-    until(lambda: next(d for d in json.loads(http(port, "/stacks.json")) if str(d["id"]) == s)["name"] == name + " renamed", "Rename on the iPhone didn't rename the document")
-    # a clip's own actions; Edit opens its editor, with its versions' arrows
-    http(port, f"/clips/{x}", {"clip_text": "## A clip with two versions"})
+    until(lambda: next(d for d in json.loads(http(port, "/stacks.json")) if str(d["id"]) == s)["name"] == name + " renamed", "Rename on the iPhone didn't rename the stack")
+    # a document's own actions; Edit opens its editor, with its versions' arrows
+    http(port, f"/clips/{x}", {"clip_text": "## A document with two versions"})
     pg.goto(f"http://127.0.0.1:{port}/{s}")
     sheet(f"#c-{x} .acts-act")
     # the sheet fills after it opens, so its rows are waited for whole
-    until(lambda: rows() == ["Edit", "Annotate", "Fork", "Move to…", "Add to…", "Bookmark", "Render…", "Drop clip", "Cancel"], f"a clip's sheet: {rows()}")
+    until(lambda: rows() == ["Edit", "Annotate", "Fork", "Move to…", "Add to…", "Bookmark", "Render…", "Drop document", "Cancel"], f"a document's sheet: {rows()}")
     tap("Edit")
-    until(lambda: pg.evaluate(f"(() => {{ const f = document.querySelector('#c-{x} form'); return !!f && !f.hidden && document.activeElement === f.querySelector('textarea'); }})()"), "Edit didn't open the clip's editor, ready for words")
-    assert pg.query_selector(f"#c-{x} .ver-step") is not None, "the iPhone's clip has no arrows for its versions"
+    until(lambda: pg.evaluate(f"(() => {{ const f = document.querySelector('#c-{x} form'); return !!f && !f.hidden && document.activeElement === f.querySelector('textarea'); }})()"), "Edit didn't open the document's editor, ready for words")
+    assert pg.query_selector(f"#c-{x} .ver-step") is not None, "the iPhone's document has no arrows for its versions"
     pg.keyboard.press("Escape")
-    # Drop clip takes it out
-    sheet(f"#c-{y} .acts-act"); tap("Drop clip")
-    until(lambda: int(y) not in next(d for d in json.loads(http(port, "/stacks.json")) if str(d["id"]) == s)["clips"], "Drop clip on the iPhone didn't drop the clip")
-    # Follow up in a document starts a thread in it
-    words = f"a follow-up in a document on a phone {time.time()}"
+    # Drop document takes it out
+    sheet(f"#c-{y} .acts-act"); tap("Drop document")
+    until(lambda: int(y) not in next(d for d in json.loads(http(port, "/stacks.json")) if str(d["id"]) == s)["clips"], "Drop document on the iPhone didn't drop the document")
+    # Follow up in a stack starts a thread in it
+    words = f"a follow-up in a stack on a phone {time.time()}"
     pg.goto(f"http://127.0.0.1:{port}/{s}")
     sheet(); tap("Follow up")
-    until(lambda: pg.evaluate(f"document.getElementById('follow-s{s}')?.open"), "Follow up didn't open its box in the document")
+    until(lambda: pg.evaluate(f"document.getElementById('follow-s{s}')?.open"), "Follow up didn't open its box in the stack")
     pg.fill(f"#follow-s{s} textarea", words); pg.click(f"#follow-s{s} form button[type=submit]")
-    fu = until(lambda: next((c for c in cards(port) if c["text"] == words), None), "the follow-up in the document wasn't sent")
-    assert fu.get("focus", "").startswith(f"/{s}") and fu.get("about"), f"the follow-up didn't start a thread in the document: {fu}"
-    # a new request sent from the document says it was sent from there
-    text = f"a request sent from a document on a phone {time.time()}"
+    fu = until(lambda: next((c for c in cards(port) if c["text"] == words), None), "the follow-up in the stack wasn't sent")
+    assert fu.get("focus", "").startswith(f"/{s}") and fu.get("about"), f"the follow-up didn't start a thread in the stack: {fu}"
+    # a new request sent from the stack says it was sent from there
+    text = f"a request sent from a stack on a phone {time.time()}"
     pg.goto(f"http://127.0.0.1:{port}/{s}")
     pg.click("#compose-open"); pg.fill("#compose textarea", text); pg.click("#compose form button[type=submit]")
-    sent = until(lambda: next((c for c in cards(port) if c["text"] == text), None), "the request from the document wasn't sent")
-    assert sent.get("focus", "").startswith(f"/{s}"), f"the request doesn't say it was sent from the document: {sent.get('focus')!r}"
+    sent = until(lambda: next((c for c in cards(port) if c["text"] == text), None), "the request from the stack wasn't sent")
+    assert sent.get("focus", "").startswith(f"/{s}"), f"the request doesn't say it was sent from the stack: {sent.get('focus')!r}"
     # a card's own: Fork opens the new thread
     t = request(port, "a thread forked on a phone")
     r = respond(port, t, {"text": "A card to fork.", "status": "done"})
     pg.goto(f"http://127.0.0.1:{port}/{t}")
     sheet(f"#c-{r} .acts-act")
     # the sheet fills after it opens, so its rows are waited for whole
-    until(lambda: rows() == ["Annotate", "Fork", "Move to…", "Add to…", "Bookmark", "Drop clip", "Cancel"], f"a card's sheet: {rows()}")
+    until(lambda: rows() == ["Annotate", "Fork", "Move to…", "Add to…", "Bookmark", "Drop document", "Cancel"], f"a card's sheet: {rows()}")
     tap("Fork")
     f = until(lambda: next((str(c["id"]) for c in cards(port) if str(c.get("from") or "") == r), None), "Fork on the iPhone made no thread")
     at(pg, f"/{f}", "Fork didn't open the new thread")
@@ -3595,50 +3595,50 @@ def acts_iphone(b, port):
     ctx.close()
 
 
-def clear_doc_settled(b, port):
-    # Clear on a document asks the engine to settle it, as on a thread, and
+def clear_stack_settled(b, port):
+    # Clear on a stack asks the engine to settle it, as on a thread, and
     # the request it files doesn't bring it back (n3 #5757).
-    s = document(port, f"A document cleared and settled {time.time()}")
+    s = stack(port, f"A stack cleared and settled {time.time()}")
     pg = page(b, port, f"#col-s{s}")
     pg.keyboard.press("c")
-    until(lambda: not on_board(port, f"s{s}"), "C didn't clear the document")
-    q = until(lambda: next((c for c in cards(port) if c["text"] == "Clear if settled." and c.get("focus") == f"/{s}"), None), "Clear on a document filed no Clear if settled.")
-    assert q.get("cleared"), "the Clear if settled. thread isn't cleared with its document"
+    until(lambda: not on_board(port, f"s{s}"), "C didn't clear the stack")
+    q = until(lambda: next((c for c in cards(port) if c["text"] == "Clear if settled." and c.get("focus") == f"/{s}"), None), "Clear on a stack filed no Clear if settled.")
+    assert q.get("cleared"), "the Clear if settled. thread isn't cleared with its stack"
     pg.wait_for_timeout(1500)
-    assert not on_board(port, f"s{s}") and on_board(port, f"s{s}", "cleared"), "the document came back, or isn't under cleared"
+    assert not on_board(port, f"s{s}") and on_board(port, f"s{s}", "cleared"), "the stack came back, or isn't under cleared"
     pg.close()
     pg = page(b, port, f"?f=cleared#col-s{s}")
-    menu_click(pg, "Bring the document back")
-    until(lambda: on_board(port, f"s{s}"), "Bring the document back didn't put it back")
+    menu_click(pg, "Bring the stack back")
+    until(lambda: on_board(port, f"s{s}"), "Bring the stack back didn't put it back")
     pg.close()
 
 
 def bookmark(b, port):
-    a = json.loads(http(port, "/clips", {"text": "## A clip to come back to"}))["id"]
-    c = json.loads(http(port, "/clips", {"text": "## Another clip to come back to"}))["id"]
+    a = json.loads(http(port, "/clips", {"text": "## A document to come back to"}))["id"]
+    c = json.loads(http(port, "/clips", {"text": "## Another document to come back to"}))["id"]
     s = str(json.loads(http(port, "/stacks", {"name": f"Reading {time.time()}", "clips": [int(a), int(c)]}))["id"])
     marks = lambda: next((x for x in json.loads(http(port, "/stacks.json")) if x["name"] == "Bookmarks"), None)
     pg = page(b, port, f"?f=s{s}#col-s{s}")
     pg.click(f"#c-{a} .card-head .who"); pg.wait_for_timeout(300)
     with pg.expect_request(lambda r: r.method == "POST" and "/acts/" in r.url) as sent:
         menu_click(pg, "Bookmark")
-    assert sent.value.url.endswith("/acts/bookmark") and json.loads(sent.value.post_data).get("item") == str(a), f"Bookmark wrote {sent.value.url} {sent.value.post_data}, not the picked clip"
+    assert sent.value.url.endswith("/acts/bookmark") and json.loads(sent.value.post_data).get("item") == str(a), f"Bookmark wrote {sent.value.url} {sent.value.post_data}, not the picked document"
     # the post is answered before the page closes, as a close while it was
     # under way cancelled it on a slow host (n3 #5705)
     sent.value.response()
     pg.close()
-    m = until(lambda: marks(), "Bookmark didn't make the Bookmarks document")
-    assert m["clips"] == [int(a)], f"the Bookmarks document holds {m['clips']}, not the clip"
+    m = until(lambda: marks(), "Bookmark didn't make the Bookmarks stack")
+    assert m["clips"] == [int(a)], f"the Bookmarks stack holds {m['clips']}, not the document"
     http(port, "/acts/bookmark", {"target": f"s{s}", "item": c})
     until(lambda: marks()["clips"] == [int(c), int(a)], f"a second bookmark didn't go on top: {marks()['clips']}")
     http(port, "/acts/bookmark", {"target": f"s{s}", "item": a})
-    until(lambda: marks()["clips"] == [int(a), int(c)], f"bookmarking a clip again didn't move it back to the top: {marks()['clips']}")
-    # one clip in both: it stays in its own document
-    assert int(a) in next(x for x in json.loads(http(port, "/stacks.json")) if str(x["id"]) == s)["clips"], "Bookmark took the clip out of its own document"
-    # leftmost, even after a newer document
-    document(port, f"Newer than the bookmarks {time.time()}")
+    until(lambda: marks()["clips"] == [int(a), int(c)], f"bookmarking a document again didn't move it back to the top: {marks()['clips']}")
+    # one document in both: it stays in its own stack
+    assert int(a) in next(x for x in json.loads(http(port, "/stacks.json")) if str(x["id"]) == s)["clips"], "Bookmark took the document out of its own stack"
+    # leftmost, even after a newer stack
+    stack(port, f"Newer than the bookmarks {time.time()}")
     pg = b.new_page(viewport={"width": 1300, "height": 800}); pg.goto(f"http://127.0.0.1:{port}/"); pg.wait_for_selector(".niri-col", timeout=15000)
-    until(lambda: pg.evaluate("document.querySelector('#niri-cols > .niri-col')?.id") == f"nc-s{m['id']}", "the Bookmarks document isn't the leftmost column")
+    until(lambda: pg.evaluate("document.querySelector('#niri-cols > .niri-col')?.id") == f"nc-s{m['id']}", "the Bookmarks stack isn't the leftmost column")
     # a thread that comes to the front, new, answered or with a new card,
     # comes in just after it
     asks = request(port, f"a thread with an ask, beside the bookmarks {time.time()}")
@@ -3649,20 +3649,20 @@ def bookmark(b, port):
     for t, how, go in [(new, "a new thread", lambda: None), (asks, "an answered thread", lambda: http(port, f"/answer/{q}?c=0", {})), (older, "a thread with a new card", lambda: respond(port, older, {"text": "A new card.", "status": "done"}))]:
         go(); until(lambda: two() == [f"nc-s{m['id']}", f"nc-{t}"], f"{how} isn't the first column after Bookmarks: {two()}")
     pg.close()
-    # renamed, it's an ordinary document again, so the checks after this
+    # renamed, it's an ordinary stack again, so the checks after this
     # one see the newest column first
     http(port, f"/stacks/{m['id']}", {"name": f"Bookmarks checked {time.time()}"})
 
 
 def rename_doc(b, port):
-    s = document(port, f"A name to change {time.time()}")
+    s = stack(port, f"A name to change {time.time()}")
     pg = page(b, port, f"?f=s{s}#col-s{s}")
     menu_click(pg, "Rename")
     box = "#niri-menu input:not([type=hidden])"
-    assert pg.input_value(box).startswith("A name to change"), f"Rename didn't put the document's name in the box: {pg.input_value(box)!r}"
+    assert pg.input_value(box).startswith("A name to change"), f"Rename didn't put the stack's name in the box: {pg.input_value(box)!r}"
     pg.fill(box, "A changed name"); pg.wait_for_timeout(300); pg.keyboard.press("Enter")
     until(lambda: next((x["name"] for x in json.loads(http(port, "/stacks.json")) if str(x["id"]) == s), None) == "A changed name", "Enter didn't save the new name")
-    until(lambda: pg.evaluate(f"document.querySelector('#nc-s{s} .stack-head b')?.textContent.trim()") == "A changed name", "the document's column doesn't show the new name")
+    until(lambda: pg.evaluate(f"document.querySelector('#nc-s{s} .stack-head b')?.textContent.trim()") == "A changed name", "the stack's column doesn't show the new name")
     pg.close()
 
 
@@ -3670,12 +3670,12 @@ def numbers_made(b, port):
     # writes at once each get the number the fold gave what they made, read
     # after the append, so none takes another's (n3 #1362)
     import concurrent.futures
-    words = [f"a clip written at the same moment {i} {time.time()}" for i in range(12)]
+    words = [f"a document written at the same moment {i} {time.time()}" for i in range(12)]
     t = request(port, "a thread answered several times at once")
     with concurrent.futures.ThreadPoolExecutor(max_workers=12) as ex:
         clips = list(ex.map(lambda w: json.loads(http(port, "/clips", {"text": w}))["id"], words))
         cards_ = list(ex.map(lambda w: json.loads(http(port, f"/respond/{t}", {"text": w, "status": "in-flight"}))["id"], words))
-    assert len(set(clips)) == len(words), f"clips written at once were answered with the same number: {clips}"
+    assert len(set(clips)) == len(words), f"documents written at once were answered with the same number: {clips}"
     texts = {str(c["id"]): c["text"] for c in json.loads(http(port, f"/clips.json?only={','.join(map(str, clips))}"))}
     for w, i in zip(words, clips):
         assert texts.get(str(i), "").strip() == w, f"POST /clips answered {i} for {w!r}, which holds {texts.get(str(i))!r}"
@@ -3696,10 +3696,10 @@ def board_name(b, port):
     http(port, "/brand", {"reset": True})
 
 
-def doc_title(b, port):
-    s = document(port, "A long document", clips=12)
+def stack_title(b, port):
+    s = stack(port, "A long stack", clips=12)
     pg = page(b, port, f"#col-s{s}")
-    # the document's column is drawn a moment after the document is made
+    # the stack's column is drawn a moment after the stack is made
     pg.wait_for_selector(f"#nc-s{s} .stack-head", timeout=10000)
     head = lambda: pg.evaluate(f"(() => {{ const c = document.getElementById('nc-s{s}'); return Math.round(c.querySelector('.stack-head').getBoundingClientRect().top - c.getBoundingClientRect().top); }})()")
     top = head()
@@ -3738,8 +3738,8 @@ def live_column(b, port):
 def live_move(b, port):
     a = request(port, "a thread that moves to the front")
     z = request(port, "a newer thread")
-    # its own threads and document alone, by a tag of its own: another
-    # check's document, made a moment later on the same board, would come
+    # its own threads and stack alone, by a tag of its own: another
+    # check's stack, made a moment later on the same board, would come
     # first (n3 #7098)
     tag = f"livemove{os.getpid()}"
     for t in (a, z): http(port, "/tag", {"target": t, "tag": tag})
@@ -3753,18 +3753,18 @@ def live_move(b, port):
     n = pg.evaluate(f"document.querySelectorAll('#niri-cols > .niri-col:not(.gone)[data-thread=\"{a}\"]').length")
     assert n == 1, f"the thread is on the page {n} times"
     assert pg.evaluate("window.__dup") == 0, "two columns had the same id"
-    # a document moves to the front when a clip in it changes; that it keeps
+    # a stack moves to the front when a document in it changes; that it keeps
     # the place you scrolled it to (n3 #3252) is scroll.rules'
-    clips = [json.loads(http(port, "/clips", {"text": f"## Clip {i}\n\n" + "A line of the clip. " * 40}))["id"] for i in range(8)]
-    s = json.loads(http(port, "/stacks", {"name": "A document that moves", "clips": clips}))["id"]
+    clips = [json.loads(http(port, "/clips", {"text": f"## Document {i}\n\n" + "A line of the document. " * 40}))["id"] for i in range(8)]
+    s = json.loads(http(port, "/stacks", {"name": "A stack that moves", "clips": clips}))["id"]
     http(port, "/tag", {"target": f"s{s}", "tag": tag})
-    until(lambda: pg.evaluate(f"!!document.querySelector('#nc-s{s} .stack-clips')"), "the document wasn't drawn")
+    until(lambda: pg.evaluate(f"!!document.querySelector('#nc-s{s} .stack-clips')"), "the stack wasn't drawn")
     # request() finds its thread by the text, so a text scroll.rules sends too
     # tagged scroll.rules' thread when both ran on one board
-    http(port, "/tag", {"target": request(port, "a thread newer than the document that moves"), "tag": tag})
-    until(lambda: first() != f"s{s}", f"a thread newer than the document isn't first: {first()}")
-    http(port, f"/clips/{clips[-1]}", {"clip_text": "## Clip 7\n\nIt changed.", "quiet": True})
-    until(lambda: first() == f"s{s}", "the document with a changed clip didn't move to the front", timeout=5)
+    http(port, "/tag", {"target": request(port, "a thread newer than the stack that moves"), "tag": tag})
+    until(lambda: first() != f"s{s}", f"a thread newer than the stack isn't first: {first()}")
+    http(port, f"/clips/{clips[-1]}", {"clip_text": "## Document 7\n\nIt changed.", "quiet": True})
+    until(lambda: first() == f"s{s}", "the stack with a changed document didn't move to the front", timeout=5)
     pg.close()
 
 
@@ -3778,7 +3778,7 @@ def row_still(b, port):
     m = request(port, "a thread between them")
     a = request(port, "an older thread that gets a new card")
     z = request(port, "the thread being read")
-    # its own threads alone, by a tag of its own: another check's document,
+    # its own threads alone, by a tag of its own: another check's stack,
     # made a moment later on the same board, would come first (n3 #7098)
     tag = f"rowstill{os.getpid()}"
     for t in (o, m, a, z): http(port, "/tag", {"target": t, "tag": tag})
@@ -3914,53 +3914,53 @@ def video_inline(b, port):
 
 def clip_still(b, port):
     c = json.loads(http(port, "/clips", {"text": "## Count\n\n1 game."}))["id"]
-    s = json.loads(http(port, "/stacks", {"name": "Upkeep document", "clips": [int(c)]}))["id"]
+    s = json.loads(http(port, "/stacks", {"name": "Upkeep stack", "clips": [int(c)]}))["id"]
     at = lambda: next(x["at"] for x in json.loads(http(port, "/stacks.json")) if str(x["id"]) == str(s))
     before = at(); time.sleep(1.1)
     http(port, f"/clips/{c}", {"clip_text": "## Count\n\n2 games.", "quiet": True, "still": True})
     until(lambda: "2 games." in json.loads(http(port, f"/clips.json?only={c}"))[0]["text"], "the still rewrite wasn't kept")
-    assert at() == before, f"a still rewrite moved its document: {before} became {at()}"
+    assert at() == before, f"a still rewrite moved its stack: {before} became {at()}"
     http(port, f"/clips/{c}", {"clip_text": "## Count\n\n3 games.", "quiet": True})
-    until(lambda: at() != before, "a rewrite that isn't still didn't move its document")
+    until(lambda: at() != before, "a rewrite that isn't still didn't move its stack")
 
 
 def clip_retype(b, port):
-    # A Markdown clip rewritten as html draws its HTML, as a badge in a
+    # A Markdown document rewritten as html draws its HTML, as a badge in a
     # note does (n3 #5128).
     text = "## Reads\n\n<span class=\"retyped\">AA</span> and 9V."
     c = json.loads(http(port, "/clips", {"text": text}))["id"]
     s = json.loads(http(port, "/stacks", {"name": "A note to retype", "clips": [int(c)]}))["id"]
     pg = page(b, port, f"#col-s{s}")
-    until(lambda: pg.evaluate(f"!!document.querySelector('#c-{c}') && document.querySelector('#c-{c}').textContent.includes('<span')"), "a Markdown clip's HTML wasn't shown as text")
+    until(lambda: pg.evaluate(f"!!document.querySelector('#c-{c}') && document.querySelector('#c-{c}').textContent.includes('<span')"), "a Markdown document's HTML wasn't shown as text")
     http(port, f"/clips/{c}", {"clip_text": text, "quiet": True, "type": "html"})
-    until(lambda: pg.evaluate(f"!!document.querySelector('#c-{c} span.retyped')"), "a clip rewritten as html didn't draw its HTML")
-    assert json.loads(http(port, f"/clips.json?only={c}"))[0].get("type") == "html", "the clip's type didn't become html"
+    until(lambda: pg.evaluate(f"!!document.querySelector('#c-{c} span.retyped')"), "a document rewritten as html didn't draw its HTML")
+    assert json.loads(http(port, f"/clips.json?only={c}"))[0].get("type") == "html", "the document's type didn't become html"
     pg.close()
 
 
 def clip_types(b, port):
-    # A clip is drawn by a render of its type (types/): the one it names,
+    # A document is drawn by a render of its type (types/): the one it names,
     # set by one POST /render that every view follows, else its type's
     # default, as is a name its type lacks. A card's type is any type with a
     # folder, and /design/types draws every render of every type.
     c = json.loads(http(port, "/clips", {"text": "## Kinds\n\n<span class=\"typed\">AA</span> and 9V.", "type": "html"}))["id"]
-    s = json.loads(http(port, "/stacks", {"name": "A clip drawn two ways", "clips": [int(c)]}))["id"]
+    s = json.loads(http(port, "/stacks", {"name": "A document drawn two ways", "clips": [int(c)]}))["id"]
     pg = page(b, port, f"#col-s{s}")
     drawn = f"!!document.querySelector('#c-{c} > .text span.typed')"
     shown = f"(document.querySelector('#c-{c} > .text pre code')?.textContent || '').includes('<span class=\"typed\">AA</span>')"
     named = lambda: json.loads(http(port, f"/clips.json?only={c}"))[0].get("render")
-    until(lambda: pg.evaluate(drawn), "an html clip didn't draw its HTML by its default render")
+    until(lambda: pg.evaluate(drawn), "an html document didn't draw its HTML by its default render")
     http(port, "/render", {"clip": int(c), "render": "source"})
-    until(lambda: pg.evaluate(shown) and not pg.evaluate(drawn), "the source render didn't show the clip's text as written")
-    assert named() == "source", f"the clip names {named()!r} as its render, not source"
-    assert '<span class="typed">' in json.loads(http(port, f"/clips.json?only={c}"))[0]["text"], "a render changed the clip's text"
+    until(lambda: pg.evaluate(shown) and not pg.evaluate(drawn), "the source render didn't show the document's text as written")
+    assert named() == "source", f"the document names {named()!r} as its render, not source"
+    assert '<span class="typed">' in json.loads(http(port, f"/clips.json?only={c}"))[0]["text"], "a render changed the document's text"
     http(port, "/render", {"clip": int(c), "render": "nosuch"})
     until(lambda: pg.evaluate(drawn), "a render its type lacks didn't draw the default")
     http(port, "/render", {"clip": int(c), "render": "source"})
     until(lambda: pg.evaluate(shown), "the source render didn't come back")
     http(port, "/render", {"clip": int(c), "render": ""})
     until(lambda: pg.evaluate(drawn), "an empty render's name didn't bring the default back")
-    assert named() is None, f"the clip still names {named()!r} as its render"
+    assert named() is None, f"the document still names {named()!r} as its render"
     # Render… in the Actions menu lists the type's renders, the one drawn
     # marked now, and one click switches it, as POST /render does.
     pg.click(f"#c-{c} .card-head .who"); pg.wait_for_timeout(300)
@@ -3970,11 +3970,11 @@ def clip_types(b, port):
     with pg.expect_request(lambda q: q.method == "POST" and "/acts/" in q.url) as sent:
         pg.evaluate(f"({row('source')}).click()")
     assert sent.value.url.endswith("/acts/render") and json.loads(sent.value.post_data) == {"target": f"s{s}", "item": str(c), "to": "source"}, f"Render as source wrote {sent.value.url} {sent.value.post_data}"
-    until(lambda: pg.evaluate(shown) and not pg.evaluate(drawn), "Render as source in the menu didn't switch the clip")
+    until(lambda: pg.evaluate(shown) and not pg.evaluate(drawn), "Render as source in the menu didn't switch the document")
     assert named() == "source", f"the menu's Render as source named {named()!r}"
     http(port, "/render", {"clip": int(c), "render": ""})
     code, _ = post_status(port, "/render", {"clip": 999999, "render": "source"})
-    assert code == 400, f"a render for no clip answered {code}"
+    assert code == 400, f"a render for no document answered {code}"
     pg.close()
     t = request(port, "a task answered in a type with no folder")
     code, answer = post_status(port, f"/respond/{t}", {"text": "Hi.", "type": "pdf", "status": "done"})
@@ -3987,7 +3987,7 @@ def clip_types(b, port):
 
 
 def clip_viewed(b, port):
-    # A file's diff in a document is marked viewed, and opened or collapsed,
+    # A file's diff in a stack is marked viewed, and opened or collapsed,
     # each on its own, kept by the board, so every page shows the same; a
     # mark is for the diff it was made on.
     diff = lambda p, line: f"```diff\ndiff --git a/{p} b/{p}\n--- a/{p}\n+++ b/{p}\n@@ -1,2 +1,2 @@\n-old\n--- gone\n+{line}\n```"
@@ -4014,7 +4014,7 @@ def clip_viewed(b, port):
     stands(ph, a, True, False, "the iPhone didn't show the file viewed and collapsed")
     press(ph, a, "Open"); stands(ph, a, True, True, "Open on the iPhone didn't open the file"); stands(pg, a, True, True, "a file opened on the iPhone stayed collapsed on the board")
     ph.context.close()
-    # a push rewrites the clip: a changed diff starts afresh, and one that
+    # a push rewrites the document: a changed diff starts afresh, and one that
     # didn't change keeps its mark
     was = json.loads(http(port, f"/clips.json?only={a}"))[0]["hash"]
     http(port, f"/clips/{a}", {"clip_text": diff("src/wombat.rs", "dig deeper"), "quiet": True})
@@ -4102,12 +4102,12 @@ def diff_colours(b, port):
 
 def clip_versions(b, port):
     c = json.loads(http(port, "/clips", {"text": "## Keys\n\nThe first version."}))["id"]
-    s = str(json.loads(http(port, "/stacks", {"name": "Versions document", "clips": [int(c)]}))["id"])
+    s = str(json.loads(http(port, "/stacks", {"name": "Versions stack", "clips": [int(c)]}))["id"])
     for t in ["## Keys\n\nThe second version.", "## Keys\n\nThe third version."]:
         http(port, f"/clips/{c}", {"clip_text": t, "quiet": True})
     pg = page(b, port, f"?f=s{s}#c-{c}")
     card = f"#c-{c}"
-    until(lambda: pg.evaluate(f"document.querySelector('{card} .ver-label')?.textContent") == "version 3 of 3", "the clip's header doesn't say version 3 of 3")
+    until(lambda: pg.evaluate(f"document.querySelector('{card} .ver-label')?.textContent") == "version 3 of 3", "the document's header doesn't say version 3 of 3")
     pg.click(f"{card} .card-head .who"); pg.wait_for_timeout(300)
     shows = lambda: pg.evaluate(f"[document.querySelector('{card} .ver-label').textContent, document.querySelector('{card} > .text').textContent]")
     pg.keyboard.press("["); pg.keyboard.press("[")
@@ -4296,9 +4296,9 @@ def board_slide(b, port):
 
 def visuals_row(b, port):
     if mermaid_drawer() is None: return  # diagrams are drawn only where n3-mermaid is built
-    t = request(port, "How are the two documents laid out?")
+    t = request(port, "How are the two stacks laid out?")
     fence = lambda src: "```mermaid\n" + src + "\n```"
-    respond(port, t, {"text": "Each document is a column:\n\n" + fence('flowchart TB\n  A["Routes"] --> B["Links"]') + "\n\n" + fence('flowchart TB\n  C["Brand"] --> D["Link types"]')
+    respond(port, t, {"text": "Each stack is a column:\n\n" + fence('flowchart TB\n  A["Routes"] --> B["Links"]') + "\n\n" + fence('flowchart TB\n  C["Brand"] --> D["Link types"]')
                       + "\n\nNew lines by file:\n\n" + fence('treemap-beta\n"Daemon"\n  "peer.rs": 222\n"Tests"\n  "live.rs": 179')})
     pg = page(b, port, f"{t}")
     got = pg.evaluate("""(t) => {
@@ -4518,7 +4518,7 @@ def chess_board(b, port):
     assert all(g["shades"][0] != g["shades"][1] for g in pen), f"the Penstar's dark squares aren't a grey of their own: {pen}"
 
 
-# a timeline (n3 #2885), as an html clip writes it: each dot at its --t
+# a timeline (n3 #2885), as an html document writes it: each dot at its --t
 # share of its row's track, and a name indented by its --d
 def timeline_draws(b, port):
     html = ('<div class="timeline"><div><span></span><span class="tl-track"><time style="--t: 50">12:00</time></span><span></span></div>'
@@ -4614,16 +4614,16 @@ def treemap_links(b, port):
     errors = []
     pg.on("pageerror", lambda e: errors.append(str(e)))
     picked = lambda: pg.evaluate("document.querySelector('.card.picked')?.id")
-    # a box that links goes to its clip and picks it, and opens no zoom
+    # a box that links goes to its document and picks it, and opens no zoom
     pg.click(f'#c-{tm} a.tm-leaf[title^="live.rs"]')
-    until(lambda: picked() == f"c-{z}", f"a click on the live.rs box didn't pick its clip: {picked()}", timeout=4)
+    until(lambda: picked() == f"c-{z}", f"a click on the live.rs box didn't pick its document: {picked()}", timeout=4)
     assert not pg.query_selector(".zoom"), "a click on a box that links opened the zoom"
-    assert pg.evaluate("location.pathname") == f"/{s}/{z}", f"the address isn't the clip's: {pg.url}"
+    assert pg.evaluate("location.pathname") == f"/{s}/{z}", f"the address isn't the document's: {pg.url}"
     # the treemap opened to fill the window: a box there goes too, and the zoom closes
     pg.click(f"#c-{tm} figure.diagram .treemap", position={"x": 3, "y": 3})
     until(lambda: pg.query_selector(".zoom a.tm-leaf"), "a click on the treemap's frame opened no zoom", timeout=4)
     pg.click('.zoom a.tm-leaf[title^="peer.rs"]')
-    until(lambda: picked() == f"c-{a}", f"a click on the zoomed peer.rs box didn't pick its clip: {picked()}", timeout=4)
+    until(lambda: picked() == f"c-{a}", f"a click on the zoomed peer.rs box didn't pick its document: {picked()}", timeout=4)
     assert not pg.query_selector(".zoom"), "the zoom stayed open after following a box's link"
     pg.close()
     assert not [e for e in errors if "atob" not in e], f"the clicks threw: {errors}"
@@ -4713,7 +4713,7 @@ def board_quiet(b, port):
     pg.close()
 
 def pages_draw(b, port):
-    # tests/draw.nu draws every thread and document on a second copy of the
+    # tests/draw.nu draws every thread and stack on a second copy of the
     # real store (the real board holds the first) as the board's column,
     # the Penstar's page and the iPhone's page, and prints a FAIL line for
     # each that errors (n3 #3064)
@@ -4725,10 +4725,10 @@ def pages_draw(b, port):
     assert not fails, f"{len(fails)} pages failed to draw, the first: {fails[0]}"
 
 
-CHECKS = {"eval.route": eval_route, "board.draws": board_draws, "pages.draw": pages_draw, "share.target": share_target, "share.screenshots": share_screenshots, "paisho.ink": paisho_ink, "penstar.fastink": penstar_fastink, "penstar.page": penstar_page, "penstar.count": penstar_count, "penstar.read": penstar_read, "penstar.actions": penstar_actions, "penstar.tables": penstar_tables, "penstar.headings": penstar_headings, "penstar.end": penstar_end, "penstar.new": penstar_new, "penstar.listink": penstar_listink, "penstar.covers": penstar_covers, "penstar.live": penstar_live, "iphone.page": iphone_page, "request.ua": request_ua, "iphone.search": iphone_search, "iphone.home.rows": iphone_home_rows, "penstar.covers.docs": penstar_covers_docs, "respond.inflight": respond_inflight, "card.shape": card_shape, "penstar.zoom": penstar_zoom, "penstar.turn": penstar_turn,
+CHECKS = {"eval.route": eval_route, "board.draws": board_draws, "pages.draw": pages_draw, "share.target": share_target, "share.screenshots": share_screenshots, "paisho.ink": paisho_ink, "penstar.fastink": penstar_fastink, "penstar.page": penstar_page, "penstar.count": penstar_count, "penstar.read": penstar_read, "penstar.actions": penstar_actions, "penstar.tables": penstar_tables, "penstar.headings": penstar_headings, "penstar.end": penstar_end, "penstar.new": penstar_new, "penstar.listink": penstar_listink, "penstar.covers": penstar_covers, "penstar.live": penstar_live, "iphone.page": iphone_page, "request.ua": request_ua, "iphone.search": iphone_search, "iphone.home.rows": iphone_home_rows, "penstar.covers.stacks": penstar_covers_docs, "respond.inflight": respond_inflight, "card.shape": card_shape, "penstar.zoom": penstar_zoom, "penstar.turn": penstar_turn,
           "followup.menu": followup_menu, "footer.here": footer_here, "footer.wide": footer_wide, "menu.room": menu_room, "scroll.rules": scroll_rules, "menu.ghost": menu_ghost, "menu.slide": menu_slide, "clear.note": clear_note, "clear.place": clear_place, "clear.fade": clear_fade, "activity.returns": activity_returns, "keys.stash": keys_stash, "menu.server": menu_server, "tag.filter": tag_filter, "tag.prefix": tag_prefix, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
-          "board.idle": board_idle, "board.quiet": board_quiet, "focus.document": focus_document, "focus.inplace": focus_inplace, "focus.still": focus_still, "stack.diff": stack_diff, "tab.focus": tab_focus, "tabs.glide": tabs_glide, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "keys.tag": keys_tag, "add.menu": add_menu, "doc.card": doc_card, "paste.menu": paste_menu, "box.one": box_one, "keys.head": keys_head, "find.fts": find_fts, "find.filter": find_filter, "find.engine": find_engine, "drafts.column": drafts_column, "recent.undo": recent_undo, "engine.inflight": engine_inflight, "find.gone": find_gone, "find.last20": find_last20, "keys.escape": keys_escape, "find.mid": find_mid, "board.name": board_name, "drop.clip": drop_clip, "stack.ids": stack_ids, "bookmark": bookmark, "numbers.made": numbers_made, "rename.doc": rename_doc, "menu.scroll": menu_scroll, "menu.hover": menu_hover, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "column.kept": column_kept, "clip.far": clip_far, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "edit.vim": edit_vim, "thread.tab": thread_tab,
-          "doc.title": doc_title, "doc.projected": doc_projected, "live.column": live_column, "live.move": live_move, "row.still": row_still, "view.gap": view_gap, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "clip.still": clip_still, "clip.retype": clip_retype, "clip.types": clip_types, "clip.viewed": clip_viewed, "clip.sticky": clip_sticky, "diff.colours": diff_colours, "design.draws": design_draws, "chart.palette": chart_palette, "board.window": board_window, "board.slide": board_slide, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "chess.board": chess_board, "chess.moves": chess_moves, "chess.phone": chess_phone, "chess.notes": chess_notes, "zoom.slides": zoom_slides, "treemap.zoom": treemap_zoom, "treemap.links": treemap_links, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "card.html": card_html, "table.typed": table_typed, "start.kept": start_kept, "start.stopped": start_stopped, "start.log": start_log, "setup.fetch": setup_fetch, "real.store": real_store, "real.apart": real_apart}
+          "board.idle": board_idle, "board.quiet": board_quiet, "focus.stack": focus_stack, "focus.inplace": focus_inplace, "focus.still": focus_still, "stack.diff": stack_diff, "tab.focus": tab_focus, "tabs.glide": tabs_glide, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.stack": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "keys.tag": keys_tag, "add.menu": add_menu, "stack.card": doc_card, "paste.menu": paste_menu, "box.one": box_one, "keys.head": keys_head, "find.fts": find_fts, "find.filter": find_filter, "find.engine": find_engine, "drafts.column": drafts_column, "recent.undo": recent_undo, "engine.inflight": engine_inflight, "find.gone": find_gone, "find.last20": find_last20, "keys.escape": keys_escape, "find.mid": find_mid, "board.name": board_name, "drop.clip": drop_clip, "stack.ids": stack_ids, "bookmark": bookmark, "numbers.made": numbers_made, "rename.stack": rename_doc, "menu.scroll": menu_scroll, "menu.hover": menu_hover, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "column.kept": column_kept, "clip.far": clip_far, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "edit.vim": edit_vim, "thread.tab": thread_tab,
+          "stack.title": stack_title, "stack.projected": stack_projected, "live.column": live_column, "live.move": live_move, "row.still": row_still, "view.gap": view_gap, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "clip.still": clip_still, "clip.retype": clip_retype, "clip.types": clip_types, "clip.viewed": clip_viewed, "clip.sticky": clip_sticky, "diff.colours": diff_colours, "design.draws": design_draws, "chart.palette": chart_palette, "board.window": board_window, "board.slide": board_slide, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "chess.board": chess_board, "chess.moves": chess_moves, "chess.phone": chess_phone, "chess.notes": chess_notes, "zoom.slides": zoom_slides, "treemap.zoom": treemap_zoom, "treemap.links": treemap_links, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "card.html": card_html, "table.typed": table_typed, "start.kept": start_kept, "start.stopped": start_stopped, "start.log": start_log, "setup.fetch": setup_fetch, "real.store": real_store, "real.apart": real_apart}
 
 
 # What a check's pages do, said to the check as it happens: each key
@@ -4854,10 +4854,10 @@ elif a != ["pr", "checks"]:
 """
 
 
-def pr_document(b, port):
-    # engine pr makes a pull request's document (n3 #5714): its status, its
+def pr_stack(b, port):
+    # engine pr makes a pull request's stack (n3 #5714): its status, its
     # description, a table of its lines added and removed by area (n3
-    # #2257), and a clip for each file's diff, with the thread that made it;
+    # #2257), and a document for each file's diff, with the thread that made it;
     # the menu offers its squash merge, and once one is scheduled, no second
     t = request(port, "A thread that opened a pull request.")
     d = os.path.join(WORK, f"pr-{port}"); os.makedirs(os.path.join(d, "bin"), exist_ok=True)
@@ -4869,16 +4869,16 @@ def pr_document(b, port):
     pr(f"--thread {t} --try 'on a preview of its branch'")
     doc = json.load(open(os.path.join(d, "pr.json")))["example/zoo#7"]
     s = next(x for x in json.loads(http(port, "/stacks.json")) if x["id"] == doc["stack"])
-    assert s["name"] == "zoo #7 feat: a wombat", f"the document is named {s['name']!r}"
+    assert s["name"] == "zoo #7 feat: a wombat", f"the stack is named {s['name']!r}"
     text = {c["id"]: c["text"] for c in json.loads(http(port, f"/clips.json?only={','.join(map(str, s['clips']))}"))}
     st, desc, tm, *files = [text[i] for i in s["clips"]]
-    assert s["clips"][:3] == [doc["status"], doc["description"], doc["areas"]], f"the document's clips are {s['clips']}, not its status, description and lines by area first: {doc}"
-    assert '<p data-pr="zoo #7" data-state="open" data-checks="green">' in st and f"Made in [#{t}](/{t})" in st, f"the status clip says {st!r}"
-    assert desc == "Adds a wombat.", f"the description clip says {desc!r}"
-    assert [re.match(r"```diff\ndiff --git a/\S+ b/(\S+)", f).group(1) for f in files] == ["crates/burrow/src/wombat.rs", "crates/burrow/src/den/tunnel.rs", "README.md"], f"the file clips are {[f[:40] for f in files]}"
+    assert s["clips"][:3] == [doc["status"], doc["description"], doc["areas"]], f"the stack's documents are {s['clips']}, not its status, description and lines by area first: {doc}"
+    assert '<p data-pr="zoo #7" data-state="open" data-checks="green">' in st and f"Made in [#{t}](/{t})" in st, f"the status document says {st!r}"
+    assert desc == "Adds a wombat.", f"the description document says {desc!r}"
+    assert [re.match(r"```diff\ndiff --git a/\S+ b/(\S+)", f).group(1) for f in files] == ["crates/burrow/src/wombat.rs", "crates/burrow/src/den/tunnel.rs", "README.md"], f"the file documents are {[f[:40] for f in files]}"
     # an area is a file's second and third folders, src left out, or its one
     # folder, or the repository's name at its top; the most lines first,
-    # each linking to its file's clip, a removed line that starts with ---
+    # each linking to its file's document, a removed line that starts with ---
     # counted
     rows = re.findall(r'<tr><td><a href="/(\d+)/(\d+)">([^<]+)</a></td><td class="added" data-value="(\d+)">\+\d+</td><td class="removed" data-value="(\d+)">&minus;\d+</td>', tm)
     want = [(str(s["id"]), str(s["clips"][4]), "burrow&nbsp;den", "3", "1"), (str(s["id"]), str(s["clips"][3]), "burrow", "2", "1"), (str(s["id"]), str(s["clips"][5]), "zoo", "1", "0")]
@@ -4888,12 +4888,12 @@ def pr_document(b, port):
     assert len(bars) == 3 and [k for k, _, _ in bars[0]] == ["added", "removed"] and [k for k, _, _ in bars[2]] == ["added"], f"the table doesn't draw a bar of added and removed for each area: {bars}"
     (_, g, green), (_, r, red) = bars[0]
     assert abs(g - 3 * r) <= 2 and abs(bars[1][0][1] - 2 * r) <= 2 and green != red, f"the bars' parts aren't as wide as their lines, green and red: {bars}"
-    until(lambda: "in document zoo #7" in pg.evaluate(f"document.getElementById('nc-{t}')?.innerText || ''"), "the thread that opened the PR doesn't say it is in the PR's document")
-    # Enter after typing sends just your words, as a thread in the document,
+    until(lambda: "in stack zoo #7" in pg.evaluate(f"document.getElementById('nc-{t}')?.innerText || ''"), "the thread that opened the PR doesn't say it is in the PR's stack")
+    # Enter after typing sends just your words, as a thread in the stack,
     # never a merge (n3 #982)
     pg.keyboard.press("ControlOrMeta+u"); rows_in(pg); pg.keyboard.type("how do I try it"); rows_in(pg); pg.keyboard.press("Enter")
-    until(lambda: any(c["text"] == "how do I try it" for c in cards(port)), "Enter after typing on the PR's document didn't send the words as a thread")
-    assert not any(c["text"].startswith("Squash merge zoo #7, how do I try it") for c in cards(port)), "Enter after typing on the PR's document sent a squash merge"
+    until(lambda: any(c["text"] == "how do I try it" for c in cards(port)), "Enter after typing on the PR's stack didn't send the words as a thread")
+    assert not any(c["text"].startswith("Squash merge zoo #7, how do I try it") for c in cards(port)), "Enter after typing on the PR's stack sent a squash merge"
     # the menu's squash merge, with what you typed and without, each picked
     pg.keyboard.press("Escape"); pg.wait_for_timeout(300)
     pg.keyboard.press("ControlOrMeta+u"); rows_in(pg); pg.keyboard.type("after the release"); rows_in(pg)
@@ -4912,7 +4912,7 @@ def pr_document(b, port):
     rows = pg.evaluate("[...document.querySelectorAll('#niri-menu .choice')].map((e) => e.textContent.trim())")
     assert not any(r.startswith("Squash merge") for r in rows), f"the menu offers a second merge once one is scheduled: {rows}"
     pg.close()
-    # a document made with the treemap of new lines by file, which the table
+    # a stack made with the treemap of new lines by file, which the table
     # replaced, gets the table in its place on a refresh; words of your own
     # in its place stay
     book = json.load(open(os.path.join(d, "pr.json"))); old = book["example/zoo#7"]; old["treemap"] = old.pop("areas")
@@ -4922,14 +4922,14 @@ def pr_document(b, port):
     c = json.loads(http(port, f"/clips.json?only={old['treemap']}"))[0]
     now = json.load(open(os.path.join(d, "pr.json")))["example/zoo#7"]
     assert c["text"] == tm and c["type"] == "html" and now.get("areas") == old["treemap"] and "treemap" not in now, f"a refresh didn't turn the old treemap into the table: {c['type']} {c['text'][:80]!r} {now}"
-    assert next(x for x in json.loads(http(port, "/stacks.json")) if x["id"] == doc["stack"])["clips"] == s["clips"], "a refresh moved the document's clips"
+    assert next(x for x in json.loads(http(port, "/stacks.json")) if x["id"] == doc["stack"])["clips"] == s["clips"], "a refresh moved the stack's documents"
     mine = "## Lines by area\n\nMostly tests."
     http(port, f"/clips/{old['treemap']}", {"clip_text": mine, "quiet": True})
     pr("")
     assert json.loads(http(port, f"/clips.json?only={old['treemap']}"))[0]["text"] == mine, "a refresh rewrote the table's words of your own"
 
 
-CHECKS["pr.document"] = pr_document
+CHECKS["pr.stack"] = pr_stack
 
 
 def bar_local(b, port):
@@ -6110,15 +6110,15 @@ CHECKS["penstar.pagebar"] = penstar_pagebar
 
 
 def penstar_overview(b, port):
-    # a document's first page on the Penstar is its overview: a card for each
-    # clip, its first line, its first words and the page it starts on; a tap
+    # a stack's first page on the Penstar is its overview: a card for each
+    # document, its first line, its first words and the page it starts on; a tap
     # turns there, and with ink about turns nothing (n3 #6080). Eight cards,
-    # four rows, fit under a name of two lines, and a clip that is only a
+    # four rows, fit under a name of two lines, and a document that is only a
     # table shows the table's words.
-    long = " ".join(["Each sentence of this clip fills the document past a page."] * 30)
-    clips = [json.loads(http(port, "/clips", {"text": f"## Overview clip {i}\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\nThe **words** of clip {i}. {long}"}))["id"] for i in range(7)]
+    long = " ".join(["Each sentence of this document fills the stack past a page."] * 30)
+    clips = [json.loads(http(port, "/clips", {"text": f"## Overview document {i}\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\nThe **words** of document {i}. {long}"}))["id"] for i in range(7)]
     clips.append(json.loads(http(port, "/clips", {"text": "| program | rating |\n|---|---|\n| Maia 1500 | 1631 |\n| Rodent 800 | 1636 |"}))["id"])
-    s = str(json.loads(http(port, "/stacks", {"name": f"Penstar overview of a document whose name runs on to a second line {time.time()}", "clips": clips}))["id"])
+    s = str(json.loads(http(port, "/stacks", {"name": f"Penstar overview of a stack whose name runs on to a second line {time.time()}", "clips": clips}))["id"])
     t = request(port, f"Penstar overview thread {time.time()}")
     ctx = b.new_context(user_agent=PENSTAR_UA, viewport={"width": 677, "height": 902}); ctx.add_init_script(PAISHO)
     pg = ctx.new_page(); pg.goto(f"http://127.0.0.1:{port}/{s}")
@@ -6129,17 +6129,17 @@ def penstar_overview(b, port):
     seen = pg.evaluate(f"""() => {{ const here = {here};
       return {{cards: [...document.querySelectorAll('.overview a')].map(a => [a.querySelector('b').textContent, a.querySelector('span').textContent, a.querySelector('small').textContent, here(a)]),
                clips: [...document.querySelectorAll('#doc > .clip')].filter(here).length}}; }}""")
-    assert [c[0] for c in seen["cards"]] == [f"Overview clip {i}" for i in range(7)] + ["program, rating"], f"the overview's cards: {[c[0] for c in seen['cards']]}"
+    assert [c[0] for c in seen["cards"]] == [f"Overview document {i}" for i in range(7)] + ["program, rating"], f"the overview's cards: {[c[0] for c in seen['cards']]}"
     for i, c in enumerate(seen["cards"][:7]):
-        assert c[1].startswith(f"The words of clip {i}. Each sentence"), f"card {i} shows {c[1][:60]!r}, not its first words without the table or markup"
-    assert seen["cards"][7][1] == "Maia 1500 1631; Rodent 800 1636", f"the card of a clip that is only a table shows {seen['cards'][7][1]!r}"
-    assert all(c[3] for c in seen["cards"]) and seen["clips"] == 0, f"page 1 isn't the overview alone: cards on it {[c[3] for c in seen['cards']]}, clips on it {seen['clips']}"
+        assert c[1].startswith(f"The words of document {i}. Each sentence"), f"card {i} shows {c[1][:60]!r}, not its first words without the table or markup"
+    assert seen["cards"][7][1] == "Maia 1500 1631; Rodent 800 1636", f"the card of a document that is only a table shows {seen['cards'][7][1]!r}"
+    assert all(c[3] for c in seen["cards"]) and seen["clips"] == 0, f"page 1 isn't the overview alone: cards on it {[c[3] for c in seen['cards']]}, documents on it {seen['clips']}"
     starts = [int(c[2].removeprefix("page ")) for c in seen["cards"]]
     assert starts == sorted(starts) and starts[0] == 2 and len(set(starts[:7])) == 7 and starts[-1] <= n, f"the cards name pages {starts} of {n}"
     for i in (3, 1):
         pg.click(f".overview li:nth-child({i + 1}) a")
         until(lambda: on() == f"page {starts[i]} of {n}", f"a tap on card {i} didn't turn to page {starts[i]}: {on()}", timeout=4)
-        assert pg.evaluate(f"({here})(document.getElementById('c-{clips[i]}'))"), f"page {starts[i]} doesn't show where clip {i} starts"
+        assert pg.evaluate(f"({here})(document.getElementById('c-{clips[i]}'))"), f"page {starts[i]} doesn't show where document {i} starts"
         assert pg.url.endswith(f"?p={starts[i]}"), f"the address didn't keep page {starts[i]}: {pg.url}"
         pg.goto(f"http://127.0.0.1:{port}/{s}"); pg.wait_for_function("!!document.querySelector('.overview small')?.textContent", timeout=8000)
     # with ink about, a tap on a card is ink, and turns nothing
@@ -6194,9 +6194,9 @@ def penstar_ask(b, port):
     assert "ask" in json.loads(http(port, "/static/manifest.webmanifest")).get("paisho_features", []), "the manifest doesn't ask Pai Sho for Ask"
     t = request(port, f"Penstar ask {time.time()}")
     k = respond(port, t, {"text": "A first paragraph.\n\nA second paragraph, to ask about.", "status": "done"})
-    one = json.loads(http(port, "/clips", {"text": "## Penstar ask one\n\nA line of the first clip."}))["id"]
-    two = json.loads(http(port, "/clips", {"text": "## Penstar ask two\n\nA line of the second clip."}))["id"]
-    http(port, f"/clips/{two}", {"clip_text": "## Penstar ask two\n\nA line of the second clip, once edited."})
+    one = json.loads(http(port, "/clips", {"text": "## Penstar ask one\n\nA line of the first document."}))["id"]
+    two = json.loads(http(port, "/clips", {"text": "## Penstar ask two\n\nA line of the second document."}))["id"]
+    http(port, f"/clips/{two}", {"clip_text": "## Penstar ask two\n\nA line of the second document, once edited."})
     s = str(json.loads(http(port, "/stacks", {"name": "Penstar ask doc", "clips": [one, two]}))["id"])
     ctx = b.new_context(user_agent=PENSTAR_UA, viewport={"width": 677, "height": 902}); ctx.add_init_script(PAISHO)
     pg = ctx.new_page()
@@ -6212,13 +6212,13 @@ def penstar_ask(b, port):
     assert ask("A first", "A second", 2) == "", "the selection stays after Ask"
     want = f"Asked about these words in card #{k} on the Penstar:\n\n> first paragraph.\n>\n> A second paragraph, to ask about."
     until(lambda: next((c for c in cards(port) if c.get("re") == t and c["text"] == want), None), f"Ask on a thread sent no follow-up: {[c['text'] for c in cards(port) if c.get('re') == t]}", timeout=10)
-    # in a document, a request about the clip, at its version, that joins the document
+    # in a stack, a request about the document, at its version, that joins the stack
     pg.goto(f"http://127.0.0.1:{port}/{s}"); pg.wait_for_selector("#doc")
     ask("A line of the second", "A line of the second")
-    want = 'Asked about these words in "Penstar ask doc" on the Penstar:\n\n> A line of the second clip, once edited.'
-    c = until(lambda: next((c for c in cards(port) if c["text"] == want and not c.get("re")), None), "Ask in a document sent no request", timeout=10)
-    assert c.get("focus") == f"/{s}/{two}@2" and c.get("about") is True, f"the request isn't about the clip at its version: focus {c.get('focus')!r}, about {c.get('about')!r}"
-    until(lambda: f'id="nc-{c["id"]}"' in http(port, f"/?f=s{s}"), "the asked thread didn't join the document", timeout=15)
+    want = 'Asked about these words in "Penstar ask doc" on the Penstar:\n\n> A line of the second document, once edited.'
+    c = until(lambda: next((c for c in cards(port) if c["text"] == want and not c.get("re")), None), "Ask in a stack sent no request", timeout=10)
+    assert c.get("focus") == f"/{s}/{two}@2" and c.get("about") is True, f"the request isn't about the document at its version: focus {c.get('focus')!r}, about {c.get('about')!r}"
+    until(lambda: f'id="nc-{c["id"]}"' in http(port, f"/?f=s{s}"), "the asked thread didn't join the stack", timeout=15)
     # with ink about, Ask sends nothing
     pg.click("#fastink"); pg.wait_for_selector("#send", state="visible", timeout=4000)
     n = len(cards(port))
@@ -6257,7 +6257,7 @@ def penstar_choices(b, port):
 
 def penstar_find(b, port):
     # The Penstar's list has Find beside New, leaving while there's ink; it
-    # opens a box, and the words sent list each thread and document holding
+    # opens a box, and the words sent list each thread and stack holding
     # them all, a row each with its name, the words around them and what it
     # is, opening it on its last page; words nothing holds say so (n3 #5757).
     stamp = f"{time.time():.0f}"
@@ -6277,8 +6277,8 @@ def penstar_find(b, port):
     pg.fill("form.words input[name=q]", "wombatkiln"); pg.press("form.words input[name=q]", "Enter")
     pg.wait_for_url(lambda u: "q=wombatkiln" in u, timeout=8000); pg.wait_for_selector("ul.found")
     rows = pg.evaluate("[...document.querySelectorAll('ul.found a')].map(a => ({href: a.getAttribute('href'), said: a.querySelector('.said').textContent, what: a.querySelector('small').textContent}))")
-    assert sorted(r["href"] for r in rows) == sorted([f"/{t}?p=Infinity", f"/{s}?p=Infinity"]), f"Find didn't list the thread and the document with the word: {rows}"
-    assert all("wombatkiln" in r["said"] for r in rows) and {r["what"] for r in rows} == {"thread", "document"}, f"a row doesn't show the words found or what it is: {rows}"
+    assert sorted(r["href"] for r in rows) == sorted([f"/{t}?p=Infinity", f"/{s}?p=Infinity"]), f"Find didn't list the thread and the stack with the word: {rows}"
+    assert all("wombatkiln" in r["said"] for r in rows) and {r["what"] for r in rows} == {"thread", "stack"}, f"a row doesn't show the words found or what it is: {rows}"
     pg.click(f'ul.found a[href="/{t}?p=Infinity"]'); at(pg, f"/{t}", "a row didn't open its thread")
     pg.goto(f"http://127.0.0.1:{port}/find?q=zqxwvy"); pg.wait_for_selector("#flow > p.none")
     assert "zqxwvy" in pg.text_content("#flow > p.none") and pg.query_selector("ul.found") is None, "words nothing holds don't say so"
@@ -6289,7 +6289,7 @@ CHECKS["penstar.choices"] = penstar_choices
 CHECKS["penstar.find"] = penstar_find
 CHECKS["acts.same"] = acts_same
 CHECKS["acts.iphone"] = acts_iphone
-CHECKS["clear.doc.settled"] = clear_doc_settled
+CHECKS["clear.stack.settled"] = clear_stack_settled
 
 
 def folded_thread(port, words):
@@ -6308,7 +6308,7 @@ def folded_thread(port, words):
 
 def fold_route(b, port):
     # a thread folds from its third turn, the engine's answer carrying the
-    # fold, into a document of the thread's own (n3 #6731)
+    # fold, into a stack of the thread's own (n3 #6731)
     t = request(port, f"fold route {time.time()}")
     due = lambda: json.loads(http(port, f"/folds/{t}"))
     refused = lambda: post_status(port, f"/folds/{t}", {"text": "## Too soon"})[0]
@@ -6334,16 +6334,16 @@ def fold_route(b, port):
     d = due()
     assert d["folded"] == d["upto"] and not d["due"], f"the fold didn't bring the thread up to date: {d}"
     s = next(x for x in json.loads(http(port, "/stacks.json")) if x["id"] == d["stack"])
-    assert s["name"] == f"#{t}, folded" and len(s["clips"]) == 1, f"the fold isn't one clip in a document of the thread's own: {s}"
+    assert s["name"] == f"#{t}, folded" and len(s["clips"]) == 1, f"the fold isn't one document in a stack of the thread's own: {s}"
     clip = s["clips"][0]
     assert any(c["text"].startswith("**Up to 40 W.**") and str(c.get("re")) == t for c in cards(port)), "the card that carried the fold wasn't posted"
-    # the next fold rewrites the same clip, in the same document
+    # the next fold rewrites the same document, in the same stack
     http(port, f"/followup/{t}", {f"fu{t}": "And an LED one?"})
     assert due()["due"], "the fourth turn didn't make the fold due again"
     m = json.loads(http(port, f"/folds/{t}", {"text": "## Hall fixture bulbs\n\nWarm light, an E12 bulb up to 40 W."}))
-    assert m["stack"] == d["stack"] and m["clip"] == clip, f"a later fold made another document or clip: {m}, not {d['stack']} and {clip}"
+    assert m["stack"] == d["stack"] and m["clip"] == clip, f"a later fold made another stack or clip: {m}, not {d['stack']} and {clip}"
     v = json.loads(http(port, f"/clips.json?only={clip}"))[0]
-    assert len(v.get("versions", [])) == 2 and "an E12 bulb up to 40 W" in v.get("text", ""), f"the later fold isn't a new version of the clip: {v}"
+    assert len(v.get("versions", [])) == 2 and "an E12 bulb up to 40 W" in v.get("text", ""), f"the later fold isn't a new version of the document: {v}"
     # a fork's wordless first card starts a turn when the engine answers it,
     # and not when your words come next
     src = request(port, f"fold fork source {time.time()}")
@@ -6376,7 +6376,7 @@ def fold_route(b, port):
 def fold_draw(b, port):
     # a folded thread's column draws what it folded, the fold, then its
     # latest turn; the fold's button shows the folded cards in its place
-    # and back, through a redraw; the fold's document has no column, is in
+    # and back, through a redraw; the fold's stack has no column, is in
     # no list to move or add to, and a search for its words finds the
     # thread; the iPhone draws the same (n3 #6731)
     t, ask, made = folded_thread(port, f"fold draw {time.time()}")
@@ -6406,11 +6406,11 @@ def fold_draw(b, port):
     until(lambda: seen()["fold"], "the button didn't bring the fold back")
     pg.close()
     stack = str(made["stack"])
-    assert not on_board(port, f"s{stack}"), "the fold's document has a column of its own"
+    assert not on_board(port, f"s{stack}"), "the fold's stack has a column of its own"
     other = request(port, f"a thread to move {time.time()}")
     for pick in ("move", "add"):
         rows = json.loads(http(port, f"/acts.json?pick={pick}&target={other}"))
-        assert not any(r.get("to") == f"s{stack}" for r in rows), f"{pick} offers the fold's document: {rows}"
+        assert not any(r.get("to") == f"s{stack}" for r in rows), f"{pick} offers the fold's stack: {rows}"
     hits = json.loads(http(port, "/search?q=zebrafold"))
     assert [h["target"] for h in hits] == [t], f"a search for the fold's words doesn't find its thread alone: {hits}"
     ctx = b.new_context(user_agent=IPHONE_UA, viewport={"width": 393, "height": 852})
@@ -6422,11 +6422,11 @@ def fold_draw(b, port):
 
 def fold_edit(b, port):
     # your edit of a fold comes to the engine as a follow-up in its thread,
-    # with the diff, and starts no thread in the fold's document (n3 #6731)
+    # with the diff, and starts no thread in the fold's stack (n3 #6731)
     t, ask, made = folded_thread(port, f"fold edit {time.time()}")
     roots = {c["id"] for c in cards(port) if not c.get("re")}
     http(port, f"/clips/{made['clip']}", {"clip_text": "## Hall fixture bulbs\n\nThe fixture takes an E12 bulb, up to 40 W. Warm light, for the hall."})
-    c = until(lambda: next((c for c in cards(port) if str(c.get("re")) == t and c["text"] == f"Edited the fold, clip #{made['clip']}."), None), "the edit of the fold isn't a follow-up in its thread")
+    c = until(lambda: next((c for c in cards(port) if str(c.get("re")) == t and c["text"] == f"Edited the fold, document #{made['clip']}."), None), "the edit of the fold isn't a follow-up in its thread")
     assert "+The fixture takes an E12 bulb, up to 40 W. Warm light, for the hall." in c.get("diff", ""), f"the follow-up doesn't carry the edit's diff: {c.get('diff')!r}"
     time.sleep(1)
     new = [c for c in cards(port) if not c.get("re") and c["id"] not in roots]
@@ -6483,7 +6483,7 @@ def fold_penstar(b, port):
 
 
 def board_first(b, port):
-    # a new board starts with one real document, written once (n3 #8097)
+    # a new board starts with one real stack, written once (n3 #8097)
     store = os.path.join(WORK, "first"); shutil.rmtree(store, ignore_errors=True)
     logs = iter(range(9))
     def board(empty=""):
@@ -6496,28 +6496,28 @@ def board_first(b, port):
     finally: stop(p)
     p = board(); k = p.port
     try:
-        until(lambda: len(docs(k)) == 1, f"a new board didn't start with one document: {docs(k)}")
+        until(lambda: len(docs(k)) == 1, f"a new board didn't start with one stack: {docs(k)}")
         s = str(json.loads(http(k, "/stacks.json"))[0]["id"])
         assert docs(k)[0][0] == "Getting started" and len(docs(k)[0][1]) == 1, f"a new board starts with {docs(k)}"
-        assert json.loads(http(k, "/cards.json")) == [], "the first document filed a request"
-        until(lambda: on_board(k, f"s{s}"), "the first document isn't on the board")
+        assert json.loads(http(k, "/cards.json")) == [], "the first stack filed a request"
+        until(lambda: on_board(k, f"s{s}"), "the first stack isn't on the board")
         pg = page(b, k)
-        until(lambda: pg.evaluate("document.querySelector('.niri-col.here')?.dataset.thread") == f"s{s}", "the first document isn't selected")
-        pg.keyboard.press("ControlOrMeta+u"); until(lambda: pg.evaluate("!document.getElementById('niri-menu').hidden"), "Cmd and U opened nothing on the first document")
+        until(lambda: pg.evaluate("document.querySelector('.niri-col.here')?.dataset.thread") == f"s{s}", "the first stack isn't selected")
+        pg.keyboard.press("ControlOrMeta+u"); until(lambda: pg.evaluate("!document.getElementById('niri-menu').hidden"), "Cmd and U opened nothing on the first stack")
         pg.keyboard.type("ermine contract: a first request"); pg.wait_for_timeout(300); pg.keyboard.press("Enter")
-        t = str(until(lambda: next((c["id"] for c in json.loads(http(k, "/cards.json")) if c["text"] == "ermine contract: a first request"), None), "what was typed on the first document started no thread"))
-        until(lambda: on_board(k, t, f"s{s}"), "the first request isn't linked to the first document")
+        t = str(until(lambda: next((c["id"] for c in json.loads(http(k, "/cards.json")) if c["text"] == "ermine contract: a first request"), None), "what was typed on the first stack started no thread"))
+        until(lambda: on_board(k, t, f"s{s}"), "the first request isn't linked to the first stack")
         pg.close()
         http(k, f"/stacks/{s}", {"drop": docs(k)[0][1][0]})
-        until(lambda: docs(k) == [("Getting started", [])], "the first document's clip wasn't dropped")
+        until(lambda: docs(k) == [("Getting started", [])], "the first stack's document wasn't dropped")
         http(k, "/acts/clear", {"target": f"s{s}"})
-        until(lambda: not on_board(k, f"s{s}"), "the first document wasn't cleared")
+        until(lambda: not on_board(k, f"s{s}"), "the first stack wasn't cleared")
     finally: stop(p)
     p = board(); k = p.port
     try:
         pages = [http(k, "/") for _ in range(3)]
-        assert docs(k) == [("Getting started", [])], f"a restart wrote the first document again: {docs(k)}"
-        assert not any(f'id="nc-s{s}"' in x for x in pages), "a restart brought the cleared first document back"
+        assert docs(k) == [("Getting started", [])], f"a restart wrote the first stack again: {docs(k)}"
+        assert not any(f'id="nc-s{s}"' in x for x in pages), "a restart brought the cleared first stack back"
         design = http(k, "/design/first-run")
         assert "Start here" in design and "No open threads." in design, "/design/first-run didn't draw both states"
     finally: stop(p)

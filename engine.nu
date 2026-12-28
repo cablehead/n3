@@ -17,7 +17,7 @@
 #   engine spawn          start a long-running process on the engine's list
 #   engine stop <pid>     stop a process on that list, if the pid still runs it
 #   engine procs          the list, and whether each is still running
-#   engine pr <repo> <n>  a pull request's document: its status, description, lines by area and diffs
+#   engine pr <repo> <n>  a pull request's stack: its status, description, lines by area and diffs
 #   engine contract       check every promise in contract.json, before a commit
 #   engine update [br]    land a branch, and what other hosts pushed: checked, vetted, then pushed
 #   engine vet [range]    what a push would leak: paths, Stardust, deny list, board text, media, gitleaks, Haiku
@@ -743,11 +743,11 @@ question or focus still open where they left the thread, which may be
 older than their last message, stated as what is so; then answer it.
 ----------------------------------------------------------------------"
 
-# Every thread and document, cleared and stashed too, unless --filter names a
+# Every thread and stack, cleared and stashed too, unless --filter names a
 # filter as the board's address writes it (-cleared,-stashed for the usual).
 export def search [
   ...words: string
-  --filter (-f): string  # only the threads and documents this filter shows
+  --filter (-f): string  # only the threads and stacks this filter shows
 ]: nothing -> list {
   let s = settings
   let f = if $filter == null { "" } else { $"&f=($filter | url encode)" }
@@ -770,11 +770,11 @@ export def thread [
   # A folded thread names its fold, which its column draws above the latest
   # turn (n3 #6731).
   let due = try { http get --insecure $"($s.url)/folds/($root)" } catch { {folded: null due: false} }
-  if $due.folded != null { $out ++= [$"\(folded up to card #($due.folded) into document #($due.stack); its column shows the cards after it\)"] }
+  if $due.folded != null { $out ++= [$"\(folded up to card #($due.folded) into stack #($due.stack); its column shows the cards after it\)"] }
   if $due.due { $out ++= [$"\(turn ($due.turns): fold turns 1 to ($due.turns - 1) as part of the answer, with fold: in engine answer\)"] }
   for c in $thread {
     $out ++= [$"\n[(if $c.kind == request { 'PERSON' } else { 'ENGINE' }) #($c.id)](if ($c.status? | default '') != '' { $' ($c.status)' } else { '' })"]
-    if ($c.from? | default null) != null and $c.id == $root and ($c.diff? | default "") == "" { $out ++= [$"\(forked from (if ($cards | any {|x| $x.id == $c.from }) { 'card' } else { 'clip' }) #($c.from)\)"] }
+    if ($c.from? | default null) != null and $c.id == $root and ($c.diff? | default "") == "" { $out ++= [$"\(forked from (if ($cards | any {|x| $x.id == $c.from }) { 'card' } else { 'document' }) #($c.from)\)"] }
     let at = if ($c.focus? | default "") != "" { $"($c.focus)(if ($c.about? | default false) { ', asked about it' } else { '' })" } else { $c.page? | default "" }
     if $at != "" { $out ++= [$"\(sent from ($at)\)"] }
     if ($c.ua? | default "") != "" { $out ++= [$"\(sent with ($c.ua)\)"] }
@@ -912,7 +912,7 @@ def lint-tables []: string -> list<string> {
   phrase-cells | each {|c| $"table-prose: line ($c.n): \"($c.cell)\" is a phrase; a table is for tabular data, every cell a value, so say it in sentences" }
 }
 
-# A pull request's status clip, <p data-pr data-state> (n3 #1266), has one
+# A pull request's status document, <p data-pr data-state> (n3 #1266), has one
 # badge: its state's, the first state in this list that holds, which is the
 # one thing between it and merged. /design's pr card page draws the list.
 const PR_STATES = [
@@ -1011,7 +1011,7 @@ export def check [...cards: path] {
 # problem in its fields; the board refuses a card of the wrong shape too.
 #
 # A thread folds from its third turn (n3 #6731): every turn before the
-# latest goes into the thread's own document, which its column draws above
+# latest goes into the thread's own stack, which its column draws above
 # the latest turn. The engine writes the fold as part of answering, as fold:
 # the Markdown of what the thread has settled so far, rewritten whole each
 # turn. A card on a thread whose fold is behind its latest turn is refused
@@ -1026,7 +1026,7 @@ export def answer [task: string]: record -> any {
   let hint = if ($text | str starts-with "table") or ($text | str starts-with "list") { ["text came in as a table: read the file with open --raw"] } else { [] }
   let due = try { http get --insecure $"($s.url)/folds/($task)" } catch { {task: $task turns: 0 upto: null folded: null due: false} }
   let folding = if $fold == null {
-    if $due.due and $card.status? != "settled" { [$"#($due.task) is on turn ($due.turns): fold turns 1 to ($due.turns - 1) into its document first, as fold: \(open --raw fold.md\) beside text"] } else { [] }
+    if $due.due and $card.status? != "settled" { [$"#($due.task) is on turn ($due.turns): fold turns 1 to ($due.turns - 1) into its stack first, as fold: \(open --raw fold.md\) beside text"] } else { [] }
   } else if ($fold | describe) != "string" {
     ["fold came in as a table: read the file with open --raw"]
   } else if $due.upto == null {
@@ -1040,16 +1040,16 @@ export def answer [task: string]: record -> any {
 }
 
 # A rewrite (--id) is quiet, as the engine's own edits are, so it files no
-# task in the clip's stacks. A rewrite that is upkeep, such as a count or a
-# progress line, passes --still, and its documents keep their place among the
+# task in the document's stacks. A rewrite that is upkeep, such as a count or a
+# progress line, passes --still, and its stacks keep their place among the
 # most recent (n3 #4081).
-export def clip [
+export def document [
   file: path
-  --stack: int    # the document a new clip goes in
-  --source: int   # the thread the clip was made from
-  --id: int       # rewrite this clip
-  --html          # the clip is HTML, not Markdown; with --id, it becomes HTML
-  --still         # a rewrite that leaves its documents' time as it was
+  --stack: int    # the stack a new document goes in
+  --source: int   # the thread the document was made from
+  --id: int       # rewrite this document
+  --html          # the document is HTML, not Markdown; with --id, it becomes HTML
+  --still         # a rewrite that leaves its stacks' time as it was
 ] {
   let s = settings
   let text = open --raw $file
@@ -1064,38 +1064,38 @@ export def clip [
   }
 }
 
-# A pull request's document (n3 #329, #2650, #5714): a status clip, with
+# A pull request's stack (n3 #329, #2650, #5714): a status document, with
 # where to try it, the PR's state, its lines and its checks; its
-# description; a table of the lines added and removed by area; and a clip
+# description; a table of the lines added and removed by area; and a document
 # for each file's diff, which each area links to its first of. The thread
 # that made the
-# PR goes in it. This host keeps each PR's document in local/pr.json, so a
+# PR goes in it. This host keeps each PR's stack in local/pr.json, so a
 # refresh needs only the PR.
 #
 #   engine pr owner/name 213 --thread 405 --try "on a preview of its branch"   make it
 #   engine pr owner/name 213              refresh it, as its checks, description or diff change
 #   engine pr owner/name 213 --watch      wait for its checks to finish, then refresh
 #   engine pr owner/name 213 --schedule "merges when its checks pass"
-#   engine pr owner/name 213 --update 334 --description 336   take on a document made before
+#   engine pr owner/name 213 --update 334 --description 336   take on a stack made before
 #
-# The status clip's <p data-pr data-state data-checks> is what the board's
+# The status document's <p data-pr data-state data-checks> is what the board's
 # Actions menu reads to offer its squash merge (n3 #343, #405). A merge waiting
 # on the checks (--schedule) shows on it, and the menu offers no second one
-# (n3 #471), until the PR merges or closes. A refresh rewrites its clips
-# quietly: a file's clip in place, a new one for a file new to the PR, none
+# (n3 #471), until the PR merges or closes. A refresh rewrites its documents
+# quietly: a file's document in place, a new one for a file new to the PR, none
 # for a file that left it. A table the engine rewrote with words of its own
 # is left alone, and a treemap of new lines by file, which the table
 # replaced, becomes the table.
 export def pr [
   repo: string          # the PR's repository, owner/name
   number: int           # the PR's number
-  --thread: int         # the thread that made the PR, which goes in its document
+  --thread: int         # the thread that made the PR, which goes in its stack
   --try: string         # Markdown for where to try it, which the status leads with
   --note: string        # a last line for the status
   --watch               # wait for the PR's checks to finish, then refresh
   --schedule: string    # a merge waiting on the checks, shown on the status
-  --update: int         # a document made before this host kept it, to take on
-  --description: int    # with --update, that document's description clip
+  --update: int         # a stack made before this host kept it, to take on
+  --description: int    # with --update, that stack's description document
 ] {
   let s = settings
   let short = $repo | split row / | last
@@ -1109,18 +1109,18 @@ export def pr [
   }
   let found = if $update != null { pr-adopt $s $update $short $number $description } else { $book | get -o $key | default {} }
   let given = {thread: $thread try: $try note: $note scheduled: $schedule} | pr-set
-  let doc = $found | merge $given
+  let entry = $found | merge $given
   let v = ^gh pr view $number -R $repo --json title,url,state,headRefName,baseRefName,body,statusCheckRollup,additions,deletions | from json
   let state = $v.state | str lowercase
   # a merge waits on the checks only while the PR is open
-  let doc = if $state == open { $doc } else { $doc | reject -o scheduled }
+  let entry = if $state == open { $entry } else { $entry | reject -o scheduled }
   let files = ^gh pr diff $number -R $repo | pr-files
-  if ($doc.thread? == null) or ($doc.try? == null) { error make {msg: $"($key) has no document on this host yet: make one with --thread and --try, or take one on with --update"} }
-  let status = pr-status $v $short $number $doc
-  let doc = if $doc.stack? == null { pr-make $s $v $short $number $doc $status $files } else { pr-refresh $s $v $short $number $doc $status $files }
-  $book | upsert $key $doc | save -f $book_f
+  if ($entry.thread? == null) or ($entry.try? == null) { error make {msg: $"($key) has no stack on this host yet: make one with --thread and --try, or take one on with --update"} }
+  let status = pr-status $v $short $number $entry
+  let entry = if $entry.stack? == null { pr-make $s $v $short $number $entry $status $files } else { pr-refresh $s $v $short $number $entry $status $files }
+  $book | upsert $key $entry | save -f $book_f
   let checks = $v.statusCheckRollup | each {|c| pr-check $c } | where res != "" | group-by res | items {|k, l| $"($l | length) ($k)" } | str join ", "
-  print $"($short) #($number) ($state)(if $checks == '' { '' } else { $', checks: ($checks)' }): document ($doc.stack), status ($doc.status), description ($doc.description? | default 'unknown'), areas ($doc.areas? | default 'unknown'), ($files | length) file clips"
+  print $"($short) #($number) ($state)(if $checks == '' { '' } else { $', checks: ($checks)' }): stack ($entry.stack), status ($entry.status), description ($entry.description? | default 'unknown'), areas ($entry.areas? | default 'unknown'), ($files | length) file documents"
 }
 
 # a check's name and where it stands: success, failure, in_progress, queued
@@ -1132,7 +1132,7 @@ def pr-check [c: record]: nothing -> record {
   {name: ($c.name? | default ($c.context? | default "")) res: ($res | str lowercase)}
 }
 
-def pr-status [v: record, short: string, number: int, doc: record]: nothing -> string {
+def pr-status [v: record, short: string, number: int, entry: record]: nothing -> string {
   let checks = $v.statusCheckRollup | each {|c| pr-check $c }
   let passed = $checks | where res == success | get name
   let failed = $checks | where res == failure | get name
@@ -1149,16 +1149,16 @@ def pr-status [v: record, short: string, number: int, doc: record]: nothing -> s
     (if ($failed | is-not-empty) { $" Failed: ($failed | str join ', ')." })
     (if ($running | is-not-empty) { $" Running: ($running | str join ', ')." })
   ] | compact | str join ""
-  let waiting = if $doc.scheduled? == null { "" } else { $' <span class="badge st-info">($doc.scheduled)</span>' }
-  let sched = if $doc.scheduled? == null { "" } else { " data-scheduled" }
+  let waiting = if $entry.scheduled? == null { "" } else { $' <span class="badge st-info">($entry.scheduled)</span>' }
+  let sched = if $entry.scheduled? == null { "" } else { " data-scheduled" }
   [
     $"**[($short) PR #($number)]\(($v.url)\): ($v.title)**" ""
-    $"Try it: ($doc.try)" ""
+    $"Try it: ($entry.try)" ""
     $'<p data-pr="($short) #($number)" data-state="($state)" data-checks="($checks_state)"($sched)><span class="badge ($st)">($state)</span> <span class="added">+($v.additions)</span> <span class="removed">&minus;($v.deletions)</span>($waiting)</p>' ""
     $"- Checks: ($badges)($names)"
     $"- Branch: `($v.headRefName)`, into `($v.baseRefName)`"
-    $"- Made in [#($doc.thread)]\(/($doc.thread)\)"
-    ...(if ($doc.note? | default "") == "" { [] } else { [$"- ($doc.note)"] })
+    $"- Made in [#($entry.thread)]\(/($entry.thread)\)"
+    ...(if ($entry.note? | default "") == "" { [] } else { [$"- ($entry.note)"] })
   ] | str join "\n"
 }
 
@@ -1193,7 +1193,7 @@ def pr-area [path: string, short: string]: nothing -> string {
 }
 
 # The table of lines by area: a row for each area, the most lines changed
-# first, its name a link to its first file's clip, its lines added and
+# first, its name a link to its first file's document, its lines added and
 # removed, and a bar of the two (common.css's .line-bar) on the widest row's
 # scale; a total under them.
 const PR_AREAS = "## Lines by area\n\n<table>"
@@ -1222,7 +1222,7 @@ def pr-post [s: record, path: string, body: record]: nothing -> any {
   if ($r | describe) == "string" and ($r | str starts-with "{") { $r | from json } else { $r }
 }
 
-# a new clip's id
+# a new document's id
 def pr-clip [s: record, body: record]: nothing -> int { (pr-post $s /clips $body).id | into int }
 
 def pr-get [s: record, path: string]: nothing -> any {
@@ -1230,9 +1230,9 @@ def pr-get [s: record, path: string]: nothing -> any {
   if ($r | describe) == "string" { $r | from json } else { $r }
 }
 
-def pr-make [s: record, v: record, short: string, number: int, doc: record, status: string, files: list]: nothing -> record {
-  let src = $doc.thread
-  # the status clip draws its badges as HTML
+def pr-make [s: record, v: record, short: string, number: int, entry: record, status: string, files: list]: nothing -> record {
+  let src = $entry.thread
+  # the status document draws its badges as HTML
   let st = (pr-clip $s {text: $status source: $src type: html})
   let desc = (pr-clip $s {text: $v.body source: $src type: Markdown})
   let ids = $files | each {|f| {path: $f.path id: (pr-clip $s {text: $f.text source: $src})} }
@@ -1240,34 +1240,34 @@ def pr-make [s: record, v: record, short: string, number: int, doc: record, stat
   let ar = (pr-clip $s {text: (pr-areas $stack $ids $files $short) source: $src type: html})
   pr-post $s $"/stacks/($stack)" {clips: ([$st $desc $ar] ++ $ids.id)} | ignore
   pr-post $s $"/tasks/($src)" {stack: $stack} | ignore
-  $doc | merge {stack: $stack status: $st description: $desc areas: $ar}
+  $entry | merge {stack: $stack status: $st description: $desc areas: $ar}
 }
 
-def pr-refresh [s: record, v: record, short: string, number: int, doc: record, status: string, files: list]: nothing -> record {
-  let src = $doc.thread
-  let stack = pr-get $s /stacks.json | where id == $doc.stack | get 0
+def pr-refresh [s: record, v: record, short: string, number: int, entry: record, status: string, files: list]: nothing -> record {
+  let src = $entry.thread
+  let stack = pr-get $s /stacks.json | where id == $entry.stack | get 0
   let order = $stack.clips
   let have = if ($order | is-empty) { [] } else { pr-get $s $"/clips.json?only=($order | str join ',')" | select id text }
   let text_of = {|id| $have | where id == $id | get 0?.text | default "" }
   let rewrite = {|id, text| if (do $text_of $id) != $text { pr-post $s $"/clips/($id)" {clip_text: $text source: $src quiet: true} | ignore } }
-  do $rewrite $doc.status $status
-  if $doc.description? != null { do $rewrite $doc.description $v.body }
+  do $rewrite $entry.status $status
+  if $entry.description? != null { do $rewrite $entry.description $v.body }
   let name = $"($short) #($number) ($v.title)"
-  if $stack.name != $name { pr-post $s $"/stacks/($doc.stack)" {name: $name} | ignore }
-  # a clip holding one file's diff, by its path
+  if $stack.name != $name { pr-post $s $"/stacks/($entry.stack)" {name: $name} | ignore }
+  # a document holding one file's diff, by its path
   let diffs = {|t| if ($t | str starts-with "```diff\n") { $t | lines | where {|l| $l | str starts-with "diff --git " } | length } else { 0 } }
   let by_path = $have | where {|c| (do $diffs $c.text) == 1 } | each {|c| {path: ($c.text | parse -r '^```diff\ndiff --git a/\S+ b/(?<p>\S+)' | get 0.p) id: $c.id} }
   let ids = $files | each {|f|
     let had = $by_path | where path == $f.path | get 0?.id
     if $had == null { {path: $f.path id: (pr-clip $s {text: $f.text source: $src})} } else { do $rewrite $had $f.text; {path: $f.path id: $had} }
   }
-  # the clips that aren't a file's diff keep their order, and the files
-  # follow in the diff's order; a clip for the whole diff, made before there
+  # the documents that aren't a file's diff keep their order, and the files
+  # follow in the diff's order; a document for the whole diff, made before there
   # was one for each file, goes
   let keep = $order | where {|id| (do $diffs (do $text_of $id)) == 0 }
-  # the table, or the treemap it replaced in a document made before it
-  let ar = $doc.areas? | default $doc.treemap? | default ($keep | where {|id| let t = do $text_of $id; ($t | str starts-with "## New lines by file") and ($t | str contains "```mermaid\ntreemap-beta") } | get 0?)
-  let fresh = pr-areas $doc.stack $ids $files $short
+  # the table, or the treemap it replaced in a stack made before it
+  let ar = $entry.areas? | default $entry.treemap? | default ($keep | where {|id| let t = do $text_of $id; ($t | str starts-with "## New lines by file") and ($t | str contains "```mermaid\ntreemap-beta") } | get 0?)
+  let fresh = pr-areas $entry.stack $ids $files $short
   let generated = {|t|
     let table = ($t | str starts-with $PR_AREAS) and ($t | str ends-with "</table>") and ($t | split row "<table>" | length) == 2
     let treemap = ($t | str starts-with $PR_TREEMAP) and ($t | str ends-with "```") and ($t | split row "```" | length) == 3
@@ -1276,21 +1276,21 @@ def pr-refresh [s: record, v: record, short: string, number: int, doc: record, s
   let ar_now = if $ar != null and $ar in $keep { $ar } else { null }
   let made = if $ar_now == null { (pr-clip $s {text: $fresh source: $src type: html}) } else { $ar_now }
   let keep = if $ar_now != null { $keep } else {
-    let at = $keep | enumerate | where item == ($doc.description? | default (-1)) | get 0?.index
+    let at = $keep | enumerate | where item == ($entry.description? | default (-1)) | get 0?.index
     $keep | insert (if $at == null { $keep | length } else { $at + 1 }) $made
   }
   if $ar_now != null and (do $text_of $ar_now) != $fresh and (do $generated (do $text_of $ar_now)) { pr-post $s $"/clips/($ar_now)" {clip_text: $fresh type: html source: $src quiet: true} | ignore }
-  if ($keep ++ $ids.id) != $order { pr-post $s $"/stacks/($doc.stack)" {clips: ($keep ++ $ids.id)} | ignore }
-  $doc | reject -o treemap | merge {areas: $made}
+  if ($keep ++ $ids.id) != $order { pr-post $s $"/stacks/($entry.stack)" {clips: ($keep ++ $ids.id)} | ignore }
+  $entry | reject -o treemap | merge {areas: $made}
 }
 
-# a document made by hand or before this host kept one: its status clip, the
+# a stack made by hand or before this host kept one: its status document, the
 # one that names the PR, says where to try it, the thread and the last line
 def pr-adopt [s: record, stack: int, short: string, number: int, description: any]: nothing -> record {
   let order = pr-get $s /stacks.json | where id == $stack | get 0.clips
   let clips = pr-get $s $"/clips.json?only=($order | str join ',')"
   let st = $clips | where {|c| $c.text | str contains $'<p data-pr="($short) #($number)"' } | get 0?
-  if $st == null { error make {msg: $"document ($stack) has no status clip for ($short) #($number)"} }
+  if $st == null { error make {msg: $"stack ($stack) has no status document for ($short) #($number)"} }
   let ls = $st.text | lines
   let made = $ls | enumerate | where {|l| $l.item | str starts-with "- Made in " } | get 0?.index
   let note = if $made == null { null } else { $ls | get -o ($made + 1) | default "" | if ($in | str starts-with "- ") { $in | str substring 2.. } else { null } }
@@ -1456,7 +1456,7 @@ def vet-deny [s: record, texts: list]: nothing -> list {
 }
 
 # The person's own words from the board: what they typed in requests,
-# follow-ups and answers, and what they added when editing a clip. A line
+# follow-ups and answers, and what they added when editing a document. A line
 # long enough to be theirs alone, found whole in what a push adds, is their
 # words going public.
 def vet-board [s: record, texts: list]: nothing -> list {

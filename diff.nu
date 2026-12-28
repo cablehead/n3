@@ -1,5 +1,5 @@
-# Two documents compared (n3 #2716). Their clips are paired by heading and
-# then by order, and git diff finds every difference: between the clips,
+# Two stacks compared (n3 #2716). Their documents are paired by heading and
+# then by order, and git diff finds every difference: between the documents,
 # between the blocks of a pair, and between the words of a pair of blocks.
 use markdown.nu [md-html esc-html]
 
@@ -129,7 +129,7 @@ def marked-html [d: record]: nothing -> string {
   }
 }
 
-# Two clips paired by order alone count as one changed clip only when they
+# Two documents paired by order alone count as one changed document only when they
 # share at least half the words of the longer. Otherwise one was taken out and
 # another put in.
 export def stack-diff [a: list<record>, b: list<record>]: nothing -> list<record> {
@@ -156,7 +156,7 @@ export def stack-diff [a: list<record>, b: list<record>]: nothing -> list<record
   }
 }
 
-# A made-up clip on /design carries its text.
+# A made-up document on /design carries its text.
 export def side [b: record, i: any]: nothing -> any {
   let st = $b.stacks | get -o ($i | into string)
   if $st == null { return null }
@@ -164,9 +164,9 @@ export def side [b: record, i: any]: nothing -> any {
   {id: $st.id name: $st.name clips: ($clips | each {|c| {id: $c.id text: (if $c.text? != null { $c.text } else { .cas $c.hash | default "" | into string })} })}
 }
 
-# A made-up clip on /design has an id past any real one.
+# A made-up document on /design has an id past any real one.
 export def cards [a: record, b: record, doc: closure]: nothing -> list<string> {
-  let word = {changed: "changed clip" same: "clip" added: "clip put in" removed: "clip taken out"}
+  let word = {changed: "changed document" same: "document" added: "document put in" removed: "document taken out"}
   stack-diff $a.clips $b.clips | each {|p|
     let id = $p.b? | default $p.a?
     let from = if $p.b? == null { $a.id } else { $b.id }

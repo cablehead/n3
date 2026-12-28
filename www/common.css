@@ -121,7 +121,7 @@ main :is(p, li, dd, dt, blockquote, h1, h2, h3, h4) { max-width: 99ch; }
    since no request sits above it. */
 /* A folded thread's fold (n3 #6731): a line saying what it folded, with
    the button that swaps the fold for those cards (n3-fold, cards.js), then
-   the fold's clip in the colours of a document, as it is one. */
+   the fold's document in the colours of a stack, as it is one. */
 n3-fold { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 var(--size--1); padding: 0 var(--size--1); font-size: var(--font-size--1); color: var(--neutral-1-dim); }
 n3-fold .fold-open, .fold-history { display: none; }
 .thread .card.fold { margin: var(--card-gap) 0 0; background: var(--secondary-2); color: var(--secondary-2-on); }
@@ -134,7 +134,7 @@ n3-fold .fold-open, .fold-history { display: none; }
 .doc .stack > ol > li.picked { background: var(--neutral-3); color: var(--neutral-1-on); }
 .doc .stack > div > .clip > .thread.doc-card { margin: 0; }
 .doc .stack > div > .clip { opacity: 0.6; border-radius: var(--size--1); cursor: pointer; }
-/* A clip that isn't picked takes a click as a pick, so nothing inside it
+/* A document that isn't picked takes a click as a pick, so nothing inside it
    takes one (n2 #9760). */
 .doc .stack > div > .clip:not(.picked) > * { pointer-events: none; }
 .doc .stack > div > .clip.picked { opacity: 1; box-shadow: var(--shadow-2); cursor: auto; }
@@ -190,7 +190,7 @@ n3-fold .fold-open, .fold-history { display: none; }
 
 
 .badge.followup { background: var(--neutral-1); color: var(--neutral-1-on); }
-/* An older version of a clip is tinted, so it isn't taken for the current one
+/* An older version of a document is tinted, so it isn't taken for the current one
    (n3 #1108). */
 .card-head .ver { display: inline-flex; align-items: center; gap: var(--size--2); margin-left: var(--size--1); }
 .card-head .ver .ver-step { padding: 0 var(--size--2); }
@@ -282,7 +282,7 @@ figure.diagram :is(.bar-plot-11, .line-plot-11) { --xy: var(--chart-qualitative-
 .treemap > .k10 { --tm: var(--chart-qualitative-10); --tm-on: var(--chart-qualitative-10-on); }
 .treemap > .k11 { --tm: var(--chart-qualitative-11); --tm-on: var(--chart-qualitative-11-on); }
 .treemap > .k12 { --tm: var(--chart-qualitative-12); --tm-on: var(--chart-qualitative-12-on); }
-/* A timeline (n3 #2885). A clip writes it as HTML: a row is a div of a name,
+/* A timeline (n3 #2885). A document writes it as HTML: a row is a div of a name,
    a track and a note, and a dot is an i in the track at --t percent of the
    span. A time in the first row's track marks an hour. A name's --d indents
    it a step for each level below its group's first row, and an hr parts one
@@ -391,7 +391,7 @@ pre code :is([class~=function], [class~=entity]) { color: var(--primary-8); }
 pre code [class~=type]:not([class~=storage]) { color: var(--secondary-8); }
 pre code [class~=comment] { color: var(--neutral-2-dim); }
 pre code [class~=invalid] { color: var(--error-8); }
-/* A clip drawn by its source render (types/) wraps its long lines. */
+/* A document drawn by its source render (types/) wraps its long lines. */
 pre.source { white-space: pre-wrap; overflow-wrap: anywhere; }
 figure.diff pre code { display: inline-block; min-width: 100%; }
 figure.diff pre code > span { display: block; color: inherit; }
