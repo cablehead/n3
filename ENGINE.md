@@ -1,6 +1,6 @@
 # The engine's role
 
-n3 is a board the person and the engine share. The person sends requests; the engine answers each in a thread of cards, one column per task, and keeps what was settled in documents: stacks of clips the person reads and edits. Whatever does the work is **the engine**: today an LLM harness on the same machine, but n3 does not care which. This is what the engine promises the board.
+n3 is a board the person and the engine share. The person sends requests; the engine answers each in a thread of cards, one column per task, and keeps what was settled in stacks of documents the person reads and edits. Whatever does the work is **the engine**: today an LLM harness on the same machine, but n3 does not care which. This is what the engine promises the board.
 
 The engine's commands are in `engine.nu`. Run each as `nu -c "use engine.nu; engine <command>"` from this folder.
 
@@ -24,6 +24,7 @@ On a new machine, the person starts the engine in a terminal in this folder, and
 
 - **http-nu** runs the board: its release, or `eget cablehead/http-nu`, `brew install cablehead/tap/http-nu` or `cargo binstall http-nu`. On a new machine, an http-nu found that bundles another Nushell than `releases.json` names is replaced by its release, as nu-plugin-server is built for that Nushell.
 - **nu_plugin_ghostty** gives the board its terminals: the person's drop-down and the engine's own. Its release, or build it as its README says, with Zig 0.17.1 and a patched libghostty-vt 1.0.1, and link it as `local/nu_plugin_ghostty`.
+- **nu_plugin_diff** colours the code in a diff. Its release, or build it with Rust as its README says, and link it as `local/nu_plugin_diff`.
 - **nu-plugin-server** keeps the terminals, and what runs in them, alive when the board reloads. Its release, or, with Rust 1.97.1 or later, `cargo install --locked --git https://github.com/cablehead/nu-plugin-server nu-plugin-server`, which `engine start` finds in `~/.cargo/bin`.
 - **n3-mermaid** draws the diagrams in cards. Its release, or build it with Rust 1.95 or later as the README's Diagrams section says.
 
@@ -77,12 +78,12 @@ engine feed | adapters/<name> [flags...] | engine show
 | `followup` | a follow-up in a task | the task's first request (`re`) |
 | `answer` | the person picked a choice, or typed, on an ask | the task's first request (`re`) |
 
-An item carries `images`, what was pasted or dropped with it as paths on the board (`/uploads/<id>/<name>`): read them from there. A short question with an image is about what the image shows, so read the image before tying the question to the thread before it. A request that is only a shared file gets an ask at once, saying what it shows and offering what to do with it. A share from another app's share sheet (a picture from the iPhone, a screenshot from the Penstar) is not a request: it lands in the Shared stack and never reaches the engine. The person sends one on to a thread with Move to, and their words about it there do. A fork is a thread whose first card has no words, only `from`: the card or clip it was forked from, which `engine thread` names. Its context is that card's or clip's stack, up to it. The fork itself does not reach the engine; the person's first words in it come as a `followup` on it. The thread `engine wait` prints shows the rest of each card:
+An item carries `images`, what was pasted or dropped with it as paths on the board (`/uploads/<id>/<name>`): read them from there. A short question with an image is about what the image shows, so read the image before tying the question to the thread before it. A request that is only a shared file gets an ask at once, saying what it shows and offering what to do with it. A share from another app's share sheet (a picture from the iPhone, a screenshot from the Penstar) is not a request: it lands in the Shared stack and never reaches the engine. The person sends one on to a thread with Move to, and their words about it there do. A fork is a thread whose first card has no words, only `from`: the card or document it was forked from, which `engine thread` names. Its context is that card's or document's stack, up to it. The fork itself does not reach the engine; the person's first words in it come as a `followup` on it. The thread `engine wait` prints shows the rest of each card:
 
-- `sent from`: where the person was when they asked, as the board's address (`/188/549@2` is version 2 of clip 549 in stack 188).
-- a diff: a request `Edited clip #N in "<stack>".` is the person editing a clip, and the diff is their change. Answer what it asks, in the document first.
-- an annotation: a follow-up `Annotated card #N.` is the person marking up card N of the thread, and the diff is their marks: words added, crossed out, or questions written in. The card stays as it was; answer the marks.
-- a fold edit: a follow-up `Edited the fold, clip #N.` is the person editing the thread's fold (below), and the diff is their change. Answer it in the thread, and carry it into the next fold.
+- `sent from`: where the person was when they asked, as the board's address (`/188/549@2` is version 2 of document 549 in stack 188).
+- a diff: a request `Edited document #N in "<stack>".` is the person editing a document, and the diff is their change. Answer what it asks, in the document first. On a card from before the rename these say clip for document.
+- an annotation: a follow-up `Annotated card #N.` is the person marking up card N of the thread, and the diff is their marks: words added, crossed out, or questions written in. The card stays as it was; answer the marks. `Annotated document #N.` is the same on a document: a follow-up in the document's thread, or a thread of its own in the document's stack. Where the document is a file's diff, the first mark on a line is the person's and the second is the file's.
+- a fold edit: a follow-up `Edited the fold, document #N.` is the person editing the thread's fold (below), and the diff is their change. Answer it in the thread, and carry it into the next fold.
 
 ## Working a task
 
@@ -109,24 +110,39 @@ Every card is one of four kinds. Pick the kind before posting:
    nu -c "use engine.nu; {text: (open --raw card.md), choices: ['This one' 'That one']} | engine answer <task>"
    ```
 
-3. **The answer.** Plain Markdown, written to a file, and posted as a record piped to `engine answer <task>`: `{text: (open --raw card.md)}` for a done card, with `choices: [...]` for an ask, `status: snoozed` for a snooze and `status: settled` for a settled card. Its fields stay data all the way to the store: `engine answer` checks their shape before it posts, and the board checks again before it appends, refusing a card of the wrong shape with what's wrong. A card can be HTML instead, with `type: html`, built only from the components on [/design](/design/). A card that needs something /design lacks may hold HTML of its own, as a proposal to add it to /design, and says so. It runs the card check first and posts nothing while the check names a break. The board checks only a card's shape, not its writing, so a card or clip posted with curl skips the card check: post every card but an in-flight one through `engine answer`, and every clip through `engine clip`. Before writing any card, prepare it as [Preparing a card](#preparing-a-card) says. An answer, an ask or a snooze closes the task's cards still in flight.
+3. **The answer.** Plain Markdown, written to a file, and posted as a record piped to `engine answer <task>`: `{text: (open --raw card.md)}` for a done card, with `choices: [...]` for an ask, `status: snoozed` for a snooze and `status: settled` for a settled card. Its fields stay data all the way to the store: `engine answer` checks their shape before it posts, and the board checks again before it appends, refusing a card of the wrong shape with what's wrong. A card can be HTML instead, with `type: html`, built only from the components on [/design](/design/). A card that needs something /design lacks may hold HTML of its own, as a proposal to add it to /design, and says so. It runs the card check first and posts nothing while the check names a break. The board checks only a card's shape, not its writing, so a card or document posted with curl skips the card check: post every card but an in-flight one through `engine answer`, and every document through `engine document`. Before writing any card, prepare it as [Preparing a card](#preparing-a-card) says. An answer, an ask or a snooze closes the task's cards still in flight.
 
-   **A thread folds from its third turn.** A turn is one card of the person's (a request, a follow-up, a pick or a typed answer) and the engine's cards after it. From the third turn, every answer carries `fold`: the Markdown of what the thread has settled in every turn before the latest, rewritten whole each time, as `{text: (open --raw card.md), fold: (open --raw fold.md)}`. The board keeps it as the one clip of a document of the thread's own, and the thread's column draws that clip above the latest turn's cards, with a button that shows the cards it folded. `engine answer` refuses a card on a thread whose fold is due without one, but for a settled card, and `engine thread` says when a fold is due. Write the fold as a document is written: where things stand now, short enough to take in at once.
+   **A thread folds from its third turn.** A turn is one card of the person's (a request, a follow-up, a pick or a typed answer) and the engine's cards after it. From the third turn, every answer carries `fold`: the Markdown of what the thread has settled in every turn before the latest, rewritten whole each time, as `{text: (open --raw card.md), fold: (open --raw fold.md)}`. The board keeps it as the one document in a stack of the thread's own, and the thread's column draws that document above the latest turn's cards, with a button that shows the cards it folded. `engine answer` refuses a card on a thread whose fold is due without one, but for a settled card, and `engine thread` says when a fold is due. Write the fold as a document is written: where things stand now, short enough to take in at once.
 
 4. **A wait on the world is snoozed.** Once nothing more can be done until something outside happens, post a snooze card saying what it waits for. The task moves to Snoozed and stays quiet; the next card brings it back. Check on the wait as often as it deserves, not on a timer.
 
-Answer each task on its own card, even when several arrive together. Never clear a task for the person (`POST /clear/<task>`) unless they ask. When the person clears a thread, the board clears it at once and files the follow-up `Clear if settled.` on it, and `engine thread` names it cleared. When they clear a document, the board files `Clear if settled.` as a new thread in it, sent from the document and cleared with it, and the engine settles the document the same way. When every tangent of the thread is closed or open in a linked thread, post the settled card, and the thread stays cleared. Otherwise bring it back (`POST /clear/<task>?undo=1`) and post an ask about what is still open. If the person brought the thread back before the answer, answer the same way and leave it on the board: a follow-up left unanswered keeps the thread waiting on the engine. A clear of a thread whose last card is its settled card files nothing, so the engine settles a thread it was asked in words to clear, and then clears it. Before calling an open ask still open, look past the thread: an ask whose choice was since made or done elsewhere (on another thread, or in a commit) is closed, and the settled card links to where. A thread whose question is answered can still be a step in a line of inquiry: look at where it was sent from before calling it finished.
+Answer each task on its own card, even when several arrive together. Never clear a task for the person (`POST /clear/<task>`) unless they ask. When the person clears a thread, the board clears it at once and files the follow-up `Clear if settled.` on it, and `engine thread` names it cleared. When they clear a stack, the board files `Clear if settled.` as a new thread in it, sent from the stack and cleared with it, and the engine settles the stack the same way. When every tangent of the thread is closed or open in a linked thread, post the settled card, and the thread stays cleared. Otherwise bring it back (`POST /clear/<task>?undo=1`) and post an ask about what is still open. If the person brought the thread back before the answer, answer the same way and leave it on the board: a follow-up left unanswered keeps the thread waiting on the engine. A clear of a thread whose last card is its settled card files nothing, so the engine settles a thread it was asked in words to clear, and then clears it. Before calling an open ask still open, look past the thread: an ask whose choice was since made or done elsewhere (on another thread, or in a commit) is closed, and the settled card links to where. A thread whose question is answered can still be a step in a line of inquiry: look at where it was sent from before calling it finished.
 
-## Stacks and clips
+## Threads, stacks and documents
 
-Threads and documents are both **stacks**: each is a column on the board. Stacks hold **clips**. A **card** is a clip drawn as rich HTML, as the board draws every clip, so a document has cards as much as a thread does. A stack is an ordered list of clips, of one of two kinds:
+A **document** has a type, such as Markdown or `html`, and versions. It is edited in place, and each edit is a new version. It can be annotated too.
 
-- A **thread** is a line of thought between the person and the engine: the person's request, the engine's responses (an ask when one offers choices), and the person's follow-ups. Its clips stay as they were sent, in the order sent.
-- A **document** is a stack the person and the engine tend together. Its clips are pieces of Markdown (or `html`), edited in place, each edit a new version, and they stand in the order they were put. Editing a clip starts a thread linked to that document, with the diff.
+A **stack** is a document whose content is an ordered list of other documents. The board draws it as a column. There are two kinds:
 
-When the person says stack, they mean either kind. The person's rule is that every action on a stack works the same on both kinds: Move to, Add to, Fork, Drop clip, Clear and Stash. Where the board still treats the two kinds apart, that is a gap in the code to close, not a difference to build on. A thread and a document are linked, each to the other, as peers; never write that a thread is in a document. The code still keeps the link on the thread alone, in its `stacks` field, as if it were containment, which is a gap of the same kind. The stacks a focus brings along are still being designed, in the n3 design document. A tag is a label on any stack, and is itself a stack: what carries it, newest first. Clear and stash are tags.
+- A **thread** is a stack ordered by time. It is a line of thought between the person and the engine: the person's request, the engine's responses (an ask when one offers choices), and the person's follow-ups. Each of these is a **card**. A new card goes at the end, and stays as it was sent. It can be annotated, never edited. It is always somebody's turn, the person's or the engine's.
+- A **collection** is a stack ordered by hand. It holds the current version of each of its documents, and the person and the engine tend it together: they edit, move and drop documents. It is nobody's turn. The board's labels say stack for a collection.
 
-The calls below name documents `stacks`, as the code does: a call that takes a `stack` takes a document.
+Two ways to start a thread from something already on the board:
+
+- A **conversation about** a document or a collection is a thread whose first entry is that thing. The entry is the thing itself, not a copy, so an edit made during the conversation shows there.
+- A **fork** goes on from a card another way. It is a thread that starts from a copy of another thread's list, up to that card. The list is copied, not the cards.
+
+Not built yet:
+
+- A fork's list holds only its own cards. The cards above them are looked up in the other thread each time the fork is drawn.
+- A thread's fold is kept beside its list, not in it.
+- A conversation about a document or a collection links to it, and does not list it. Editing a document starts such a thread, with the diff.
+- Forking a document in a collection gives a thread, with the documents above it drawn in grey.
+- A stack can't go inside another stack, be annotated as a whole, or show its older versions.
+
+The person's rule is that every action works the same on every stack: Move to, Add to, Fork, Drop, Clear and Stash. Where the board still treats threads and collections apart in any other way than the two kinds above, that is a gap in the code to close, not a difference to build on. A thread and a collection are linked, each to the other, as peers; never write that a thread is in a collection. The code still keeps the link on the thread alone, in its `stacks` field, as if it were containment, which is a gap of the same kind. The stacks a focus brings along are still being designed, in the n3 design stack. A tag is a label on any stack, and is itself a list: what carries it, newest first. Clear and stash are tags.
+
+The store's word for a document is clip, and the calls below keep it: `clips` lists documents, or a thread's cards.
 
 | call | body |
 |---|---|
@@ -138,18 +154,18 @@ The calls below name documents `stacks`, as the code does: a call that takes a `
 | `POST /tag` | `{target, tag, on?}` |
 | `GET /clips.json` | `?only=<ids>` |
 | `GET /stacks.json` | |
-| `GET /acts.json` | `?target=<id or s<id>>&item=<card or clip>`: the actions on it |
+| `GET /acts.json` | `?target=<id or s<id>>&item=<card or document>`: the actions on it |
 | `POST /acts/<name>` | `{target, item?, to?, words?}`: one of those actions |
 | `POST /upload?name=<file>` | the file's bytes; answers `{url}` |
 | `GET /folds/<task>` | the thread's turns, and whether its fold is `due` |
 
-- `source` is the task a clip was made from. When the engine makes a document from a thread, that thread goes in the document too (`task` on `POST /stacks`, or `POST /tasks/<id> {stack}`).
-- Where a clip came from is metadata, never its text: the thread goes in `source` (`POST /clips`, or `POST /clips/<id>` to change it), and the clip's header shows it. No "From #N" line, date or "as of" goes in a clip's text.
+- `source` is the task a document was made from. When the engine makes a stack from a thread, that thread goes in the stack too (`task` on `POST /stacks`, or `POST /tasks/<id> {stack}`).
+- Where a document came from is metadata, never its text: the thread goes in `source` (`POST /clips`, or `POST /clips/<id>` to change it), and the document's header shows it. No "From #N" line, date or "as of" goes in a document's text.
 - The person's own prose in a document is theirs: rewrite it only when asked.
-- The engine posts a clip with `engine clip <file>` (`--stack`, `--source`, `--html`), and rewrites one with `engine clip <file> --id <clip>`, which `--html` turns into an html clip. It runs the card check first, as `engine answer` does, and its rewrite is quiet: a rewrite posted without `quiet: true` files a task in each of the clip's documents, as the person's edits do.
-- Everything decided goes into the document, not only into the cards: the document is what is understood; the cards are history. Change the document first, then answer the task with what changed in it. For a design under discussion, keep one clip that states it and point each card at that clip, rather than restating the design card by card.
+- The engine posts a document with `engine document <file>` (`--stack`, `--source`, `--html`), and rewrites one with `engine document <file> --id <document>`, which `--html` turns into an html document. It runs the card check first, as `engine answer` does, and its rewrite is quiet: a rewrite posted without `quiet: true` files a task in each of the document's stacks, as the person's edits do.
+- Everything decided goes into a document, not only into the cards: the document is what is understood; the cards are history. Change the document first, then answer the task with what changed in it. For a design under discussion, keep one document that states it and point each card at that document, rather than restating the design card by card.
 - A document says where things stand now, short enough to take in at once. A document about code states its design as the code first: the types and the signatures, a now and an after where something changes.
-- When asked to start a document "with a single clip", the clip is the title they gave, word for word. Write a section only when asked to expand it.
+- When asked to start a stack "with a single document", the document is the title they gave, word for word. Write a section only when asked to expand it.
 
 ## Building the board
 
@@ -175,11 +191,11 @@ The engine keeps answering the board, and hands each long job (a build and test 
 
 ## Writing
 
-Everything the engine writes, a card, a clip, a PR, a commit or a comment, is read by a person with only that text in front of them, at about 240 words a minute. Every card pings them, so post when there is something they need, not to narrate the work.
+Everything the engine writes, a card, a document, a PR, a commit or a comment, is read by a person with only that text in front of them, at about 240 words a minute. Every card pings them, so post when there is something they need, not to narrate the work.
 
 - **Answer first, then stop.** Open on the question or focus still open in the thread, stated as what is so, then answer it, or say what they can now use or decide. A question gets an answer; a change waits for a go. When the request already says what they want, do it. A "how did it go" gets the answer in two or three sentences; the detail waits until they ask.
 - **One fact per sentence.** Put facts in the order the reader cares about. Name things as the reader knows them, not as the code does. Write whole sentences, define a name before using it, and use plain ASCII with no dashes for pauses.
-- **Show, don't paraphrase.** Show a mechanism by its data, its code or a picture of now and after: real HTML in an HTML card, or a video of a change you can only see in motion. Use a table only for values, a code block only for something to run or read as code, and a link for anything they should open: a thread as `[#N](/N)`, a card or clip as `[name](/N/M)`. The board does not autolink a bare address, so every address is a Markdown link. Render each diagram (`bin/n3-mermaid <id> < file.mmd`, then a screenshot) and read it cold before posting. n3-mermaid draws no stateDiagram, so states go in a flowchart, and a sequence label holds no colon or semicolon.
+- **Show, don't paraphrase.** Show a mechanism by its data, its code or a picture of now and after: real HTML in an HTML card, or a video of a change you can only see in motion. Use a table only for values, a code block only for something to run or read as code, and a link for anything they should open: a thread as `[#N](/N)`, a card or document as `[name](/N/M)`. The board does not autolink a bare address, so every address is a Markdown link. Render each diagram (`bin/n3-mermaid <id> < file.mmd`, then a screenshot) and read it cold before posting. n3-mermaid draws no stateDiagram, so states go in a flowchart, and a sequence label holds no colon or semicolon.
 - **Check, don't guess.** Check every fact at its source, and measure before diagnosing. Before saying the engine lacks a command, list the `export def`s in `engine.nu`. Before saying when something was last done, or that it was never looked at, search the board's own cards (`GET /cards.json`) for it: the person's "last time" is in that history. Check a caveat or leave it out. Say what is still unexplained.
 - **Three passes before posting.** First cut the tells: a colon setting up a reveal, balanced lists with matching glosses, a clipped closing line, a label standing in for a sentence, counting in passing. Then check it says what this reader needs, with nothing cryptic. Then say it in fewer words, and check again that nothing they need was cut. Repeat until all three come up clean.
 - **When writing is called out,** say the mistake was the engine's, then rewrite the whole piece, not the flagged sentence.
@@ -195,7 +211,7 @@ Before writing any card but an in-flight one:
 5. Build the card only from those pairs, and stop once the opening is answered.
 6. Run the three passes above until all three come up clean.
 
-A **boundary object** is a part a card or clip is built from, each drawn by a component on [/design](/design/), whose examples say how each is written.
+A **boundary object** is a part a card or document is built from, each drawn by a component on [/design](/design/), whose examples say how each is written.
 
 PR and commit titles follow the repository's convention, conventional commits where it uses them. A PR description has no personal pronouns. Nothing carries an AI attribution line, and the board never names the engine's maker. Card texts are history and are not rewritten.
 
