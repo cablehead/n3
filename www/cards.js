@@ -144,6 +144,15 @@ document.addEventListener('click', (e) => {
   const done = (word) => { b.textContent = word; setTimeout(() => { b.textContent = 'copy'; }, 1200); };
   navigator.clipboard?.writeText(b.dataset.raw).then(() => done('copied'), () => done('copy failed')) ?? done('copy failed');
 });
+// A file's diff marked viewed, or opened or collapsed (cards.html). The
+// stream brings the card back as it now stands, on every page showing it.
+document.addEventListener('click', (e) => {
+  const b = e.target.closest?.('.file-acts > button'); if (!b) return;
+  const line = b.closest('.file-line'), all = line.querySelectorAll('button');
+  const free = () => all.forEach((x) => { x.disabled = false; });
+  all.forEach((x) => { x.disabled = true; });
+  fetch('/viewed', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({clip: line.dataset.clip, hash: line.dataset.hash, ...JSON.parse(b.dataset.set)})}).then(free, free);
+});
 // Edit a clip, or annotate a card (n2 #1569, n3 #1390). The editor sits
 // in the card's own empty form (cards.html), which a live update leaves
 // alone. It is a textarea, or <n3-vim>, an editor with Vim's keys (n3 #7860),

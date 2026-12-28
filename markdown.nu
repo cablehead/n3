@@ -19,6 +19,21 @@ export def diff-html [d: string]: nothing -> string {
   $"<figure class=\"diff\"><figcaption><span class=\"added\">+($ks | where $it == added | length)</span> <span class=\"removed\">&minus;($ks | where $it == removed | length)</span></figcaption><pre><code>($body)</code></pre></figure>"
 }
 
+# The one file a clip's text is the diff of, as engine pr writes a clip for
+# each file: its path, and the lines its hunks add and remove. Null for any
+# other text.
+export def diff-file []: string -> any {
+  let text = $in
+  if not ($text | str starts-with "```diff\ndiff --git ") { return null }
+  let ls = $text | str trim --right | lines
+  if ($ls | last) != "```" or ($ls | where {|l| $l == "```" or ($l | str starts-with "diff --git ") } | length) != 2 { return null }
+  let path = $ls.1 | parse -r '^diff --git a/\S+ b/(?<p>\S+)' | get 0?.p
+  if $path == null { return null }
+  # The header's ---/+++ lines come before the first hunk.
+  let body = $ls | skip until {|l| $l | str starts-with "@@" }
+  {path: $path added: ($body | where {|l| $l | str starts-with "+" } | length) removed: ($body | where {|l| $l | str starts-with "-" } | length)}
+}
+
 # A ```chess fence (n3 #5856) draws a board, read by chess fence: a
 # position, or a game played from it or from the start. A game draws every
 # position, the last one shown, and its Back, Forward and moves step through

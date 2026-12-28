@@ -137,6 +137,7 @@ Every write appends a frame on an `n3.*` topic.
 | `n3.clip` | `{type, stack?, at}` |
 | `n3.clip.update` | `{id, at}` |
 | `n3.render` | `{clip, render, at}` |
+| `n3.viewed` | `{clip, hash, viewed, open, at}` |
 | `n3.stack` | `{name, clips, at}` |
 | `n3.stack.update` | `{id, name?, clips?, at}` |
 

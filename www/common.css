@@ -400,6 +400,20 @@ figure.diff pre code > span.added { background: var(--ok-3); }
 figure.diff pre code > span.removed { background: var(--error-3); }
 figure.diff pre code > span.hunk { color: var(--info-8); }
 figure.diff pre code > span.file { color: var(--neutral-1-dim); font-weight: 600; }
+/* The line over a file's diff (cards.html): its path, its counts, its viewed
+   mark, and its buttons at the right. The line has the counts, so the diff
+   under it leaves out its own. */
+.file-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--size--2) var(--size--1); }
+.file-line .file-path { font-family: var(--font-mono, ui-monospace, monospace); font-size: var(--font-size--1); overflow-wrap: anywhere; }
+.file-line .file-counts { white-space: nowrap; }
+.file-line .badge { margin: 0; }
+.badge.viewed { background: var(--ok-3); color: var(--ok-3-on); }
+.file-line .file-acts { display: flex; gap: var(--size--2); margin-inline-start: auto; }
+.file-acts > button { font: inherit; font-size: var(--font-size--1); padding: 0 var(--size--1); border: var(--border-width-1) solid var(--neutral-5); border-radius: var(--border-radius-2); background: var(--neutral-1); color: var(--neutral-1-on); cursor: pointer; }
+.file-acts > button:is(:hover, :focus-visible) { background: var(--neutral-3); color: var(--neutral-3-on); }
+.file-acts > button:disabled { opacity: 0.5; }
+.file-line + .text figure.diff figcaption { display: none; }
+.file-line + .text:not([hidden]) { margin-block-start: var(--size--1); }
 /* A chess position (markdown.nu board-html): 64 squares in a frame, the ranks
    and files named along two sides, and the pieces as the chess glyphs, a
    white piece in its outline and a black one solid. The dark squares are a

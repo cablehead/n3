@@ -1,7 +1,7 @@
 # What the board's templates need, built from the folded board.
 use http-nu/html [ICONIFY SCRIPT-ICONIFY]
 use fold.nu
-use markdown.nu [diff-html]
+use markdown.nu [diff-html diff-file]
 export use markdown.nu [esc-html]
 use types
 
@@ -152,6 +152,9 @@ def clip-card [c: record]: nothing -> record {
   # A made-up clip on /design carries its text; a stored one is read from the
   # store.
   let text = if $c.text? != null { $c.text } else { .cas $c.hash | default "" | into string }
+  # A file's diff has a line of its own over it, to mark it viewed and to
+  # collapse it. A thread's card (card-clip) has no hash to mark.
+  let file = if "hash" in ($c | columns) { $text | diff-file } else { null }
   {
     id: ($c.id | into string) kind: response noun: clip status: done at: "" label: $"#($c.id)" href: $"#c-($c.id)"
     ver: ($c.versions? | default [] | length | if $in > 1 { {of: $in url: $"/clips/($c.id)/versions/"} } else { null })
@@ -162,6 +165,7 @@ def clip-card [c: record]: nothing -> record {
     # A render of its type draws it (types/). By default only a clip made
     # as html, such as a PR's status, draws its HTML. Any other shows HTML
     # as text, as examples in a clip must (n3 #15110).
+    file: (if $file == null { null } else { $file | merge ($c | fold mark) })
     html: ($c | upsert text $text | types draw) raw: ($text | esc-html | str replace -a "\n" "&#10;")
   }
 }

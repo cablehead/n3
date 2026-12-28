@@ -47,6 +47,10 @@
 #   n3.clip.update  {id, at, type?}     content: the new text
 #   n3.render       {clip, render, at}  the render the clip is drawn with
 #                                       (types/), "" for its type's default
+#   n3.viewed       {clip, hash, viewed?, open?, at}  a file's diff marked
+#                                       viewed or not, and opened or collapsed,
+#                                       each on its own; hash is the text it was
+#                                       done on, and new text starts it afresh
 #   n3.stack        {name, clips, task?, of?, at}  task: the thread that made it,
 #                                       which is in it; a stack named as one already is,
 #                                       that one (Stacks2: one name, one stack)
@@ -91,6 +95,15 @@ def card [id]: record -> any { $in.cards | get -o ($id | into string) }
 # its thread and the document (n3 #5123, the design's clip 3233).
 export def item [id]: record -> any { let b = $in; let k = $id | into string; $b.clips | get -o $k | default ($b.cards | get -o $k) }
 def thread-of [c: record]: nothing -> string { if $c.re == "" { $c.id | into string } else { $c.re } }
+
+# How a file's diff stands: viewed or not, open or collapsed. A mark holds
+# only for the text it was made on, so a diff a push changed is open and not
+# viewed again.
+export def mark []: record -> record<hash: any, viewed: bool, open: bool> {
+  let c = $in
+  let fresh = {hash: $c.hash? viewed: false open: true}
+  if $c.mark? != null and $c.mark.hash == $c.hash? { $c.mark } else { $fresh }
+}
 
 # A thread's list, its items as the fold keeps them: its cards, and what was
 # added to it, less what was dropped (n3 #7081).
@@ -313,6 +326,12 @@ export def step [f: record]: record -> record {
       if $c == null { return $b }
       let r = $m.render? | default "" | into string | str trim
       $b | update clips { upsert $k (if $r == "" { $c | reject -o render } else { $c | upsert render $r }) }
+    }
+    "n3.viewed" => {
+      let k = $m.clip? | default "" | into string
+      let c = $b.clips | get -o $k
+      if $c == null or $m.hash? != $c.hash { return $b }
+      $b | update clips { upsert $k ($c | upsert mark ($c | mark | merge ([viewed open] | where {|x| ($m | get -o $x) != null } | reduce --fold {} {|x, acc| $acc | insert $x ($m | get $x) }))) }
     }
     "n3.stack" => {
       let name = $m.name? | default "" | str trim

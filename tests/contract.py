@@ -3932,6 +3932,47 @@ def clip_types(b, port):
     assert want and not missing, f"/design/types draws no story for {missing} among {labels}"
 
 
+def clip_viewed(b, port):
+    # A file's diff in a document is marked viewed, and opened or collapsed,
+    # each on its own, kept by the board, so every page shows the same; a
+    # mark is for the diff it was made on.
+    diff = lambda p, line: f"```diff\ndiff --git a/{p} b/{p}\n--- a/{p}\n+++ b/{p}\n@@ -1,2 +1,2 @@\n-old\n--- gone\n+{line}\n```"
+    a, z, note = [int(json.loads(http(port, "/clips", {"text": x}))["id"]) for x in (diff("src/wombat.rs", "dig"), diff("src/tunnel.rs", "deep"), "Notes, and\n\n" + diff("src/no.rs", "no"))]
+    s = json.loads(http(port, "/stacks", {"name": "Diffs to look over", "clips": [a, z, note]}))["id"]
+    pg = page(b, port, f"#col-s{s}")
+    look = lambda p, c: p.evaluate("""(c) => { const k = document.querySelector(`#c-${c}`), l = k?.querySelector(':scope > .file-line'), t = k?.querySelector(':scope > .text'); return l && {path: l.querySelector('.file-path').textContent, counts: [...l.querySelectorAll('.file-counts > span')].map((x) => x.textContent), viewed: !!l.querySelector('.badge.viewed'), open: t.getClientRects().length > 0, says: [...l.querySelectorAll('button')].map((x) => x.textContent)}; }""", c)
+    stands = lambda p, c, viewed, opened, what: until(lambda: (lambda v: v and v["viewed"] == viewed and v["open"] == opened)(look(p, c)), what)
+    press = lambda p, c, word: p.locator(f"#c-{c} .file-acts button", has_text=word).click()
+    until(lambda: look(pg, a), "a file's diff has no line of its own over it")
+    got = look(pg, a)
+    assert got == {"path": "src/wombat.rs", "counts": ["+1", "\u22122"], "viewed": False, "open": True, "says": ["Collapse", "Viewed"]}, f"a file's diff starts as {got}"
+    assert look(pg, note) is None, "a note with a diff in it got a file's line"
+    press(pg, a, "Viewed"); stands(pg, a, True, False, "Viewed didn't mark the file and collapse it")
+    stands(pg, z, False, True, "marking one file viewed changed another")
+    press(pg, a, "Open"); stands(pg, a, True, True, "a viewed file didn't open and stay viewed")
+    press(pg, z, "Collapse"); stands(pg, z, False, False, "a file not viewed didn't collapse without being marked")
+    press(pg, a, "Unmark"); stands(pg, a, False, True, "Unmark didn't take the mark off and leave the file open")
+    press(pg, a, "Viewed"); stands(pg, a, True, False, "the file couldn't be marked again")
+    again = page(b, port, f"#col-s{s}")
+    stands(again, a, True, False, "a new page didn't show the file viewed and collapsed"); stands(again, z, False, False, "a new page didn't show the other file collapsed")
+    again.close()
+    ph = b.new_context(user_agent=IPHONE_UA, viewport={"width": 390, "height": 800}).new_page(); ph.goto(f"http://127.0.0.1:{port}/{s}")
+    stands(ph, a, True, False, "the iPhone didn't show the file viewed and collapsed")
+    press(ph, a, "Open"); stands(ph, a, True, True, "Open on the iPhone didn't open the file"); stands(pg, a, True, True, "a file opened on the iPhone stayed collapsed on the board")
+    ph.context.close()
+    # a push rewrites the clip: a changed diff starts afresh, and one that
+    # didn't change keeps its mark
+    was = json.loads(http(port, f"/clips.json?only={a}"))[0]["hash"]
+    http(port, f"/clips/{a}", {"clip_text": diff("src/wombat.rs", "dig deeper"), "quiet": True})
+    stands(pg, a, False, True, "a changed diff kept its viewed mark"); stands(pg, z, False, False, "a diff that didn't change lost how it stood")
+    # a click made on the old diff, arriving late, marks nothing
+    http(port, "/viewed", {"clip": a, "hash": was, "viewed": True, "open": False}); pg.wait_for_timeout(800)
+    stands(pg, a, False, True, "a mark made on the old diff was put on the new one")
+    code, _ = post_status(port, "/viewed", {"clip": a, "viewed": "yes"})
+    assert code == 400, f"a mark that is neither true nor false answered {code}"
+    pg.close()
+
+
 def clip_versions(b, port):
     c = json.loads(http(port, "/clips", {"text": "## Keys\n\nThe first version."}))["id"]
     s = str(json.loads(http(port, "/stacks", {"name": "Versions document", "clips": [int(c)]}))["id"])
@@ -4560,7 +4601,7 @@ def pages_draw(b, port):
 CHECKS = {"eval.route": eval_route, "board.draws": board_draws, "pages.draw": pages_draw, "share.target": share_target, "share.screenshots": share_screenshots, "paisho.ink": paisho_ink, "penstar.fastink": penstar_fastink, "penstar.page": penstar_page, "penstar.count": penstar_count, "penstar.read": penstar_read, "penstar.actions": penstar_actions, "penstar.tables": penstar_tables, "penstar.headings": penstar_headings, "penstar.end": penstar_end, "penstar.new": penstar_new, "penstar.listink": penstar_listink, "penstar.covers": penstar_covers, "penstar.live": penstar_live, "iphone.page": iphone_page, "request.ua": request_ua, "iphone.search": iphone_search, "iphone.home.rows": iphone_home_rows, "penstar.covers.docs": penstar_covers_docs, "respond.inflight": respond_inflight, "card.shape": card_shape, "penstar.zoom": penstar_zoom, "penstar.turn": penstar_turn,
           "followup.menu": followup_menu, "footer.here": footer_here, "footer.wide": footer_wide, "menu.room": menu_room, "scroll.rules": scroll_rules, "menu.ghost": menu_ghost, "menu.slide": menu_slide, "clear.note": clear_note, "clear.place": clear_place, "clear.fade": clear_fade, "activity.returns": activity_returns, "keys.stash": keys_stash, "menu.server": menu_server, "tag.filter": tag_filter, "tag.prefix": tag_prefix, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
           "board.idle": board_idle, "board.quiet": board_quiet, "focus.document": focus_document, "focus.inplace": focus_inplace, "focus.still": focus_still, "stack.diff": stack_diff, "tab.focus": tab_focus, "tabs.glide": tabs_glide, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.doc": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "keys.tag": keys_tag, "add.menu": add_menu, "doc.card": doc_card, "paste.menu": paste_menu, "box.one": box_one, "keys.head": keys_head, "find.fts": find_fts, "find.filter": find_filter, "find.engine": find_engine, "drafts.column": drafts_column, "recent.undo": recent_undo, "engine.inflight": engine_inflight, "find.gone": find_gone, "find.last20": find_last20, "keys.escape": keys_escape, "find.mid": find_mid, "board.name": board_name, "drop.clip": drop_clip, "stack.ids": stack_ids, "bookmark": bookmark, "numbers.made": numbers_made, "rename.doc": rename_doc, "menu.scroll": menu_scroll, "menu.hover": menu_hover, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "column.kept": column_kept, "clip.far": clip_far, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "edit.vim": edit_vim, "thread.tab": thread_tab,
-          "doc.title": doc_title, "doc.projected": doc_projected, "live.column": live_column, "live.move": live_move, "row.still": row_still, "view.gap": view_gap, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "clip.still": clip_still, "clip.retype": clip_retype, "clip.types": clip_types, "design.draws": design_draws, "chart.palette": chart_palette, "board.window": board_window, "board.slide": board_slide, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "chess.board": chess_board, "chess.moves": chess_moves, "chess.phone": chess_phone, "chess.notes": chess_notes, "zoom.slides": zoom_slides, "treemap.zoom": treemap_zoom, "treemap.links": treemap_links, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "card.html": card_html, "table.typed": table_typed, "start.kept": start_kept, "start.stopped": start_stopped, "start.log": start_log, "setup.fetch": setup_fetch, "real.store": real_store, "real.apart": real_apart}
+          "doc.title": doc_title, "doc.projected": doc_projected, "live.column": live_column, "live.move": live_move, "row.still": row_still, "view.gap": view_gap, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "clip.still": clip_still, "clip.retype": clip_retype, "clip.types": clip_types, "clip.viewed": clip_viewed, "design.draws": design_draws, "chart.palette": chart_palette, "board.window": board_window, "board.slide": board_slide, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "chess.board": chess_board, "chess.moves": chess_moves, "chess.phone": chess_phone, "chess.notes": chess_notes, "zoom.slides": zoom_slides, "treemap.zoom": treemap_zoom, "treemap.links": treemap_links, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "card.html": card_html, "table.typed": table_typed, "start.kept": start_kept, "start.stopped": start_stopped, "start.log": start_log, "setup.fetch": setup_fetch, "real.store": real_store, "real.apart": real_apart}
 
 
 # What a check's pages do, said to the check as it happens: each key

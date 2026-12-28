@@ -966,6 +966,16 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
       .append n3.render --meta {clip: $clip.id render: ($m.render? | default "" | str trim) ua: (ua-of $req) at: (now)} | ignore
       ok
     }
+    # A file's diff marked viewed or not, and opened or collapsed: whichever
+    # of the two is sent, on the text the page showed.
+    ["POST" "/viewed"] => {
+      let m = try { $raw | from json } catch { {} } | default {}
+      let clip = (board).clips | get -o ($m.clip? | default "" | into string)
+      let set = $m | select -o viewed open | transpose k v | where v != null
+      if $clip == null or ($set | is-empty) or ($set | any {|s| ($s.v | describe) != "bool" }) { return ("A mark needs a clip, and viewed or open, true or false" | metadata set { merge {'http.response': {status: 400}} }) }
+      .append n3.viewed --meta ({clip: $clip.id hash: ($m.hash? | default $clip.hash)} | merge ($set | reduce --fold {} {|s, acc| $acc | insert $s.k $s.v }) | merge {ua: (ua-of $req) at: (now)}) | ignore
+      ok
+    }
     # Sleep and Wake send their tag in the address, and the page's menu sends
     # JSON, so both are read (n3 #804).
     ["POST" "/tag"] => {
