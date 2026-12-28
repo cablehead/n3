@@ -76,32 +76,25 @@ def answer-view [c: record]: nothing -> record {
   }
 }
 
-# A fork's context (n3 #3222): the stack it was forked from, up to the card or
-# document it was forked from, after that stack's own context when it is a fork
-# too.
-export def forked [b: record, q: record, --depth: int = 0]: nothing -> record {
-  let from = $q.from? | default "" | into string
-  # An annotation of a document is a thread of its own. It holds the marks, and
-  # links to the document in place of drawing its stack.
-  if ($q.diff? | default "") != "" { return {before: [] from_href: $"/($q.focus_doc? | default '' | if $in == '' { '' } else { $'($in)/' })($from)"} }
-  let stack = if ($b.clips | get -o $from) == null { null } else { $b.stacks | get -o ($q.focus_doc? | default "" | into string) }
-  if $stack != null {
-    let cs = $stack.clips | take until {|i| ($i | into string) == $from } | append ($from | into int) | each {|i| $b.clips | get -o ($i | into string) } | compact
-    return {before: $cs from_href: $"/($stack.id)/($from)" from_label: $"($stack.name), document #($from)" page: ""}
-  }
+# Where a thread's first card says it came from, a fork's or an annotation's,
+# as a link.
+def from-link [b: record, c: record]: nothing -> record {
+  let from = $c.from | into string
+  # An annotation of a document links to the document in its stack.
+  if ($c.diff? | default "") != "" { return {from_href: $"/($c.focus_doc? | default '' | if $in == '' { '' } else { $'($in)/' })($from)"} }
+  let stack = if ($b.clips | get -o $from) == null { null } else { $b.stacks | get -o ($c.focus_doc? | default "" | into string) }
+  if $stack != null { return {from_href: $"/($stack.id)/($from)" from_label: $"($stack.name), document #($from)" page: "" focus: ""} }
   let src = $b.cards | get -o $from
-  if $src == null or $depth > 3 { return {before: []} }
-  let root = if $src.re == "" { $src } else { $b.cards | get -o $src.re }
-  # The thread's list up to the card, as a stack's up to its document.
-  let cs = [$root] | append (fold listed $b $root | take until {|c| $c.id == $src.id } | append (if $src.id == $root.id { [] } else { [$src] }))
-  {before: ((forked $b $root --depth ($depth + 1)).before | append $cs) from_href: $"/($root.id)/($from)" from_label: $"#($root.id), card #($from)"}
+  if $src == null { return {} }
+  let root = if $src.re == "" { $from } else { $src.re }
+  {from_href: $"/($root)/($from)" from_label: $"#($root), card #($from)" page: "" focus: ""}
 }
 
 export def threads [--all, --only: list<string>]: record -> list {
   let b = $in
   $b | fold tasks --only $only | where {|t| $all or not $t.request.cleared } | each {|t|
     let id = $t.request.id
-    let fork = forked $b $t.request
+    let request = if $t.request.from? == null { $t.request } else { $t.request | merge (from-link $b $t.request) }
     let finished = $t.lane in [finished snoozed] and not ($t.asleep and $t.ask_lane == needs)
     let asking = $t.ask_lane == needs
     let edit = if $finished or $asking { {url: $"/followup/($id)" sig: $"fu($id)"} } else { null }
@@ -110,14 +103,16 @@ export def threads [--all, --only: list<string>]: record -> list {
     # front when you answer, as with a follow-up (n3 #1482).
     let answered = $t.responses | where {|c| ($c.choices? | default [] | is-not-empty) and ($c.answer? | default "") != "" } | get -o answered_at | compact | each {|a| ms-of $a }
     let ms = [(ms-of $latest.at)] | append $answered | math max
-    let views = {|cs| views $cs $edit }
-    let request = card-view $t.request $edit | merge ($fork | reject before)
-    let before = $fork.before | each {|c| if $c.kind? == null { clip-card $c $edit } else { card-view $c } }
+    # The Shared stack shows its shares alone: its first card only names it
+    # (n3 #3307).
+    let all = views $b $t.cards $edit
+    let cards = if ($t.request.shared? | default false) { $all | skip 1 } else { $all }
     {
-      request: $request responses: (do $views $t.responses)
-      before: $before
-      fold: (fold-view $b $t $request $before $edit)
-      shown: (if $t.fold == null { [] } else { do $views $t.shown })
+      request: $request responses: $t.responses cards: $cards
+      # how many cards it has, less those a fork copied
+      n: ($all | skip until {|c| $c.id == $id } | length)
+      fold: (fold-view $b $t $edit)
+      shown: (if $t.fold == null { [] } else { views $b $t.shown $edit })
       lane: $t.lane asleep: $t.asleep asleep_ask: ($t.asleep and $t.ask_lane == needs) class: "" class_line: "" stacks: (fold stacks-of $b $t.request) stack: (fold stacks-of $b $t.request | str join " ")
       stack_links: (fold stacks-of $b $t.request | each {|k| let n = $k | str substring 1..; {id: $n name: ($b.stacks | get -o $n | get -o name | default $k)} })
       since_ms: $ms
@@ -128,10 +123,10 @@ export def threads [--all, --only: list<string>]: record -> list {
 # A thread's items as its column draws them: each card, an answered ask
 # with your answer after it, and a document added to the thread as a document, as a
 # stack draws it (n3 #7081).
-def views [cs: list, edit: any]: nothing -> list {
+def views [b: record, cs: list, edit: any]: nothing -> list {
   $cs | each {|c|
     if $c.kind? == null { return [(clip-card $c $edit)] }
-    let v = card-view $c $edit
+    let v = card-view (if $c.from? == null or $c.re != "" { $c } else { $c | merge (from-link $b $c) }) $edit
     if ($c.choices | is-not-empty) and $c.answer != "" { [$v (answer-view $c)] } else { [$v] }
   } | flatten
 }
@@ -140,15 +135,14 @@ def views [cs: list, edit: any]: nothing -> list {
 # latest turn: its stack's documents, each edited in place, and the cards it
 # folded, every one as it was sent, which its head shows in their place. A
 # thread not folded has none.
-def fold-view [b: record, t: record, request: record, before: list, edit: any]: nothing -> any {
+def fold-view [b: record, t: record, edit: any]: nothing -> any {
   if $t.fold == null { return null }
   let s = $b.stacks | get -o ($t.fold.stack | into string)
   let upto = $t.fold.upto
   let clips = if $s == null { [] } else { $s.clips | each {|i| $b | fold item $i } | compact | where {|c| $c.kind? == null } | each {|c| clip-card $c $edit | merge {noun: fold page: "" page_href: "" page_label: "" no_fork: true} } }
-  let cs = $t.responses | first (($t.responses | length) - ($t.shown | length))
-  let history = views $cs $edit
+  let cs = $t.cards | first (($t.cards | length) - ($t.shown | length))
   let turns = fold turns $t.request $t.responses | where at <= $upto | length
-  {task: ($t.request.id | into string) stack: $t.fold.stack name: ($s.name? | default "") turns: $turns cards: (($cs | length) + 1) clips: $clips history: ($before | append $request | append $history)}
+  {task: ($t.request.id | into string) stack: $t.fold.stack name: ($s.name? | default "") turns: $turns cards: ($cs | skip until {|c| $c.id == $t.request.id } | length) clips: $clips history: (views $b $cs $edit)}
 }
 
 # annotate is where the document's marked-up copy goes: its thread, or a new one

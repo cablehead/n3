@@ -2820,6 +2820,25 @@ def fork_action(b, port):
     frames = [json.loads(l) for l in subprocess.run(["curl", "-s", "--unix-socket", os.path.join(STORES[port], "sock"), "http://l/"], capture_output=True, text=True).stdout.splitlines()]
     assert any(x["topic"] == "n3.fork" and x["meta"]["from"] == int(k) for x in frames), "the fork isn't an n3.fork frame"
     assert any(x["topic"] == "n3.request" and x["meta"].get("re") == int(f) and x["meta"]["text"] == "okapi contract: in this direction" for x in frames), "the first words aren't a follow-up on the fork"
+    # a card the fork copied is the fork's too: picked there, it has its
+    # actions, and what you type goes to the fork (n3 #3073)
+    pg.click(f"#nc-{f} #c-{k} .card-head .who")
+    until(lambda: pg.evaluate(f"document.querySelector('#nc-{f} .card.picked')?.id") == f"c-{k}" and here() == f, "a click didn't pick the card the fork copied")
+    offers = [r["name"] for r in json.loads(http(port, f"/acts.json?target={f}&item={k}"))]
+    assert {"fork", "drop", "followup"} <= set(offers), f"a card the fork copied offers {offers}"
+    pg.keyboard.press("ControlOrMeta+u"); rows_in(pg)
+    rows = pg.evaluate("[...document.querySelectorAll('#niri-menu .choice')].map((r) => r.textContent.trim())")
+    assert any(r.startswith("Drop card") for r in rows), f"the Actions menu on a card the fork copied holds {rows}"
+    pg.keyboard.type("okapi contract: about the copied card"); rows_in(pg); pg.keyboard.press("Enter")
+    until(lambda: any(c.get("re") == f and c["text"] == "okapi contract: about the copied card" for c in cards(port)), "words typed on a card the fork copied weren't stored on the fork")
+    # the copy is the fork's own list: a card dropped from the first thread
+    # stays in it, and a fork of the fork starts with all of it
+    http(port, "/acts/drop", {"target": t, "item": k})
+    until(lambda: f"c-{k}" not in shown(t), "the card wasn't dropped from the first thread")
+    own = shown(f); assert own[:3] == [f"c-{t}", f"c-{k}", f"c-{f}"], f"the fork lost a card the first thread dropped: {own}"
+    g = json.loads(http(port, "/acts/fork", {"target": f, "item": own[3][2:]}))["go"]
+    pg.close(); pg = page(b, port, g)
+    until(lambda: shown(g) == own[:4] + [f"c-{g}"], f"a fork of the fork holds {shown(g)}, not {own[:4]} and its own card")
     # a stack's clip: the fork holds the stack up to it, and is in it
     ids = [json.loads(http(port, "/clips", {"text": f"## Okapi document {i}"}))["id"] for i in range(3)]
     s = str(json.loads(http(port, "/stacks", {"name": "Okapi stack", "clips": [int(i) for i in ids]}))["id"])
@@ -3362,7 +3381,7 @@ def stack_ids(b, port):
     t = request(port, f"a thread a card is dropped from {time.time()}")
     r1 = respond(port, t, {"text": "The card to drop."})
     r2 = respond(port, t, {"text": "The card that stays.", "status": "done"})
-    assert listed(t) == [int(r1), int(r2)], f"the thread doesn't list its cards in the order sent: {listed(t)}"
+    assert listed(t) == [int(t), int(r1), int(r2)], f"the thread doesn't list its cards in the order sent: {listed(t)}"
     # Drop card takes a card out of its thread, as a document out of a stack
     pg = page(b, port, t)
     pg.click(f"#c-{r1} .card-head .who"); pg.wait_for_timeout(300)
@@ -3371,12 +3390,12 @@ def stack_ids(b, port):
     assert sent.value.url.endswith("/acts/drop") and json.loads(sent.value.post_data) == {"target": t, "item": r1}, f"Drop card wrote {sent.value.url} {sent.value.post_data}"
     until(lambda: pg.evaluate(f"!document.querySelector('#nc-{t} #c-{r1}')"), "Drop card didn't take the card out of its thread")
     assert pg.evaluate(f"!!document.querySelector('#nc-{t} #c-{r2}')"), "Drop card took the other card too"
-    assert listed(t) == [int(r2)], f"the thread's list still holds the dropped card: {listed(t)}"
+    assert listed(t) == [int(t), int(r2)], f"the thread's list still holds the dropped card: {listed(t)}"
     # Recent puts it back where it was
     row = json.loads(http(port, f"/acts.json?target={t}&pick=recent"))[0]
     assert row["label"] == f"Dropped card #{r1} from #{t} \u201c" + row["label"].split("\u201c", 1)[1], f"Recent's newest change isn't the drop: {row['label']!r}"
     http(port, "/acts/recent", {"target": t, "to": row["to"]})
-    until(lambda: listed(t) == [int(r1), int(r2)], f"Recent didn't put the card back in its place: {listed(t)}")
+    until(lambda: listed(t) == [int(t), int(r1), int(r2)], f"Recent didn't put the card back in its place: {listed(t)}")
     until(lambda: pg.evaluate(f"!!document.querySelector('#nc-{t} #c-{r1}')"), "the card put back isn't drawn in its thread")
     pg.close()
     # a share drops from Shared as any card does

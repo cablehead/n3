@@ -37,17 +37,17 @@ export def place [b: record, target: string, item: any = null]: nothing -> any {
   }
   let t = $b | fold tasks | where {|t| ($t.request.id | into string) == $target } | get 0?
   if $t == null { return null }
-  let own = [$t.request] | append $t.responses | get id | each { into string }
+  let ids = $t.cards | get id | each { into string }
   # A folded thread's fold document is an item of the thread too (n3 #6731).
   let fs = $t.fold?.stack?
   let folded = if $fs == null { [] } else { $b.stacks | get -o ($fs | into string) | get -o clips | default [] | each { into string } }
-  if $i != null and $i not-in $own and $i not-in $folded { return null }
+  if $i != null and $i not-in $ids and $i not-in $folded { return null }
   # A card is annotated while the engine isn't working on its thread, as
   # view.nu draws its annotate; a fork's empty first card never is.
   let c = if $i == null { null } else { $b.cards | get -o $i }
   let marks = ($t.lane in [finished snoozed] or $t.ask_lane? == needs) and not ($c != null and $c.text == "" and $c.from? != null)
   {kind: thread key: $target id: $target name: (columns thread-entry $b $t | get name) tags: (columns own-tags $b $target) lane: $t.lane asleep: $t.asleep marks: $marks
-   stacks: (fold stacks-of $b $t.request | each { str substring 1.. }) clips: ($t.request.clips? | default [] | each { into int })
+   stacks: (fold stacks-of $b $t.request | each { str substring 1.. }) clips: ($ids | into int)
    item: (if $i == null { null } else { {id: $i kind: (if $i in $folded { "fold" } else if $i == $target { "first" } else { "card" })} })}
 }
 
@@ -163,7 +163,7 @@ def render-names [c: record]: nothing -> list {
 def targets [b: record, p: record, k: record]: nothing -> list {
   let i = $k.id | into int
   let stacks = $b.stacks | values | where {|s| $i not-in ($s.clips | each { into int }) and $s.of? == null and (fold fold-of $b $s.id) == null } | each {|s| {name: $s.name to: $"s($s.id)" ms: (columns ms-at $s.at)} }
-  let threads = columns by-change $b | where kind == thread | where {|t| $i not-in ($b.cards | get $t.key | get -o clips | default [] | each { into int }) and $t.key != ($b.cards | get -o ($k.id | into string) | get -o re | default "") and $t.key != ($k.id | into string) } | each {|t| {name: $"#($t.id): ($t.name | cut)" to: $t.key ms: $t.ms} }
+  let threads = columns by-change $b | where kind == thread | where {|t| $i not-in ($b.cards | get $t.key | get -o clips | default [] | each { into int }) } | each {|t| {name: $"#($t.id): ($t.name | cut)" to: $t.key ms: $t.ms} }
   $stacks | append $threads | sort-by ms --reverse | reject ms
 }
 
@@ -264,7 +264,7 @@ export def do-it [b: record, name: string, a: record, ua: string]: nothing -> re
       {}
     }
     "fork" => {
-      let f = .append n3.fork --meta ({from: ($k.id | into int) at: $at} | if $is_stack { insert focus $"/($p.id)/($k.id)" } else { $in })
+      let f = .append n3.fork --meta {from: ($k.id | into int) focus: $"/($p.id)/($k.id)" at: $at}
       {go: (made $f | into string)}
     }
     "bookmark" => { .append n3.bookmark --meta {clip: ($k.id | into int) wake: true at: $at} | ignore; {} }

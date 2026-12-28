@@ -29,9 +29,10 @@ export def index [b: record, ids?: list<string>, --table: string = "n3_search"]:
     for id in $ids { stor open | query db $"DELETE FROM ($table) WHERE col = ?" -p [$id] | ignore }
   }
   let want = {|id| $ids == null or $id in $ids }
-  # A thread is found by what its list holds (n3 #7081).
+  # A thread is found by what its list holds (n3 #7081), less what a fork
+  # copied, which is found in the thread it came from.
   for q in ($b.cards | values | where re == "" | where {|q| do $want ($q.id | into string) }) {
-    let t = {id: ($q.id | into string) cards: ([$q] | append (fold listed $b $q | where {|c| $c.kind? != null }))}
+    let t = {id: ($q.id | into string) cards: (fold listed $b $q | skip until {|c| $c.id == $q.id } | where {|c| $c.kind? != null })}
     let title = $"#($t.id) ($q.text | lines | get 0? | default '' | str substring 0..<80)"
     for c in $t.cards { put $table $t.id $t.id $title $c.text }
     # A thread's fold is found as the thread (n3 #6731).

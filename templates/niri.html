@@ -1012,13 +1012,6 @@
     const kindOf = (c) => c?.dataset.lane === 'stack' ? 'stack' : 'thread';
     const tagsOf = (c) => (c?.dataset.tags || '').split(' ').filter(Boolean);
     const clipOf = (c) => { const k = c?.dataset.lane === 'stack' ? pickedCard() : null; return k?.closest('.stack-clips > .doc-card') ? k : null; };
-    // A card picked in a thread, other than its first card or its head, is
-    // one Add to… puts in a stack alone, the card itself (n3 #5123).
-    const cardOf = (c) => {
-      if (!c || kindOf(c) !== 'thread' || c.querySelector(':scope > .stack-head.picked')) return null;
-      const k = pickedCard(), first = c.querySelector(`#c-${c.dataset.thread}`);
-      return k && c.contains(k) && /^c-\d+$/.test(k.id) && k !== first && (!first || first.compareDocumentPosition(k) & Node.DOCUMENT_POSITION_FOLLOWING) ? k : null;
-    };
     const ACTIONS = [
       {label: 'Column before', key: 'H', run: () => { const n = col(-1); if (n) go(n.dataset.thread); }},
       {label: 'Column after', key: 'L', run: () => { const n = col(1); if (n && n.dataset.thread !== here) go(n.dataset.thread); else if (n) toEng(); }},

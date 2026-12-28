@@ -134,7 +134,6 @@ Two ways to start a thread from something already on the board:
 
 Not built yet:
 
-- A fork's list holds only its own cards. The cards above them are looked up in the other thread each time the fork is drawn.
 - A thread's fold is kept beside its list, not in it.
 - A conversation about a document or a collection links to it, and does not list it. Editing a document starts such a thread, with the diff.
 - Forking a document in a collection gives a thread, with the documents above it drawn in grey.

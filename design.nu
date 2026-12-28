@@ -198,7 +198,7 @@ export const CATALOG = [
   {slug: "annotate" title: "annotate" desc: "your marked-up copy of a card or a document, sent to the engine as what changed; the card or document stays as it was. In a thread it is a follow-up. In a stack it starts a thread, which links to the document."}
   {slug: "clip-edit" title: "document edit" desc: "editing a document in place, in an editor with Vim's keys on the board, and your edit, filed as a task in the document's stack, with what changed. Annotate opens a thread's card in the same editor. The iPhone's is a plain text box."}
   {slug: "in-a-document" title: "in a stack" desc: "a thread that belongs to a stack, and carries tags: links to each."}
-  {slug: "fork" title: "fork" desc: "a new thread forked from a card or a document: the stack it came from, up to that card or document, shown above what is written in it."}
+  {slug: "fork" title: "fork" desc: "a new thread forked from a card or a document: its list starts as a copy of the list it came from, up to that card or document, and what is written in it comes after."}
   {slug: "fold" title: "fold" desc: "a thread of three turns or more, folded: every turn before the latest is held in a stack of the thread's own, which the engine rewrites as it answers each turn, and the column draws that stack above the latest turn's cards. A line above it says what it folded, and its button shows those cards in its place, each as it was sent, and back. You edit the fold in place, and your edit reaches the engine as a follow-up in the thread. The fold's stack has no column of its own. On the Penstar, the fold is the thread's first page. The board's Actions menu answers an ask only while it is the column's last card, so your words on a thread with an older ask nobody answered follow up at its end."}
   {slug: "attachments" title: "attachments" desc: "pictures and files in a card: a picture drawn, which a tap opens to fill the window, and a file as a plate to download."}
   {slug: "send-box" title: "send box" desc: "the box you write in: a new request, a follow-up, a note on an ask."}
@@ -732,6 +732,16 @@ export def stories [slug: string]: nothing -> list {
         (resp ($b + 1) "**All of them, for about a year.** It places one element against another in CSS alone." 45)
         {topic: "n3.fork" meta: {from: ($b + 2) at: (ago 10)}}
         (req "Use it for the Actions menu." 9 --re ($b + 3))
+      ] }}
+      {label: "forked from a fork: all the first fork lists up to that card, a card since dropped from the first thread among them" frames: {|b| [
+        (req "Which browsers support anchor positioning?" 50)
+        (resp ($b + 1) "**All of them, for about a year.** It places one element against another in CSS alone." 45)
+        {topic: "n3.fork" meta: {from: ($b + 2) at: (ago 20)}}
+        (req "Use it for the Actions menu." 19 --re ($b + 3))
+        (resp ($b + 3) "**The menu now sits against the foot of its column.**" 15)
+        {topic: "n3.stack.drop" meta: {id: ($b + 1) clip: ($b + 2) at: (ago 12)}}
+        {topic: "n3.fork" meta: {from: ($b + 5) focus: $"/($b + 3)/($b + 5)" at: (ago 10)}}
+        (req "Try it on the tabs as well." 9 --re ($b + 6))
       ] }}
       {label: "forked from a stack's document, nothing written yet: the stack up to that document" frames: {|b| [
         {topic: "n3.clip" meta: {type: "Markdown" text: "## Tabs\n\nOne per column, newest first." at: (ago 60)}}

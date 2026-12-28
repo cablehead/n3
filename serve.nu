@@ -706,9 +706,10 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
     ["POST" "/fork/:id"] => {
       let b = board
       if ($b.cards | get -o $id) == null and ($b.clips | get -o $id) == null { return ("No such card or document" | metadata set { merge {'http.response': {status: 404}} }) }
-      let stacks = if ($b.clips | get -o $id) == null { [] } else { $b.stacks | values | where {|s| ($id | into int) in $s.clips } | get id | each { into string } }
-      let stack = if ($req.query.in? | default "") in $stacks { $req.query.in } else { $stacks | get 0? }
-      let f = .append n3.fork --meta ({from: ($id | into int) at: (now)} | if $stack != null { insert focus $"/($stack)/($id)" } else { $in })
+      # in names the column it was picked in, a stack's or a thread's
+      let lists = $b.stacks | values | append ($b.cards | values | where re == "") | where {|s| ($id | into int) in ($s.clips? | default [] | each { into int }) } | get id | each { into string }
+      let at = if ($req.query.in? | default "") in $lists { $req.query.in } else { $lists | get 0? }
+      let f = .append n3.fork --meta ({from: ($id | into int) at: (now)} | if $at != null { insert focus $"/($at)/($id)" } else { $in })
       {id: (made $f)} | to json
     }
     ["POST" "/followup/:id"] => {

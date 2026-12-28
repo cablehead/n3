@@ -25,17 +25,15 @@
 <div class="stack-clips{% if s.of %} stack-diff{% endif %}">{%- for h in s.clips %}{{ h | safe }}{% endfor %}</div><div class="menu-slot" id="ms-s{{ s.id }}" data-ignore-morph></div>
 </section>
 {%- else %}{% set t = col.t %}
-<section class="thread niri-col" id="nc-{{ t.request.id }}" data-thread="{{ t.request.id }}" data-ms="{{ col.ms }}" data-lane="{{ t.lane }}" data-n="{{ t.responses | length }}"{% if t.stack %} data-stack="{{ t.stack }}"{% endif %} data-tags="{{ t.tags | join(' ') }}">
+<section class="thread niri-col" id="nc-{{ t.request.id }}" data-thread="{{ t.request.id }}" data-ms="{{ col.ms }}" data-lane="{{ t.lane }}" data-n="{{ t.n - 1 }}"{% if t.stack %} data-stack="{{ t.stack }}"{% endif %} data-tags="{{ t.tags | join(' ') }}">
 {#- A thread's head, as a stack's: its name, the stacks it is in
     (n3 #389) and its tags. K from the first card picks it, and with it the
     whole thread (n3 #2865). #}
-<p class="stack-head" id="sh-{{ t.request.id }}"><b>{{ t.title }}</b> <span>{% if t.request.shared %}{{ t.responses | length }} share{{ "" if (t.responses | length) == 1 else "s" }}{% else %}thread #{{ t.request.id }}, {{ (t.responses | length) + 1 }} card{{ "" if not t.responses else "s" }}{% endif %}</span> {% for k in t.stack_links %}<span class="badge fork">in stack <a href="/{{ k.id }}">{{ k.name }}</a></span> {% endfor %}{% for g in t.tags %}<a class="badge tag" href="/?f={{ g }}{% if g != "cleared" %},-cleared{% endif %}" title="the threads and stacks tagged {{ g }}, stashed ones too">{{ g }}</a> {% endfor %}{% if t.hold %}<span class="badge">{{ t.hold }}</span>{% endif %}</p>
+<p class="stack-head" id="sh-{{ t.request.id }}"><b>{{ t.title }}</b> <span>{% if t.request.shared %}{{ t.cards | length }} share{{ "" if (t.cards | length) == 1 else "s" }}{% else %}thread #{{ t.request.id }}, {{ t.n }} card{{ "" if t.n == 1 else "s" }}{% endif %}</span> {% for k in t.stack_links %}<span class="badge fork">in stack <a href="/{{ k.id }}">{{ k.name }}</a></span> {% endfor %}{% for g in t.tags %}<a class="badge tag" href="/?f={{ g }}{% if g != "cleared" %},-cleared{% endif %}" title="the threads and stacks tagged {{ g }}, stashed ones too">{{ g }}</a> {% endfor %}{% if t.hold %}<span class="badge">{{ t.hold }}</span>{% endif %}</p>
 <div class="thread-cards">
-{#- The Shared stack shows its shares alone: its first card only names
-    it, and nobody writes in it (n3 #3307). #}
 {#- A folded thread draws its fold, then its latest turn (n3 #6731). #}
 {%- if t.fold %}{{ fold(t.fold) }}{% for c in t.shown %}{{ card(c) }}{% endfor %}
-{%- else %}{% for c in (t.before or []) + ([] if t.request.shared else [t.request]) + t.responses %}{{ card(c) }}{% endfor %}{% endif %}
+{%- else %}{% for c in t.cards %}{{ card(c) }}{% endfor %}{% endif %}
 {%- if not t.request.shared %}{{ thread_acts(t) }}{% endif %}</div><div class="menu-slot" id="ms-{{ t.request.id }}" data-ignore-morph></div></section>
 {%- endif %}
 {%- endmacro %}

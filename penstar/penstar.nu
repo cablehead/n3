@@ -44,12 +44,12 @@ def covers [b: record]: nothing -> list {
   }
 }
 
-# A thread's first card and what its list holds (n3 #7081): its cards, and
+# What a thread's list holds (n3 #7081): its cards, those a fork copied, and
 # a document added to it, drawn as a document.
 def thread-cards [b: record, id: string]: nothing -> list {
   let q = $b.cards | get -o $id
   if $q == null { return [] }
-  [$q] | append (fold listed $b $q) | each {|c|
+  fold listed $b $q | each {|c|
     if $c.kind? == null { return {id: $c.id label: "Document" html: ($c | upsert text (clip-text $c) | types draw)} }
     let who = if $c.kind == request { "You" } else { "Engine" }
     let steps = $c.steps | each {|s| $"<li>(if $s.done { '&#10003;' } else { '&#9744;' }) ($s.label | view esc-html)</li>" } | str join ""
@@ -266,7 +266,7 @@ def touches [b: record, at: string]: nothing -> closure {
   }
   if $card != null {
     let t = if $card.re == "" { $n } else { $card.re }
-    let ids = [$t] | append ($b.cards | get -o $t | get -o clips | default [] | each { into string })
+    let ids = $b.cards | get -o $t | get -o clips | default [] | each { into string }
     let mine = {|x| ($x | default "" | into string) in $ids }
     return {|f| let m = $f.meta? | default {}; match $f.topic {
       "n3.request" => { do $mine $m.re? }

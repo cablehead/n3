@@ -19,8 +19,9 @@
 #               whose first card is marked shared; the engine is never handed
 #               it, and Move to sends a share on to a thread
 #   n3.fork     {from, focus?, at}  a new thread from the card or document from,
-#               its first card holding no words, only from; a document's has
-#               focus, /<stack>/<document>, and joins that stack
+#               its first card holding no words, only from; focus is where
+#               it was picked, /<stack or thread>/<document or card>, whose
+#               list the fork starts with, and it joins a stack
 #   n3.respond  {task, text, type?, status?, steps?, choices?, at}
 #               Each frame that adds something new to a thread or stack
 #               carries wake: true, and brings it back to the board (wake).
@@ -68,9 +69,11 @@
 #
 # Every stack is an ordered list of ids, and so is a thread (n3 #7081). A
 # stack keeps its list in clips, and a thread's first card keeps the
-# thread's in clips too: the fold adds each card to it as the card arrives,
-# and Add to and Drop change it as they change a stack's. A card's re still
-# names its thread's first card.
+# thread's in clips too, itself among them: the fold adds each card to it as
+# the card arrives, and Add to and Drop change it as they change a stack's. A
+# fork's list starts as a copy of the list it was forked from, up to the card
+# picked (n3 #3073). A card's re still names its own thread's first card, so a
+# thread's own cards are told from those of others.
 #   undid, on any change: the frame it undoes, written by Recent… (n3 #2873)
 #   n3.brand        {hue, chroma, css} the colours picked with the page's
 #                   brand control, or {reset: true} for stellar's own
@@ -109,8 +112,9 @@ export def mark []: record -> record<hash: any, viewed: bool, open: bool> {
   if $c.mark? != null and $c.mark.hash == $c.hash? { $c.mark } else { $fresh }
 }
 
-# A thread's list, its items as the fold keeps them: its cards, and what was
-# added to it, less what was dropped (n3 #7081).
+# A thread's list, its items as the fold keeps them, its first card among
+# them: its cards, what it was forked from, and what was added to it, less
+# what was dropped (n3 #7081).
 export def listed [b: record, q: record]: nothing -> list {
   let ids = $q.clips? | default [] | each { into string }
   if ($ids | is-empty) { return [] }
@@ -119,11 +123,25 @@ export def listed [b: record, q: record]: nothing -> list {
   if (null not-in $cs) { return $cs }
   $cs | zip $ids | each {|p| $p.0 | default ($b.clips | get -o $p.1) } | compact
 }
-# A thread's own cards in its list, for its turns and its lane.
+# What a new thread starts with, before its first card: a fork's copy of the
+# list it was forked from, up to the card or document picked (n3 #3073). The
+# list is the stack's or thread's it was picked in, or else the card's own
+# thread's. An annotation's from is only what it marks.
+def copied [b: record, q: record]: nothing -> list {
+  if $q.from? == null or $q.diff != "" { return [] }
+  let i = $q.from | into int
+  let src = $b.cards | get -o ($i | into string)
+  let at = $q.focus | parse -r '^/(?<n>\d+)' | get 0?.n | default ""
+  let lists = [($b.stacks | get -o $at) ($b.cards | get -o $at) (if $src == null { null } else { $b.cards | get -o (thread-of $src) })] | compact | each {|l| $l.clips? | default [] | each { into int } }
+  let has = $lists | where {|l| $i in $l } | get 0?
+  if $has != null { $has | take until {|x| $x == $i } | append $i } else if $src != null { $lists | last | append $i } else { [] }
+}
+# A thread's own cards after its first, for its turns and its lane.
 export def own [b: record, q: record]: nothing -> list { let t = $q.id | into string; listed $b $q | where {|c| $c.kind? != null and $c.re == $t } }
-# A card or document put in a thread's list at its place by number, so a moved
-# card sits among the thread's cards in the order they were sent.
-def by-number [l: list, i: int]: nothing -> list { let l = $l | each { into int } | where $it != $i; let at = $l | enumerate | where item > $i | get 0?.index | default ($l | length); $l | insert $at $i }
+# A card or document put in a thread's list at its place by number, after the
+# thread's first card, so a moved card sits among the thread's cards in the
+# order they were sent.
+def by-number [l: list, i: int, first: int]: nothing -> list { let l = $l | each { into int } | where $it != $i; let own = $l | take until {|x| $x == $first } | length; let at = $l | enumerate | where {|e| $e.index > $own and $e.item > $i } | get 0?.index | default ($l | length); $l | insert $at $i }
 def arrive [t: string, i: int]: record -> record { let b = $in; let q = $b | card $t; if $q == null { $b } else { $b | put ($q | upsert clips ($q.clips? | default [] | append $i | uniq)) } }
 
 # What one list does on an add or a drop, for a stack and a thread alike:
@@ -222,7 +240,8 @@ export def step [f: record]: record -> record {
     "n3.request" => {
       if $m.re? == null {
         let w = word ($m.text? | default "")
-        let b = $b | update n { $in + 1 } | put (do $new request null | insert clips [])
+        let q = do $new request null
+        let b = $b | update n { $in + 1 } | put ($q | insert clips (copied $b $q | append $q.id))
         let b = if (woke $m) { $b | wake-thread ($b.n | into string) } else { $b }
         return (if $w == null { $b } else { $b | upsert tags {|x| $x.tags? | default {} | upsert ($b.n | into string) [$w] } })
       }
@@ -253,7 +272,7 @@ export def step [f: record]: record -> record {
     "n3.share" => {
       let root = $b.shared? | default "" | into string
       let have = $root != "" and ($b | card $root) != null
-      let b = if $have { $b } else { $b | update n { $in + 1 } | put (do $new request null | merge {text: "Shared" shared: true images: [] clips: []}) | upsert shared ($b.n + 1 | into string) }
+      let b = if $have { $b } else { $b | update n { $in + 1 } | put (do $new request null | merge {text: "Shared" shared: true images: [] clips: [($b.n + 1)]}) | upsert shared ($b.n + 1 | into string) }
       let r = $b | card $b.shared
       let b = $b | put ($r | update cleared false) | update n { $in + 1 } | put (do $new request $b.shared | update id ($b.n + 1) | insert share true) | arrive $b.shared ($b.n + 1)
       if (woke $m) { $b | wake-thread ($b.shared | into string) } else { $b }
@@ -283,12 +302,12 @@ export def step [f: record]: record -> record {
       let dst = $b | card $to
       if $c.re != "" {
         let b = $b | put ($c | update re $to) | put ($src | upsert clips ($src.clips? | default [] | where $it != $c.id) | upsert dropped ($src.dropped? | default [] | where $it != $c.id))
-        return ($b | put ($dst | upsert clips (by-number ($dst.clips? | default []) $c.id)))
+        return ($b | put ($dst | upsert clips (by-number ($dst.clips? | default []) $c.id $dst.id)))
       }
-      # A first card takes its whole thread: its list, with what was dropped
-      # from it, joins the other's.
+      # A first card takes its whole thread: its list, less what a fork
+      # copied, with what was dropped from it, joins the other's.
       let b = $b.cards | values | where {|x| (thread-of $x) == $from } | reduce --fold $b {|x, acc| $acc | put ($x | update re $to) }
-      let list = [$c.id] | append ($src.clips? | default []) | reduce --fold ($dst.clips? | default []) {|i, acc| by-number $acc $i }
+      let list = $src.clips? | default [] | skip until {|i| $i == $c.id } | reduce --fold ($dst.clips? | default []) {|i, acc| by-number $acc $i $dst.id }
       let b = $b | put ($b | card $from | upsert clips [] | upsert dropped [])
       $b | put ($dst | upsert clips $list | upsert dropped ($dst.dropped? | default [] | append ($src.dropped? | default []) | uniq) | upsert stacks ($dst.stacks? | default [] | append ($c.stacks? | default []) | uniq))
     }
@@ -399,6 +418,9 @@ export def step [f: record]: record -> record {
         let q = $b | card $m.id
         if $q == null or $q.re != "" or $m.clips? == null { return $b }
         let clips = $m.clips | each { into int } | where {|i| ($b | item $i) != null }
+        # A frame from before a thread's first card was in its list names
+        # what comes after it.
+        let clips = if $q.id in $clips { $clips } else { $q.clips? | default [] | take until {|i| $i == $q.id } | append $q.id | append $clips | uniq }
         let added = $clips | where $it not-in ($q.clips? | default [])
         let b = $b | put (list-update $q $clips)
         return (if (woke $m) and ($added | is-not-empty) { $b | wake-thread ($q.id | into string) } else { $b })
@@ -413,11 +435,12 @@ export def step [f: record]: record -> record {
       if (woke $m) and ($added | is-not-empty) { $b | wake $"s($s.id)" } else { $b }
     }
     # A drop takes one document or card out of a stack's or a thread's list
-    # (n3 #7081), and its undo (n3 #2873) puts it back where it was.
+    # (n3 #7081), and its undo (n3 #2873) puts it back where it was. A
+    # thread's first card goes with its thread.
     "n3.stack.drop" => {
       let s = $b.stacks | get -o ($m.id | into string)
       let q = if $s == null { $b | card $m.id } else { null }
-      if $s == null and ($q == null or $q.re != "") { return $b }
+      if $s == null and ($q == null or $q.re != "" or $q.id == ($m.clip | into int)) { return $b }
       let l = list-drop ($s | default $q) ($m.clip | into int) ($m.undo? | default false)
       if $l == null { $b } else if $s != null { $b | put-stack ($l | update at ($m.at? | default $s.at)) } else { $b | put $l }
     }
@@ -461,18 +484,17 @@ export def fold-upto [q: record, rs: list]: nothing -> any {
 }
 
 # Each thread's lane: needs (an ask not answered), finished, snoozed or
-# moving. A folded thread carries its fold, {stack, upto}, and shown, the
-# cards after it (n3 #6731).
+# moving. cards is what it lists, and responses its own cards after its
+# first, which alone give its lane. A folded thread carries its fold, {stack,
+# upto}, and shown, the cards after it (n3 #6731).
 # --only: the threads to give, by id, when a page draws a few of them.
 export def tasks [--only: list<string>]: record -> list {
   let b = $in
   let qs = if $only == null { $b.cards | values | where kind == request and re == "" } else { $b.cards | select -o ...$only | values | compact | where kind == request and re == "" }
   $qs | each {|q|
-    # What the thread lists (n3 #7081), and its own cards in it, which give
-    # its lane.
-    let rs = listed $b $q
-    let t = $q.id | into string
-    let last = $rs | where re? == $t | last
+    let cs = listed $b $q
+    let rs = own $b $q
+    let last = $rs | last
     let asleep = ($q.id | into string) in ($b.holds? | default {})
     # A fork nobody has written in yet waits on no one. Nor does the Shared
     # stack, which has a lane of its own that the next thing for you passes
@@ -481,9 +503,9 @@ export def tasks [--only: list<string>]: record -> list {
     let fold = $q.fold? | default null
     # The fold cuts the list at its last card, by place, so what was added
     # to the thread since stays shown whatever its number (n3 #7081).
-    let cut = if $fold == null { null } else { $rs | get id | enumerate | where item == $fold.upto | get 0?.index | default ($rs | where id <= $fold.upto | length | $in - 1) }
-    let shown = if $fold == null { $rs } else { $rs | skip ($cut + 1) }
-    {request: $q responses: $rs lane: (if $asleep { "snoozed" } else { $lane }) ask_lane: $lane asleep: $asleep fold: $fold shown: $shown}
+    let cut = if $fold == null { null } else { $cs | get id | enumerate | where item == $fold.upto | get 0?.index | default ($cs | where id <= $fold.upto | length | $in - 1) }
+    let shown = if $fold == null { $cs } else { $cs | skip ($cut + 1) }
+    {request: $q cards: $cs responses: $rs lane: (if $asleep { "snoozed" } else { $lane }) ask_lane: $lane asleep: $asleep fold: $fold shown: $shown}
   }
 }
 

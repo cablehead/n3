@@ -168,13 +168,10 @@ export def prints [b: record]: nothing -> record {
   let tasks = $b | fold tasks | each {|t|
     let k = $t.request.id | into string
     let st = fold stacks-of $b $t.request
-    # A fork's column shows the stack it came from, up to where it forked, so
-    # it changes with that stack.
-    let from = (view forked $b $t.request).before
     let names = $st | each {|s| $b.stacks | get -o ($s | str substring 1..) | get -o name }
     # A folded thread changes with its fold's documents (n3 #6731).
     let fold = if $t.fold == null { null } else { $b.stacks | get -o ($t.fold.stack | into string) | if $in == null { null } else { $in.clips | each {|i| $b | fold item $i } } }
-    let src_of = {t: $t st: $st names: $names own: (own-tags $b $k) stacks: ($st | each {|s| own-tags $b $s }) hold: (hold-note $b $k) from: $from title: ($b.titles? | default {} | get -o $k) fold: $fold}
+    let src_of = {t: $t st: $st names: $names own: (own-tags $b $k) stacks: ($st | each {|s| own-tags $b $s }) hold: (hold-note $b $k) title: ($b.titles? | default {} | get -o $k) fold: $fold}
     [$k ($src_of | to json -r | hash md5)]
   }
   let stacks = $b.stacks | values | where {|s| (fold fold-of $b $s.id) == null } | each {|s|
@@ -222,8 +219,7 @@ export def ms-at [at: string]: nothing -> int { try { $at | into datetime | into
 #   n      a stack's documents
 export def thread-entry [b: record, t: record]: nothing -> record {
   let k = $t.request.id | into string
-  # its last card, as a document added to the thread is no one's word (n3 #7081)
-  let last = $t.responses | where {|c| $c.kind? != null } | last | default $t.request
+  let last = $t.responses | last | default $t.request
   # a fork's first words are the first written in it
   let words = [$t.request] | append $t.responses | where {|c| $c.kind? == request } | get text | where {|x| $x | str trim | is-not-empty } | get 0? | default ""
   let name = $b.titles? | default {} | get -o $k | default ($words | lines | where {|l| $l | str trim | is-not-empty } | get 0? | default "" | str trim | str substring 0..<80)
