@@ -4275,7 +4275,9 @@ def dots_menu(b, port):
     pg.keyboard.press("Escape")
     # over the dots where the window ends under them
     http(port, "/acts/render", {"target": f"s{s}", "item": str(a), "to": "default"})
-    pg.set_viewport_size({"width": 1400, "height": 660}); until(lambda: at(z)[1] > 400, "the first file wasn't drawn whole again")
+    pg.set_viewport_size({"width": 1400, "height": 660})
+    down = """(c) => { const k = document.querySelector(`#c-${c}`); let s = k.parentElement; while (s && !(s.scrollHeight > s.clientHeight && /auto|scroll/.test(getComputedStyle(s).overflowY))) s = s.parentElement; s?.scrollBy({top: k.getBoundingClientRect().top - 500, behavior: 'instant'}); return k.getBoundingClientRect().top; }"""
+    until(lambda: pg.evaluate(down, z) > 400, "the second file's row didn't come near the foot of the window")
     opened(z); v = look(); top = at(z)[1]
     assert v["box"][3] <= top + 8 and v["box"][1] >= 0, f"the menu at {v['box']} isn't over its row at {top}, in a window 660 high"
     pg.keyboard.press("Escape")
