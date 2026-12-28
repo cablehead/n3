@@ -2710,6 +2710,8 @@ def annotate(b, port):
     x = pg.evaluate(f"(() => {{ const c = document.querySelector('#c-{d['id']}'); return {{link: [...c.querySelectorAll('.card-head a')].map((a) => a.getAttribute('href')), added: [...c.querySelectorAll('figure.diff .added')].map((e) => e.textContent), removed: [...c.querySelectorAll('figure.diff .removed')].map((e) => e.textContent), forked: c.textContent.includes('forked')}}; }})()")
     assert f"/{s}/{file}" in x["link"] and not x["forked"], f"the annotation's thread doesn't link to the clip: {x}"
     assert "++    sleep(5); // why 5?" in x["added"] and "-+    sleep(5);" in x["removed"], f"the marks on a diff aren't drawn as marks: {x}"
+    pg.wait_for_timeout(1000)
+    assert pg.evaluate(f"document.querySelector('#c-{d['id']} figure.diff .row')") is None, "the marks on a diff were drawn as coloured rows"
     pg.close()
     # a clip added to a thread is annotated as the thread's cards are
     src = json.loads(http(port, "/stacks", {"name": f"Annotate source {time.time()}", "clips": [int(added)]}))["id"]

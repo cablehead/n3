@@ -50,7 +50,7 @@ def focus-from [c: record]: nothing -> record {
 
 def card-view [c: record, edit?: record]: nothing -> record {
   let ms = ms-of $c.at
-  let body = if $c.kind == response { {html: ($c | types draw)} } else if ($c.diff? | default "") != "" { {html: $"<p>($c.text | esc-html)</p>(diff-html $c.diff)"} } else { {text_html: ($c.text | esc-html)} }
+  let body = if $c.kind == response { {html: ($c | types draw)} } else if ($c.diff? | default "") != "" { {html: $"<p>($c.text | esc-html)</p>(diff-html --plain=($c.text | str contains ", the diff of ") $c.diff)"} } else { {text_html: ($c.text | esc-html)} }
   $c | merge $body | merge {
     ms: $ms ago: (ago-text $ms) steps_done: ($c.steps | where done | length)
     uploads: ($c.images? | default [] | append ($c.answer_images? | default []) | each {|u| let name = $u | path basename; {url: $u name: $name size: "" kind: (if ($name | str downcase) =~ '\.(png|jpe?g|gif|webp)$' { "image" } else if ($name | str downcase) =~ '\.(mp4|webm|mov)$' { "video" } else { "file" })} })
@@ -214,7 +214,7 @@ export def clip-version [n: int]: record -> record {
   let made = if $by == "" and $when == "" { "" } else { $", made($by)(if $when == '' { '' } else { $' on ($when)' })" }
   let note = $"<p class=\"ver-note\">Version ($n) of ($vs | length)($made)</p>"
   let many = $d | lines | where {|l| $l =~ '^[+-]' } | length
-  let changes = if $d == "" { "" } else { $"<details class=\"ver-changes\"(if $many <= 8 { ' open' } else { '' })><summary>What changed from version ($n - 1)</summary>(diff-html $d)</details>" }
+  let changes = if $d == "" { "" } else { $"<details class=\"ver-changes\"(if $many <= 8 { ' open' } else { '' })><summary>What changed from version ($n - 1)</summary>(diff-html --plain=(($now | diff-file) != null) $d)</details>" }
   {n: $n of: ($vs | length) html: ($c | upsert text $now | types draw) changes: $changes note: $note}
 }
 

@@ -15,7 +15,10 @@ const DIFF_SEEN = "@post('/diff-rows', {payload: {id: el.id, diff: [...el.queryS
 # As it comes into view, the page posts it and replaces it with its lines
 # coloured, where the board can colour them (rows.nu). A redraw of its column
 # leaves the coloured one alone while its diff, and so its id, is the same.
-export def diff-html [d: string]: nothing -> string {
+export def diff-html [
+  d: string
+  --plain # it stays coloured by line: what changed in a diff has two marks on a line, which the coloured rows set apart
+]: nothing -> string {
   let lines = $d | lines
   let ks = $lines | generate {|l, head = true|
     let head = if ($l | str starts-with "@@") { false } else { $head or ($l | str starts-with "diff ") }
@@ -23,7 +26,7 @@ export def diff-html [d: string]: nothing -> string {
     {out: $k next: $head}
   }
   let body = $lines | zip $ks | each {|p| $"<span class=\"($p.1)\">($p.0 | esc-html)</span>" } | str join ""
-  diff-figure $"df-($d | hash md5)" ($ks | where $it == added | length) ($ks | where $it == removed | length) $body $" data-on-intersect__once=\"($DIFF_SEEN)\""
+  diff-figure $"df-($d | hash md5)" ($ks | where $it == added | length) ($ks | where $it == removed | length) $body (if $plain { "" } else { $" data-on-intersect__once=\"($DIFF_SEEN)\"" })
 }
 
 export def diff-figure [id: string, added: int, removed: int, body: string, attrs: string = ""]: nothing -> string {
