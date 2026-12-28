@@ -2703,7 +2703,7 @@ def annotate(b, port):
     stored = lambda k: json.loads(http(port, f"/clips.json?only={k}"))[0]["text"]
     pg = page(b, port, s)
     def mark(k, keys, words):
-        if k == file: file_press(pg, k, "dots"); rows_in(pg); pg.locator("#niri-menu .choice", has_text="Annotate").click()
+        if k == file: file_press(pg, k, "dots"); pg.locator("#dots button", has_text="Annotate").click()
         else: pg.click(f"#c-{k} [data-edit-url]:not([data-edit-mode])")
         pg.wait_for_selector(f"#c-{k} > form n3-vim .cm-content")
         pg.keyboard.type(keys); pg.keyboard.type(words); pg.keyboard.press("ControlOrMeta+Enter")
@@ -4348,8 +4348,7 @@ def diff_whitespace(b, port):
     # a push changes the diff, and the texts sent with the old one aren't its
     assert named() == [None] * 4, f"Render all as default left {named()}"
     # one file alone, by its dots
-    file_press(pg, a, "dots"); rows_in(pg)
-    for label in ("Render\u2026", f"Render as {ig}"): x = pg.locator("#niri-menu .choice", has_text=label); x.wait_for(); x.click()
+    file_press(pg, a, "dots"); pg.locator("#dots button", has_text=ig).click()
     hidden(pg); assert named() == [ig, None, None, None], f"one file's render set {named()}"
     http(port, f"/clips/{a}", {"clip_text": diff("src/dig.rs", "@@ -1 +1 @@\n-c\n+  c"), "quiet": True})
     until(lambda: look(pg, a)["counts"] == "+1 \u22121", "a changed diff was drawn from the old one's texts")
