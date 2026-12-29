@@ -4105,11 +4105,14 @@ def clip_viewed(b, port):
       return {level: Math.max(...y) - Math.min(...y) < 3, over: l.scrollWidth > l.clientWidth, cut: n.left < o.left - 1, end: Math.abs(n.right - o.right) < 2, title: f.title, high: l.getBoundingClientRect().height}; }""", c)
     v = row(pg, a); assert v["level"] and not v["over"] and not v["cut"] and v["title"] == "src/wombat.rs", f"a file's head isn't one row: {v}"
     assert look(pg, note) is None, "a note with a diff in it got a file's head"
-    file_press(pg, a, "viewed"); stands(pg, a, True, False, "Viewed didn't mark the file and collapse it")
+    # the stack's head counts its files, not its note, and those viewed
+    counted = lambda says: until(lambda: pg.locator(f"#sh-{s} .files-viewed").all_inner_texts() == [says], f"the stack's head doesn't say {says}")
+    counted("0 of 3 files viewed")
+    file_press(pg, a, "viewed"); stands(pg, a, True, False, "Viewed didn't mark the file and collapse it"); counted("1 of 3 files viewed")
     stands(pg, z, False, True, "marking one file viewed changed another")
     file_press(pg, a, "arrow"); stands(pg, a, True, True, "a viewed file didn't open and stay viewed")
     file_press(pg, z, "arrow"); stands(pg, z, False, False, "a file not viewed didn't collapse without being marked")
-    file_press(pg, a, "viewed"); stands(pg, a, False, True, "unchecking Viewed didn't take the mark off and leave the file open")
+    file_press(pg, a, "viewed"); stands(pg, a, False, True, "unchecking Viewed didn't take the mark off and leave the file open"); counted("0 of 3 files viewed")
     file_press(pg, a, "viewed"); stands(pg, a, True, False, "the file couldn't be marked again")
     # its dots pick it, whichever was picked, so Cmd+U holds all its actions
     file_press(pg, w, "dots"); rows_in(pg); pg.keyboard.press("Escape"); pg.keyboard.press("ControlOrMeta+u"); rows_in(pg)

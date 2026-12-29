@@ -21,7 +21,7 @@
 {#- A stack (n2 #13155): each document edits in place (Cmd+Enter), saved
     over it. -#}
 <section class="niri-col stack-col" id="nc-s{{ s.id }}" data-thread="s{{ s.id }}" data-ms="{{ col.ms }}" data-lane="stack" data-n="{{ s.n }}" data-tags="{{ s.tags | join(' ') }}">
-<p class="stack-head" id="sh-{{ s.id }}"><b>{{ s.name }}</b> <span>stack #s{{ s.id }}, {{ s.n }} document{{ "" if s.n == 1 else "s" }}{% if s.of %}, <a href="/{{ s.of.ids[1] }}">{{ s.of.b }}</a> against <a href="/{{ s.of.ids[0] }}">{{ s.of.a }}</a>{% endif %}</span>{% for g in s.tags %} <a class="badge tag" href="/?f={{ g }}{% if g != "cleared" %},-cleared{% endif %}" title="the threads and stacks tagged {{ g }}, stashed ones too">{{ g }}</a>{% endfor %}{% if s.hold %} <span class="badge">{{ s.hold }}</span>{% endif %}</p>
+<p class="stack-head" id="sh-{{ s.id }}"><b>{{ s.name }}</b> <span>stack #s{{ s.id }}, {{ s.n }} document{{ "" if s.n == 1 else "s" }}{% if s.of %}, <a href="/{{ s.of.ids[1] }}">{{ s.of.b }}</a> against <a href="/{{ s.of.ids[0] }}">{{ s.of.a }}</a>{% endif %}</span>{% if s.files %} <span class="badge files-viewed">{{ s.viewed }} of {{ s.files }} file{{ "" if s.files == 1 else "s" }} viewed</span>{% endif %}{% for g in s.tags %} <a class="badge tag" href="/?f={{ g }}{% if g != "cleared" %},-cleared{% endif %}" title="the threads and stacks tagged {{ g }}, stashed ones too">{{ g }}</a>{% endfor %}{% if s.hold %} <span class="badge">{{ s.hold }}</span>{% endif %}</p>
 <div class="stack-clips{% if s.of %} stack-diff{% endif %}">{%- for h in s.clips %}{{ h | safe }}{% endfor %}</div><div class="menu-slot" id="ms-s{{ s.id }}" data-ignore-morph></div>
 </section>
 {%- else %}{% set t = col.t %}

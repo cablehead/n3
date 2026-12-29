@@ -195,7 +195,11 @@ export def stacks [doc_card: closure, --only: list<string>]: record -> list {
   $b.stacks | values | where {|s| $only == null or ($s.id | into string) in $only } | each {|s|
     let cs = $s.clips | each {|i| $b | fold item $i } | compact
     let annotate = {url: $"/followup/s($s.id)" sig: $"fus($s.id)"}
-    {id: ($s.id | into string) name: $s.name n: ($cs | length) ms: (ms-of $s.at) clips: ($cs | each {|c| do $doc_card (if $c.kind? == null { clip-card $c $annotate } else { card-clip $c }) })}
+    let docs = $cs | each {|c| if $c.kind? == null { clip-card $c $annotate } else { card-clip $c } }
+    # How many of its documents are a file's diff, and how many of those are
+    # marked viewed.
+    let files = $docs | get -o file | compact
+    {id: ($s.id | into string) name: $s.name n: ($cs | length) files: ($files | length) viewed: ($files | where viewed | length) ms: (ms-of $s.at) clips: ($docs | each {|d| do $doc_card $d })}
   }
 }
 
