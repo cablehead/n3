@@ -1,5 +1,6 @@
 {#- A ```card fence in a document, drawn by the board's own card macro.
     serve.nu's doc-card-html makes its card: kind response, its label and
-    link from the fence line, and no time unless it is a stored card's. -#}
+    link from the fence line, and no time unless it is a stored card's. bare is a
+    thread's own card, in no section. -#}
 {%- from "cards.html" import card %}
-<section class="thread doc-card">{{ card(c) }}</section>
+{% if bare %}{{ card(c) }}{% else %}<section class="thread doc-card">{{ card(c) }}</section>{% endif %}

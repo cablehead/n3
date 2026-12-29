@@ -200,7 +200,7 @@ def live-rows []: nothing -> list {
 def cols [b: record, f: list, --around: any, --tail: string = ""]: nothing -> record {
   let t = $"n3_cols_(random chars --length 12 | str downcase)"
   stor create --table-name $t --columns {id: str kind: str ms: int tags: str html: str meta: str} | ignore
-  for r in (columns rows $b $column_tpl $doc_card_tpl | append (columns titles-row $b)) { stor insert --table-name $t --data-record ($r | update tags { to json -r } | update meta { to json -r }) | ignore }
+  for r in (columns rows $b $column_tpl $doc_card_tpl | reject parts cards | append (columns titles-row $b)) { stor insert --table-name $t --data-record ($r | update tags { to json -r } | update meta { to json -r }) | ignore }
   let v = board-view (board-rows $f --table $t) --around $around --tail $tail
   stor open | query db $"DROP TABLE ($t)" | ignore
   $v
@@ -209,15 +209,28 @@ def names-of [r: record]: nothing -> record { $r.extra | where id == titles | ge
 # A column still shown is morphed in place, and the page sorts its columns
 # by data-ms, so a column whose time changed slides to its new place. A move
 # sent as a remove and an insert lost the column (n3 #933).
-def patches [rows: list, was: list, ids: list]: nothing -> list {
+# cards has, by column, the cards that changed where only they and the head
+# did (actors/columns.nu), and such a column is sent as those. A card can stand
+# in two columns, so each is found within its own.
+def patches [rows: list, was: list, ids: list, cards: record = {}]: nothing -> list {
   let now = $rows | get id
   let gone = $ids | where {|i| $i in $was and $i not-in $now } | each {|i| "" | to datastar-patch-elements --selector $"#nc-($i)" --mode remove }
   let placed = $now | enumerate | where {|e| $e.item in $ids } | reverse | each {|e|
     let html = $rows | get $e.index | get html
+    let few = $cards | get -o $e.item
+    if $few != null and $e.item in $was {
+      let parts = $rows | get $e.index | get parts | from json
+      let cut = {|p| $html | str substring $p.at..<($p.at + $p.len) }
+      return ($parts.cards | where id in $few | each {|c|
+        # a stack's document is drawn in a section around its card
+        let at = if ($e.item | str starts-with "s") { $".doc-card:has\(> #c-($c.id)\)" } else { $"#c-($c.id)" }
+        do $cut $c | to datastar-patch-elements --selector $"#nc-($e.item) ($at)"
+      } | prepend (do $cut $parts.head | to datastar-patch-elements))
+    }
     let next = $now | get -o ($e.index + 1)
-    if $e.item in $was { $html | to datastar-patch-elements } else if $next == null { $html | to datastar-patch-elements --selector "#niri-cols" --mode append } else { $html | to datastar-patch-elements --selector $"#nc-($next)" --mode before }
+    [(if $e.item in $was { $html | to datastar-patch-elements } else if $next == null { $html | to datastar-patch-elements --selector "#niri-cols" --mode append } else { $html | to datastar-patch-elements --selector $"#nc-($next)" --mode before })]
   }
-  $gone | append $placed
+  $placed | reduce --fold $gone {|xs, acc| $acc | append $xs }
 }
 def glance [v: record]: nothing -> string {
   let tasks = $v.rows | where kind == task
@@ -564,7 +577,9 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
         let moved = $v.near | where $it not-in $st.near | append ($st.near | where {|x| $x not-in $v.near and $x in $order })
         let ids = $ev.cols.ids? | default [] | append $moved | uniq
         let out = if ($ev.cols.all? | default false) or ($st.order | is-empty) or ($order | is-empty) { do $whole $v $rows $st.fk } else {
-          patches $v.rows $st.order $ids | append [($v.tabs | to datastar-patch-elements) (glance $v | to datastar-patch-elements)] | append (if "brand" in $ids { [(brand-style $rows | to datastar-patch-elements)] } else { [] })
+          # Only a column the page already has in full takes its cards alone.
+          let cards = $ev.cols.cards? | default {} | items {|k, c| {k: $k c: $c} } | where {|x| $x.k in $v.near and $x.k in $st.near } | reduce --fold {} {|x, acc| $acc | insert $x.k $x.c }
+          patches $v.rows $st.order $ids $cards | append [($v.tabs | to datastar-patch-elements) (glance $v | to datastar-patch-elements)] | append (if "brand" in $ids { [(brand-style $rows | to datastar-patch-elements)] } else { [] })
         }
         # A focus that left the row, as a Clear takes it, hands its place to
         # the column now standing there. A second redraw before the page

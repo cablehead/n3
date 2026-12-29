@@ -2,9 +2,12 @@
 # in-memory SQLite table n3_cols, so a page never folds the store or draws the
 # whole board itself. It keeps search's index current too, redoing each column
 # it redraws (search.nu). Once live (xs.threshold), it draws every column,
-# then after each event redraws only the columns whose fingerprint changed,
-# and announces them with an ephemeral n3.cols frame, {ids} or {all: true}.
-# /sse follows that frame to send each open page just those columns. serve.nu
+# then after each event fingerprints the columns the event can reach
+# (columns.nu reach) and redraws those whose fingerprint changed, drawing only
+# their cards that changed. It announces them with an ephemeral n3.cols
+# frame, {ids, cards} or {all: true}: cards has, by column, the ids of the
+# cards that changed, for each column where only they and the head did.
+# /sse follows that frame to send each open page just those. serve.nu
 # fills in N3_DIR.
 use N3_DIR/fold.nu
 use N3_DIR/view.nu
@@ -51,17 +54,23 @@ let loaded = if $saved == null { null } else {
   }
   run: {|frame, s|
     let tpl = {|| {col: (.mj compile "N3_DIR/templates/column.html") doc: (.mj compile "N3_DIR/templates/doc_card.html")} }
+    # Draws the columns ids names, or every one, and answers the cards that
+    # changed in each.
     let put = {|b, ids|
       let t = do $tpl
-      let rows = if $ids == null { columns rows $b $t.col $t.doc } else { columns rows $b $t.col $t.doc --only ($ids | where $it not-in [brand titles]) }
-      let rows = $rows | append {id: brand kind: brand ms: 0 tags: [] html: ($b.brand.css? | default "") meta: ($b.brand | default {} | reject -o css)} | append (columns titles-row $b)
+      let drawn = if $ids == null { columns rows $b $t.col $t.doc } else {
+        let only = $ids | where $it not-in [brand titles]
+        let was = $only | each {|id| stor open | query db "SELECT id, html, parts FROM n3_cols WHERE id = ?" -p [$id] } | flatten | reduce --fold {} {|r, acc| $acc | insert $r.id {html: $r.html parts: ($r.parts | from json)} }
+        columns rows $b $t.col $t.doc --only $only --was $was
+      }
+      let rows = $drawn | append {id: brand kind: brand ms: 0 tags: [] html: ($b.brand.css? | default "") meta: ($b.brand | default {} | reject -o css)} | append (columns titles-row $b)
       if $ids != null { for id in ($ids | where $it not-in ($rows | get id)) { stor delete --table-name n3_cols --where-clause $"id = '($id)'" | ignore } }
       # Each row is replaced in one statement, by the index on its id: deleted
       # and then inserted, it was missing from a page drawn in between, as when
       # a link opens a thread as a card lands in it (n3 #8110).
-      for r in $rows { stor open | query db "INSERT OR REPLACE INTO n3_cols (id, kind, ms, tags, html, meta) VALUES (?, ?, ?, ?, ?, ?)" -p [$r.id $r.kind $r.ms ($r.tags | to json -r) $r.html ($r.meta | to json -r)] | ignore }
+      for r in $rows { stor open | query db "INSERT OR REPLACE INTO n3_cols (id, kind, ms, tags, html, meta, parts) VALUES (?, ?, ?, ?, ?, ?, ?)" -p [$r.id $r.kind $r.ms ($r.tags | to json -r) $r.html ($r.meta | to json -r) ($r.parts? | to json -r)] | ignore }
+      $drawn | where cards != null | reduce --fold {} {|r, acc| $acc | insert $r.id $r.cards }
     }
-    let with_brand = {|b| columns prints $b | insert brand ($b.brand | to json -r | hash md5) | insert titles ($b.titles? | default {} | to json -r | hash md5) }
     # The snapshot is written beside its file and moved over it, so a start
     # never reads one half written. A save that fails never stops the columns.
     let save = {|s, prints|
@@ -76,16 +85,16 @@ let loaded = if $saved == null { null } else {
       } catch { null }
     }
     if $frame.topic == "xs.threshold" {
-      let prints = do $with_brand $s.b
+      let prints = columns prints $s.b
       if $s.prints == null {
         try { stor delete --table-name n3_cols | ignore } catch { null }
-        stor create --table-name n3_cols --columns {id: str kind: str ms: int tags: str html: str meta: str} | ignore
+        stor create --table-name n3_cols --columns {id: str kind: str ms: int tags: str html: str meta: str parts: str} | ignore
         stor open | query db "CREATE UNIQUE INDEX IF NOT EXISTS n3_cols_id ON n3_cols (id)" | ignore
-        do $put $s.b null
+        do $put $s.b null | ignore
         search index $s.b
       } else {
         let ids = columns changed $s.prints $prints
-        if ($ids | is-not-empty) { do $put $s.b $ids; search index $s.b $ids }
+        if ($ids | is-not-empty) { do $put $s.b $ids | ignore; search index $s.b $ids }
       }
       .append n3.cols --ttl ephemeral --meta {all: true} | ignore
       try { stor delete --table-name n3_board | ignore } catch { null }
@@ -108,12 +117,14 @@ let loaded = if $saved == null { null } else {
     if not $s.live { return {next: ($s | update b $b | update at $frame.id)} }
     let row = {at: $frame.id b: ($b | to json -r)}
     if $s.at == null { stor insert --table-name n3_board --data-record ($row | merge {prints: "" fold: $s.fold_v draw: $s.draw_v}) } else { stor update --table-name n3_board --update-record $row } | ignore
-    let prints = do $with_brand $b
-    let ids = columns changed $s.prints $prints
+    let reach = columns reach $s.b $b $frame
+    let now = columns prints $b --only $reach
+    let ids = columns changed $s.prints $now $reach
+    let prints = $ids | reduce --fold $s.prints {|k, acc| if ($now | get -o $k) == null { $acc | reject $k } else { $acc | upsert $k ($now | get $k) } }
     if ($ids | is-not-empty) {
-      do $put $b $ids
+      let cards = do $put $b $ids
       search index $b $ids
-      .append n3.cols --ttl ephemeral --meta {ids: $ids} | ignore
+      .append n3.cols --ttl ephemeral --meta {ids: $ids cards: $cards} | ignore
     }
     # A thread that gets a settled card is named again (n3
     # #1365). Naming never stops the columns: an ask that fails is skipped.

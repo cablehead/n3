@@ -1,6 +1,8 @@
 {#- One column of the board, a thread or a stack, as the columns actor
-    stores it. serve.nu joins the rows into the board. -#}
-{%- from "cards.html" import card, fold %}
+    stores it. serve.nu joins the rows into the board. columns.nu draws the
+    cards apart: it hands a mark in place of each, and cut, the same mark, to
+    go either side of the head, and puts the cards in at the marks. -#}
+{%- from "cards.html" import fold %}
 {#- The thread's own buttons, which the Actions menu works. data-follow
     marks a thread that takes a follow-up, which the menu posts to the
     thread's address (n3 #2825); a moving thread's is queued for the
@@ -21,7 +23,7 @@
 {#- A stack (n2 #13155): each document edits in place (Cmd+Enter), saved
     over it. -#}
 <section class="niri-col stack-col" id="nc-s{{ s.id }}" data-thread="s{{ s.id }}" data-ms="{{ col.ms }}" data-lane="stack" data-n="{{ s.n }}" data-tags="{{ s.tags | join(' ') }}">
-<p class="stack-head" id="sh-{{ s.id }}"><b>{{ s.name }}</b> <span>stack #s{{ s.id }}, {{ s.n }} document{{ "" if s.n == 1 else "s" }}{% if s.of %}, <a href="/{{ s.of.ids[1] }}">{{ s.of.b }}</a> against <a href="/{{ s.of.ids[0] }}">{{ s.of.a }}</a>{% endif %}</span>{% if s.files %} <span class="badge files-viewed">{{ s.viewed }} of {{ s.files }} file{{ "" if s.files == 1 else "s" }} viewed</span>{% endif %}{% for g in s.tags %} <a class="badge tag" href="/?f={{ g }}{% if g != "cleared" %},-cleared{% endif %}" title="the threads and stacks tagged {{ g }}, stashed ones too">{{ g }}</a>{% endfor %}{% if s.hold %} <span class="badge">{{ s.hold }}</span>{% endif %}</p>
+{{ col.cut }}<p class="stack-head" id="sh-{{ s.id }}"><b>{{ s.name }}</b> <span>stack #s{{ s.id }}, {{ s.n }} document{{ "" if s.n == 1 else "s" }}{% if s.of %}, <a href="/{{ s.of.ids[1] }}">{{ s.of.b }}</a> against <a href="/{{ s.of.ids[0] }}">{{ s.of.a }}</a>{% endif %}</span>{% if s.files %} <span class="badge files-viewed">{{ s.viewed }} of {{ s.files }} file{{ "" if s.files == 1 else "s" }} viewed</span>{% endif %}{% for g in s.tags %} <a class="badge tag" href="/?f={{ g }}{% if g != "cleared" %},-cleared{% endif %}" title="the threads and stacks tagged {{ g }}, stashed ones too">{{ g }}</a>{% endfor %}{% if s.hold %} <span class="badge">{{ s.hold }}</span>{% endif %}</p>{{ col.cut }}
 <div class="stack-clips{% if s.of %} stack-diff{% endif %}">{%- for h in s.clips %}{{ h | safe }}{% endfor %}</div><div class="menu-slot" id="ms-s{{ s.id }}" data-ignore-morph></div>
 </section>
 {%- else %}{% set t = col.t %}
@@ -29,10 +31,10 @@
 {#- A thread's head, as a stack's: its name, the stacks it is in
     (n3 #389) and its tags. K from the first card picks it, and with it the
     whole thread (n3 #2865). #}
-<p class="stack-head" id="sh-{{ t.request.id }}"><b>{{ t.title }}</b> <span>{% if t.request.shared %}{{ t.cards | length }} share{{ "" if (t.cards | length) == 1 else "s" }}{% else %}thread #{{ t.request.id }}, {{ t.n }} card{{ "" if t.n == 1 else "s" }}{% endif %}</span> {% for k in t.stack_links %}<span class="badge fork">in stack <a href="/{{ k.id }}">{{ k.name }}</a></span> {% endfor %}{% for g in t.tags %}<a class="badge tag" href="/?f={{ g }}{% if g != "cleared" %},-cleared{% endif %}" title="the threads and stacks tagged {{ g }}, stashed ones too">{{ g }}</a> {% endfor %}{% if t.hold %}<span class="badge">{{ t.hold }}</span>{% endif %}</p>
+{{ col.cut }}<p class="stack-head" id="sh-{{ t.request.id }}"><b>{{ t.title }}</b> <span>{% if t.request.shared %}{{ t.cards | length }} share{{ "" if (t.cards | length) == 1 else "s" }}{% else %}thread #{{ t.request.id }}, {{ t.n }} card{{ "" if t.n == 1 else "s" }}{% endif %}</span> {% for k in t.stack_links %}<span class="badge fork">in stack <a href="/{{ k.id }}">{{ k.name }}</a></span> {% endfor %}{% for g in t.tags %}<a class="badge tag" href="/?f={{ g }}{% if g != "cleared" %},-cleared{% endif %}" title="the threads and stacks tagged {{ g }}, stashed ones too">{{ g }}</a> {% endfor %}{% if t.hold %}<span class="badge">{{ t.hold }}</span>{% endif %}</p>{{ col.cut }}
 <div class="thread-cards">
 {#- A folded thread's cards start with its fold (n3 #6731). #}
-{%- if t.fold %}{{ fold(t.fold) }}{% endif %}{% for c in t.cards %}{{ card(c) }}{% endfor %}
+{%- if t.fold %}{{ fold(t.fold) }}{% endif %}{% for c in t.cards %}{{ c }}{% endfor %}
 {%- if not t.request.shared %}{{ thread_acts(t) }}{% endif %}</div><div class="menu-slot" id="ms-{{ t.request.id }}" data-ignore-morph></div></section>
 {%- endif %}
 {%- endmacro %}

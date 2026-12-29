@@ -3805,14 +3805,13 @@ def stack_title(b, port):
     pg.close()
 
 
-def live_column(b, port):
-    a, z = request(port, "a column that changes"), request(port, "a column that stays")
-    # each thread's name is in its head, so the namer's names redraw both columns first
-    until(lambda: (lambda h: all(f'id="sh-{t}"><b>Named by the contract</b>' in h for t in (a, z)))(http(port, "/")), "the threads weren't named")
+# reads a page's stream, looking at at, apart from any page: got fills with
+# (when it came, its lines) for each event after the whole board
+def follow_sse(port, at=""):
     import threading
     got, ready = [], threading.Event()
     def read():
-        r = urllib.request.urlopen(f"http://127.0.0.1:{port}/sse", timeout=30); ev = []
+        r = urllib.request.urlopen(f"http://127.0.0.1:{port}/sse?at={at}", timeout=30); ev = []
         while True:
             line = r.readline().decode()
             if not line: return
@@ -3822,12 +3821,51 @@ def live_column(b, port):
             ev = []
     threading.Thread(target=read, daemon=True).start()
     until(ready.is_set, "the stream sent no board")
+    return got
+
+
+def live_column(b, port):
+    a, z = request(port, "a column that changes"), request(port, "a column that stays")
+    # each thread's name is in its head, so the namer's names redraw both columns first
+    until(lambda: (lambda h: all(f'id="sh-{t}"><b>Named by the contract</b>' in h for t in (a, z)))(http(port, "/")), "the threads weren't named")
+    got = follow_sse(port)
     t0 = time.time(); http(port, "/tag", {"target": a, "tag": "livex"})
     hit = until(lambda: next((g for g in got if any(f'id="nc-{a}"' in l for l in g[1])), None), "the changed column never arrived", timeout=5)
     assert hit[0] - t0 < 1, f"it took {hit[0] - t0:.2f} s"
     sent = "\n".join(l for g in got for l in g[1])
     assert 'id="niri-cols"' not in sent, "the whole board was sent again"
     assert f'id="nc-{z}"' not in sent, "a column that didn't change was sent"
+
+
+def live_card(b, port):
+    # one file stands in two stacks, and a tick on it reaches both on an open
+    # page, each as that file and the stack's head, with no other file
+    diff = lambda p: f"```diff\ndiff --git a/{p} b/{p}\n--- a/{p}\n+++ b/{p}\n@@ -1 +1 @@\n-old\n+new\n```"
+    a, z = [int(json.loads(http(port, "/clips", {"text": diff(f"src/{x}.rs")}))["id"]) for x in ("ticked", "still")]
+    s, t = [json.loads(http(port, "/stacks", {"name": n, "clips": [a, z]}))["id"] for n in ("Ticked here", "Ticked there")]
+    until(lambda: all(f'id="sh-s{x}"' in h or f'id="sh-{x}"' in h for h in [http(port, f"/{t}")] for x in (s, t)), "the stacks weren't drawn")
+    pg = page(b, port, f"{t}")
+    ticked = lambda x: pg.locator(f"#nc-s{x} #c-{a} > .file-line input").is_checked() and pg.inner_text(f"#sh-{x} .files-viewed") == "1 of 2 files viewed"
+    got = follow_sse(port, t)
+    was = json.loads(http(port, f"/clips.json?only={a}"))[0]["hash"]
+    http(port, "/viewed", {"clip": a, "hash": was, "viewed": True, "open": False})
+    until(lambda: ticked(s) and ticked(t), "the tick didn't show in both stacks")
+    until(lambda: sum(f'id="sh-{x}"' in "".join(ev) for x in (s, t) for _, ev in got) >= 2, "the stream didn't send both heads")
+    sent = "\n".join(l for _, ev in got for l in ev)
+    assert sent.count(f'id="c-{a}"') == 2, f"the ticked file was sent {sent.count(f'id=\"c-{a}\"')} times, not once for each stack"
+    assert f'id="c-{z}"' not in sent, "a file that wasn't ticked was sent"
+    assert not any(f'id="nc-s{x}"' in sent for x in (s, t)), "a whole column was sent for a tick"
+    pg.close()
+
+
+def columns_reach(b, port):
+    # tests/reach.nu replays the end of a copy of the real store; run by hand
+    # without N3_LAST it replays all of it
+    out = subprocess.run([HTTP_NU, "eval", "--datastar", "--store", os.path.join(WORK, "reach"), os.path.join(N3, "tests", "reach.nu")], capture_output=True, text=True, timeout=900, cwd=N3, env={**os.environ, "N3_LAST": "100"})
+    said = out.stdout + out.stderr
+    assert "replayed " in said, f"tests/reach.nu didn't finish: {said.strip()[-300:]}"
+    fails = [l.split("FAIL ", 1)[1] for l in said.splitlines() if "FAIL " in l]
+    assert not fails, f"{len(fails)} failed, the first: {fails[0][:400]}"
 
 
 def live_move(b, port):
@@ -4996,7 +5034,7 @@ def pages_draw(b, port):
 CHECKS = {"eval.route": eval_route, "board.draws": board_draws, "pages.draw": pages_draw, "share.target": share_target, "share.screenshots": share_screenshots, "paisho.ink": paisho_ink, "penstar.fastink": penstar_fastink, "penstar.page": penstar_page, "penstar.count": penstar_count, "penstar.read": penstar_read, "penstar.actions": penstar_actions, "penstar.tables": penstar_tables, "penstar.headings": penstar_headings, "penstar.end": penstar_end, "penstar.new": penstar_new, "penstar.listink": penstar_listink, "penstar.covers": penstar_covers, "penstar.live": penstar_live, "iphone.page": iphone_page, "request.ua": request_ua, "iphone.search": iphone_search, "iphone.home.rows": iphone_home_rows, "penstar.covers.stacks": penstar_covers_docs, "respond.inflight": respond_inflight, "card.shape": card_shape, "penstar.zoom": penstar_zoom, "penstar.turn": penstar_turn,
           "followup.menu": followup_menu, "footer.here": footer_here, "footer.wide": footer_wide, "menu.room": menu_room, "scroll.rules": scroll_rules, "menu.ghost": menu_ghost, "menu.slide": menu_slide, "clear.note": clear_note, "clear.place": clear_place, "clear.fade": clear_fade, "activity.returns": activity_returns, "keys.stash": keys_stash, "menu.server": menu_server, "tag.filter": tag_filter, "tag.prefix": tag_prefix, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
           "board.idle": board_idle, "board.quiet": board_quiet, "focus.stack": focus_stack, "focus.inplace": focus_inplace, "focus.still": focus_still, "stack.diff": stack_diff, "tab.focus": tab_focus, "tabs.glide": tabs_glide, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.stack": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "keys.tag": keys_tag, "add.menu": add_menu, "stack.card": doc_card, "paste.menu": paste_menu, "box.one": box_one, "keys.head": keys_head, "find.fts": find_fts, "find.filter": find_filter, "find.engine": find_engine, "drafts.column": drafts_column, "recent.undo": recent_undo, "engine.inflight": engine_inflight, "find.gone": find_gone, "find.last20": find_last20, "keys.escape": keys_escape, "find.mid": find_mid, "board.name": board_name, "drop.clip": drop_clip, "stack.ids": stack_ids, "bookmark": bookmark, "numbers.made": numbers_made, "rename.stack": rename_doc, "menu.scroll": menu_scroll, "menu.hover": menu_hover, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "column.kept": column_kept, "clip.far": clip_far, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "about.first": about_first, "edit.vim": edit_vim, "thread.tab": thread_tab,
-          "stack.title": stack_title, "stack.projected": stack_projected, "live.column": live_column, "live.move": live_move, "row.still": row_still, "view.gap": view_gap, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "clip.still": clip_still, "clip.retype": clip_retype, "clip.types": clip_types, "clip.viewed": clip_viewed, "clip.sticky": clip_sticky, "diff.colours": diff_colours, "diff.whitespace": diff_whitespace, "dots.menu": dots_menu, "diff.edges": diff_edges, "design.draws": design_draws, "chart.palette": chart_palette, "board.window": board_window, "board.slide": board_slide, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "chess.board": chess_board, "chess.moves": chess_moves, "chess.phone": chess_phone, "chess.notes": chess_notes, "zoom.slides": zoom_slides, "treemap.zoom": treemap_zoom, "treemap.links": treemap_links, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "card.html": card_html, "table.typed": table_typed, "start.kept": start_kept, "start.stopped": start_stopped, "start.log": start_log, "setup.fetch": setup_fetch, "real.store": real_store, "real.apart": real_apart}
+          "stack.title": stack_title, "stack.projected": stack_projected, "live.column": live_column, "live.card": live_card, "columns.reach": columns_reach, "live.move": live_move, "row.still": row_still, "view.gap": view_gap, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "clip.still": clip_still, "clip.retype": clip_retype, "clip.types": clip_types, "clip.viewed": clip_viewed, "clip.sticky": clip_sticky, "diff.colours": diff_colours, "diff.whitespace": diff_whitespace, "dots.menu": dots_menu, "diff.edges": diff_edges, "design.draws": design_draws, "chart.palette": chart_palette, "board.window": board_window, "board.slide": board_slide, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "chess.board": chess_board, "chess.moves": chess_moves, "chess.phone": chess_phone, "chess.notes": chess_notes, "zoom.slides": zoom_slides, "treemap.zoom": treemap_zoom, "treemap.links": treemap_links, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "card.html": card_html, "table.typed": table_typed, "start.kept": start_kept, "start.stopped": start_stopped, "start.log": start_log, "setup.fetch": setup_fetch, "real.store": real_store, "real.apart": real_apart}
 
 
 # What a check's pages do, said to the check as it happens: each key
@@ -6891,7 +6929,9 @@ def main():
     # every board starts empty but board.first's
     os.environ["N3_EMPTY"] = "1"
     real = os.path.join(WORK, "real")
-    for d in [real, LOCAL, os.path.join(WORK, "draw")] + glob.glob(os.path.join(WORK, "fresh*")):
+    # copies for the checks that read a store no server holds
+    apart = {"pages.draw": os.path.join(WORK, "draw"), "columns.reach": os.path.join(WORK, "reach")}
+    for d in [real, LOCAL, *apart.values()] + glob.glob(os.path.join(WORK, "fresh*")):
         if os.path.isdir(d): shutil.rmtree(d, ignore_errors=True)
         elif os.path.exists(d): os.remove(d)
     # CLONE copies by cloning, so a copy takes no time and no room until
@@ -6905,17 +6945,16 @@ def main():
         if os.path.exists(to): SEEDED[to], SEEDED_AT[to] = os.stat(to).st_mtime_ns, db_at(to)
     subprocess.run([*CLONE, "-R", LIVE, real], stderr=subprocess.DEVNULL)
     SNAPS.update({f: os.stat(os.path.join(LIVE_SNAP, f)).st_mtime_ns for f in (os.listdir(LIVE_SNAP) if os.path.isdir(LIVE_SNAP) else [])})
-    # a second copy for pages.draw, which reads a store no server holds
-    if any(pr["id"] == "pages.draw" for pr in promises):
-        subprocess.run([*CLONE, "-R", real, os.path.join(WORK, "draw")], stderr=subprocess.DEVNULL)
+    for pr in promises:
+        if pr["id"] in apart: subprocess.run([*CLONE, "-R", real, apart[pr["id"]]], stderr=subprocess.DEVNULL)
     # each board is stopped in the finally below, even when another fails to
     # start, and when the run is told to stop (SIGTERM, SIGHUP), which would
     # otherwise end Python before it (n3 #4139)
     for sig in (signal.SIGTERM, signal.SIGHUP): signal.signal(sig, lambda n, f: sys.exit(128 + n))
-    # pages.draw takes a minute, a seventh of a run: it goes first, so it
-    # doesn't finish last
+    # those two take a minute or so each, a seventh of a run: they go first,
+    # so they don't finish last
     last = [pr for pr in promises if pr["id"] == "inventory.touched"]
-    todo = collections.deque(sorted([pr for pr in promises if pr not in last], key=lambda pr: pr["id"] != "pages.draw"))
+    todo = collections.deque(sorted([pr for pr in promises if pr not in last], key=lambda pr: pr["id"] not in apart))
     subprocess.run = spied(subprocess.run)
     servers, results, lock = [], {}, threading.Lock()
     try:

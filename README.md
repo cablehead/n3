@@ -119,7 +119,7 @@ Every action by you or the engine appends an event frame to the `xs` store. `ser
 
 Background actors in `actors/` run when http-nu starts with `--services`.
 
-`actors/columns.nu` folds the store into an in-memory SQLite table named `n3_cols`. It redraws only the columns changed by each new event. It then appends a short-lived `n3.cols` frame naming those columns. Board pages read their columns from `n3_cols`. The `/sse` stream sends each open page only the changed columns over Datastar, so neither the page nor `/sse` folds the whole store itself.
+`actors/columns.nu` folds the store into an in-memory SQLite table named `n3_cols`. For each new event it works out which columns the event can reach, and redraws only the cards that changed in them. It then appends a short-lived `n3.cols` frame naming those columns and cards. Board pages read their columns from `n3_cols`. The `/sse` stream sends each open page only the changed columns, or only their changed cards, over Datastar, so neither the page nor `/sse` folds the whole store itself.
 
 `actors/stash.nu` watches stashes with an `until` timestamp (in milliseconds) or an `after` task ID. The actor appends a frame taking the stash off with `why` once the time arrives or the watched task finishes.
 

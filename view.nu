@@ -92,8 +92,12 @@ def from-link [b: record, c: record]: nothing -> record {
   {from_href: $"/($root)/($from)" from_label: $"#($root), (if $src == null { 'document' } else { 'card' }) #($from)" page: "" focus: ""}
 }
 
-export def threads [--all, --only: list<string>]: record -> list {
+# Each item is drawn by the closure `each` is given: {|src, draw|}, src what the
+# item is drawn from and draw what draws it, a list of one card or of an ask and
+# its answer. The columns draw only the items whose src changed.
+export def threads [--all, --only: list<string>, --each: closure]: record -> list {
   let b = $in
+  let each = $each | default {|| {|src, draw| do $draw } }
   $b | fold tasks --only $only | where {|t| $all or not $t.request.cleared } | each {|t|
     let id = $t.request.id
     let request = if $t.request.from? == null { $t.request } else { $t.request | merge (from-link $b $t.request) }
@@ -105,17 +109,17 @@ export def threads [--all, --only: list<string>]: record -> list {
     # front when you answer, as with a follow-up (n3 #1482).
     let answered = $t.responses | where {|c| ($c.choices? | default [] | is-not-empty) and ($c.answer? | default "") != "" } | get -o answered_at | compact | each {|a| ms-of $a }
     let ms = [(ms-of $latest.at)] | append $answered | math max
-    let all = views $b $t.cards $edit --fold ($t.fold?.clip?)
+    let draw = {|cs| views $b $cs $edit $each --fold ($t.fold?.clip?) }
     # A folded thread draws its fold and what follows it (n3 #6731). The
     # Shared stack shows its shares alone: its first card only names it (n3
     # #3307).
-    let cut = if $t.fold == null { 0 } else { $all | take until {|c| $c.noun? == fold } | length }
-    let cards = if ($t.request.shared? | default false) { $all | skip 1 } else { $all | skip $cut }
+    let cut = if $t.fold == null { 0 } else { $t.cards | take until {|c| $c.id == $t.fold.clip } | length }
+    let cards = $t.cards | skip (if ($t.request.shared? | default false) { 1 } else { $cut }) | do $draw $in
     {
       request: $request responses: $t.responses cards: $cards
       # how many cards it has, less its fold and those a fork copied
-      n: ($all | skip until {|c| $c.id == $id } | where noun? != fold | length)
-      fold: (if $t.fold == null { null } else { fold-view $t ($all | first $cut) })
+      n: ($t.cards | skip until {|c| $c.id == $id } | where id != $t.fold?.clip? | each {|c| if (answered $c) { 2 } else { 1 } } | append 0 | math sum)
+      fold: (if $t.fold == null { null } else { fold-view $t (do $draw ($t.cards | first $cut)) })
       lane: $t.lane asleep: $t.asleep asleep_ask: ($t.asleep and $t.ask_lane == needs) class: "" class_line: "" stacks: (fold stacks-of $b $t.request) stack: (fold stacks-of $b $t.request | str join " ")
       stack_links: (fold stacks-of $b $t.request | each {|k| let n = $k | str substring 1..; {id: $n name: ($b.stacks | get -o $n | get -o name | default $k)} })
       since_ms: $ms
@@ -127,15 +131,16 @@ export def threads [--all, --only: list<string>]: record -> list {
 # with your answer after it, a document as a stack draws it (n3 #7081), and a
 # stack as one small card. fold is its fold's document, by id, which goes
 # nowhere but its thread.
-def views [b: record, cs: list, edit: any, --fold: any]: nothing -> list {
+def views [b: record, cs: list, edit: any, each: closure, --fold: any]: nothing -> list {
   $cs | each {|c|
-    if $c.id == $fold { return [(clip-card $c $edit | merge {noun: fold page: "" page_href: "" page_label: "" no_fork: true})] }
-    if $c.kind? == null { return [(clip-card $c $edit)] }
-    if $c.kind == stack { return [(stack-card $c)] }
-    let v = card-view (if $c.from? == null or $c.re != "" { $c } else { $c | merge (from-link $b $c) }) $edit
-    if ($c.choices | is-not-empty) and $c.answer != "" { [$v (answer-view $c)] } else { [$v] }
+    if $c.id == $fold { return (do $each {c: $c edit: $edit fold: true} { [(clip-card $c $edit | merge {noun: fold page: "" page_href: "" page_label: "" no_fork: true})] }) }
+    if $c.kind? == null { return (do $each {c: $c edit: $edit} { [(clip-card $c $edit)] }) }
+    if $c.kind == stack { return (do $each {c: $c} { [(stack-card $c)] }) }
+    let c = if $c.from? == null or $c.re != "" { $c } else { $c | merge (from-link $b $c) }
+    do $each {c: $c edit: $edit} { [(card-view $c $edit)] | if (answered $c) { append (answer-view $c) } else { $in } }
   } | flatten
 }
+def answered [c: record]: nothing -> bool { ($c.choices? | default [] | is-not-empty) and ($c.answer? | default "") != "" }
 
 # The line over a folded thread's fold (n3 #6731): how many turns and cards of
 # its own it folded, and those cards, every one as it was sent (history), which
@@ -190,16 +195,17 @@ def card-clip [c: record]: nothing -> record {
   clip-card {id: $c.id text: $c.text type: ($c.type? | default '') source: $t} | reject edit | merge {noun: (if ($c.choices? | default [] | is-not-empty) { "ask" } else { $c.kind })}
 }
 
-export def stacks [doc_card: closure, --only: list<string>]: record -> list {
+# each draws a document, as it draws a thread's item in threads.
+export def stacks [each: closure, --only: list<string>]: record -> list {
   let b = $in
   $b.stacks | values | where {|s| $only == null or ($s.id | into string) in $only } | each {|s|
     let cs = $s.clips | each {|i| $b | fold item $i } | compact
     let annotate = {url: $"/followup/s($s.id)" sig: $"fus($s.id)"}
-    let docs = $cs | each {|c| if $c.kind? == null { clip-card $c $annotate } else { card-clip $c } }
+    let docs = $cs | each {|c| do $each {c: $c edit: $annotate} { [(if $c.kind? == null { clip-card $c $annotate } else { card-clip $c })] } } | flatten
     # How many of its documents are a file's diff, and how many of those are
     # marked viewed.
     let files = $docs | get -o file | compact
-    {id: ($s.id | into string) name: $s.name n: ($cs | length) files: ($files | length) viewed: ($files | where viewed | length) ms: (ms-of $s.at) clips: ($docs | each {|d| do $doc_card $d })}
+    {id: ($s.id | into string) name: $s.name n: ($cs | length) files: ($files | length) viewed: ($files | where viewed | length) ms: (ms-of $s.at) clips: $docs}
   }
 }
 

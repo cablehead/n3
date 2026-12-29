@@ -141,7 +141,7 @@ def ask-box []: record -> record {
 export def draw [b: record, id: any, --sheet, --item: string = "", --pick: string = ""]: nothing -> string {
   let mark = {|c| $c | insert acts true | ask-box }
   if ($id | default "" | into string | str starts-with "s") {
-    let s = $b | view stacks --only [($id | str substring 1..)] {|c| do $mark $c } | get 0?
+    let s = $b | view stacks --only [($id | str substring 1..)] {|src, draw| do $draw | each $mark } | get 0?
     return ({title: $s.name label: $"stack #($id | str substring 1..)" cards: $s.clips foot: (acts-foot $b $id --sheet=$sheet --item $item --pick $pick) attrs: $'data-doc="($id)" data-target="($id)"'} | .mj $THREAD)
   }
   let t = if $id == null { null } else { $b | view threads --all --only [($id | into string)] | get 0? }

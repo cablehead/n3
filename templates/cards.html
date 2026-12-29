@@ -97,5 +97,5 @@
     edit goes to the engine as a follow-up in the thread. -#}
 {%- macro fold(f) %}
 <n3-fold class="fold-head" data-thread="{{ f.task }}"><span>Turns 1 to {{ f.turns }}, folded from {{ f.cards }} cards.</span> <button type="button" class="act"><span class="fold-shut">show the {{ f.cards }} cards</span><span class="fold-open">show the fold</span></button></n3-fold>
-<div class="fold-history" data-thread="{{ f.task }}">{% for c in f.history %}{{ card(c) }}{% endfor %}</div>
+<div class="fold-history" data-thread="{{ f.task }}">{% for c in f.history %}{% if c is string %}{{ c }}{% else %}{{ card(c) }}{% endif %}{% endfor %}</div>
 {%- endmacro -%}
