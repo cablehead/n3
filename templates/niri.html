@@ -924,9 +924,9 @@
     box.addEventListener('click', (e) => {
       pressing = false; pick(e);
       // A click on a card picks it, unless it works a control or ends a
-      // selection.
+      // selection. A file's Viewed box picks its file, as its dots do.
       const k = e.target.closest('.card, .stack-head');
-      if (k && colOf(here)?.contains(k) && !e.target.closest('a, button, input, textarea, select, [contenteditable]') && !getSelection().toString()) { cardPick = k.id; markCard(); }
+      if (k && colOf(here)?.contains(k) && !e.target.closest('a, button, input:not(.file-line input), textarea, select, [contenteditable]') && !getSelection().toString()) { cardPick = k.id; markCard(); }
     });
     box.addEventListener('focusin', (e) => { if (!pressing) pick(e); if (onEng) footEng(); });
     box.addEventListener('focusout', () => { if (onEng) setTimeout(footEng); });
