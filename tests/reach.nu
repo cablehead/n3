@@ -8,7 +8,7 @@
 #   http-nu eval --datastar --store <copy> tests/reach.nu
 #
 # N3_LAST, a number, checks only the last so many events. Unset, it checks
-# every one, which takes about an hour on a store of 12,000.
+# every one, which takes about twenty minutes on a store of 7,500.
 use ../fold.nu
 use ../columns.nu
 
