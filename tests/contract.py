@@ -4331,7 +4331,8 @@ def diff_whitespace(b, port):
     v = hidden(pg)
     assert v["counts"] == "+3 \u22121" and v["viewed"], f"with whitespace ignored the file has {v['counts']}, viewed {v['viewed']}"
     assert v["words"] and all(w.strip() for w in v["words"]), f"indentation is marked as changed: {v['words']}"
-    v = look(pg, z); assert v["counts"] == "+0 \u22120" and v["says"] == "Only whitespace changed in this file.", f"a file with only whitespace changes says {v}"
+    # each file is redrawn on its own, so the second can come after the first
+    until(lambda: (lambda v: v["counts"] == "+0 \u22120" and v["says"] == "Only whitespace changed in this file.")(look(pg, z)), f"a file with only whitespace changes says {look(pg, z)}")
     v = look(pg, n); assert v["counts"] == "+1 \u22121" and named() == [ig, ig, None, None], f"a file that doesn't offer the render was changed: {v}, {named()}"
     assert clip(a)["text"] == dig and pg.locator(f"#c-{a} .copy-act").get_attribute("data-raw") == dig, "ignoring whitespace changed what the document holds, or what copy takes"
     again = page(b, port, f"#col-s{s}"); hidden(again); again.close()
