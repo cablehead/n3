@@ -4256,7 +4256,10 @@ def dots_menu(b, port):
     f = json.loads(http(port, "/acts/fork", {"target": f"s{s}", "item": str(z)}))["go"]
     for col in (f, f"s{s}"):
         d = pg.locator(f"#nc-{col} #c-{z} > .file-line .acts-act"); d.wait_for(); d.click(); rows_in(pg)
-        assert abs(look()["box"][2] - pg.evaluate("(e) => e.getBoundingClientRect().right", d.element_handle())) < 2, f"the menu isn't at the dots in {col}"
+        # the column can still be sliding into view, and the menu trails the
+        # dots by a frame until it stops
+        off = "(e) => Math.abs(document.getElementById('niri-menu').getBoundingClientRect().right - e.getBoundingClientRect().right)"
+        until(lambda: pg.evaluate(off, d.element_handle()) < 2, f"the menu isn't at the dots in {col}")
         pg.keyboard.press("Enter")
         until(lambda: pg.evaluate(f"document.querySelector('#nc-{col} #c-{z} > form n3-vim')?.contains(document.activeElement)"), f"Annotate from the dots in {col} didn't open that card's editor")
         pg.keyboard.type(":q"); pg.keyboard.press("Enter"); until(lambda: not pg.locator(f"#nc-{col} n3-vim").count(), ":q didn't close the editor")
