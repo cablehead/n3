@@ -374,7 +374,12 @@ export def --wrapped relaunch [
   # Ctrl-C: the line editor drops what was half typed there and leaves any
   # mode it was in. In vi's normal mode, the line's first letters were read
   # as commands until its s, and `cd /Us` went missing (n3 #6983).
-  http post --insecure --content-type text/plain $"($s.url)/term/engine/input" ({t: text, s: $"(char --integer 3)($line)\r"} | to json -r) | ignore
+  # Nushell 0.118 drops what arrives in the same read as the Ctrl-C, so the
+  # line follows it in a write of its own.
+  let type = {|t| http post --insecure --content-type text/plain $"($s.url)/term/engine/input" ({t: text, s: $t} | to json -r) | ignore }
+  do $type (char --integer 3)
+  sleep 300ms
+  do $type $"($line)\r"
   for _ in 1..60 {
     let now = do $running
     if ($now | is-not-empty) {
