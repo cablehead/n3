@@ -2915,6 +2915,13 @@ def about_first(b, port):
     ctx = b.new_context(user_agent=PENSTAR_UA, viewport={"width": 677, "height": 902}); ctx.add_init_script(PAISHO); pen = ctx.new_page(); pen.goto(f"http://127.0.0.1:{port}/{w}")
     until(lambda: name in pen.inner_text(f"#doc #c-{s}"), "the Penstar doesn't draw the stack's card")
     ctx.close()
+    # with the stack's card picked, the menu's one row for it takes it out of
+    # the thread, and leaves the stack
+    pg = page(b, port, f"{w}/{s}"); until(lambda: pg.query_selector(f"#nc-{w} #c-{s}"), "the thread doesn't draw the stack's card")
+    menu_click(pg, "Drop stack from this thread")
+    until(lambda: next(c for c in cards(port) if str(c["id"]) == w)["clips"] == [int(w), int(x)], "Drop stack from this thread didn't take the stack out of it")
+    assert next(d for d in json.loads(http(port, "/stacks.json")) if str(d["id"]) == s)["clips"] == [int(x)], "Drop stack from this thread changed the stack"
+    pg.close()
     # a squash merge is no question about the document picked
     http(port, f"/request?focus=/{s}/{x}@2&about=1", {"input": "quokka: squash merge"})
     q = made("quokka: squash merge"); assert q["clips"] == [q["id"]], f"a request with no on starts with {q['clips']}"
