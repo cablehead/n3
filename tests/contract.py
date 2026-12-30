@@ -3315,7 +3315,17 @@ def recent_undo(b, port):
     # R opens Recent… straight from the board (n3 #5594)
     pg.keyboard.press("r")
     until(lambda: pg.evaluate("() => { const m = document.getElementById('niri-menu'), p = m.querySelector(':scope > p'); return !m.hidden && !p.hidden && p.textContent.trim(); }") == "Recent: pick a change to undo it", "R didn't open Recent…")
-    shut()
+    # in the middle, over a dimmed board, where it stays as you undo (n3 #3609)
+    mid = lambda: pg.evaluate("(() => { const m = document.getElementById('niri-menu'), s = document.getElementById('niri-scrim'), r = m.getBoundingClientRect(); return !m.hidden && m.classList.contains('mid') && !m.closest('.menu-slot') && !s.hidden && Math.abs(r.left + r.width / 2 - innerWidth / 2) < 2; })()")
+    closed = lambda: pg.evaluate("document.getElementById('niri-menu').hidden && document.getElementById('niri-scrim').hidden")
+    assert mid(), "R didn't open Recent… in the middle over a dimmed board"
+    pg.keyboard.press("Escape"); until(closed, "Escape didn't close the Recent… that R opened")
+    pg.evaluate("([p, x]) => fetch(p, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(x)})", [f"/stacks/{s}", {"drop": int(cs[2])}])
+    until(lambda: str(cs[2]) not in clips(), "the document wasn't dropped")
+    pg.keyboard.press("r"); until(lambda: rows() and rows()[0].startswith(f"Dropped document #{cs[2]}"), "R didn't list the drop first")
+    rows_in(pg); pg.keyboard.press("Enter"); until(lambda: str(cs[2]) in clips(), "Enter in Recent… didn't undo the drop")
+    pg.wait_for_timeout(500); assert mid(), "Recent… left the middle after an undo"
+    pg.mouse.click(5, 300); until(closed, "a press on the dimmed board didn't close Recent…")
     pg.keyboard.press("?"); pg.wait_for_timeout(300)
     said = pg.evaluate("[...document.querySelectorAll('#niri-keys tr')].find((tr) => tr.querySelector('kbd')?.textContent === 'R')?.cells[0].textContent")
     assert said == "Recent\u2026", f"the keys list names R {said!r}"

@@ -104,8 +104,9 @@
   #niri-foot > #niri-menu[data-from="file"] { position-anchor: --dots; margin-block: calc(-1 * var(--size--2)); left: auto; right: anchor(right); border-radius: 8px; position-try-fallbacks: flip-block, --cut; }
   @position-try --cut { bottom: 0; margin-bottom: 0; }
   #niri-menu[data-from="file"] .send-box { height: 0; overflow: hidden; }
-  /* / opens Find stack in the middle of the board, over all the columns, as
-     ? opens the keys (n3 #1668), on a dimmed board that a click closes. */
+  /* / opens Find stack and R opens Recent in the middle of the board, over
+     all the columns, as ? opens the keys (n3 #1668, #3609), on a dimmed board
+     that a click closes. */
   #niri-foot > #niri-menu.mid { z-index: 51; top: 20dvh; bottom: auto; left: 50%; right: auto; transform: translateX(-50%); width: min(36rem, calc(100vw - 2 * var(--size-1))); max-height: 60dvh; border-radius: 8px; }
   /* It slides down from above the window at the pace the Actions menu slides
      up, by a length and not a share of its height, as its rows can come
@@ -826,7 +827,7 @@
       if (within) return build(true);
       // It starts to slide up at once, a sliver, and its rows finish the
       // slide; a sliver still waiting for them after half a second flashes.
-      const mid = m === 'find' && !from;
+      const mid = (m === 'find' || m === 'recent') && !from;
       before = from || (mid ? document.activeElement : null);
       seat(from, mid); rowsEl().replaceChildren(); menuEl.querySelector('#menu-head').hidden = true;
       menuEl.classList.add('opening'); clearTimeout(slowT); slowT = setTimeout(() => menuEl.classList.add('slow'), 500);
