@@ -48,6 +48,11 @@
      reaches down over the column's padding to the footer, and takes at most
      40% of the column, so most of its cards stay in view. */
   .menu-slot { display: contents; }
+  /* --foot is the column's padding under its cards (www/web.css). It is set
+     here, on the menu, because a column's cards would inherit it, and moving
+     between columns would work out the style of every one again (n3 #4106). */
+  .menu-slot > #niri-menu { --foot: var(--size-2); }
+  .here > .menu-slot > #niri-menu { --foot: calc(var(--size-2) + var(--size--1)); }
   .menu-slot > #niri-menu { flex: none; --cap: 0.4; max-height: calc(var(--cap) * 100%); margin-bottom: calc(-1 * var(--foot)); }
   /* It slides up into the column from behind the footer, and back down as it
      closes: the column cuts it off at its foot. */

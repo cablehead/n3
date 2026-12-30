@@ -212,9 +212,9 @@ html.fold {
 /* A thread's follow up, sleep and clear are in the menu (n2 #12494). */
 .niri-col .sv-thread-acts { display: none; }
 .niri-col .card > .choices > .choice { display: list-item; list-style: disc inside; border: 0; background: none; box-shadow: none; padding: 0; pointer-events: none; }
-/* --foot is the room under a column's cards, which the Actions menu reaches
-   over as it opens (templates/niri.html). */
-.niri-col, .clanker-col { --foot: var(--size-2); z-index: 1; overflow-y: auto; min-height: 0; margin: 0 0 var(--size--1); padding: var(--size--1) var(--size--1) var(--foot); border-radius: 0 0 8px 8px; background: var(--neutral-2); }
+/* The room under a column's cards is the Actions menu's --foot, which it
+   reaches over as it opens (templates/niri.html). */
+.niri-col, .clanker-col { z-index: 1; overflow-y: auto; min-height: 0; margin: 0 0 var(--size--1); padding: var(--size--1) var(--size--1) var(--size-2); border-radius: 0 0 8px 8px; background: var(--neutral-2); }
 /* A column is narrow, so its replies and follow-ups run its full width (n2
    #12209). */
 .niri-col .card:is(.response, .request.followup) { margin-left: 0; }
@@ -231,7 +231,7 @@ html.fold {
    them stays the same size, and its cards stay where they were as the focus
    comes and goes (n3 #5710). The clanker's terminal, picked, is the column
    you're on too (niri.html, n3 #6918). */
-:is(.niri-col, .clanker-col).here { --foot: calc(var(--size-2) + var(--size--1)); margin-bottom: 0; border-radius: 0; background: var(--primary-4); box-shadow: var(--shadow-3); clip-path: inset(0 -2rem); }
+:is(.niri-col, .clanker-col).here { padding-bottom: calc(var(--size-2) + var(--size--1)); margin-bottom: 0; border-radius: 0; background: var(--primary-4); box-shadow: var(--shadow-3); clip-path: inset(0 -2rem); }
 /* Picked whole, the column takes a colour of its own, so a whole stack
    picked doesn't read as one card picked with the rest at full strength (n3
    #2925). */
