@@ -144,6 +144,18 @@ document.addEventListener('click', (e) => {
   const done = (word) => { b.textContent = word; setTimeout(() => { b.textContent = 'copy'; }, 1200); };
   navigator.clipboard?.writeText(b.dataset.raw).then(() => done('copied'), () => done('copy failed')) ?? done('copy failed');
 });
+// A file's diff copied from its head: the patch alone, which the card's text
+// holds in a fence, whichever render shows it and with the file collapsed.
+document.addEventListener('click', (e) => {
+  const b = e.target.closest?.('.patch-act:not([data-copied])'); if (!b) return;
+  const patch = b.closest('.card').querySelector('.copy-act').dataset.raw.trimEnd().replace(/^```diff\n|```$/g, '');
+  const icon = b.innerHTML;
+  navigator.clipboard?.writeText(patch).then(() => {
+    b.dataset.copied = ''; b.setAttribute('aria-label', 'copied');
+    b.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>';
+    setTimeout(() => { b.innerHTML = icon; delete b.dataset.copied; b.setAttribute('aria-label', 'copy'); }, 1500);
+  });
+});
 // A file's diff marked viewed, or opened or collapsed (cards.html). The
 // stream brings the card back as it now stands, on every page showing it.
 // Collapsed from partway down, the file would end up above the view, so the

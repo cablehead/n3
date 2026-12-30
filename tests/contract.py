@@ -4385,13 +4385,22 @@ def diff_copy(b, port):
         if not coloured:
             pg.route("**/diff-rows", lambda r: r.abort()); pg.reload()
         for c in (a, n):
-            fig = pg.locator(f"#c-{c} figure.diff"); button = fig.locator(":scope > button")
+            fig = pg.locator(f"#c-{c} figure.diff"); button = pg.locator(f"#c-{a} > .file-line > .patch-act") if c == a else fig.locator(":scope > button")
             button.wait_for(state="attached")
             if coloured: until(lambda: fig.locator(".row").count(), "the diff wasn't coloured")
             pg.evaluate("navigator.clipboard.writeText = (t) => { window.n3Took = t; return Promise.resolve(); }")
             fig.hover(); button.click()
             got = pg.evaluate("window.n3Took"); assert got == patch, f"copy on {'a coloured' if coloured else 'a plain'} diff took {got!r}"
             assert button.get_attribute("aria-label") == "copied" and not pg.locator(".zoom").count(), "a press on copy opened the diff, or didn't say it was copied"
+    assert not pg.locator(f"#c-{a} figure > button").count(), "a file's diff has a second copy button, over its lines"
+    # collapsed, and on the iPhone
+    file_press(pg, a, "arrow"); until(lambda: pg.locator(f"#c-{a} > .text[hidden]").count(), "the file didn't collapse")
+    ph = b.new_context(user_agent=IPHONE_UA, viewport={"width": 390, "height": 800}).new_page(); ph.goto(f"http://127.0.0.1:{port}/{s}")
+    for p, on in ((pg, "a collapsed file"), (ph, "the iPhone")):
+        button = p.locator(f"#c-{a} > .file-line > .patch-act"); button.wait_for()
+        p.evaluate("window.n3Took = null; navigator.clipboard ??= {}; navigator.clipboard.writeText = (t) => { window.n3Took = t; return Promise.resolve(); }")
+        button.click(); got = p.evaluate("window.n3Took"); assert got == patch, f"copy on {on} took {got!r}"
+    ph.context.close()
     # a diff inside a longer fence stays as written, for a comment to paste
     note = int(json.loads(http(port, "/clips", {"text": f"````text\nA comment:\n\n{body}\n````"}))["id"])
     http(port, f"/stacks/{s}", {"clips": [a, n, note]})
