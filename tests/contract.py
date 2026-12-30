@@ -1783,8 +1783,9 @@ def scroll_rules(b, port):
     # and the menu closing leave your place where it was on screen. Uncover:
     # the menu opening over your place scrolls just enough to show it above
     # the menu. Follow: a new card shows only at the foot.
-    # Pick: J, K, a click or a link to a card scrolls as little as it takes
-    # to show it. Return: a column drawn again opens where you left it. Each
+    # Pick: J or K to a card not all in view brings its top to the top of
+    # the view (n3 #3566); a click or a link scrolls as little as it takes to
+    # show it. Return: a column drawn again opens where you left it. Each
     # interaction is driven in turn, and every broken one is named.
     t = request(port, "a column whose place is kept")
     ids = [respond(port, t, {"text": f"Card {i}. " + "A line to fill the column. " * 30, "status": "done"}) for i in range(8)]
@@ -1931,10 +1932,14 @@ def scroll_rules(b, port):
         until(lambda: at(last)["room"] >= -1, f"J didn't bring the cut-off last card into view: {at(last)}")
         pg.wait_for_timeout(600)
         r = at(last)
-        assert r["room"] < 40 or r["top"] > -1 and r["top"] < 40, f"J scrolled further than it took to show the last card: {r}"
+        assert r["foot"] <= 1 or r["top"] > -1 and r["top"] < 40, f"J to the last card stopped short of its top and of the column's foot: {r}"
         y = at(last)["y"]
         pg.keyboard.press("k"); pg.wait_for_timeout(600)
         if at(before)["top"] >= -1: assert abs(at(before)["y"] - y) <= 1, "K to a card already in view moved its column"
+        put(ids[3], h - 60); pg.click(f"#c-{ids[2]}", position={"x": 5, "y": 5}, force=True); pg.wait_for_timeout(300)
+        put(ids[3], h - 60); pg.keyboard.press("j"); pg.wait_for_timeout(900)
+        r = at(ids[3])
+        assert -1 < r["top"] < 40 and r["room"] > 40, f"J to a card cut off at the foot didn't bring its top to the top of the view: {r}"
         pg.evaluate("(sel) => { document.querySelector(sel).scrollTop = document.querySelector(sel).scrollHeight; }", S); pg.wait_for_timeout(300)
         link(f"/{t}/{ids[1]}")
         until(lambda: pg.evaluate(f"document.getElementById('c-{ids[1]}').classList.contains('picked')"), "a link to a card didn't pick it")

@@ -228,10 +228,13 @@
     // scrollIntoView would scroll the row too, and undo the slide that puts a
     // column you went to in the middle (n3 #4338), so a card is brought into
     // view by scrolling its own column only.
-    const reveal = (k, behavior) => {
+    // It scrolls as little as shows the card. For a step (J, K) to a card not
+    // all in view, atTop puts the card's top at the view's, to read on from
+    // there (n3 #3566).
+    const reveal = (k, behavior, atTop) => {
       const s = scroller(k.closest('.niri-col')), r = k.getBoundingClientRect(), v = s.getBoundingClientRect(), m = getComputedStyle(k);
       const top = r.top - parseFloat(m.scrollMarginTop) - v.top, foot = r.bottom + parseFloat(m.scrollMarginBottom) - v.bottom;
-      aim(s, k, top < 0 || foot - top > v.height ? top : Math.max(foot, 0), behavior);
+      aim(s, k, top < 0 || foot > 0 && (atTop || foot - top > v.height) ? top : Math.max(foot, 0), behavior);
     };
     // A pick's scroll: the card becomes the column's place where the scroll
     // will leave it, and keep() lets a smooth one run, so it lands there.
@@ -255,8 +258,8 @@
     //    above, the room between two cards (n3 #5094).
     // 4. Follow: a new card scrolls into view only when your place is the
     //    foot.
-    // 5. Pick: picking a card scrolls its column as little as it takes to
-    //    show it (reveal, step), and the card becomes your place.
+    // 5. Pick: picking a card scrolls its column only if it isn't all in
+    //    view (reveal, step), and the card becomes your place.
     // 6. Return: a column drawn again opens at your place in it, or at its
     //    foot the first time.
     // Each column notes its place, by its thread, as it scrolls and as a card
@@ -945,7 +948,7 @@
       // the pick didn't change, as with J at the last card (n3 #945). A
       // stack's head sits above its documents, so picking it goes to their
       // top.
-      if (!to.classList.contains('stack-head')) reveal(to, 'smooth');
+      if (!to.classList.contains('stack-head')) reveal(to, 'smooth', true);
       else { const s = scroller(c), k = cardsOf(c).find((x) => s.contains(x)); if (k) aim(s, k, -s.scrollTop, 'smooth'); }
     };
     // Focus is the filter with a stack's id in it (n3 #633): the stack
