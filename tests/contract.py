@@ -3029,6 +3029,13 @@ def answer_card(b, port):
     until(lambda: next((c for c in cards(port) if str(c["id"]) == k), {}).get("answer") == f"Right\n{note}", "the store didn't get the pick with the note typed")
     until(lambda: pg.evaluate(f"document.querySelector('#c-a{k} .choices.closed li.chosen')?.textContent.includes('Right')"), "the answer with a note doesn't show the pick checked")
     until(lambda: note in (pg.evaluate(f"document.querySelector('#c-a{k} .typed')?.textContent") or ""), "the answer card doesn't show what was typed")
+    # the menu's head names the ask's question, a link in it by its name: a
+    # long address filled the box (n3 #87)
+    q = respond(port, t, {"text": "See this.\n\n**[Open the form](https://example.com/new?body=a%20long%20one)**", "status": "", "choices": ["Done", "Not yet"]})
+    until(lambda: pg.evaluate(f"!!document.querySelector('#c-{q} .choices .choice')"), "the ask with a link wasn't drawn")
+    pg.keyboard.press("ControlOrMeta+u"); rows_in(pg)
+    head = pg.evaluate("document.getElementById('menu-head').textContent")
+    assert head == f"#{t} asks: Open the form", f"the menu doesn't name the ask's link by its name: {head}"
     pg.close()
 
 
