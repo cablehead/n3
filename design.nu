@@ -1126,6 +1126,7 @@ const RENDERS = {
   markdown: {default: "the text drawn as Markdown, any HTML in it shown as text, as examples in a document must" source: "the text as written"}
   html: {default: "the text drawn as Markdown with its HTML drawn too, as a pull request's status draws its badges" source: "the text as written, HTML and all"}
   diff: {default: "the diff coloured, under the file's own head" ignore-whitespace: "the same with a line that only moved sideways drawn as no change, its counts of what is left; offered where the board has both of the file's texts, and drawn whole where it hasn't" source: "the text as written"}
+  files: {default: "its stack's file diffs as a treemap, a box for each by its lines changed, those still to view or all of them; a pull request's stack has one under its table of lines by area" source: "the text as written, which is the map's heading"}
 }
 const TYPE_SAMPLE = "## A heading\n\n**A bold lead-in**, a [link](https://github.com/cablehead/n3), and <span class=\"badge st-ok\">a badge</span> written in HTML."
 
@@ -1134,8 +1135,8 @@ const TYPE_SAMPLE = "## A heading\n\n**A bold lead-in**, a [link](https://github
 # its type lacks.
 def type-stories []: nothing -> list {
   let clip = {|b, type, render| [
-    ...(if $type == diff { let i = indented $b; [$i.0 $i.5] } else { [{topic: "n3.clip" meta: {type: $type text: $TYPE_SAMPLE at: (ago 10)}}] })
-    {topic: "n3.stack" meta: {name: $"($type), ($render)" clips: [($b + 1)] at: (ago 10)}}
+    ...(if $type == diff { let i = indented $b; [$i.0 $i.5] } else if $type == files { [{topic: "n3.clip" meta: {type: files text: "## Files by lines changed" at: (ago 10)}} ...(indented ($b + 1) | where topic == n3.clip)] } else { [{topic: "n3.clip" meta: {type: $type text: $TYPE_SAMPLE at: (ago 10)}}] })
+    {topic: "n3.stack" meta: {name: $"($type), ($render)" clips: (if $type == files { 1..5 | each {|i| $b + $i } } else { [($b + 1)] }) at: (ago 10)}}
   ] | append (if $render == "default" { [] } else { [{topic: "n3.render" meta: {clip: ($b + 1) render: $render at: (ago 5)}}] }) }
   types | transpose type renders | each {|t|
     $t.renders | columns | sort-by {|r| $r != "default" } | each {|r|

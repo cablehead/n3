@@ -5228,6 +5228,37 @@ def pr_picture(b, port):
     pg.close()
 
 
+def files_map(b, port):
+    # A stack's files as a treemap, drawn again as you mark one (n3 #3604).
+    diff = lambda p, add, cut: "```diff\ndiff --git a/%s b/%s\n--- a/%s\n+++ b/%s\n@@ -1,%d +1,%d @@\n" % (p, p, p, p, cut, add) + "".join(f"-old {i}\n" for i in range(cut)) + "".join(f"+new {i}\n" for i in range(add)) + "```"
+    paths = [("crates/burrow/src/wombat.rs", 30, 10), ("crates/burrow/src/den/mod.rs", 15, 5), ("crates/pond/src/mod.rs", 8, 2)]
+    ids = [int(json.loads(http(port, "/clips", {"text": diff(*p), "type": "diff"}))["id"]) for p in paths]
+    m, note = [int(json.loads(http(port, "/clips", x))["id"]) for x in ({"text": "## Files by lines changed", "type": "files"}, {"text": "A note."})]
+    s = json.loads(http(port, "/stacks", {"name": "Diffs to map", "clips": [m, note, *ids]}))["id"]
+    pg = page(b, port, f"#col-s{s}"); other = page(b, port, f"#col-s{s}")
+    look = lambda p: p.evaluate("""(m) => { const c = document.querySelector(`#c-${m} .file-map`); if (!c) return null; const d = [...c.querySelectorAll(':scope > div')].filter((e) => e.offsetHeight);
+      return {says: c.querySelector('p').innerText.replace(/\\s+/g, ' ').trim(), maps: d.length, boxes: d.flatMap((e) => [...e.querySelectorAll('.tm-leaf')].map((a) => { const r = a.getBoundingClientRect(); return {to: a.getAttribute('href'), name: a.querySelector('.tm-name').textContent, area: r.width * r.height, faded: +getComputedStyle(a).opacity < 1, ink: getComputedStyle(a).backgroundColor}; }))}; }""", m)
+    v = until(lambda: look(pg), "a document of type files draws no map")
+    assert v["says"] == "Still to view: 3 All: 3" and v["maps"] == 1, f"the map's switch says {v}"
+    assert [x["to"] for x in v["boxes"]] == [f"/{s}/{i}" for i in ids], f"the map's boxes don't link to the files' diffs, the most lines first: {v['boxes']}"
+    # a name two files share comes with its folder
+    assert [x["name"] for x in v["boxes"]] == ["wombat.rs", "den/mod.rs", "src/mod.rs"], f"the boxes are named {[x['name'] for x in v['boxes']]}"
+    big, mid, small = [x["area"] for x in v["boxes"]]
+    assert 1.7 < big / mid < 2.3 and 1.6 < mid / small < 2.4, f"the boxes aren't sized by lines changed, 40, 20 and 10: {[big, mid, small]}"
+    assert len({x["ink"] for x in v["boxes"]}) == 3, f"the boxes of three areas aren't three colours: {v['boxes']}"
+    pg.locator(f"#c-{m} [value=all]").check()
+    pg.locator(f"#c-{ids[0]} .file-line input").click()
+    v = until(lambda: (lambda x: x and x["says"].startswith("Still to view: 2") and x)(look(pg)), "marking a file viewed didn't redraw the map")
+    assert v["maps"] == 1 and [x["faded"] for x in v["boxes"]] == [True, False, False], f"the map of all the files doesn't stay up, the viewed one faded: {v}"
+    v = until(lambda: (lambda x: x and x["says"].startswith("Still to view: 2") and x)(look(other)), "another open page's map wasn't redrawn")
+    assert [x["to"] for x in v["boxes"]] == [f"/{s}/{i}" for i in ids[1:]], f"the files still to view are {v['boxes']}"
+    for i in ids[1:]: other.locator(f"#c-{i} .file-line input").click()
+    until(lambda: "You have viewed every file." in other.evaluate("(m) => document.querySelector(`#c-${m} .file-map`).innerText", m), "with every file viewed, the map says nothing")
+    other.close()
+    pg.locator(f"#c-{m} .file-map > div:last-child .tm-leaf").nth(1).click()
+    until(lambda: pg.evaluate("location.pathname") == f"/{s}/{ids[1]}", "a click on a box didn't go to its diff")
+
+
 def pr_stack(b, port):
     # engine pr makes a pull request's stack (n3 #5714): its status, its
     # description, a table of its lines added and removed by area (n3
@@ -5245,12 +5276,12 @@ def pr_stack(b, port):
     s = next(x for x in json.loads(http(port, "/stacks.json")) if x["id"] == doc["stack"])
     assert s["name"] == "zoo #7 feat: a wombat", f"the stack is named {s['name']!r}"
     text = {c["id"]: c["text"] for c in json.loads(http(port, f"/clips.json?only={','.join(map(str, s['clips']))}"))}
-    st, desc, tm, *files = [text[i] for i in s["clips"]]
-    assert s["clips"][:3] == [doc["status"], doc["description"], doc["areas"]], f"the stack's documents are {s['clips']}, not its status, description and lines by area first: {doc}"
+    st, desc, tm, fmap, *files = [text[i] for i in s["clips"]]
+    assert s["clips"][:4] == [doc["status"], doc["description"], doc["areas"], doc["map"]], f"the stack's documents are {s['clips']}, not its status, description, lines by area and map first: {doc}"
     assert '<p data-pr="zoo #7" data-state="open" data-checks="green">' in st and f"Made in [#{t}](/{t})" in st, f"the status document says {st!r}"
     # both texts of a file with lines added and removed, once
     sided = [c for c in json.loads(http(port, "/clips.json")) if c.get("sides") and c["id"] in s["clips"]]
-    assert [(c["id"], c["sides"]["path"], c["sides"]["hash"] == c["hash"]) for c in sided] == [(s["clips"][3], "crates/burrow/src/wombat.rs", True)], f"the files with both texts are {[(c['id'], c['sides']) for c in sided]}"
+    assert [(c["id"], c["sides"]["path"], c["sides"]["hash"] == c["hash"]) for c in sided] == [(s["clips"][4], "crates/burrow/src/wombat.rs", True)], f"the files with both texts are {[(c['id'], c['sides']) for c in sided]}"
     assert desc == "Adds a wombat.", f"the description document says {desc!r}"
     assert [re.match(r"```diff\ndiff --git a/\S+ b/(\S+)", f).group(1) for f in files] == ["crates/burrow/src/wombat.rs", "crates/burrow/src/den/tunnel.rs", "README.md"], f"the file documents are {[f[:40] for f in files]}"
     # an area is a file's second and third folders, src left out, or its one
@@ -5258,7 +5289,7 @@ def pr_stack(b, port):
     # each linking to its file's document, a removed line that starts with ---
     # counted
     rows = re.findall(r'<tr><td><a href="/(\d+)/(\d+)">([^<]+)</a></td><td class="added" data-value="(\d+)">\+\d+</td><td class="removed" data-value="(\d+)">&minus;\d+</td>', tm)
-    want = [(str(s["id"]), str(s["clips"][4]), "burrow&nbsp;den", "3", "1"), (str(s["id"]), str(s["clips"][3]), "burrow", "2", "1"), (str(s["id"]), str(s["clips"][5]), "zoo", "1", "0")]
+    want = [(str(s["id"]), str(s["clips"][5]), "burrow&nbsp;den", "3", "1"), (str(s["id"]), str(s["clips"][4]), "burrow", "2", "1"), (str(s["id"]), str(s["clips"][6]), "zoo", "1", "0")]
     assert rows == want and '<td><b>Total</b></td><td class="added">+6</td><td class="removed">&minus;2</td>' in tm, f"the table by area says {tm!r}"
     pg = page(b, port, str(s["id"]))
     bars = pg.evaluate(f"""[...document.querySelectorAll('#c-{doc["areas"]} .line-bar')].map((r) => [...r.children].map((i) => [i.className, Math.round(i.getBoundingClientRect().width), getComputedStyle(i).backgroundColor]))""")
@@ -5294,7 +5325,7 @@ def pr_stack(b, port):
     # in its place stay
     book = json.load(open(os.path.join(d, "pr.json"))); old = book["example/zoo#7"]; old["treemap"] = old.pop("areas")
     json.dump(book, open(os.path.join(d, "pr.json"), "w"))
-    http(port, f"/clips/{old['treemap']}", {"clip_text": f'## New lines by file\n\n```mermaid\ntreemap-beta\n"burrow"\n    "[wombat.rs](/{s["id"]}/{s["clips"][3]})": 2\n```', "type": "Markdown", "quiet": True})
+    http(port, f"/clips/{old['treemap']}", {"clip_text": f'## New lines by file\n\n```mermaid\ntreemap-beta\n"burrow"\n    "[wombat.rs](/{s["id"]}/{s["clips"][4]})": 2\n```', "type": "Markdown", "quiet": True})
     pr("")
     c = json.loads(http(port, f"/clips.json?only={old['treemap']}"))[0]
     now = json.load(open(os.path.join(d, "pr.json")))["example/zoo#7"]
@@ -5306,17 +5337,25 @@ def pr_stack(b, port):
     assert json.loads(http(port, f"/clips.json?only={old['treemap']}"))[0]["text"] == mine, "a refresh rewrote the table's words of your own"
     # a file's document is a diff; one made as Markdown, before the type, becomes
     # one on a refresh, with its marks and no new version
-    f = s["clips"][3]; one = lambda: json.loads(http(port, f"/clips.json?only={f}"))[0]
+    f = s["clips"][4]; one = lambda: json.loads(http(port, f"/clips.json?only={f}"))[0]
     was = one(); assert was["type"] == "diff", f"a file's document is of type {was['type']}"
     http(port, f"/clips/{f}", {"clip_text": was["text"], "type": "Markdown", "quiet": True}); assert one()["type"] == "Markdown"
     http(port, "/viewed", {"clip": f, "hash": was["hash"], "viewed": True, "open": False})
     pr("")
     c = one(); assert c["type"] == "diff" and c["mark"]["viewed"] and c["mark"]["hash"] == c["hash"] and c["sides"]["hash"] == c["hash"] and len(c["versions"]) == len(was["versions"]), f"a refresh turned a Markdown file into {dict(c, text='')}"
+    # a stack made before the map gets it under the table, and one you dropped
+    # it from doesn't get it back
+    order = lambda: next(x for x in json.loads(http(port, "/stacks.json")) if x["id"] == doc["stack"])["clips"]
+    http(port, f"/stacks/{s['id']}", {"drop": doc["map"]}); pr("")
+    assert doc["map"] not in order(), "a refresh put back the map you dropped"
+    book = json.load(open(os.path.join(d, "pr.json"))); book["example/zoo#7"].pop("map"); json.dump(book, open(os.path.join(d, "pr.json"), "w")); pr("")
+    new = json.load(open(os.path.join(d, "pr.json")))["example/zoo#7"]["map"]
+    assert order() == [new if i == doc["map"] else i for i in s["clips"]], f"a refresh put no map under the table: {order()}, not as {s['clips']}"
 
 
+CHECKS["files.map"] = files_map
 CHECKS["pr.stack"] = pr_stack
 CHECKS["pr.picture"] = pr_picture
-
 
 def bar_local(b, port):
     # A host's script appends n3.local-bar frames; the bar shows the newest

@@ -1293,6 +1293,9 @@ def pr-areas [stack: int, ids: list<record<path: string, id: int>>, files: list,
   [$"($PR_AREAS)($head)<tbody>" ...$body $"</tbody>($total)</table>"] | str join "\n"
 }
 
+# the map of the files, drawn by its type (types/files) from the stack it is in
+const PR_MAP = {text: "## Files by lines changed" type: files}
+
 # the treemap of new lines by file the table replaced, as the engine wrote it
 const PR_TREEMAP = "## New lines by file\n\n```mermaid\ntreemap-beta\n"
 
@@ -1317,9 +1320,10 @@ def pr-make [s: record, v: record, short: string, number: int, entry: record, st
   let ids = $files | each {|f| {path: $f.path id: (pr-clip $s {text: $f.text source: $src type: diff})} }
   let stack = (pr-post $s /stacks {name: $"($short) #($number) ($v.title)" clips: ([$st $desc] ++ $ids.id) task: $src}).id | into int
   let ar = (pr-clip $s {text: (pr-areas $stack $ids $files $short) source: $src type: html})
-  pr-post $s $"/stacks/($stack)" {clips: ([$st $desc $ar] ++ $ids.id)} | ignore
+  let map = (pr-clip $s ($PR_MAP | insert source $src))
+  pr-post $s $"/stacks/($stack)" {clips: ([$st $desc $ar $map] ++ $ids.id)} | ignore
   pr-post $s $"/tasks/($src)" {stack: $stack} | ignore
-  $entry | merge {stack: $stack status: $st description: $desc areas: $ar}
+  $entry | merge {stack: $stack status: $st description: $desc areas: $ar map: $map}
 }
 
 def pr-refresh [s: record, v: record, short: string, number: int, entry: record, status: string, files: list]: nothing -> record {
@@ -1366,8 +1370,11 @@ def pr-refresh [s: record, v: record, short: string, number: int, entry: record,
     $keep | insert (if $at == null { $keep | length } else { $at + 1 }) $made
   }
   if $ar_now != null and (do $text_of $ar_now) != $fresh and (do $generated (do $text_of $ar_now)) { pr-post $s $"/clips/($ar_now)" {clip_text: $fresh type: html source: $src quiet: true} | ignore }
+  # a stack made before the map gets it under the table; one you dropped stays out
+  let map = $entry.map? | default { (pr-clip $s ($PR_MAP | insert source $src)) }
+  let keep = if $entry.map? != null { $keep } else { $keep | insert (($keep | enumerate | where item == $made | get 0.index) + 1) $map }
   if ($keep ++ $ids.id) != $order { pr-post $s $"/stacks/($entry.stack)" {clips: ($keep ++ $ids.id)} | ignore }
-  $entry | reject -o treemap | merge {areas: $made}
+  $entry | reject -o treemap | merge {areas: $made map: $map}
 }
 
 # a stack made by hand or before this host kept one: its status document, the

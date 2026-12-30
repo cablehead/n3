@@ -5,7 +5,7 @@
 # (common.css).
 use ../../area.nu
 use ../../markdown.nu [md-html esc-html]
-use squarify.nu
+use ../../squarify.nu
 {|clip|
   let files = $clip.files? | default [] | each {|f| $f | insert area (area $f.path "top folder") | insert n ($f.added + $f.removed) | insert name ($f.path | path basename) }
   # a name more than one file has comes with its folder

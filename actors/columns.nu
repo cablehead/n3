@@ -32,7 +32,7 @@ let snap = if ($env.N3_LOCAL? | is-empty) { null } else { try { $env.N3_LOCAL | 
 let fold_v = open --raw N3_DIR/fold.nu | hash md5
 # Documents are drawn by the renders in types/ and local/types/, so a change
 # to one draws every column again.
-let draw_v = [fold.nu columns.nu view.nu markdown.nu diff.nu search.nu actors/columns.nu templates/column.html templates/doc_card.html templates/cards.html] | each {|f| open --raw ("N3_DIR" | path join $f) } | append (glob "N3_DIR/{types,local/types}/**/*.nu" | sort | each {|f| open --raw $f }) | str join | hash md5
+let draw_v = [fold.nu columns.nu view.nu area.nu squarify.nu markdown.nu diff.nu search.nu actors/columns.nu templates/column.html templates/doc_card.html templates/cards.html] | each {|f| open --raw ("N3_DIR" | path join $f) } | append (glob "N3_DIR/{types,local/types}/**/*.nu" | sort | each {|f| open --raw $f }) | str join | hash md5
 let saved = try { let k = open $snap | query db "select at, fold, draw from n3_board" | get 0; if $k.fold != $fold_v { null } else { .get $k.at | ignore; $k } } catch { null }
 # A snapshot that fails to load is treated as none: the fold starts over, and
 # every column is drawn again.
