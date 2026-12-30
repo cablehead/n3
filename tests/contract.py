@@ -3867,7 +3867,8 @@ def live_card(b, port):
     until(lambda: ticked(s) and ticked(t), "the tick didn't show in both stacks")
     until(lambda: sum(f'id="sh-{x}"' in "".join(ev) for x in (s, t) for _, ev in got) >= 2, "the stream didn't send both heads")
     sent = "\n".join(l for _, ev in got for l in ev)
-    assert sent.count(f'id="c-{a}"') == 2, f"the ticked file was sent {sent.count(f'id=\"c-{a}\"')} times, not once for each stack"
+    times = sent.count(f'id="c-{a}"')
+    assert times == 2, f"the ticked file was sent {times} times, not once for each stack"
     assert f'id="c-{z}"' not in sent, "a file that wasn't ticked was sent"
     assert not any(f'id="nc-s{x}"' in sent for x in (s, t)), "a whole column was sent for a tick"
     pg.close()
