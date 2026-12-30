@@ -4172,10 +4172,11 @@ def clip_viewed(b, port):
     v = [(pg.wait_for_timeout(90), shade()[0])[1] for _ in range(12)]; assert max(v) > 0.33 and min(v) < 0.27, f"the faded diff didn't pulse after a second without an answer: {v}"
     held.pop().fulfill(status=500, body="no"); until(lambda: shade()[0] == 1, "a click the server refused left the diff faded")
     stands(pg, z, False, True, "a click the server refused changed the file")
-    pg.evaluate("(c) => { window.H = []; const t = document.querySelector(`#c-${c} > .text`), f = () => { H.push(t.offsetHeight); requestAnimationFrame(f); }; f(); }", z)
+    # the fold is read from the move it was given: a loaded machine draws few of its frames
+    pg.evaluate("(c) => { window.H = []; const t = document.querySelector(`#c-${c} > .text`), was = t.animate; t.animate = function (k, o) { if (k.height) H.push([k.height.map(parseFloat), o.duration, t.hidden]); return was.call(this, k, o); }; }", z)
     file_press(pg, z, "viewed"); until(lambda: held, "Viewed posted nothing"); held.pop().continue_(); stands(pg, z, True, False, "Viewed didn't collapse the file once the server answered")
     until(lambda: shade()[2] == 0, "the collapsed diff kept its height")
-    steps = pg.evaluate("[...new Set(H)]"); assert len([h for h in steps if 0 < h < full]) >= 2, f"the diff didn't fold up when the answer came, its heights: {steps}"
+    folds = pg.evaluate("H"); assert len(folds) == 1 and folds[0][0] == [full, 0] and folds[0][1] > 0 and folds[0][2], f"the diff didn't fold up from its height, {full}, when the answer came: {folds}"
     pg.unroute("**/viewed"); file_press(pg, z, "viewed"); stands(pg, z, False, False, "unchecking Viewed did more than take the mark off")
     # its dots pick it, whichever was picked, so Cmd+U holds all its actions
     file_press(pg, w, "dots"); rows_in(pg); pg.keyboard.press("Escape"); pg.keyboard.press("ControlOrMeta+u"); rows_in(pg)
