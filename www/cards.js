@@ -99,7 +99,7 @@
   document.addEventListener('click', (e) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.target.closest?.('.zoom')) return;
     const el = e.target.closest?.(':is(.card, .md) :is(figure.diagram, figure.diff, img)');
-    if (!el || String(getSelection()) || (el.matches('figure.diagram') && e.target.closest('a[href]'))) return;
+    if (!el || e.target.closest('button') || String(getSelection()) || (el.matches('figure.diagram') && e.target.closest('a[href]'))) return;
     if (elsewhere(el)) return;
     if (el.closest('a')) e.preventDefault();
     zoom(el);

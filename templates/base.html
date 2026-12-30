@@ -505,22 +505,26 @@
 </script>
 {% block scripts %}{% endblock %}
 <script>
-  // Copy buttons on every code block, added here rather than per page and
-  // kept up to date for code blocks a page adds later. When the clipboard
-  // is refused, the code is selected so it can be copied by hand.
+  // Copy buttons on every code block and diff, added here rather than per page
+  // and kept up to date for those a page adds later. A diff copies as the
+  // patch it was drawn from, header and all (n3 #9074). When the clipboard is
+  // refused, the code is selected so it can be copied by hand.
   (() => {
     const copyIcon = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
     const check = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>';
     const wrap = (root) => root.querySelectorAll('pre').forEach((pre) => {
-      if (pre.parentElement.tagName === 'FIGURE') return;
-      const fig = document.createElement('figure');
+      const diff = pre.closest('figure.diff');
+      if (diff ? diff.querySelector(':scope > button') : pre.parentElement.tagName === 'FIGURE') return;
+      const fig = diff ?? document.createElement('figure');
       const button = document.createElement('button');
       button.type = 'button';
       button.setAttribute('aria-label', 'copy');
       button.innerHTML = copyIcon;
-      pre.replaceWith(fig);
-      fig.append(button, pre);
+      if (!diff) { pre.replaceWith(fig); fig.append(pre); }
+      pre.before(button);
     });
+    const text = (fig) => !fig.matches('.diff') ? fig.querySelector('pre').textContent
+      : (fig.dataset.raw ?? [...fig.querySelectorAll('pre code > span')].map((l) => l.textContent).join('\n')) + '\n';
     wrap(document);
     new MutationObserver(() => wrap(document.getElementById('content'))).observe(document.getElementById('content'), {childList: true, subtree: true});
     document.addEventListener('click', (e) => {
@@ -533,7 +537,7 @@
         button.setAttribute('aria-label', 'copied');
         setTimeout(() => { button.innerHTML = copyIcon; delete button.dataset.copied; button.setAttribute('aria-label', 'copy'); }, 1500);
       };
-      navigator.clipboard.writeText(pre.textContent).then(done, () => getSelection().selectAllChildren(pre));
+      navigator.clipboard.writeText(text(button.parentElement)).then(done, () => getSelection().selectAllChildren(pre));
     });
   })();
 </script>

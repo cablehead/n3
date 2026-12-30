@@ -388,6 +388,10 @@ figure.video figcaption { margin-top: var(--size--2); font-size: var(--font-size
 
 figure.diff { margin: var(--size-0, 0.6em) 0; }
 figure.diff figcaption { font: var(--font-size--1)/1.4 var(--font-mono, ui-monospace, monospace); margin-bottom: 4px; }
+/* Its copy button is on the line of its counts, above its box. A file's diff
+   has its counts in the file's head, so there the button is over the lines,
+   as on a code block. */
+:not(.file-line + .text) > figure.diff > button { inset: 0 0 auto auto; background: none; }
 .added { color: var(--ok-8); } .removed { color: var(--error-8); }
 /* http-nu's Markdown marks each token in a code block with its kind. These
    give the kinds the board's colours, which follow light and dark. */

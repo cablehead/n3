@@ -681,7 +681,9 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
       let html = if $id !~ '^df-[0-9a-f]{32}$' { null } else if $clip != null { $clip | rows draw-quiet } else { rows draw ($q.diff? | default "" | into string) }
       if $html == null { return (null | metadata set { merge {'http.response': {status: 204}} }) }
       let n = {|k| $html | split row $'<div class="row ($k)">' | length | $in - 1 }
-      diff-figure $id (do $n add) (do $n del) $html | to datastar-patch-elements --selector $"[id=\"($id)\"]" --mode replace | to sse
+      # the coloured rows leave out the file's header, so what copy takes comes with them
+      let raw = $q.diff? | default "" | into string | view esc-html | str replace -a "\n" "&#10;"
+      diff-figure $id (do $n add) (do $n del) $html $" data-raw=\"($raw)\"" | to datastar-patch-elements --selector $"[id=\"($id)\"]" --mode replace | to sse
     }
     ["POST" "/heartbeat"] => {
       let m = $raw | from json

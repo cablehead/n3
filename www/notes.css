@@ -286,7 +286,7 @@ figure > button[data-copied] {
   figure > button {
     opacity: 1;
   }
-  figure > pre {
+  figure:not(.diff) > pre {
     padding-top: calc(2 * var(--size--2) + 1rem);
   }
 }
