@@ -898,7 +898,7 @@ def phrase-cells []: string -> list<record<n: int, cell: string>> {
 def card-breaks []: string -> list<string> {
   let text = $in
   if ($text | str trim | is-empty) { return ["empty: a card needs text"] }
-  [($text | lint-prose) ($text | lint-tables) ($text | diagrams | each {|d| $d | lint-diagram } | flatten) ($text | lint-pr) ($text | lint-moves)] | flatten
+  [($text | lint-prose) ($text | lint-tables) ($text | diagrams | each {|d| $d | lint-diagram } | flatten) ($text | lint-code) ($text | lint-pr) ($text | lint-moves)] | flatten
 }
 
 # prose: whole sentences that say the thing, in plain ASCII
@@ -924,6 +924,20 @@ def lint-prose []: string -> list<string> {
 # a table: tabular data, every cell a value
 def lint-tables []: string -> list<string> {
   phrase-cells | each {|c| $"table-prose: line ($c.n): \"($c.cell)\" is a phrase; a table is for tabular data, every cell a value, so say it in sentences" }
+}
+
+# a code block: code, a command or data, in a format it names, so the board can
+# colour it (n3 #4106)
+def lint-code []: string -> list<string> {
+  lines | enumerate | reduce --fold {open: "", bad: []} {|l, acc|
+    let m = $l.item | parse --regex '^\s*(?<ticks>`{3,})\s*(?<format>[^\s`]*)\s*$' | get 0?
+    if $m == null { $acc } else if $acc.open != "" {
+      if $m.format == "" and ($m.ticks | str length) >= ($acc.open | str length) { {open: "", bad: $acc.bad} } else { $acc }
+    } else {
+      let bad = if $m.format in ["" text txt plain plaintext] { [$"code-format: line ($l.index + 1): this code block names no format; name the code's, such as js, or say it in sentences, a list or a diagram"] } else { [] }
+      {open: $m.ticks, bad: ($acc.bad ++ $bad)}
+    }
+  } | get bad
 }
 
 # A pull request's status document, <p data-pr data-state> (n3 #1266), has one

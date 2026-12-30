@@ -459,6 +459,7 @@ export def stories [slug: string]: nothing -> list {
       ] }}
       {label: "prose: whole sentences that say the thing" html: (lint-code prose)}
       {label: "a table: every cell a value" html: (lint-code tables)}
+      {label: "a code block: code, a command or data, in a format it names" html: (lint-code code)}
       {label: "a table: a click on a header sorts by that column, and a second click reverses it" frames: {|b| [
         (req "Which tablets are cheapest?" 8)
         (resp ($b + 1) "| tablet | price | weight |\n|---|---|---|\n| Manta | US$459 | 375 g |\n| Nomad | US$329 | 266 g |\n| Kindle Scribe | about US$500 | 400 g |\n| Paper Pro Move | not found | 230 g |" 6)
