@@ -1,8 +1,8 @@
 # The files of the stack the document stands in (view.nu), as a treemap: a box
-# for each, sized by its lines added and removed, beside the others of its
-# area and in its area's colour, and a link to its diff. It is drawn twice,
-# the files still to view and all of them, and its switch shows one
-# (common.css).
+# for each, sized by its lines added and removed, and a link to its diff. The
+# files of an area sit in a box of their own, under its name and its lines, in
+# its colour (n3 #4109). It is drawn twice, the files still to view and all
+# of them, and its switch shows one (common.css).
 use ../../area.nu
 use ../../markdown.nu [md-html esc-html]
 use ../../squarify.nu
@@ -13,14 +13,20 @@ use ../../squarify.nu
   let files = $files | each {|f| if $f.name in $twice { $f | update name ($f.path | path split | last 2 | str join "/") } else { $f } }
   let areas = $files | group-by area --to-table | insert n {|a| $a.items.n | math sum } | sort-by -r n | enumerate | each {|a| $a.item | insert k ($a.index mod 12 + 1) }
   let map = {|says, fs|
-    let boxes = $areas | each {|a| let items = $a.items | where path in $fs.path; {k: $a.k items: $items n: ($items.n | append 0 | math sum)} } | where n > 0 | sort-by -r n
-      | squarify 0.0 0.0 160.0 90.0 | each {|a| $a.items | sort-by -r n | squarify $a.x $a.y $a.w $a.h | insert k $a.k } | flatten
-    let html = $boxes | each {|b|
-      let at = [[x ($b.x / 1.6)] [y ($b.y / 0.9)] [w ($b.w / 1.6)] [h ($b.h / 0.9)]] | each {|p| $"--($p.0): ($p.1 | math round --precision 3)" } | str join "; "
-      $'<a href="($b.href)" class="tm-leaf k($b.k)"(if $b.viewed { " data-viewed" } else { "" }) style="($at)" title="($b.path | esc-html): +($b.added) &minus;($b.removed)(if $b.viewed { ", viewed" } else { "" })"><span class="tm-name">($b.name | esc-html)</span><span class="tm-value">($b.n)</span></a>'
+    # where a box stands in the one it was placed in, of width $w and height $h, in percent
+    let at = {|b, w, h| [[x ($b.x / $w)] [y ($b.y / $h)] [w ($b.w / $w)] [h ($b.h / $h)]] | each {|p| $"--($p.0): ($p.1 * 100 | math round --precision 3)" } | str join "; " }
+    let shown = $areas | each {|a| let items = $a.items | where path in $fs.path | insert k $a.k; {area: $a.area items: $items n: ($items.n | append 0 | math sum)} } | where n > 0
+    # Areas with under a twentieth of the lines share a box, as their names
+    # wouldn't fit over boxes of their own.
+    let small = $shown | where n < ($shown.n | append 0 | math sum) / 20
+    let shown = if ($small | length) < 2 { $shown } else { $shown | where area not-in $small.area | append {area: $"($small | length) smaller areas" items: ($small.items | flatten) n: ($small.n | math sum)} }
+    let html = $shown | sort-by -r n | squarify 0.0 0.0 160.0 120.0 | each {|a|
+      let boxes = $a.items | sort-by -r n | squarify 0.0 0.0 $a.w $a.h | each {|b|
+        $'<a href="($b.href)" class="tm-leaf k($b.k)"(if $b.viewed { " data-viewed" } else { "" }) style="(do $at $b $a.w $a.h)" title="($b.path | esc-html): +($b.added) &minus;($b.removed)(if $b.viewed { ", viewed" } else { "" })"><span class="tm-name">($b.name | esc-html)</span><span class="tm-value">($b.n)</span></a>'
+      } | str join
+      $'<div class="tm-area" role="group" aria-label="($a.area | esc-html)" style="(do $at $a 160.0 120.0)"><div class="tm-section" title="($a.area | esc-html): ($a.n)"><span class="tm-name"><span>($a.area | esc-html)</span></span><span class="tm-value">($a.n)</span></div><div class="tm-files">($boxes)</div></div>'
     } | str join
-    let key = $areas | where {|a| $a.items | any {|f| $f.path in $fs.path } } | each {|a| $'<li class="k($a.k)">($a.area | esc-html)</li>' } | str join
-    $'<figure class="diagram"><div class="treemap" role="group" aria-label="($says)" style="--tm-aspect: 16 / 9">($html)</div></figure><ul>($key)</ul>'
+    $'<figure class="diagram"><div class="treemap" role="group" aria-label="($says)" style="--tm-aspect: 4 / 3">($html)</div></figure>'
   }
   let left = $files | where not viewed
   let rest = if ($left | is-empty) { "<p>You have viewed every file.</p>" } else { do $map "the files still to view" $left }

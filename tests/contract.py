@@ -5306,6 +5306,10 @@ def files_map(b, port):
     look = lambda p: p.evaluate("""(m) => { const c = document.querySelector(`#c-${m} .file-map`); if (!c) return null; const d = [...c.querySelectorAll(':scope > div')].filter((e) => e.offsetHeight);
       return {says: c.querySelector('p').innerText.replace(/\\s+/g, ' ').trim(), maps: d.length, boxes: d.flatMap((e) => [...e.querySelectorAll('.tm-leaf')].map((a) => { const r = a.getBoundingClientRect(); return {to: a.getAttribute('href'), name: a.querySelector('.tm-name').textContent, area: r.width * r.height, faded: +getComputedStyle(a).opacity < 1, ink: getComputedStyle(a).backgroundColor}; }))}; }""", m)
     v = until(lambda: look(pg), "a document of type files draws no map")
+    # each area's name is over its own files, and no key stands beside the map (n3 #4109)
+    named = lambda p: p.evaluate("""(m) => [...document.querySelectorAll(`#c-${m} .file-map > div`)].filter((e) => e.offsetHeight).flatMap((e) => [...e.querySelectorAll('.tm-area')]).map((a) => { const h = a.querySelector('.tm-section'), t = h.getBoundingClientRect(); return [h.innerText.replace(/\\s+/g, ' ').trim(), [...a.querySelectorAll('.tm-leaf')].filter((l) => l.getBoundingClientRect().top >= t.bottom - 1).length]; })""", m)
+    assert (n := named(pg)) == [["burrow 40", 1], ["burrow den 20", 1], ["pond 10", 1]], f"the areas and the files under each name are {n}"
+    assert not pg.locator(f"#c-{m} .file-map li").count(), "the map has a key beside it"
     assert v["says"] == "Still to view: 3 All: 3" and v["maps"] == 1, f"the map's switch says {v}"
     assert [x["to"] for x in v["boxes"]] == [f"/{s}/{i}" for i in ids], f"the map's boxes don't link to the files' diffs, the most lines first: {v['boxes']}"
     # a name two files share comes with its folder
