@@ -5147,10 +5147,10 @@ def tally():
 # a stand-in for gh: one open pull request with its checks passed, and its
 # diff of two files
 FAKE_GH = r"""#!/usr/bin/env python3
-import json, sys
+import json, os, sys
 a = sys.argv[1:3]
 if a == ["pr", "view"]:
-    print(json.dumps({"title": "feat: a wombat", "url": "https://github.com/example/zoo/pull/7", "state": "OPEN", "headRefName": "wombat", "baseRefName": "main", "body": "Adds a wombat.", "statusCheckRollup": [{"name": "test", "status": "COMPLETED", "conclusion": "SUCCESS"}], "additions": 6, "deletions": 2}))
+    print(json.dumps({"title": "feat: a wombat", "url": "https://github.com/example/zoo/pull/7", "state": "OPEN", "headRefName": "wombat", "baseRefName": "main", "body": os.environ.get("GH_BODY", "Adds a wombat."), "statusCheckRollup": [{"name": "test", "status": "COMPLETED", "conclusion": "SUCCESS"}], "additions": 6, "deletions": 2}))
 elif a == ["pr", "diff"]:
     sys.stdout.write("diff --git a/crates/burrow/src/wombat.rs b/crates/burrow/src/wombat.rs\nindex aaaaaa1..aaaaaa2 100644\n--- a/crates/burrow/src/wombat.rs\n+++ b/crates/burrow/src/wombat.rs\n@@ -1 +1,2 @@\n-old\n+new\n+more\n"
                      "diff --git a/crates/burrow/src/den/tunnel.rs b/crates/burrow/src/den/tunnel.rs\n--- a/crates/burrow/src/den/tunnel.rs\n+++ b/crates/burrow/src/den/tunnel.rs\n@@ -1 +1,3 @@\n--- a dug line\n+++ a new line\n+one\n+two\n"
@@ -5159,9 +5159,40 @@ elif a == ["api", "graphql"]:
     assert "bbbbbb1" not in sys.argv[4], "asked for the texts of a file whose lines are only added"
     text = lambda t: {"text": t, "byteSize": len(t), "isTruncated": False}
     print(json.dumps({"data": {"repository": {"taaaaaa1": text("old\n"), "taaaaaa2": text("new\nmore\n")}}}))
+elif a == ["api", "-X"]:
+    open(os.environ["GH_PUT"], "w").write(json.dumps({"to": sys.argv[3:5], **json.load(sys.stdin)}))
 elif a != ["pr", "checks"]:
     sys.exit(f"the stand-in gh has no {a}")
 """
+
+
+def pr_picture(b, port):
+    # engine picture puts a picture on the board and on GitHub at one path, and
+    # engine pr shows the board's own in the description it keeps; a picture
+    # this board doesn't have keeps its link (n3 #3551)
+    d = os.path.join(WORK, f"picture-{port}"); os.makedirs(os.path.join(d, "bin"), exist_ok=True)
+    gh = os.path.join(d, "bin", "gh"); open(gh, "w").write(FAKE_GH); os.chmod(gh, 0o755)
+    png = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")
+    shot = os.path.join(d, "a wombat.png"); open(shot, "wb").write(png)
+    env = {**os.environ, "N3_URL": f"http://127.0.0.1:{port}", "N3_LOCAL": d, "GH_PUT": os.path.join(d, "put.json"), "PATH": os.path.join(d, "bin") + os.pathsep + os.environ["PATH"]}
+    def nu(cmd, **more):
+        r = subprocess.run(["nu", "-c", f"use engine.nu; {cmd}"], cwd=N3, capture_output=True, text=True, env={**env, **more}, timeout=120)
+        assert r.returncode == 0, f"{cmd} failed: {r.stderr.strip()[-400:]}"
+        return r.stdout.strip()
+    url = nu(f"engine picture '{shot}' example/zoo")
+    m = re.fullmatch(r"https://github\.com/example/zoo/blob/pr-assets(/uploads/[0-9a-z]+/a_wombat\.png)\?raw=true", url)
+    assert m, f"engine picture answered {url!r}"
+    own = m.group(1); put = json.load(open(env["GH_PUT"]))
+    assert put["to"] == ["PUT", f"repos/example/zoo/contents{own}"] and put["branch"] == "pr-assets" and base64.b64decode(put["content"]) == png, f"the picture went to GitHub as {put}"
+    other = "https://github.com/example/zoo/blob/pr-assets/uploads/0nothere/den.png?raw=true"
+    t = request(port, "A thread whose pull request has pictures.")
+    nu(f"engine pr example/zoo 7 --thread {t} --try 'on a preview'", GH_BODY=f"![A wombat]({url})\n\n![A den]({other})")
+    doc = json.load(open(os.path.join(d, "pr.json")))["example/zoo#7"]
+    text = json.loads(http(port, f"/clips.json?only={doc['description']}"))[0]["text"]
+    assert text == f"![A wombat]({own})\n\n![A den]({other})", f"the description document says {text!r}"
+    pg = page(b, port, str(doc["stack"]))
+    until(lambda: pg.evaluate(f"document.querySelector('#c-{doc['description']} img')?.naturalWidth") == 1, "the picture didn't load in the description")
+    pg.close()
 
 
 def pr_stack(b, port):
@@ -5251,6 +5282,7 @@ def pr_stack(b, port):
 
 
 CHECKS["pr.stack"] = pr_stack
+CHECKS["pr.picture"] = pr_picture
 
 
 def bar_local(b, port):

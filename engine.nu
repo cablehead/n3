@@ -1139,6 +1139,39 @@ export def pr [
   print $"($short) #($number) ($state)(if $checks == '' { '' } else { $', checks: ($checks)' }): stack ($entry.stack), status ($entry.status), description ($entry.description? | default 'unknown'), areas ($entry.areas? | default 'unknown'), ($files | length) file documents"
 }
 
+# Puts a picture on the board, and copies it to a branch of a repository at
+# the same path, uploads/<id>/<name>. Returns its address on GitHub, for a pull
+# request's description. A page can't show a private repository's pictures, so
+# engine pr points the board's copy of the description at the board's own.
+#
+#   engine picture shot.png owner/name                       on its pr-assets branch
+#   engine picture shot.png owner/name --branch pictures     on another, which exists
+export def picture [
+  file: path                    # the picture
+  repo: string                  # the repository, owner/name
+  --branch: string = pr-assets  # the branch that holds the pictures
+]: nothing -> string {
+  let s = settings
+  let data = open --raw $file | into binary
+  let name = $file | path basename
+  let type = {png: image/png jpg: image/jpeg jpeg: image/jpeg gif: image/gif webp: image/webp} | get -o ($name | path parse | get extension | str lowercase)
+  if $type == null { error make --unspanned {msg: $"($name) isn't a png, jpg, gif or webp"} }
+  let r = http post --insecure --content-type $type $"($s.url)/upload?({name: $name} | url build-query)" $data
+  let path = (if ($r | describe) == "string" { $r | from json } else { $r }).url | str trim --left --char "/"
+  let put = {message: $"Add ($path)" branch: $branch content: ($data | encode base64)} | to json -r | ^gh api -X PUT $"repos/($repo)/contents/($path)" --input - | complete
+  if $put.exit_code != 0 { error make --unspanned {msg: $"($name) is on the board at /($path), but not on ($repo)'s ($branch): ($put.stderr | str trim)"} }
+  $"https://github.com/($repo)/blob/($branch)/($path)?raw=true"
+}
+
+# a description with each picture engine picture published from this board
+# shown from the board itself
+def pr-pictures [s: record]: string -> string {
+  let body = $in
+  $body | parse -r '(?<gh>https://github\.com/[^/\s]+/[^/\s]+/blob/[^\s)"]+?(?<own>/uploads/[0-9a-z]+/[A-Za-z0-9._-]+)\?raw=true)' | uniq | reduce --fold $body {|p, b|
+    if (http get --insecure --full --allow-errors $"($s.url)($p.own)").status == 200 { $b | str replace -a $p.gh $p.own } else { $b }
+  }
+}
+
 # a check's name and where it stands: success, failure, in_progress, queued
 # or pending, from a check run's conclusion or status, or a commit status's
 # state
@@ -1291,7 +1324,7 @@ def pr-make [s: record, v: record, short: string, number: int, entry: record, st
   let src = $entry.thread
   # the status document draws its badges as HTML
   let st = (pr-clip $s {text: $status source: $src type: html})
-  let desc = (pr-clip $s {text: $v.body source: $src type: Markdown})
+  let desc = (pr-clip $s {text: ($v.body | pr-pictures $s) source: $src type: Markdown})
   let ids = $files | each {|f| {path: $f.path id: (pr-clip $s {text: $f.text source: $src type: diff})} }
   let stack = (pr-post $s /stacks {name: $"($short) #($number) ($v.title)" clips: ([$st $desc] ++ $ids.id) task: $src}).id | into int
   let ar = (pr-clip $s {text: (pr-areas $stack $ids $files $short) source: $src type: html})
@@ -1308,7 +1341,7 @@ def pr-refresh [s: record, v: record, short: string, number: int, entry: record,
   let text_of = {|id| $have | where id == $id | get 0?.text | default "" }
   let rewrite = {|id, text| if (do $text_of $id) != $text { pr-post $s $"/clips/($id)" {clip_text: $text source: $src quiet: true} | ignore } }
   do $rewrite $entry.status $status
-  if $entry.description? != null { do $rewrite $entry.description $v.body }
+  if $entry.description? != null { do $rewrite $entry.description ($v.body | pr-pictures $s) }
   let name = $"($short) #($number) ($v.title)"
   if $stack.name != $name { pr-post $s $"/stacks/($entry.stack)" {name: $name} | ignore }
   # a document holding one file's diff, by its path
