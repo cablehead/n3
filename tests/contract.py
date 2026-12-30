@@ -6182,10 +6182,14 @@ def engine_relaunch(b, port):
 CHECKS["engine.relaunch"] = engine_relaunch
 
 
+def event(i, text, re="", frame="f"):
+    return {"frame": frame, "type": "followup" if re else "request", "id": i, "re": re, "text": text}
+
+
 def engine_pipeline(b, port):
-    # The engine as a pipeline (n3 #7098): engine feed hands each of the
-    # board's events to the harness as a JSON line, from the cursor, and never
-    # moves it; engine show draws what the harness does and moves the cursor
+    # The engine as a pipeline (n3 #7098): engine feed hands the harness all
+    # the board's events after the cursor as one JSON line, and never moves
+    # it; engine show draws what the harness does and moves the cursor
     # past the events a turn took in once it ends, so one the harness took in
     # but never finished comes again when the pipeline starts again. A
     # stand-in harness, tests/harness.py, answers.
@@ -6224,16 +6228,19 @@ def engine_pipeline(b, port):
         time.sleep(1)
         assert at() == c0, "the cursor moved though the harness never ended its turn"
         end(p)
-        # started again, the event comes again, and once its turn ends the cursor moves past it
+        # started again, the event comes again, with one sent since, in one turn; once it ends the cursor moves past both
+        t2 = request(port, f"a request sent while no pipeline ran {time.time()}")
         p = pipe(os.path.join(local, "two.out"))
         until(lambda: f"Answered #{t}." in shown(os.path.join(local, "two.out")), "an event the harness never finished didn't come again after a restart")
         until(lambda: at() > c0, "the cursor didn't move once the harness ended its turn")
+        out = shown(os.path.join(local, "two.out"))
+        assert 0 < out.find(f"── request #{t2}") < out.find(f"Answered #{t}."), f"the two events didn't come together: {out[-600:]!r}"
         end(p)
         # engine show draws neutral lines (taken, text, tool, compact, done
         # and verbatim non-JSON), and moves the cursor only on done, past the
         # last event taken in
         lines = [
-            json.dumps({"kind": "taken", "frame": "zzzzzzzzzzzzzzzzzzzzzzzzz", "type": "request", "id": "1", "re": "", "text": "x"}),
+            json.dumps({"kind": "taken", "events": [event("1", "x"), event("2", "y", re="1", frame="zzzzzzzzzzzzzzzzzzzzzzzzz")]}),
             json.dumps({"kind": "text", "text": "A reply."}),
             json.dumps({"kind": "tool", "name": "Read", "detail": "/a/file"}),
             json.dumps({"kind": "compact", "before": 40652, "after": 13536}),
@@ -6242,6 +6249,7 @@ def engine_pipeline(b, port):
         before = at()
         r = subprocess.run([nu, "--no-config-file", "-c", "use engine.nu; engine show"], cwd=N3, env=env, input="\n".join(lines) + "\n", capture_output=True, text=True, timeout=60)
         assert "A reply." in r.stdout and "· Read /a/file" in r.stdout and "40652 tokens to 13536" in r.stdout and "plain note" in r.stdout, f"engine show didn't draw the reply, tool, summary and plain line: {r.stdout!r} {r.stderr[-300:]!r}"
+        assert "── request #1: x" in r.stdout and "── followup #2 on #1: y" in r.stdout, f"engine show didn't draw each event taken in: {r.stdout!r}"
         assert at() == before, "engine show moved the cursor without done"
         r = subprocess.run([nu, "--no-config-file", "-c", "use engine.nu; engine show"], cwd=N3, env=env, input="\n".join(lines + [json.dumps({"kind": "done", "ok": False, "reason": "error_max_turns"})]) + "\n", capture_output=True, text=True, timeout=60)
         assert "the turn ended: error_max_turns" in r.stdout, f"engine show didn't draw a failed done line: {r.stdout!r}"
@@ -6260,17 +6268,19 @@ def engine_pipeline(b, port):
                 "    d = json.loads(raw)\n"
                 "    assert d.get('type') == 'user'\n"
                 "    print(json.dumps({**d, 'isReplay': True}), flush=True)\n"
+                "    print(json.dumps({'type': 'user', 'isReplay': True, 'message': {'role': 'user', 'content': 'A note of its own.'}}), flush=True)\n"
                 "    print(json.dumps({'type': 'assistant', 'message': {'content': [{'type': 'text', 'text': 'Claude reply.'}, {'type': 'tool_use', 'name': 'Read', 'input': {'file_path': '/c/file'}}]}}), flush=True)\n"
                 "    print(json.dumps({'type': 'system', 'subtype': 'compact_boundary', 'compact_metadata': {'pre_tokens': 40652, 'post_tokens': 13536}}), flush=True)\n"
                 "    print(json.dumps({'type': 'result', 'subtype': 'success', 'is_error': bool(os.environ.get('N3_FAKE_FAILED')), 'terminal_reason': os.environ.get('N3_FAKE_FAILED', 'completed')}), flush=True)\n"
             )
         os.chmod(fake_claude, 0o755)
-        ev_c = {"kind": "event", "frame": "f-claude-1", "type": "request", "id": "42", "re": "", "text": "hello claude", "prompt": "full prompt"}
+        two = [event("42", "hello claude"), event("43", "never\nmind", re="42")]
+        ev_c = {"kind": "events", "events": two, "prompt": "\n".join(json.dumps(e) for e in two) + "\n\nTHREAD #42"}
         r = subprocess.run([os.path.join(N3, "adapters", "claude"), "--extra-flag"], cwd=N3, env={**env, "N3_CLAUDE": fake_claude}, input=json.dumps(ev_c) + "\n", capture_output=True, text=True, timeout=30)
         assert r.returncode == 0, f"adapters/claude failed: {r.stderr!r}"
         got_c = [json.loads(l) for l in r.stdout.splitlines() if l.strip()]
         assert got_c == [
-            {"kind": "taken", "frame": "f-claude-1", "type": "request", "id": "42", "re": "", "text": "hello claude"},
+            {"kind": "taken", "events": two},
             {"kind": "text", "text": "Claude reply."},
             {"kind": "tool", "name": "Read", "detail": "/c/file"},
             {"kind": "compact", "before": 40652, "after": 13536},
@@ -6307,24 +6317,24 @@ def engine_pipeline(b, port):
             )
         os.chmod(fake_agy, 0o755)
         evs_a = [
-            {"kind": "event", "frame": "f-agy-1", "type": "request", "id": "51", "re": "", "text": "first", "prompt": "one"},
-            {"kind": "event", "frame": "f-agy-2", "type": "followup", "id": "52", "re": "51", "text": "second", "prompt": "two"},
+            {"kind": "events", "events": [event("51", "first")], "prompt": "one"},
+            {"kind": "events", "events": [event("52", "second", re="51")], "prompt": "two"},
         ]
         r = subprocess.run([os.path.join(N3, "adapters", "agy"), "--extra-flag"], cwd=N3, env={**env, "N3_AGY": fake_agy}, input="\n".join(json.dumps(e) for e in evs_a) + "\n", capture_output=True, text=True, timeout=30)
         assert r.returncode == 0, f"adapters/agy failed: {r.stderr!r}"
         got_a = [json.loads(l) for l in r.stdout.splitlines() if l.strip()]
         assert got_a == [
-            {"kind": "taken", "frame": "f-agy-1", "type": "request", "id": "51", "re": "", "text": "first"},
+            {"kind": "taken", "events": [event("51", "first")]},
             {"kind": "tool", "name": "run_command", "detail": "ls -la"},
             {"kind": "text", "text": "Got one"},
             {"kind": "done", "ok": True, "reason": "success"},
-            {"kind": "taken", "frame": "f-agy-2", "type": "followup", "id": "52", "re": "51", "text": "second"},
+            {"kind": "taken", "events": [event("52", "second", re="51")]},
             {"kind": "tool", "name": "run_command", "detail": "ls -la"},
             {"kind": "text", "text": "Got two"},
             {"kind": "done", "ok": True, "reason": "success"},
         ], f"adapters/agy output mismatch: {got_a!r}"
         before_u = at()
-        ev_u = {"kind": "event", "frame": "zzzzzzzzzzzzzzzzzzzzzzzzzz", "type": "request", "id": "53", "re": "", "text": "unfinished", "prompt": "half"}
+        ev_u = {"kind": "events", "events": [event("53", "unfinished", frame="zzzzzzzzzzzzzzzzzzzzzzzzzz")], "prompt": "half"}
         r = subprocess.run(["sh", "-c", f"{os.path.join(N3, 'adapters', 'agy')} --extra-flag | {eng('show')}"], cwd=N3, env={**env, "N3_AGY": fake_agy, "N3_FAKE_UNFINISHED": "1"}, input=json.dumps(ev_u) + "\n", capture_output=True, text=True, timeout=60)
         assert "Got half" in r.stdout and "· run_command ls -la" in r.stdout, f"adapters/agy | engine show didn't draw unfinished turn: {r.stdout!r} {r.stderr!r}"
         assert at() == before_u, f"adapters/agy moved cursor on unfinished turn: {at()} vs {before_u}"
@@ -6336,8 +6346,8 @@ CHECKS["engine.pipeline"] = engine_pipeline
 
 
 def engine_wait(b, port):
-    # engine wait follows the board's events from the cursor, prints the next
-    # event JSON and its thread, and moves the cursor past it.
+    # engine wait prints the board's events after the cursor, each a JSON line,
+    # with their threads, or the next one to come, and moves the cursor past them.
     local = f"/tmp/n3w-{os.getpid()}-{port}"
     shutil.rmtree(local, ignore_errors=True); os.makedirs(local)
     env = {**os.environ, "N3_PORT": str(port), "N3_URL": f"http://127.0.0.1:{port}", "N3_STORE": STORES[port], "N3_LOCAL": local, "N3_TLS": ""}
@@ -6350,11 +6360,17 @@ def engine_wait(b, port):
         open(cursor, "w").write(c0)
         msg1 = f"engine wait queued event {time.time()}"
         t1 = request(port, msg1)
+        never = f"never mind {time.time()}"
+        http(port, f"/followup/{t1}", {f"fu{t1}": never})
+        until(lambda: any(c["text"] == never for c in cards(port)), "the follow-up wasn't stored")
         r = subprocess.run([nu, "--no-config-file", "-c", "use engine.nu; engine wait"], cwd=N3, env=env, capture_output=True, text=True, timeout=30)
         assert r.returncode == 0, f"engine wait failed: {r.stderr[-300:]!r}"
         first = json.loads(r.stdout.splitlines()[0])
         assert first["type"] == "request" and first["id"] == str(t1) and first["text"] == msg1, f"engine wait returned wrong item: {first!r}"
-        assert f"THREAD #{t1}" in r.stdout, f"engine wait omitted thread printout: {r.stdout[-300:]!r}"
+        # with the follow-up sent after it, and their thread once
+        then = json.loads(r.stdout.splitlines()[1])
+        assert then["type"] == "followup" and then["re"] == str(t1) and then["text"] == never, f"engine wait didn't return the follow-up with its request: {then!r}"
+        assert r.stdout.count(f"THREAD #{t1}") == 1, f"engine wait didn't print the thread once: {r.stdout[-300:]!r}"
         c1 = open(cursor).read().strip()
         assert c1 > c0, f"engine wait didn't move cursor: {c1!r} vs {c0!r}"
         # also wait for a request that arrives after engine wait starts
@@ -6447,7 +6463,7 @@ def agy_quota(b, port):
             [os.path.join(N3, "adapters", "agy"), "--fallback-model", "claude-sonnet-5-5-high"],
             cwd=N3, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1,
         )
-        ev1 = {"kind": "event", "frame": "f-q1", "type": "request", "id": "101", "re": "", "text": "one", "prompt": "one"}
+        ev1 = {"kind": "events", "events": [event("101", "one")], "prompt": "one"}
         p.stdin.write(json.dumps(ev1) + "\n"); p.stdin.flush()
         lines1 = []
         deadline = time.time() + 15
@@ -6460,7 +6476,7 @@ def agy_quota(b, port):
         assert any("done" in l and '"ok": false' in l.lower() and '"quota"' in l for l in lines1), f"missing quota done line: {lines1!r}"
         assert any("claude-sonnet-5-5-high:one" in l for l in lines1), f"interrupted event wasn't replayed on fallback: {lines1!r}"
         assert any("returning to primary" in l for l in lines1), f"didn't switch back to primary after reset: {lines1!r}"
-        ev2 = {"kind": "event", "frame": "f-q2", "type": "request", "id": "102", "re": "", "text": "two", "prompt": "two"}
+        ev2 = {"kind": "events", "events": [event("102", "two")], "prompt": "two"}
         p.stdin.write(json.dumps(ev2) + "\n"); p.stdin.flush()
         p.stdin.close()
         rest = p.stdout.read().splitlines()
@@ -6473,7 +6489,7 @@ def agy_quota(b, port):
         g_reset2 = math.ceil(time.time()) + 2
         c_reset2 = math.ceil(time.time()) + 30
         json.dump({"g_rem": 0.0, "g_reset": g_reset2, "c_rem": 0.0, "c_reset": c_reset2, "wait_for_g_reset": False}, open(state_path, "w"))
-        ev3 = {"kind": "event", "frame": "f-q3", "type": "request", "id": str(t_sleep), "re": "", "text": "sleep", "prompt": "sleep"}
+        ev3 = {"kind": "events", "events": [event(str(t_sleep), "sleep")], "prompt": "sleep"}
         r = subprocess.run(
             [os.path.join(N3, "adapters", "agy"), "--fallback-model", "claude-sonnet-5-5-high"],
             cwd=N3, env=env, input=json.dumps(ev3) + "\n", capture_output=True, text=True, timeout=20,
@@ -6490,7 +6506,7 @@ def agy_quota(b, port):
         # 2b. --fallback-model none skips fallback even when 3p has quota, sleeps until primary reset
         g_reset3 = math.ceil(time.time()) + 1
         json.dump({"g_rem": 0.0, "g_reset": g_reset3, "c_rem": 1.0, "c_reset": 0, "wait_for_g_reset": False}, open(state_path, "w"))
-        ev_nf = {"kind": "event", "frame": "f-q4", "type": "request", "id": "104", "re": "", "text": "nofb", "prompt": "nofb"}
+        ev_nf = {"kind": "events", "events": [event("104", "nofb")], "prompt": "nofb"}
         r_nf = subprocess.run(
             [os.path.join(N3, "adapters", "agy"), "--fallback-model", "none"],
             cwd=N3, env={**env, "N3_URL": ""}, input=json.dumps(ev_nf) + "\n", capture_output=True, text=True, timeout=15,

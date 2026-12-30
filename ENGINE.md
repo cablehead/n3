@@ -56,7 +56,7 @@ nu -c "use engine.nu; engine spawn <task> --why 'the new terminal plugin' -- nu 
 
 ## Watching
 
-`engine wait` follows the board's own stream of events from a cursor: the id of the last event it handed the engine, kept in `local/cursor-<port>`. It returns the next request, follow-up or answer after the cursor, with its thread and the reminder, and moves the cursor past it, so nothing comes twice. Run it with the harness's own background run (never `&` inside another command: a waiter that isn't a background task of the session is no waiter), and start it again after each:
+The engine reads the board's own stream of events, and keeps the id of the last one it has seen, the cursor, in `local/cursor-<port>`. `engine wait` returns every request, follow-up and answer after the cursor, or the next to come when there is none, each on a line, then their threads and the reminder. It moves the cursor past them, so nothing comes twice. Read them all before working any: a later one can change or call off an earlier one. Run it with the harness's own background run (never `&` inside another command: a waiter that isn't a background task of the session is no waiter), and start it again after each:
 
 ```
 nu -c "use engine.nu; engine wait"
@@ -68,9 +68,9 @@ An engine running as a pipeline needs no waiter: the board's events come to it o
 engine feed | adapters/<name> [flags...] | engine show
 ```
 
-- `engine feed` follows the same events from the cursor, and hands each to the adapter as a neutral `event` JSON line holding the event's `frame`, `type`, `id`, `re`, short `text`, and full `prompt` (the event JSON, its thread and the reminder). It never moves the cursor.
-- An adapter in `adapters/` (`adapters/claude`, `adapters/agy`, or another script following `adapters/README.md`) translates `event` lines into the harness's own headless JSON stream and translates the harness's output back into neutral JSON lines: `taken`, `text`, `tool`, `compact`, and `done`. The harness keeps its session from one line to the next, runs without the tool that pauses a turn for the person's pick (a decision still goes to the person as an ask card through `engine answer`), and summarises on its own when its context fills; start again from the top of this file after any summary.
-- `engine show` draws in the engine's terminal each `taken` event, `text` reply, `tool` call, `compact` summary, and any non-JSON line verbatim. When `done` arrives, it moves the cursor past the last `taken` frame, so an event the harness took in but never finished comes again when the pipeline starts again.
+- `engine feed` hands the adapter the same events, as they come, as a neutral `events` JSON line holding the `events` and the full `prompt` (what `engine wait` prints). It never moves the cursor.
+- An adapter in `adapters/` (`adapters/claude`, `adapters/agy`, or another script following `adapters/README.md`) translates `events` lines into the harness's own headless JSON stream and translates the harness's output back into neutral JSON lines: `taken`, `text`, `tool`, `compact`, and `done`. The harness keeps its session from one line to the next, runs without the tool that pauses a turn for the person's pick (a decision still goes to the person as an ask card through `engine answer`), and summarises on its own when its context fills; start again from the top of this file after any summary.
+- `engine show` draws in the engine's terminal each `taken` event, `text` reply, `tool` call, `compact` summary, and any non-JSON line verbatim. When a turn is done without failing, it moves the cursor past the last event taken in, so one the harness never finished comes again when the pipeline starts again.
 
 | type | what it is | the engine answers on |
 |---|---|---|

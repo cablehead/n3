@@ -9,7 +9,7 @@
 #   engine fetch [part..] download what this machine lacks, or each part named, from its release
 #   engine relaunch <cmd> start the engine again in its own terminal, the board's last column, which outlives a reload
 #                         (--folder <path> starts it there, not in this folder)
-#   engine wait           the next request, follow-up or answer, with its thread
+#   engine wait           the new requests, follow-ups and answers, with their threads
 #   engine thread <id>    a card's thread and the reminder, before writing a card
 #   engine inflight       every thread not cleared whose last card is in flight
 #   engine check <f..>    the card check on card files, one line per break
@@ -591,67 +591,72 @@ export def procs []: nothing -> table {
 
 # ------------------------------------------------------------- the waiting
 
-# The engine follows the board's own stream from a cursor, the id of the last
-# event it was handed, kept in local/cursor-<port> (n3 #812). Each wait reads
-# on from just after it, so nothing is seen twice.
+# The engine reads the board's own stream. It keeps the id of the last frame it
+# has seen, the cursor, in local/cursor-<port> (n3 #812), and is handed all the
+# events after it together, so a request and the "never mind" after it are read
+# as one.
 def cursor-file [s: record]: nothing -> string { $s.local | path join $"cursor-($s.port)" }
 
-# With no cursor yet, start from the newest event, so only what comes next
+# With no cursor yet, start from the newest frame, so only what comes next
 # counts.
-def first-cursor [s: record]: nothing -> string {
-  try { ^curl -s --max-time 5 --unix-socket ($s.store | path join sock) "http://localhost/?last=1" | from json | get id } catch { "" }
+def cursor [s: record]: nothing -> string {
+  let file = cursor-file $s
+  if not ($file | path exists) {
+    ^curl -s --max-time 5 --unix-socket ($s.store | path join sock) "http://localhost/?last=1" | from json | get id | save $file
+  }
+  open --raw $file | str trim
 }
 
-# The board's requests, follow-ups and answers after the cursor, as they come.
-# Each curl runs with a short timeout so a killed nu leaves no stray follower,
-# and the loop reconnects after a timeout or board restart (engine reload).
-def follow-events [sock: string, cursor: string, on_event?: closure] {
-  mut cur = $cursor
+# The board's requests, follow-ups and answers after a frame: every one there
+# is, or the next to come when there is none. The store sends xs.threshold
+# after the last frame it holds. Each curl runs with a short timeout so a
+# killed nu leaves no stray follower, and the loop reconnects after a timeout
+# or board restart (engine reload).
+def events-after [s: record, frame: string] {
   loop {
     let t0 = date now
-    mut found: any = null
-    let url = if $cur == "" { "http://localhost/?follow=true" } else { $"http://localhost/?follow=true&after=($cur)" }
+    mut new = []
+    mut live = false
     try {
-      for l in (^curl -sN --max-time 3 --unix-socket $sock $url | lines) {
+      for l in (^curl -sN --max-time 3 --unix-socket ($s.store | path join sock) $"http://localhost/?follow=true&after=($frame)" | lines) {
         let f = try { $l | from json } catch { continue }
-        if ($f.topic? | default "") in ["n3.request" "n3.answer"] {
-          $cur = ($f.id | into string)
-          if $on_event == null { $found = $f; break }
-          do $on_event $f
+        match ($f.topic? | default "") {
+          "n3.request" | "n3.answer" => { $new ++= [$f] }
+          "xs.threshold" => { $live = true }
         }
+        if $live and ($new | is-not-empty) { break }
       }
     } catch { null }
-    if $found != null { return $found }
+    if ($new | is-not-empty) { return ($new | each {|ev| event-item $s $ev }) }
     if ((date now) - $t0) < 1sec { sleep 1sec }
   }
 }
 
-def next-event [s: record]: nothing -> record {
-  let file = cursor-file $s
-  let cursor = if ($file | path exists) { open --raw $file | str trim } else { first-cursor $s }
-  follow-events ($s.store | path join sock) $cursor
+# What the engine is handed: each event on a line of its own, then each thread
+# they are on, once.
+def prompt-of [events: list]: nothing -> string {
+  let threads = $events | each {|e| task-of $e } | compact | uniq | each {|t| thread $t }
+  [($events | each {|e| $e | to json -r } | str join "\n") ...$threads] | str join "\n\n"
 }
 
 export def wait [] {
   let s = settings
-  let ev = next-event $s
-  ($ev.id | save -f (cursor-file $s))
-  let item = event-item $s $ev
-  print ($item | to json -r)
-  if (task-of $item) != null { print ""; print (thread (task-of $item)) }
+  let events = events-after $s (cursor $s)
+  $events | last | get frame | save -f (cursor-file $s)
+  print (prompt-of $events)
 }
 
-# What the engine is handed for one of the board's events, a request, a
-# follow-up or an answer, as engine wait prints it and engine feed sends it.
+# One of the board's events, a request, a follow-up or an answer, as engine wait
+# prints it and engine feed sends it.
 def event-item [s: record, ev: record]: nothing -> record {
   let m = $ev.meta? | default {}
   let cards = http get --insecure $"($s.url)/cards.json"
   if $ev.topic == "n3.answer" {
     let c = $cards | where id == ($m.card | into int) | get 0?
-    {type: answer id: ($m.card | into string) re: ($c.re? | default "") answer: $m.answer images: ($m.images? | default [])}
+    {frame: $ev.id type: answer id: ($m.card | into string) re: ($c.re? | default "") answer: $m.answer images: ($m.images? | default [])}
   } else {
     let c = $cards | where {|c| $c.kind == request and $c.at == ($m.at? | default "") and $c.text == ($m.text? | default "") } | get 0?
-    {type: (if ($m.re? | default null) == null { "request" } else { "followup" }) id: ($c.id? | default "" | into string) re: ($m.re? | default "" | into string) text: ($m.text? | default "") images: ($m.images? | default []) page: ($m.page? | default "")}
+    {frame: $ev.id type: (if ($m.re? | default null) == null { "request" } else { "followup" }) id: ($c.id? | default "" | into string) re: ($m.re? | default "" | into string) text: ($m.text? | default "") images: ($m.images? | default []) page: ($m.page? | default "")}
   }
 }
 def task-of [item: record]: nothing -> any {
@@ -659,10 +664,10 @@ def task-of [item: record]: nothing -> any {
   if ($task | into string) =~ '^\d+$' { $task | into int } else { null }
 }
 
-# The engine as a pipeline (n3 #7098): engine feed hands an adapter each
-# event as a neutral JSON line on its standard input, the adapter runs the
-# harness and writes neutral JSON lines, and engine show draws what it does
-# in the engine's terminal and moves the cursor once a turn is done:
+# The engine as a pipeline (n3 #7098): engine feed hands an adapter the events
+# as neutral JSON lines on its standard input, the adapter runs the harness and
+# writes neutral JSON lines, and engine show draws what it does in the engine's
+# terminal and moves the cursor once a turn is done:
 #
 #   engine feed | <adapter> | engine show
 #
@@ -672,23 +677,11 @@ def task-of [item: record]: nothing -> any {
 # when the pipeline starts again.
 export def feed [] {
   let s = settings
-  let file = cursor-file $s
-  let sock = $s.store | path join sock
-  if not ($file | path exists) { first-cursor $s | save -f $file }
-  let cursor = open --raw $file | str trim
-  follow-events $sock $cursor {|ev|
-    let item = event-item $s $ev | merge {frame: $ev.id}
-    let prompt = if (task-of $item) == null { $item | to json -r } else { $"($item | to json -r)\n\n(thread (task-of $item))" }
-    let text = $item.text? | default ($item.answer? | default "") | into string
-    print ({
-      kind: event
-      frame: ($ev.id | into string)
-      type: ($item.type | into string)
-      id: ($item.id? | default "" | into string)
-      re: ($item.re? | default "" | into string)
-      text: $text
-      prompt: $prompt
-    } | to json -r)
+  mut seen = cursor $s
+  loop {
+    let events = events-after $s $seen
+    print ({kind: events events: $events prompt: (prompt-of $events)} | to json -r)
+    $seen = $events | last | get frame
   }
 }
 
@@ -705,14 +698,11 @@ export def show [] {
     if not ($d | describe | str starts-with record) { print $l; return {next: $st} }
     match ($d.kind? | default "") {
       "taken" => {
-        let frame = $d.frame? | default "" | into string
-        if $frame != "" {
-          let what = $d.text? | default "" | into string | str replace -a "\n" " " | str substring 0..<100
-          let re = $d.re? | default "" | into string
-          print $"\n── ($d.type? | default 'event') #($d.id? | default '')(if $re != '' { $' on #($re)' } else { '' }): ($what)"
-          return {next: {last: $frame}}
+        for e in $d.events {
+          let what = $e.text? | default $e.answer? | into string | str replace -a "\n" " " | str substring 0..<100
+          print $"\n── ($e.type) #($e.id)(if $e.re != '' { $' on #($e.re)' } else { '' }): ($what)"
         }
-        {next: $st}
+        {next: {last: ($d.events | last | get frame)}}
       }
       "text" => {
         let text = $d.text? | default "" | into string | str trim

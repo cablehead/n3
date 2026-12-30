@@ -261,8 +261,7 @@ def post_snooze(events, reset_iso, wake_iso):
         return
     tasks = []
     for ev in events:
-        meta = ev["meta"]
-        task = (meta.get("re") or meta.get("id") or "").strip()
+        task = ev["re"] or ev["id"]
         if task.isdigit() and task not in tasks:
             tasks.append(task)
     if not tasks:
@@ -317,23 +316,10 @@ def main():
                     ev = json.loads(line)
                 except ValueError:
                     continue
-                if not isinstance(ev, dict) or ev.get("kind") != "event":
+                if not isinstance(ev, dict) or ev.get("kind") != "events":
                     continue
-                prompt = ev.get("prompt")
-                if prompt is None:
-                    prompt = ev.get("text", "")
-                item = {
-                    "meta": {
-                        "frame": str(ev.get("frame") or ""),
-                        "type": str(ev.get("type") or "request"),
-                        "id": str(ev.get("id") or ""),
-                        "re": str(ev.get("re") or ""),
-                        "text": str(ev.get("text") or ""),
-                    },
-                    "prompt": prompt,
-                }
                 with incoming_cond:
-                    incoming.append(item)
+                    incoming.append(ev)
                     incoming_cond.notify_all()
         finally:
             with incoming_cond:
@@ -495,8 +481,8 @@ def main():
                             if pending:
                                 item = pending.popleft()
                                 taken_in_turn.append(item)
-                        if item and item["meta"].get("frame"):
-                            emit({"kind": "taken", **item["meta"]})
+                        if item:
+                            emit({"kind": "taken", "events": item["events"]})
 
                     elif stype == "agent_response":
                         delta = su.get("text_delta")
@@ -668,7 +654,7 @@ def main():
             reset_iso = chosen_iso or format_iso(chosen_ts)
             wake_iso = format_iso(wake_ts)
 
-            post_snooze(list(replay), reset_iso, wake_iso)
+            post_snooze([ev for item in replay for ev in item["events"]], reset_iso, wake_iso)
             status_line(f"── quota exhausted, sleeping until {wake_iso}")
 
             while True:

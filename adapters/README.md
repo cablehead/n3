@@ -10,36 +10,32 @@ engine feed | adapters/<name> [harness flags...] | engine show
 
 ## Input on stdin
 
-`engine feed` writes one JSON object per line as board events arrive:
+`engine feed` writes one JSON object per line: first every board event the engine hasn't seen, together, then each as it comes.
 
 ```json
-{"kind":"event","frame":"03hf...","type":"request","id":"7098","re":"","text":"Add adapters","prompt":"{\"type\":\"request\",...}\n\nTHREAD #7098 ..."}
+{"kind":"events","events":[{"frame":"03hf...","type":"request","id":"7098","re":"","text":"Add adapters",...}],"prompt":"{\"frame\":\"03hf...\",...}\n\nTHREAD #7098 ..."}
 ```
 
-- `frame`: the store frame id of the event, used by `engine show` to advance the cursor.
-- `type`: `request`, `followup`, or `answer`.
-- `id`: the card id as a string.
-- `re`: the task's root card id for a follow-up or answer, or empty string for a new request.
-- `text`: a short display summary of the event.
-- `prompt`: the full text to hand to the harness, including the event JSON, its thread, and the reminder.
+- `events`: the events, oldest first. Each has the id of its frame in the store (`frame`), its `type` (`request`, `followup` or `answer`), its card's `id`, its thread's first card (`re`, empty for a new request), and its words (`text`, or `answer` for an answer).
+- `prompt`: the full text to hand to the harness: the events, a JSON line each, then a blank line, their threads and the reminder.
 
 ## Output on stdout
 
 The adapter writes one JSON object per line to `engine show`, with `kind` set to one of `taken`, `text`, `tool`, `compact`, or `done`. Any non-JSON line is printed verbatim.
 
 ```json
-{"kind":"taken","frame":"03hf...","type":"request","id":"7098","re":"","text":"Add adapters"}
+{"kind":"taken","events":[{"frame":"03hf...","type":"request","id":"7098","re":"","text":"Add adapters",...}]}
 {"kind":"text","text":"Working on it."}
 {"kind":"tool","name":"Bash","detail":"git status"}
 {"kind":"compact","before":40652,"after":13536}
 {"kind":"done","ok":true,"reason":"success"}
 ```
 
-- `taken`: the harness took this event into its active turn. `engine show` prints a heading and records `frame` as the latest taken frame.
+- `taken`: the harness took these `events` into its active turn, as they came. `engine show` prints a heading for each.
 - `text`: assistant reply text to print.
 - `tool`: a tool call with `name` and an optional short `detail`.
 - `compact`: a context summary boundary. `before` and `after` are optional token counts or strings.
-- `done`: the turn ended. `ok` is a boolean and `reason` is a short status string. `engine show` advances the cursor past the last `taken` frame only when `done` arrives with `ok` true, so an event taken in but never finished or whose turn failed comes again on restart.
+- `done`: the turn ended. `ok` is a boolean and `reason` is a short status string. `engine show` moves the cursor past the last event taken in only when `done` arrives with `ok` true, so one never finished or whose turn failed comes again on restart.
 
 ## Included adapters
 
@@ -58,18 +54,11 @@ def emit(obj):
     print(json.dumps(obj), flush=True)
 
 for line in sys.stdin:
-    ev = json.loads(line)
-    if ev.get("kind") != "event":
+    d = json.loads(line)
+    if d.get("kind") != "events":
         continue
-    emit({
-        "kind": "taken",
-        "frame": ev["frame"],
-        "type": ev["type"],
-        "id": ev["id"],
-        "re": ev["re"],
-        "text": ev["text"],
-    })
-    # Hand ev["prompt"] to your harness, then emit text/tool/compact lines.
-    emit({"kind": "text", "text": f"Received #{ev['id']}."})
+    emit({"kind": "taken", "events": d["events"]})
+    # Hand d["prompt"] to your harness, then emit text/tool/compact lines.
+    emit({"kind": "text", "text": f"Received {len(d['events'])} events."})
     emit({"kind": "done", "ok": True, "reason": "success"})
 ```

@@ -28,51 +28,12 @@ def replay-content [msg: any]: nothing -> string {
   }
 }
 
-def take-pending [content: string]: nothing -> any {
-  let exact = stor open | query db "select * from pending where prompt = ? order by seq limit 1" -p [$content]
-  let picked = if ($exact | is-not-empty) {
-    $exact | first
-  } else {
-    let line1 = $content | lines | get -o 0 | default ""
-    let parsed = try { $line1 | from json } catch { null }
-    let frame = if ($parsed | describe | str starts-with record) { $parsed.frame? | default "" | into string } else { "" }
-    let by_frame = if $frame != "" {
-      stor open | query db "select * from pending where frame = ? order by seq limit 1" -p [$frame]
-    } else { [] }
-    if ($by_frame | is-not-empty) {
-      $by_frame | first
-    } else {
-      let fifo = stor open | query db "select * from pending order by seq limit 1"
-      if ($fifo | is-not-empty) { $fifo | first } else { null }
-    }
-  }
-  if $picked != null {
-    stor open | query db "delete from pending where seq = ?" -p [$picked.seq] | ignore
-  }
-  $picked
-}
-
 def --wrapped main [...flags: string] {
   let claude = $env.N3_CLAUDE? | default "claude"
-  stor create -t pending -c {seq: int, prompt: str, frame: str, type: str, id: str, re: str, text: str} | ignore
-
-  ^cat | lines | enumerate | each {|e|
-    let line = $e.item | str trim
-    let ev = if ($line | is-empty) { null } else { try { $line | from json } catch { null } }
-    if ($ev | describe | str starts-with record) and ($ev.kind? | default "") == "event" {
-      let prompt = $ev.prompt? | default ($ev.text? | default "") | into string
-      stor insert -t pending -d {
-        seq: $e.index
-        prompt: $prompt
-        frame: ($ev.frame? | default "" | into string)
-        type: ($ev.type? | default "request" | into string)
-        id: ($ev.id? | default "" | into string)
-        re: ($ev.re? | default "" | into string)
-        text: ($ev.text? | default "" | into string)
-      } | ignore
-      {type: "user", message: {role: "user", content: $prompt}} | to json -r
-    } else { null }
-  } | compact | to text
+  ^cat | lines | each {|l|
+    let d = try { $l | from json } catch { null }
+    if $d.kind? == "events" { {type: "user", message: {role: "user", content: $d.prompt}} | to json -r }
+  } | to text
   | ^$claude --print --input-format stream-json --output-format stream-json --verbose --replay-user-messages ...$flags
   | lines | each {|raw|
     let d = try { $raw | from json } catch { null }
@@ -81,11 +42,10 @@ def --wrapped main [...flags: string] {
     } else {
       let dtype = $d.type? | default ""
       if $dtype == "user" and ($d.isReplay? | default false) {
-        let content = replay-content ($d.message? | default {})
-        let meta = take-pending $content
-        if $meta != null and ($meta.frame | is-not-empty) {
-          print ({kind: "taken", frame: $meta.frame, type: $meta.type, id: $meta.id, re: $meta.re, text: $meta.text} | to json -r)
-        }
+        # an event line's prompt opens with its events, a line each; a note of
+        # claude's own has none
+        let events = replay-content ($d.message? | default {}) | lines | take while {|l| $l starts-with '{"frame":' } | each {|l| $l | from json }
+        if ($events | is-not-empty) { print ({kind: "taken", events: $events} | to json -r) }
       } else if $dtype == "assistant" {
         let blocks = $d.message?.content? | default []
         let bkind = $blocks | describe
