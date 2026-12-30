@@ -6347,7 +6347,8 @@ CHECKS["engine.pipeline"] = engine_pipeline
 
 def engine_wait(b, port):
     # engine wait prints the board's events after the cursor, each a JSON line,
-    # with their threads, or the next one to come, and moves the cursor past them.
+    # with their threads, or the next one to come. The cursor moves only to the
+    # frame it is given, so events the engine did nothing about come again.
     local = f"/tmp/n3w-{os.getpid()}-{port}"
     shutil.rmtree(local, ignore_errors=True); os.makedirs(local)
     env = {**os.environ, "N3_PORT": str(port), "N3_URL": f"http://127.0.0.1:{port}", "N3_STORE": STORES[port], "N3_LOCAL": local, "N3_TLS": ""}
@@ -6363,7 +6364,8 @@ def engine_wait(b, port):
         never = f"never mind {time.time()}"
         http(port, f"/followup/{t1}", {f"fu{t1}": never})
         until(lambda: any(c["text"] == never for c in cards(port)), "the follow-up wasn't stored")
-        r = subprocess.run([nu, "--no-config-file", "-c", "use engine.nu; engine wait"], cwd=N3, env=env, capture_output=True, text=True, timeout=30)
+        wait = lambda seen="": subprocess.run([nu, "--no-config-file", "-c", f"use engine.nu; engine wait {seen}"], cwd=N3, env=env, capture_output=True, text=True, timeout=30)
+        r = wait()
         assert r.returncode == 0, f"engine wait failed: {r.stderr[-300:]!r}"
         first = json.loads(r.stdout.splitlines()[0])
         assert first["type"] == "request" and first["id"] == str(t1) and first["text"] == msg1, f"engine wait returned wrong item: {first!r}"
@@ -6371,8 +6373,9 @@ def engine_wait(b, port):
         then = json.loads(r.stdout.splitlines()[1])
         assert then["type"] == "followup" and then["re"] == str(t1) and then["text"] == never, f"engine wait didn't return the follow-up with its request: {then!r}"
         assert r.stdout.count(f"THREAD #{t1}") == 1, f"engine wait didn't print the thread once: {r.stdout[-300:]!r}"
-        c1 = open(cursor).read().strip()
-        assert c1 > c0, f"engine wait didn't move cursor: {c1!r} vs {c0!r}"
+        assert open(cursor).read().strip() == c0, "engine wait moved the cursor past events with no card"
+        assert wait().stdout == r.stdout, "events with no card didn't come again"
+        assert wait("9019").returncode != 0 and open(cursor).read().strip() == c0, "engine wait took what isn't a frame"
         # also wait for a request that arrives after engine wait starts
         msg2 = f"engine wait live event {time.time()}"
         made = []
@@ -6380,13 +6383,12 @@ def engine_wait(b, port):
             time.sleep(0.4)
             made.append(request(port, msg2))
         th = threading.Thread(target=send_later, daemon=True); th.start()
-        r2 = subprocess.run([nu, "--no-config-file", "-c", "use engine.nu; engine wait"], cwd=N3, env=env, capture_output=True, text=True, timeout=30)
+        r2 = wait(then["frame"])
         th.join(timeout=10)
         assert r2.returncode == 0, f"engine wait (live) failed: {r2.stderr[-300:]!r}"
         second = json.loads(r2.stdout.splitlines()[0])
         assert made and second["id"] == str(made[0]) and second["text"] == msg2, f"engine wait (live) returned wrong item: {second!r}"
-        c2 = open(cursor).read().strip()
-        assert c2 > c1, f"engine wait (live) didn't advance cursor: {c2!r} vs {c1!r}"
+        assert open(cursor).read().strip() == then["frame"], "engine wait didn't move the cursor to the frame it was given"
     finally:
         shutil.rmtree(local, ignore_errors=True)
 

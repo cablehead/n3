@@ -56,11 +56,13 @@ nu -c "use engine.nu; engine spawn <task> --why 'the new terminal plugin' -- nu 
 
 ## Watching
 
-The engine reads the board's own stream of events, and keeps the id of the last one it has seen, the cursor, in `local/cursor-<port>`. `engine wait` returns every request, follow-up and answer after the cursor, or the next to come when there is none, each on a line, then their threads and the reminder. It moves the cursor past them, so nothing comes twice. Read them all before working any: a later one can change or call off an earlier one. Run it with the harness's own background run (never `&` inside another command: a waiter that isn't a background task of the session is no waiter), and start it again after each:
+The engine reads the board's own stream of events, and keeps the id of the last one it has seen, the cursor, in `local/cursor-<port>`. `engine wait` returns every request, follow-up and answer after the cursor, or the next to come when there is none, each on a line, then their threads and the reminder. Read them all before working any: a later one can change or call off an earlier one. Run it with the harness's own background run (never `&` inside another command: a waiter that isn't a background task of the session is no waiter), and start it again once each event it returned has its card, in flight or answered. Give it the `frame` of the last of them, which moves the cursor there. An event with no card yet comes again when the engine starts again, and work in flight comes from `engine inflight`:
 
 ```
-nu -c "use engine.nu; engine wait"
+nu -c "use engine.nu; engine wait <frame>"
 ```
+
+At the start of a session, run it with no frame, which reads on from the cursor.
 
 An engine running as a pipeline needs no waiter: the board's events come to it on its standard input through an adapter in `adapters/`.
 

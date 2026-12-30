@@ -9,7 +9,8 @@
 #   engine fetch [part..] download what this machine lacks, or each part named, from its release
 #   engine relaunch <cmd> start the engine again in its own terminal, the board's last column, which outlives a reload
 #                         (--folder <path> starts it there, not in this folder)
-#   engine wait           the new requests, follow-ups and answers, with their threads
+#   engine wait [frame]   the new requests, follow-ups and answers, with their threads,
+#                         after the frame of the last one that has a card
 #   engine thread <id>    a card's thread and the reminder, before writing a card
 #   engine inflight       every thread not cleared whose last card is in flight
 #   engine check <f..>    the card check on card files, one line per break
@@ -639,11 +640,18 @@ def prompt-of [events: list]: nothing -> string {
   [($events | each {|e| $e | to json -r } | str join "\n") ...$threads] | str join "\n\n"
 }
 
-export def wait [] {
+# Prints the new events. It never moves the cursor past them itself: the engine
+# names the last one it has a card on when it waits again, so one it was handed
+# and did nothing about comes again.
+export def wait [
+  seen?: string  # the frame of the last event the engine has a card on
+] {
   let s = settings
-  let events = events-after $s (cursor $s)
-  $events | last | get frame | save -f (cursor-file $s)
-  print (prompt-of $events)
+  if $seen != null {
+    if $seen !~ '^[0-9a-z]{25}$' { error make -u {msg: $"($seen) is not a frame's id, which each event engine wait prints begins with"} }
+    $seen | save -f (cursor-file $s)
+  }
+  print (prompt-of (events-after $s (cursor $s)))
 }
 
 # One of the board's events, a request, a follow-up or an answer, as engine wait
