@@ -364,7 +364,7 @@ def form-parts [body: binary, ctype: string]: nothing -> list {
 }
 def ua-of [req: record]: nothing -> string { $req.headers | get -o user-agent | default "" }
 # Which of the board's terminals a /term address names (terminal.nu).
-def term-of [req: record]: nothing -> string { if ($req.path | str starts-with "/term/clanker/") { "clanker" } else { "quake" } }
+def term-of [req: record]: nothing -> string { if ($req.path | str starts-with "/term/clanker/") { terminal clanker-name } else { "quake" } }
 
 # Recent… (n3 #2873) lists the changes made on the board's pages, newest
 # first, each with an undo. A page's change is a frame whose user agent is a

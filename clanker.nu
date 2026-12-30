@@ -335,7 +335,7 @@ export def --wrapped relaunch [
   }
   # the clanker's terminal runs its shell under one named n3-clanker
   # (terminal.nu start), the drop-down's doesn't
-  let shell = {|| under $server | where args =~ ' n3-clanker$' | get 0?.pid }
+  let shell = {|| under $server | where args =~ ' n3-(clanker|engine)$' | get 0?.pid }
   # a clanker already in the clanker's terminal has nothing to move
   let sh = do $shell
   if $sh != null and (under $sh | where pid == $nu.pid | is-not-empty) { print "the clanker already runs in the clanker's terminal"; return }

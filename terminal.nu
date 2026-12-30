@@ -40,6 +40,11 @@ export def files []: nothing -> list<record<name: string, body: string, type: st
 
 def info [name: string]: nothing -> any { try { ghostty info $name } catch { null } }
 
+# The name the clanker's terminal is held under: "engine" while a program
+# still runs in one a board from before the rename opened (n3 #9166), so the
+# column keeps showing it. Delete it with engine.nu.
+export def clanker-name []: nothing -> string { if (info engine | get -o alive | default false) { "engine" } else { "clanker" } }
+
 # The terminal by that name, as it is while its program runs, or with a new
 # program when none does. The plugin knows it by the name, so the board keeps
 # nothing about it: where the board loads the plugin through nu-plugin-server
@@ -118,7 +123,7 @@ export def ticks [vid: string]: nothing -> any {
       return {out: [] next: ($ev.view | select quake clanker seq)}
     }
     let t = $ev.tick.term
-    let out = [(if $t == quake and $st.quake { {termtick: ($ev.tick | to json -r)} }) (if $t == clanker and $st.clanker { {clanktick: ($ev.tick | to json -r)} })] | compact
+    let out = [(if $t == quake and $st.quake { {termtick: ($ev.tick | to json -r)} }) (if $t in [clanker engine] and $st.clanker { {clanktick: ($ev.tick | to json -r)} })] | compact
     {out: $out next: $st}
   } {quake: false clanker: false seq: 0}
   | flatten
