@@ -4160,6 +4160,23 @@ def clip_viewed(b, port):
     file_press(pg, z, "arrow"); stands(pg, z, False, False, "a file not viewed didn't collapse without being marked")
     file_press(pg, a, "viewed"); stands(pg, a, False, True, "unchecking Viewed didn't take the mark off and leave the file open"); counted("0 of 3 files viewed")
     file_press(pg, a, "viewed"); stands(pg, a, True, False, "the file couldn't be marked again")
+    # a click fades the diff before the server answers, pulses it after a
+    # second, and folds it up when the answer comes; a refused one lifts it
+    file_press(pg, z, "arrow"); stands(pg, z, False, True, "the second file didn't open"); pg.wait_for_timeout(500)
+    held = []; pg.route("**/viewed", lambda route: held.append(route))
+    shade = lambda: pg.evaluate("(c) => { const k = document.querySelector(`#c-${c}`), t = k.querySelector(':scope > .text'); return [+getComputedStyle(t).opacity, +getComputedStyle(k.querySelector('.file-line')).opacity, t.offsetHeight]; }", z)
+    full = shade()[2]
+    file_press(pg, z, "viewed"); pg.wait_for_timeout(300)
+    v = shade(); assert abs(v[0] - 0.2) < 0.02 and v[1] == 1 and v[2] == full, f"a click on Viewed didn't fade the diff alone, before the server answered: {v}"
+    pg.wait_for_timeout(1200)
+    v = [(pg.wait_for_timeout(90), shade()[0])[1] for _ in range(12)]; assert max(v) > 0.33 and min(v) < 0.27, f"the faded diff didn't pulse after a second without an answer: {v}"
+    held.pop().fulfill(status=500, body="no"); until(lambda: shade()[0] == 1, "a click the server refused left the diff faded")
+    stands(pg, z, False, True, "a click the server refused changed the file")
+    pg.evaluate("(c) => { window.H = []; const t = document.querySelector(`#c-${c} > .text`), f = () => { H.push(t.offsetHeight); requestAnimationFrame(f); }; f(); }", z)
+    file_press(pg, z, "viewed"); until(lambda: held, "Viewed posted nothing"); held.pop().continue_(); stands(pg, z, True, False, "Viewed didn't collapse the file once the server answered")
+    until(lambda: shade()[2] == 0, "the collapsed diff kept its height")
+    steps = pg.evaluate("[...new Set(H)]"); assert len([h for h in steps if 0 < h < full]) >= 2, f"the diff didn't fold up when the answer came, its heights: {steps}"
+    pg.unroute("**/viewed"); file_press(pg, z, "viewed"); stands(pg, z, False, False, "unchecking Viewed did more than take the mark off")
     # its dots pick it, whichever was picked, so Cmd+U holds all its actions
     file_press(pg, w, "dots"); rows_in(pg); pg.keyboard.press("Escape"); pg.keyboard.press("ControlOrMeta+u"); rows_in(pg)
     menu = pg.locator("#niri-menu").inner_text()

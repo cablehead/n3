@@ -147,7 +147,34 @@ document.addEventListener('click', (e) => {
 // A file's diff marked viewed, or opened or collapsed (cards.html). The
 // stream brings the card back as it now stands, on every page showing it.
 // Collapsed from partway down, the file would end up above the view, so the
-// view goes to the file's start first (n3 #3036).
+// view goes to the file's start first (n3 #3036). The diff fades at once, and
+// pulses once the server has taken a second to answer, as a column you clear
+// does (web.css). When the stream brings the answer, the diff folds up or
+// opens, or its fade lifts (n3 #3579).
+const fading = new WeakMap();
+const fade = (card, set) => {
+  fading.get(card)?.();
+  const text = card.querySelector(':scope > .text'), still = matchMedia('(prefers-reduced-motion: reduce)').matches, opts = {fill: 'forwards', easing: 'ease-out'};
+  const runs = [text.animate({opacity: [1, 0.2]}, {...opts, duration: still ? 0 : 120})];
+  if (!still) runs.push(text.animate({opacity: [0.2, 0.4, 0.2]}, {delay: 1000, duration: 1100, iterations: Infinity, easing: 'ease-in-out'}));
+  const was = !text.hidden;
+  const end = () => { seen.disconnect(); fading.delete(card); runs.forEach((a) => a.cancel()); };
+  const seen = new MutationObserver(() => {
+    const open = card.querySelector('.file-line > [aria-expanded]')?.getAttribute('aria-expanded') === 'true', viewed = card.querySelector('.file-line input')?.hasAttribute('checked');
+    if (set.open !== undefined && set.open !== open || set.viewed !== undefined && set.viewed !== viewed) return;
+    end();
+    if (still) return;
+    if (open === was) { if (open) text.animate({opacity: [0.2, 1]}, {duration: 200, easing: 'ease-out'}); return; }
+    // A long diff moves by no more than a window's height, so all of the
+    // move is seen.
+    if (was) text.style.display = 'block';
+    text.style.overflow = 'clip';
+    const tall = `${Math.min(text.offsetHeight, innerHeight)}px`, move = text.animate(was ? {height: [tall, '0px'], opacity: [0.2, 0]} : {height: ['0px', tall], opacity: [0.2, 1]}, {duration: 200, easing: 'ease-out'});
+    move.onfinish = move.oncancel = () => { text.style.removeProperty('display'); text.style.removeProperty('overflow'); };
+  });
+  seen.observe(card, {subtree: true, attributes: true, attributeFilter: ['checked', 'aria-expanded', 'hidden']});
+  fading.set(card, end);
+};
 document.addEventListener('click', (e) => {
   const SET = '.file-line > [aria-expanded], .file-line input', b = e.target.closest?.(SET); if (!b) return;
   const line = b.closest('.file-line'), all = line.querySelectorAll(SET), box = b.type === 'checkbox';
@@ -160,8 +187,9 @@ document.addEventListener('click', (e) => {
     while (s && !(s.scrollHeight > s.clientHeight && /auto|scroll/.test(getComputedStyle(s).overflowY))) s = s.parentElement;
     (s || document.scrollingElement).scrollBy({top: above, behavior: 'instant'});
   }
+  fade(card, set);
   fetch('/viewed', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({clip: line.dataset.clip, hash: line.dataset.hash, ...set})})
-    .then((r) => { if (!r.ok) throw 0; }).catch(() => { if (box) b.checked = !b.checked; }).then(free);
+    .then((r) => { if (!r.ok) throw 0; }).catch(() => { fading.get(card)?.(); if (box) b.checked = !b.checked; }).then(free);
 });
 // Edit a document, or annotate a card (n2 #1569, n3 #1390). The editor sits
 // in the card's own empty form (cards.html), which a live update leaves
