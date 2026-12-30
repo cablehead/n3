@@ -63,7 +63,7 @@
     buttons. -#}
 <div class="card-head{% if c.file %} file-line" data-clip="{{ c.id }}" data-hash="{{ c.file.hash }}{% endif %}">
 {%- if c.file %}
-<button type="button" class="act" aria-expanded="{{ "true" if c.file.open else "false" }}" title="{{ "collapse" if c.file.open else "open" }}" aria-label="the file's diff">{{ "▾" if c.file.open else "▸" }}</button>
+<button type="button" class="act" aria-expanded="{{ "true" if c.file.open else "false" }}" title="{{ "collapse" if c.file.open else "open" }}" aria-label="the file's diff"></button>
 <a class="file-path" href="{{ c.href }}" title="{{ c.file.path }}"><bdi>{{ c.file.path }}</bdi></a>
 <span class="file-counts"><span class="added">+{{ c.file.added }}</span> <span class="removed">&minus;{{ c.file.removed }}</span></span>
 <label title="mark this file viewed, and collapse it"><input type="checkbox"{% if c.file.viewed %} checked{% endif %}>Viewed</label>

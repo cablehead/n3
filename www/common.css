@@ -424,6 +424,10 @@ figure.diff pre code > .file { color: var(--neutral-1-dim); font-weight: 600; }
 .file-line:has(+ .text[hidden]) { margin-block-end: calc(-1 * var(--size--1)); border-bottom: 0; }
 .file-line > :is(.who, .head-right)[hidden] { display: none; }
 .file-line > .act { flex: none; margin: calc(-1 * var(--size--1)); padding: var(--size--1); font-size: inherit; text-decoration: none; }
+/* The arrow is drawn, not a character, whose size is the font's: down while
+   the diff is open, right while it is collapsed. */
+.file-line > [aria-expanded]::before { content: ""; display: block; inline-size: var(--size-0); block-size: var(--size-0); background: currentColor; clip-path: polygon(10% 25%, 90% 25%, 50% 80%); }
+.file-line > [aria-expanded="false"]::before { rotate: -90deg; }
 .file-line > .file-path { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; font-family: var(--font-mono, ui-monospace, monospace); text-decoration: none; }
 .file-line > .file-path > bdi { direction: ltr; }
 .file-line > :is(.file-counts, label) { flex: none; white-space: nowrap; }
