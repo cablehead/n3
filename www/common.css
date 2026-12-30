@@ -442,8 +442,12 @@ figure.diff pre code > .file { color: var(--neutral-1-dim); font-weight: 600; }
 .file-line > .file-path { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; font-family: var(--font-mono, ui-monospace, monospace); text-decoration: none; }
 .file-line > .file-path > bdi { direction: ltr; }
 .file-line > :is(.file-counts, label) { flex: none; white-space: nowrap; }
-.file-line > label { display: flex; align-items: center; gap: var(--size--2); margin-inline-start: auto; cursor: pointer; }
-.file-line input { margin: 0; }
+.file-line > label { display: flex; align-items: baseline; gap: calc(var(--size--2) / 2); margin-inline-start: auto; cursor: pointer; }
+/* The box is drawn, as a browser picks the size of its own: as tall as the
+   word's capital, 0.7em, and on the same line (n3 #3690). */
+.file-line input { appearance: none; box-sizing: border-box; inline-size: 0.7em; block-size: 0.7em; margin: 0; border: 1px solid; border-radius: 2px; background: Canvas; color: inherit; font: inherit; cursor: inherit; }
+.file-line input:checked { background: currentColor; }
+.file-line input:checked::before { content: ""; display: block; block-size: 100%; background: Canvas; clip-path: polygon(12% 52%, 24% 38%, 42% 58%, 76% 14%, 90% 26%, 44% 86%); }
 .file-line :disabled { opacity: 0.5; }
 .file-line + .text figure.diff :is(figcaption, .file) { display: none; }
 /* The diff runs to the card's edges, which clip it at the corners, and keeps

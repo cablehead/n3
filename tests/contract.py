@@ -4158,6 +4158,11 @@ def clip_viewed(b, port):
     row = lambda p, c: p.evaluate("""(c) => { const l = document.querySelector(`#c-${c} > .file-line`), f = l.querySelector('.file-path'), y = [...l.children].filter((x) => x.getClientRects().length).map((x) => { const r = x.getBoundingClientRect(); return (r.top + r.bottom) / 2; }), n = f.querySelector('bdi').getBoundingClientRect(), o = f.getBoundingClientRect();
       return {level: Math.max(...y) - Math.min(...y) < 3, over: l.scrollWidth > l.clientWidth, cut: n.left < o.left - 1, end: Math.abs(n.right - o.right) < 2, title: f.title, high: l.getBoundingClientRect().height}; }""", c)
     v = row(pg, a); assert v["level"] and not v["over"] and not v["cut"] and v["title"] == "src/wombat.rs", f"a file's head isn't one row: {v}"
+    # the box is as tall as the word's capital, on its line, and nearer the
+    # word than the counts (n3 #3690)
+    box = pg.evaluate("""(c) => { const l = document.querySelector(`#c-${c} > .file-line`), w = l.querySelector('label'), i = w.querySelector('input'), at = w.appendChild(document.createElement('i')), r = document.createRange(); r.selectNode(i.nextSibling);
+      const q = i.getBoundingClientRect(), v = {tall: q.height / parseFloat(getComputedStyle(w).fontSize), foot: q.bottom - at.getBoundingClientRect().bottom, word: r.getBoundingClientRect().left - q.right, counts: q.left - l.querySelector('.file-counts').getBoundingClientRect().right}; at.remove(); return v; }""", a)
+    assert abs(box["tall"] - 0.7) < 0.05 and abs(box["foot"]) < 0.6 and 0 < box["word"] < box["counts"] / 1.5, f"the Viewed box isn't level with its word, or is far from it: {box}"
     assert look(pg, note) is None, "a note with a diff in it got a file's head"
     # the stack's head counts its files, not its note, and those viewed
     counted = lambda says: until(lambda: pg.locator(f"#sh-{s} .files-viewed").all_inner_texts() == [says], f"the stack's head doesn't say {says}")
