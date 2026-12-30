@@ -23,7 +23,7 @@ use N3_DIR/search.nu
 # fold.nu, or whose frame isn't in this store, is not used. One from other
 # drawing code keeps its fold, and every column is drawn again.
 # The snapshot folder is the one the board's starter names in N3_LOCAL
-# (engine start names this host's local folder), read from the server's own
+# (clanker start names this host's local folder), read from the server's own
 # environment as the actor starts, not filled in when it was registered. A
 # copy of a store shares its first frame, and starts with the actor its
 # original registered, so a folder filled in then would have the copy save

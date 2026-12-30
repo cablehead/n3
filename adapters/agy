@@ -268,12 +268,12 @@ def post_snooze(events, reset_iso, wake_iso):
         return
     if reset_iso and wake_iso and reset_iso != wake_iso:
         text = (
-            f"The engine hit its quota limit. Quota resets at {reset_iso}, "
-            f"and the engine will resume at {wake_iso}."
+            f"The clanker hit its quota limit. Quota resets at {reset_iso}, "
+            f"and the clanker will resume at {wake_iso}."
         )
     else:
         when = wake_iso or reset_iso or "the next quota reset"
-        text = f"The engine hit its quota limit and will resume at {when}."
+        text = f"The clanker hit its quota limit and will resume at {when}."
     body = json.dumps({"text": text, "status": "snoozed"}).encode("utf-8")
     ctx = ssl._create_unverified_context() if base.startswith("https://") else None
     for task in tasks:

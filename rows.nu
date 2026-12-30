@@ -3,8 +3,8 @@
 # about 12 times as long and the columns are drawn before anyone looks at
 # them. As a diff comes into view, the page posts it here and puts what comes
 # back in its place. The board has the plugin only when http-nu loaded it,
-# which engine start does when this host has it (N3_DIFF, or
-# local/nu_plugin_diff), and without it a diff stays plain. engine start
+# which clanker start does when this host has it (N3_DIFF, or
+# local/nu_plugin_diff), and without it a diff stays plain. clanker start
 # leaves out a plugin older than --ignore-whitespace (v0.3.0), as this file's
 # calls don't parse against its commands, and the board wouldn't start.
 
@@ -37,7 +37,7 @@ def in-flow []: record -> string {
 }
 
 # Whether the board can leave whitespace out of a document's diff: it has the
-# plugin, and both texts of the file, which engine pr sends (n3.sides, n3
+# plugin, and both texts of the file, which clanker pr sends (n3.sides, n3
 # #2674).
 export def sided []: record -> bool { ($in | fold sides) != null and (on) }
 

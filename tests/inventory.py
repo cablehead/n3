@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Everything on the board, read from its code (n3 #5208): each kind of
-request the server answers, each kind of event the store keeps, each engine
+request the server answers, each kind of event the store keeps, each clanker
 command, each row of the Actions menu (the page's own, and the server's
 list of actions on a stack, acts.nu) and each key the ? list shows. Each
 list is read from the code itself, so it is complete by construction, and
@@ -16,7 +16,7 @@ WORK_DIR/touched.json).
 import json, os, re, sys
 
 LISTS = [("request", "Requests the server answers"), ("event", "Kinds of event the store keeps"),
-         ("command", "Engine commands"), ("row", "Rows of the Actions menu"), ("key", "Keys the ? list shows")]
+         ("command", "Clanker commands"), ("row", "Rows of the Actions menu"), ("key", "Keys the ? list shows")]
 
 
 def _read(n3, f):
@@ -113,8 +113,8 @@ def events(n3):
 
 
 def commands(n3):
-    return [_item("command", f"engine {m[1]}", f"engine.nu:{i + 1}", command=m[1])
-            for i, l in enumerate(_read(n3, "engine.nu")) if (m := re.match(r"^export def (?:--\w+ )*([\w-]+)", l))]
+    return [_item("command", f"clanker {m[1]}", f"clanker.nu:{i + 1}", command=m[1])
+            for i, l in enumerate(_read(n3, "clanker.nu")) if (m := re.match(r"^export def (?:--\w+ )*([\w-]+)", l))]
 
 
 # A row whose words the code makes as it draws it, by the expression after

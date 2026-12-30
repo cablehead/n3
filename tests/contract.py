@@ -21,15 +21,15 @@ from html import unescape
 from playwright.sync_api import sync_playwright
 
 N3, WORK = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2])
-# the http-nu engine contract hands it, or the one N3_HTTP_NU names, as
-# engine start reads it, so a run by hand checks the board's own http-nu
+# the http-nu clanker contract hands it, or the one N3_HTTP_NU names, as
+# clanker start reads it, so a run by hand checks the board's own http-nu
 HTTP_NU = os.environ.get("HTTP_NU") or os.environ.get("N3_HTTP_NU") or shutil.which("http-nu") or os.path.expanduser("~/bin/http-nu")
 SHARDS = int(os.environ.get("N3_SHARDS") or 4)
 # the local folder every board the contract starts is told to keep its
 # snapshot and client log in, apart from the live board's (n3 #3776)
 LOCAL = os.path.join(WORK, "local")
 # the live store to copy: this folder's, or N3_REAL_STORE's when the
-# contract runs in a worktree, which has none (engine update); and the live
+# contract runs in a worktree, which has none (clanker update); and the live
 # board's snapshots, in the local folder beside it, as each name and when it
 # was last written, once the store is copied
 LIVE = os.environ.get("N3_REAL_STORE") or os.path.join(N3, "store")
@@ -61,7 +61,7 @@ def launch(store, log, port=None, env=None, plugin=None):
     # and every check would fail against its old code (n3 #4074, #4139)
     held = subprocess.run(["lsof", "-nP", f"-iTCP:{port}", "-sTCP:LISTEN", "-t"], capture_output=True, text=True).stdout.split()
     if held: raise RuntimeError(f"port {port} is already held, by pid {', '.join(held)}: a copy an earlier run left?")
-    # the drop-down terminal's plugin, where this host has it (engine.nu's settings)
+    # the drop-down terminal's plugin, where this host has it (clanker.nu's settings)
     plugin = ["--plugin", plugin] if plugin else ["--plugin", os.environ["N3_GHOSTTY"]] if os.environ.get("N3_GHOSTTY") else []
     diffs = (env or {}).get("N3_DIFF", os.environ.get("N3_DIFF"))
     if diffs: plugin = [*plugin, "--plugin", diffs]
@@ -881,7 +881,7 @@ def iphone_page(b, port):
     ctx.close()
 
 def request_ua(b, port):
-    # each request records the browser that sent it, and engine thread shows
+    # each request records the browser that sent it, and clanker thread shows
     # it (n3 #4166)
     ua = f"a test browser {time.time()}"
     def sent(path, body):
@@ -905,8 +905,8 @@ def request_ua(b, port):
     e = until(lambda: next((c for c in cards(port) if c["text"].startswith(f"Edited document #{clip} ")), None), "the document's edit filed no thread")
     assert e.get("ua") == ua, f"the document's edit didn't record its browser: {e.get('ua')!r}"
     for k in (t["id"], e["id"]):
-        out = subprocess.run(["nu", "-c", f"use engine.nu; engine thread {k}"], cwd=N3, capture_output=True, text=True, env={**os.environ, "N3_URL": f"http://127.0.0.1:{port}"}).stdout
-        assert f"(sent with {ua})" in out, f"engine thread {k} didn't show the browser:\n{out[-600:]}"
+        out = subprocess.run(["nu", "-c", f"use clanker.nu; clanker thread {k}"], cwd=N3, capture_output=True, text=True, env={**os.environ, "N3_URL": f"http://127.0.0.1:{port}"}).stdout
+        assert f"(sent with {ua})" in out, f"clanker thread {k} didn't show the browser:\n{out[-600:]}"
 
 
 # The board's search index holds target under word. A follower fills the
@@ -1057,7 +1057,7 @@ def table_typed(b, port):
 
 
 def card_html(b, port):
-    # an engine card posted as HTML draws its HTML, and a Markdown card
+    # a clanker card posted as HTML draws its HTML, and a Markdown card
     # still escapes it (n3 #4842)
     t = request(port, "a task answered in HTML")
     respond(port, t, {"text": "<p>Drawn <b id=\"drawn\">bold</b></p>", "type": "html", "status": "done"})
@@ -1405,7 +1405,7 @@ def footer_wide(b, port):
 
 def clear_any(b, port):
     steps = {"text": "Working.", "status": "in-flight", "steps": [{"label": "Work", "done": False}]}
-    t, u = request(port, "a task the engine is working on"), request(port, "another the engine is working on")
+    t, u = request(port, "a task the clanker is working on"), request(port, "another the clanker is working on")
     respond(port, t, steps); respond(port, u, steps)
     pg = page(b, port, f"#col-{t}")
     menu_click(pg, "Clear thread")
@@ -1429,20 +1429,20 @@ def clear_settled(b, port):
     assert not [l for l in labels if l.startswith("Clear if settled")], f"the menu still has a separate Clear if settled: {labels}"
     pg.keyboard.press("Escape"); pg.wait_for_timeout(300)
     pg.keyboard.press("c")
-    until(lambda: asks(t), "C cleared the thread but filed no Clear if settled. for the engine")
+    until(lambda: asks(t), "C cleared the thread but filed no Clear if settled. for the clanker")
     assert root(t)["cleared"], "the follow-up brought the cleared thread back"
     assert len(asks(t)) == 1, f"one Clear filed {len(asks(t))} follow-ups"
     pg.close()
-    # the engine's settled card leaves the thread cleared
+    # the clanker's settled card leaves the thread cleared
     respond(port, t, {"text": "Settled.", "status": "settled"})
     assert root(t)["cleared"], "the settled card brought the thread back"
-    # a clear of a thread already settled, as the engine makes after settling
+    # a clear of a thread already settled, as the clanker makes after settling
     # one it was asked in words to clear, and a Bring back, file nothing
-    u = request(port, "a task the engine settled")
+    u = request(port, "a task the clanker settled")
     respond(port, u, {"text": "Settled.", "status": "settled"})
     http(port, f"/clear/{u}", {})
     until(lambda: root(u)["cleared"], "the clear didn't clear the settled thread")
-    assert not asks(u), "a clear of a settled thread asked the engine to settle it again"
+    assert not asks(u), "a clear of a settled thread asked the clanker to settle it again"
     http(port, f"/clear/{t}?undo=1", {})
     until(lambda: not root(t)["cleared"], "Bring back didn't bring the thread back")
     assert len(asks(t)) == 1, "Bring back filed a follow-up"
@@ -1506,7 +1506,7 @@ def stack_projected(b, port):
 
 
 def start_log(b, port):
-    # engine start keeps one log, local/server.log: every request a JSON
+    # clanker start keeps one log, local/server.log: every request a JSON
     # line with its headers, the user agent among them, and a start adds to
     # it (n3 #4163). Its own store, port and local folder, so the live
     # board's log and pid are never touched.
@@ -1518,20 +1518,20 @@ def start_log(b, port):
     # run left a server holding one behind
     env = {**os.environ, "N3_PORT": str(k), "N3_STORE": store, "N3_TLS": "", "N3_URL": f"http://127.0.0.1:{k}", "N3_LOCAL": local, "N3_GHOSTTY": "",
            "N3_NAMER": os.path.join(N3, "tests", "namer.sh"), "N3_REC": os.path.join(N3, "tests", "rec.sh"), "N3_HAIKU": os.path.join(N3, "tests", "haiku.sh")}
-    engine = lambda cmd: subprocess.run(["nu", "-c", f"use engine.nu; engine {cmd}"], cwd=N3, capture_output=True, text=True, env=env, timeout=180)
+    clanker = lambda cmd: subprocess.run(["nu", "-c", f"use clanker.nu; clanker {cmd}"], cwd=N3, capture_output=True, text=True, env=env, timeout=180)
     pidfile, log = os.path.join(local, "server.pid"), os.path.join(local, "server.log")
     def ours():
-        # the pid engine start wrote in this check's own folder, still on this check's port
+        # the pid clanker start wrote in this check's own folder, still on this check's port
         pid = open(pidfile).read().strip() if os.path.exists(pidfile) else ""
         return pid if pid and pid in subprocess.run(["lsof", "-nP", f"-iTCP:{k}", "-sTCP:LISTEN", "-t"], capture_output=True, text=True).stdout.split() else ""
     def visit(ua):
         urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{k}/", headers={"user-agent": ua}), timeout=30).read()
     try:
-        r = engine("start")
-        assert ours(), f"engine start left no board of its own on {k}: {r.stdout}{r.stderr}"
+        r = clanker("start")
+        assert ours(), f"clanker start left no board of its own on {k}: {r.stdout}{r.stderr}"
         visit("ContractLog/1.0 first")
         # a reload stops the board by its pid file, so only once that file is this check's own
-        r = engine("reload")
+        r = clanker("reload")
         assert ours(), f"the board didn't start again on {k}: {r.stdout}{r.stderr}"
         visit("ContractLog/1.0 second")
         def logged():
@@ -1545,7 +1545,7 @@ def start_log(b, port):
 
 
 def setup_fetch(b, port):
-    # engine start on a new machine downloads what the board lacks from its
+    # clanker start on a new machine downloads what the board lacks from its
     # release, and uses it only once its sha256 is the one releases.json
     # keeps; a download whose sha256 isn't is deleted, and nothing takes its
     # place (n3 #5764). A release served here: http-nu as its releases are,
@@ -1583,10 +1583,10 @@ def setup_fetch(b, port):
            "N3_PORT": str(k), "N3_STORE": os.path.join(d, "store"), "N3_TLS": "", "N3_URL": f"http://127.0.0.1:{k}", "N3_LOCAL": local,
            "N3_RELEASES": releases, "N3_MERMAID": os.path.join(d, "no-mermaid"),
            "N3_NAMER": os.path.join(N3, "tests", "namer.sh"), "N3_REC": os.path.join(N3, "tests", "rec.sh"), "N3_HAIKU": os.path.join(N3, "tests", "haiku.sh")}
-    engine = lambda cmd: subprocess.run(["nu", "-c", f"use engine.nu; engine {cmd}"], cwd=N3, capture_output=True, text=True, env=env, timeout=300)
+    clanker = lambda cmd: subprocess.run(["nu", "-c", f"use clanker.nu; clanker {cmd}"], cwd=N3, capture_output=True, text=True, env=env, timeout=300)
     if target is None:
-        r = engine("lacks | to json")
-        assert r.returncode == 0 and not any(l["fetch"] for l in json.loads(r.stdout)), f"engine lacks offers to fetch on a system with no release: {r.stdout}{r.stderr}"
+        r = clanker("lacks | to json")
+        assert r.returncode == 0 and not any(l["fetch"] for l in json.loads(r.stdout)), f"clanker lacks offers to fetch on a system with no release: {r.stdout}{r.stderr}"
         return
     pidfile = os.path.join(local, "server.pid")
     def ours():
@@ -1595,22 +1595,22 @@ def setup_fetch(b, port):
     server = subprocess.Popen([sys.executable, "-m", "http.server", str(web), "--bind", "127.0.0.1", "--directory", rel], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         until(lambda: subprocess.run(["curl", "-s", "-o", "/dev/null", f"http://127.0.0.1:{web}/"]).returncode == 0, "the fake release didn't come up")
-        r = engine("lacks | to json")
+        r = clanker("lacks | to json")
         lacked = {l["part"]: l for l in json.loads(r.stdout)}
-        assert lacked.get("http-nu", {}).get("fetch") and lacked["http-nu"]["get"].startswith("engine fetch http-nu, or "), f"engine lacks doesn't offer engine fetch for http-nu: {r.stdout}{r.stderr}"
-        r = engine("start")
+        assert lacked.get("http-nu", {}).get("fetch") and lacked["http-nu"]["get"].startswith("clanker fetch http-nu, or "), f"clanker lacks doesn't offer clanker fetch for http-nu: {r.stdout}{r.stderr}"
+        r = clanker("start")
         said = r.stdout + r.stderr
         hn = os.path.join(local, "http-nu")
-        assert os.path.isfile(hn) and os.access(hn, os.X_OK) and sha(hn) == sha(HTTP_NU), f"engine start didn't fetch http-nu into the local folder: {said}"
+        assert os.path.isfile(hn) and os.access(hn, os.X_OK) and sha(hn) == sha(HTTP_NU), f"clanker start didn't fetch http-nu into the local folder: {said}"
         pid = ours()
         assert pid and hn in subprocess.run(["ps", "-o", "command=", "-p", pid], capture_output=True, text=True).stdout, f"the board on {k} doesn't run on the fetched http-nu: {said}"
         got = os.path.join(local, "nu-plugin-server")
-        assert os.path.isfile(got) and open(got, "rb").read() == script and os.access(got, os.X_OK), f"a new machine's engine start didn't fetch nu-plugin-server: {said}"
+        assert os.path.isfile(got) and open(got, "rb").read() == script and os.access(got, os.X_OK), f"a new machine's clanker start didn't fetch nu-plugin-server: {said}"
         assert not glob.glob(os.path.join(local, "nu_plugin_ghostty*")), f"a download whose sha256 isn't releases.json's was kept: {os.listdir(local)}"
-        assert "nu_plugin_ghostty: refused" in said and "n3 runs without nu_plugin_ghostty" in said, f"engine start didn't say it refused the tampered download: {said}"
-        r = engine("fetch nu_plugin_ghostty")
+        assert "nu_plugin_ghostty: refused" in said and "n3 runs without nu_plugin_ghostty" in said, f"clanker start didn't say it refused the tampered download: {said}"
+        r = clanker("fetch nu_plugin_ghostty")
         said = r.stdout + r.stderr
-        assert "nu_plugin_ghostty: refused" in said and not glob.glob(os.path.join(local, "nu_plugin_ghostty*")), f"engine fetch kept or didn't refuse the tampered download: {said}"
+        assert "nu_plugin_ghostty: refused" in said and not glob.glob(os.path.join(local, "nu_plugin_ghostty*")), f"clanker fetch kept or didn't refuse the tampered download: {said}"
     finally:
         pid = ours()
         if pid: os.kill(int(pid), signal.SIGTERM)
@@ -2208,7 +2208,7 @@ def activity_returns(b, port):
         time.sleep(1.5)
         assert not on_board(port, col), what
     # a thread stashed until a time: a step ticked leaves it put, and a card
-    # from the engine ends the stash early
+    # from the clanker ends the stash early
     t = request(port, "a thread stashed until later")
     k = respond(port, t, {"text": "Working on it.", "status": "in-flight", "steps": [{"label": "One", "done": False}]})
     http(port, "/tag", {"target": t, "tag": "stashed", "until": int(time.time() * 1000) + 3600_000, "note": "until later"})
@@ -2216,7 +2216,7 @@ def activity_returns(b, port):
     http(port, f"/cards/{k}", {"steps": [{"label": "One", "done": True}]})
     stays(t, "ticking a step brought the stashed thread back")
     respond(port, t, {"text": "Something new.", "status": "done"})
-    back(t, "the stashed thread didn't come back with the engine's new card")
+    back(t, "the stashed thread didn't come back with the clanker's new card")
     # a thread stashed for good comes back with the person's follow-up
     u = request(port, "a thread stashed for good")
     respond(port, u, {"text": "Done.", "status": "done"})
@@ -2225,7 +2225,7 @@ def activity_returns(b, port):
     http(port, f"/followup/{u}", {f"fu{u}": "one more thing"})
     back(u, "the stashed thread didn't come back with a follow-up")
     # a cleared thread: the Clear if settled. the clear files and the settled
-    # card leave it cleared, and an engine's card after them brings it back
+    # card leave it cleared, and a clanker's card after them brings it back
     c = request(port, "a thread cleared, then answered again")
     respond(port, c, {"text": "Done.", "status": "done"})
     http(port, f"/clear/{c}", {})
@@ -2234,7 +2234,7 @@ def activity_returns(b, port):
     respond(port, c, {"text": "Settled.", "status": "settled"})
     stays(c, "the settled card brought the cleared thread back")
     respond(port, c, {"text": "Working on something new.", "status": "in-flight", "steps": [{"label": "New", "done": False}]})
-    back(c, "the cleared thread didn't come back with the engine's in-flight card")
+    back(c, "the cleared thread didn't come back with the clanker's in-flight card")
     # stacks: a still rewrite leaves a stashed one put, an edit brings it
     # back, and a new document brings back a cleared one
     clip = lambda text, **kw: json.loads(http(port, "/clips", {"text": text, **kw}))["id"]
@@ -2830,7 +2830,7 @@ def fork_action(b, port):
     until(lambda: here() == t and pg.evaluate("location.pathname") == f"/{t}/{k}", "Back didn't return to the card forked")
     pg.go_forward(); until(lambda: here() == f, "Forward didn't go to the fork again")
     # the first words, from the Actions menu, are a follow-up on the fork;
-    # the fork's own frame is not one the engine reads
+    # the fork's own frame is not one the clanker reads
     pg.keyboard.press("ControlOrMeta+u"); rows_in(pg); pg.keyboard.type("okapi contract: in this direction"); rows_in(pg); pg.keyboard.press("Enter")
     until(lambda: any(c.get("re") == f and c["text"] == "okapi contract: in this direction" for c in cards(port)), "the first Follow up in the fork wasn't stored on it")
     frames = [json.loads(l) for l in subprocess.run(["curl", "-s", "--unix-socket", os.path.join(STORES[port], "sock"), "http://l/"], capture_output=True, text=True).stdout.splitlines()]
@@ -3125,9 +3125,9 @@ def clip_link(b, port):
     # and its column is in the middle of the window, as far as the row's
     # ends allow, where H and L put one (n3 #4338): bringing the document into
     # view used to scroll the row too, leaving the column at the window's edge
-    # The engine's terminal, where the board has one, ends the row, and the
+    # The clanker's terminal, where the board has one, ends the row, and the
     # last column goes as far right as keeps it whole (n3 #6918).
-    middle = lambda: pg.evaluate(f"""(() => {{ const c = document.getElementById('nc-s{s}'), row = c.parentElement, all = [...row.querySelectorAll('.niri-col:not(.gone)')], gap = parseFloat(getComputedStyle(row).columnGap) || 0, end = row.querySelector(':scope > .engine-col') || all.at(-1);
+    middle = lambda: pg.evaluate(f"""(() => {{ const c = document.getElementById('nc-s{s}'), row = c.parentElement, all = [...row.querySelectorAll('.niri-col:not(.gone)')], gap = parseFloat(getComputedStyle(row).columnGap) || 0, end = row.querySelector(':scope > .clanker-col') || all.at(-1);
       const lo = all[0].offsetLeft - gap, hi = end.offsetLeft + end.offsetWidth + gap - row.clientWidth;
       const want = c === all.at(-1) && c !== end ? c.offsetLeft - gap : c.offsetLeft + (c.offsetWidth - row.clientWidth) / 2;
       return Math.abs(row.scrollLeft - Math.max(lo, Math.min(hi, want))) < 2; }})()""")
@@ -3264,31 +3264,31 @@ def find_fts(b, port):
     pg.close()
 
 
-def find_engine(b, port):
-    # the engine searches through the board's own search (n3 #4258)
-    t = request(port, "quokkacontract is the word the engine finds")
+def find_clanker(b, port):
+    # the clanker searches through the board's own search (n3 #4258)
+    t = request(port, "quokkacontract is the word the clanker finds")
     http(port, f"/clear/{t}", {})
-    run = lambda: subprocess.run(["nu", "-c", "use engine.nu; engine search quokkacontract | to json"], cwd=N3, capture_output=True, text=True, env={**os.environ, "N3_URL": f"http://127.0.0.1:{port}"})
-    hits = until(lambda: json.loads(run().stdout or "[]"), "engine search found nothing")
-    assert [h["thread"] for h in hits] == [t], f"engine search found {hits}, not the cleared thread {t}"
+    run = lambda: subprocess.run(["nu", "-c", "use clanker.nu; clanker search quokkacontract | to json"], cwd=N3, capture_output=True, text=True, env={**os.environ, "N3_URL": f"http://127.0.0.1:{port}"})
+    hits = until(lambda: json.loads(run().stdout or "[]"), "clanker search found nothing")
+    assert [h["thread"] for h in hits] == [t], f"clanker search found {hits}, not the cleared thread {t}"
 
 
-def engine_inflight(b, port):
-    # The board keeps the engine's open promises when the engine's context
+def clanker_inflight(b, port):
+    # The board keeps the clanker's open promises when the clanker's context
     # doesn't (n3 #4387).
-    busy = request(port, "a thread the engine is working on")
+    busy = request(port, "a thread the clanker is working on")
     respond(port, busy, {"text": "Working on it.", "status": "in-flight", "steps": [{"label": "One", "done": True}, {"label": "Two", "done": False}]})
-    answered = request(port, "a thread the engine has answered")
+    answered = request(port, "a thread the clanker has answered")
     respond(port, answered, {"text": "Working on it.", "status": "in-flight"})
     respond(port, answered, {"text": "Done.", "status": "done"})
     cleared = request(port, "a cleared thread with a card in flight")
     respond(port, cleared, {"text": "Working on it.", "status": "in-flight"})
     http(port, f"/clear/{cleared}", {})
-    run = lambda: subprocess.run(["nu", "-c", "use engine.nu; engine inflight | to json"], cwd=N3, capture_output=True, text=True, env={**os.environ, "N3_URL": f"http://127.0.0.1:{port}"})
+    run = lambda: subprocess.run(["nu", "-c", "use clanker.nu; clanker inflight | to json"], cwd=N3, capture_output=True, text=True, env={**os.environ, "N3_URL": f"http://127.0.0.1:{port}"})
     mine = lambda: [r for r in json.loads(run().stdout or "[]") if str(r["thread"]) in (busy, answered, cleared)]
-    rows = until(mine, "engine inflight listed none of the three threads")
-    assert [str(r["thread"]) for r in rows] == [busy], f"engine inflight listed {rows}, not only {busy}"
-    assert rows[0]["steps"] == "1 of 2", f"engine inflight gave the steps as {rows[0]['steps']}"
+    rows = until(mine, "clanker inflight listed none of the three threads")
+    assert [str(r["thread"]) for r in rows] == [busy], f"clanker inflight listed {rows}, not only {busy}"
+    assert rows[0]["steps"] == "1 of 2", f"clanker inflight gave the steps as {rows[0]['steps']}"
 
 
 def recent_undo(b, port):
@@ -3300,8 +3300,8 @@ def recent_undo(b, port):
     cs = [json.loads(http(port, "/clips", {"text": x, "stack": s}))["id"] for x in ("one", "two", "three")]
     clips = lambda: [str(x) for x in next(d for d in json.loads(http(port, "/stacks.json")) if str(d["id"]) == str(s))["clips"]]
     cleared = lambda: next(c for c in cards(port) if str(c["id"]) == t)["cleared"]
-    # the engine's changes are made with curl, and aren't listed
-    http(port, f"/clips/{cs[0]}", {"clip_text": "the engine's rewrite", "quiet": True})
+    # the clanker's changes are made with curl, and aren't listed
+    http(port, f"/clips/{cs[0]}", {"clip_text": "the clanker's rewrite", "quiet": True})
     pg = page(b, port, t)
     pg.keyboard.press("c")
     until(cleared, "C didn't clear the thread")
@@ -3311,7 +3311,7 @@ def recent_undo(b, port):
     pg.keyboard.press("ControlOrMeta+u"); rows_in(pg); pg.keyboard.type("recent"); rows_in(pg); pg.evaluate("(s) => [...document.querySelectorAll('#niri-menu .choice')].find((e) => e.textContent.trim().startsWith(s))?.click()", "Recent")
     got = until(lambda: len(rows()) >= 2 and rows(), "Recent… listed no changes")
     assert got[0].startswith(f"Dropped document #{cs[1]}") and got[1].startswith(f"Cleared #{t}"), f"Recent… listed {got}"
-    assert not any("Edited" in r for r in got), f"Recent… listed the engine's rewrite: {got}"
+    assert not any("Edited" in r for r in got), f"Recent… listed the clanker's rewrite: {got}"
     pg.keyboard.press("Enter")
     until(lambda: clips() == [str(x) for x in cs], f"undoing the drop left the documents as {clips()}")
     pg.keyboard.type(f"Cleared #{t}"); rows_in(pg); pg.keyboard.press("Enter")
@@ -3555,9 +3555,9 @@ def acts_same(b, port):
     assert own(acts_of(port, t, r)) == ["Annotate", "Copy", "Fork", "Move to…", "Add to…", "Bookmark", "Drop card"], f"a card's own actions: {own(acts_of(port, t, r))}"
     assert own(acts_of(port, t, t)) == ["Annotate", "Copy", "Fork", "Bookmark"], f"a thread's first card moves with its thread: {own(acts_of(port, t, t))}"
     assert own(acts_of(port, f"s{s}", x)) == ["Edit", "Annotate", "Copy", "Fork", "Move to…", "Add to…", "Bookmark", "Render…", "Drop document"], f"a document's own actions: {own(acts_of(port, f's{s}', x))}"
-    w = request(port, "a thread the engine is working on")
+    w = request(port, "a thread the clanker is working on")
     respond(port, w, {"text": "Working.", "status": "in-flight"})
-    assert "Annotate" not in own(acts_of(port, w, w)), "a card is annotated while the engine works on its thread"
+    assert "Annotate" not in own(acts_of(port, w, w)), "a card is annotated while the clanker works on its thread"
     # the board's menu draws the list: Follow up is its box, and Recent its own
     pg = page(b, port, f"#col-{t}")
     pg.click(f"#c-{t} .card-head .who"); pg.wait_for_timeout(200); pg.keyboard.press("k")
@@ -3713,7 +3713,7 @@ def acts_iphone(b, port):
 
 
 def clear_stack_settled(b, port):
-    # Clear on a stack asks the engine to settle it, as on a thread, and
+    # Clear on a stack asks the clanker to settle it, as on a thread, and
     # the request it files doesn't bring it back (n3 #5757).
     s = stack(port, f"A stack cleared and settled {time.time()}")
     pg = page(b, port, f"#col-s{s}")
@@ -3957,13 +3957,13 @@ def row_still(b, port):
     assert xs[0] >= x - 2 and xs[-1] <= x + 2, f"the column being read moved, between {xs[0]} and {xs[-1]}, from {x}"
     # Shift+L goes to the last column and stops it at the window's right
     # edge, and Shift+H the first at its left (n3 #3690). Where the board has
-    # the engine's terminal, after the last column, the terminal stops at the
+    # the clanker's terminal, after the last column, the terminal stops at the
     # edge, with the last column whole beside it (n3 #6918).
     here = lambda: pg.evaluate("document.querySelector('.niri-col.here')?.dataset.thread")
     last = lambda: pg.evaluate("[...document.querySelectorAll('#niri-cols > .niri-col:not(.gone)')].at(-1).dataset.thread")
     pg.keyboard.press("Shift+L")
     until(lambda: here() == last(), "Shift+L didn't go to the last column")
-    right = "[Math.round((document.getElementById('engine-col') || document.querySelector('.niri-col.here')).getBoundingClientRect().right), innerWidth, Math.round(document.querySelector('.niri-col.here').getBoundingClientRect().left)]"
+    right = "[Math.round((document.getElementById('clanker-col') || document.querySelector('.niri-col.here')).getBoundingClientRect().right), innerWidth, Math.round(document.querySelector('.niri-col.here').getBoundingClientRect().left)]"
     try: until(lambda: abs((lambda v: v[0] - (v[1] - gap))(pg.evaluate(right))) <= 2 and pg.evaluate(right)[2] >= 0, "", timeout=4)
     except AssertionError: y, w, x0 = pg.evaluate(right); raise AssertionError(f"the row ends at {y}, not at the window's right edge at {w - gap}, or the last column starts off screen, at {x0}")
     pg.keyboard.press("Shift+H")
@@ -4052,7 +4052,7 @@ def video_inline(b, port):
       await new Promise((r) => setTimeout(r, 800)); return [said, v.currentTime]; }""", sel)
     assert played > 0.2, f"the video didn't play: play() {said}, and it reached {played}s"
     assert pg.evaluate(f"!!document.querySelector('.niri-col[data-thread=\"{t}\"] figure.video a[download]')"), "the sent video has no download link"
-    # the engine shows one in a card's Markdown the same way
+    # the clanker shows one in a card's Markdown the same way
     respond(port, t, {"text": f"Here it is zoomed.\n\n![the footer, zoomed]({url})", "status": "done"})
     until(lambda: pg.evaluate(f"document.querySelectorAll('.niri-col[data-thread=\"{t}\"] .text.md figure.video video').length") == 1, "a video in a card's Markdown isn't a player")
     assert pg.evaluate(f"!!document.querySelector('.niri-col[data-thread=\"{t}\"] .text.md figure.video a[download]')"), "a video in a card's Markdown has no download link"
@@ -5115,7 +5115,7 @@ def pages_draw(b, port):
 
 CHECKS = {"eval.route": eval_route, "board.draws": board_draws, "pages.draw": pages_draw, "share.target": share_target, "share.screenshots": share_screenshots, "paisho.ink": paisho_ink, "penstar.fastink": penstar_fastink, "penstar.page": penstar_page, "penstar.count": penstar_count, "penstar.read": penstar_read, "penstar.actions": penstar_actions, "penstar.tables": penstar_tables, "penstar.headings": penstar_headings, "penstar.end": penstar_end, "penstar.new": penstar_new, "penstar.listink": penstar_listink, "penstar.covers": penstar_covers, "penstar.live": penstar_live, "iphone.page": iphone_page, "request.ua": request_ua, "iphone.search": iphone_search, "iphone.home.rows": iphone_home_rows, "penstar.covers.stacks": penstar_covers_docs, "respond.inflight": respond_inflight, "card.shape": card_shape, "penstar.zoom": penstar_zoom, "penstar.turn": penstar_turn,
           "followup.menu": followup_menu, "footer.here": footer_here, "footer.wide": footer_wide, "menu.room": menu_room, "scroll.rules": scroll_rules, "menu.ghost": menu_ghost, "menu.slide": menu_slide, "clear.note": clear_note, "clear.place": clear_place, "clear.fade": clear_fade, "activity.returns": activity_returns, "keys.stash": keys_stash, "menu.server": menu_server, "tag.filter": tag_filter, "tag.prefix": tag_prefix, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
-          "board.idle": board_idle, "board.quiet": board_quiet, "focus.stack": focus_stack, "focus.inplace": focus_inplace, "focus.still": focus_still, "stack.diff": stack_diff, "tab.focus": tab_focus, "tabs.glide": tabs_glide, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.stack": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "keys.tag": keys_tag, "add.menu": add_menu, "stack.card": doc_card, "paste.menu": paste_menu, "box.one": box_one, "keys.head": keys_head, "find.fts": find_fts, "find.filter": find_filter, "find.engine": find_engine, "drafts.column": drafts_column, "recent.undo": recent_undo, "engine.inflight": engine_inflight, "find.gone": find_gone, "find.last20": find_last20, "keys.escape": keys_escape, "find.mid": find_mid, "board.name": board_name, "drop.clip": drop_clip, "stack.ids": stack_ids, "bookmark": bookmark, "numbers.made": numbers_made, "rename.stack": rename_doc, "menu.scroll": menu_scroll, "menu.hover": menu_hover, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "column.kept": column_kept, "clip.far": clip_far, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "about.first": about_first, "edit.vim": edit_vim, "thread.tab": thread_tab,
+          "board.idle": board_idle, "board.quiet": board_quiet, "focus.stack": focus_stack, "focus.inplace": focus_inplace, "focus.still": focus_still, "stack.diff": stack_diff, "tab.focus": tab_focus, "tabs.glide": tabs_glide, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.stack": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "keys.tag": keys_tag, "add.menu": add_menu, "stack.card": doc_card, "paste.menu": paste_menu, "box.one": box_one, "keys.head": keys_head, "find.fts": find_fts, "find.filter": find_filter, "find.clanker": find_clanker, "drafts.column": drafts_column, "recent.undo": recent_undo, "clanker.inflight": clanker_inflight, "find.gone": find_gone, "find.last20": find_last20, "keys.escape": keys_escape, "find.mid": find_mid, "board.name": board_name, "drop.clip": drop_clip, "stack.ids": stack_ids, "bookmark": bookmark, "numbers.made": numbers_made, "rename.stack": rename_doc, "menu.scroll": menu_scroll, "menu.hover": menu_hover, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "column.kept": column_kept, "clip.far": clip_far, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "about.first": about_first, "edit.vim": edit_vim, "thread.tab": thread_tab,
           "stack.title": stack_title, "stack.projected": stack_projected, "live.column": live_column, "live.card": live_card, "columns.reach": columns_reach, "live.move": live_move, "row.still": row_still, "view.gap": view_gap, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "clip.still": clip_still, "clip.retype": clip_retype, "clip.types": clip_types, "clip.viewed": clip_viewed, "clip.sticky": clip_sticky, "diff.colours": diff_colours, "diff.whitespace": diff_whitespace, "dots.menu": dots_menu, "diff.copy": diff_copy, "diff.edges": diff_edges, "design.draws": design_draws, "chart.palette": chart_palette, "board.window": board_window, "board.slide": board_slide, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "chess.board": chess_board, "chess.moves": chess_moves, "chess.phone": chess_phone, "chess.notes": chess_notes, "zoom.slides": zoom_slides, "treemap.zoom": treemap_zoom, "treemap.links": treemap_links, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "card.html": card_html, "table.typed": table_typed, "start.kept": start_kept, "start.stopped": start_stopped, "start.log": start_log, "setup.fetch": setup_fetch, "real.store": real_store, "real.apart": real_apart}
 
 
@@ -5141,8 +5141,8 @@ TOUCH_JS = r"""(() => {
     if (!m.hidden && m.contains(e.target)) { if (e.key === 'Enter') { const b = m.querySelector('.choice.picked'); if (b) row(b); } return; }
     // the board opens its menu with Ctrl+U where the browser isn't a Mac's
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'u') return say('key', '⌘U');
-    // the engine's terminal takes Cmd+Enter (Ctrl+Enter) from its own input too
-    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && e.target.closest?.('#engine-col')) return say('key', '⌘Enter');
+    // the clanker's terminal takes Cmd+Enter (Ctrl+Enter) from its own input too
+    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && e.target.closest?.('#clanker-col')) return say('key', '⌘Enter');
     if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || e.target.closest?.('input, textarea, select, [contenteditable]')) return;
     // a named key (Enter) as the ? list names it, a letter in capitals
     say('key', e.key === 'Escape' ? 'Esc' : e.key.length > 1 ? e.key : (e.shiftKey && /^[A-Z]$/.test(e.key) ? '⇧' : '') + e.key.toUpperCase());
@@ -5170,11 +5170,11 @@ class Spy:
 
 
 def spied(run):
-    # an engine command a check runs is one it touches
+    # a clanker command a check runs is one it touches
     def go(args, *a, **kw):
         cmd = " ".join(args) if isinstance(args, list) else str(args)
-        if getattr(NOW, "check", None) and "use engine.nu" in cmd:
-            for c in re.findall(r"\bengine ([a-z][\w-]*)\b(?!\.nu)", cmd): TOUCHES[NOW.check].add(("command", json.dumps(c)))
+        if getattr(NOW, "check", None) and "use clanker.nu" in cmd:
+            for c in re.findall(r"\bclanker ([a-z][\w-]*)\b(?!\.nu)", cmd): TOUCHES[NOW.check].add(("command", json.dumps(c)))
         return run(args, *a, **kw)
     return go
 
@@ -5220,7 +5220,7 @@ def tally():
     for c, said in TOUCHES.items():
         for kind, what in said:
             what = json.loads(what)
-            if kind == "command": out[c].add(f"command: engine {what}")
+            if kind == "command": out[c].add(f"command: clanker {what}")
             elif kind == "key" and what in keys: out[c].add(f"key: {keys[what]['name']}")
             elif kind == "row" and (it := inventory.row_of(items, what)): out[c].add(f"row: {it['name']}")
     return {c: sorted(t) for c, t in sorted(out.items())}
@@ -5249,8 +5249,8 @@ elif a != ["pr", "checks"]:
 
 
 def pr_picture(b, port):
-    # engine picture puts a picture on the board and on GitHub at one path, and
-    # engine pr shows the board's own in the description it keeps; a picture
+    # clanker picture puts a picture on the board and on GitHub at one path, and
+    # clanker pr shows the board's own in the description it keeps; a picture
     # this board doesn't have keeps its link (n3 #3551)
     d = os.path.join(WORK, f"picture-{port}"); os.makedirs(os.path.join(d, "bin"), exist_ok=True)
     gh = os.path.join(d, "bin", "gh"); open(gh, "w").write(FAKE_GH); os.chmod(gh, 0o755)
@@ -5258,17 +5258,17 @@ def pr_picture(b, port):
     shot = os.path.join(d, "a wombat.png"); open(shot, "wb").write(png)
     env = {**os.environ, "N3_URL": f"http://127.0.0.1:{port}", "N3_LOCAL": d, "GH_PUT": os.path.join(d, "put.json"), "PATH": os.path.join(d, "bin") + os.pathsep + os.environ["PATH"]}
     def nu(cmd, **more):
-        r = subprocess.run(["nu", "-c", f"use engine.nu; {cmd}"], cwd=N3, capture_output=True, text=True, env={**env, **more}, timeout=120)
+        r = subprocess.run(["nu", "-c", f"use clanker.nu; {cmd}"], cwd=N3, capture_output=True, text=True, env={**env, **more}, timeout=120)
         assert r.returncode == 0, f"{cmd} failed: {r.stderr.strip()[-400:]}"
         return r.stdout.strip()
-    url = nu(f"engine picture '{shot}' example/zoo")
+    url = nu(f"clanker picture '{shot}' example/zoo")
     m = re.fullmatch(r"https://github\.com/example/zoo/blob/pr-assets(/uploads/[0-9a-z]+/a_wombat\.png)\?raw=true", url)
-    assert m, f"engine picture answered {url!r}"
+    assert m, f"clanker picture answered {url!r}"
     own = m.group(1); put = json.load(open(env["GH_PUT"]))
     assert put["to"] == ["PUT", f"repos/example/zoo/contents{own}"] and put["branch"] == "pr-assets" and base64.b64decode(put["content"]) == png, f"the picture went to GitHub as {put}"
     other = "https://github.com/example/zoo/blob/pr-assets/uploads/0nothere/den.png?raw=true"
     t = request(port, "A thread whose pull request has pictures.")
-    nu(f"engine pr example/zoo 7 --thread {t} --try 'on a preview'", GH_BODY=f"![A wombat]({url})\n\n![A den]({other})")
+    nu(f"clanker pr example/zoo 7 --thread {t} --try 'on a preview'", GH_BODY=f"![A wombat]({url})\n\n![A den]({other})")
     doc = json.load(open(os.path.join(d, "pr.json")))["example/zoo#7"]
     text = json.loads(http(port, f"/clips.json?only={doc['description']}"))[0]["text"]
     assert text == f"![A wombat]({own})\n\n![A den]({other})", f"the description document says {text!r}"
@@ -5309,7 +5309,7 @@ def files_map(b, port):
 
 
 def pr_stack(b, port):
-    # engine pr makes a pull request's stack (n3 #5714): its status, its
+    # clanker pr makes a pull request's stack (n3 #5714): its status, its
     # description, a table of its lines added and removed by area (n3
     # #2257), and a document for each file's diff, with the thread that made it;
     # the menu offers its squash merge, and once one is scheduled, no second
@@ -5318,8 +5318,8 @@ def pr_stack(b, port):
     gh = os.path.join(d, "bin", "gh"); open(gh, "w").write(FAKE_GH); os.chmod(gh, 0o755)
     env = {**os.environ, "N3_URL": f"http://127.0.0.1:{port}", "N3_LOCAL": d, "PATH": os.path.join(d, "bin") + os.pathsep + os.environ["PATH"]}
     def pr(args):
-        r = subprocess.run(["nu", "-c", f"use engine.nu; engine pr example/zoo 7 {args}"], cwd=N3, capture_output=True, text=True, env=env, timeout=120)
-        assert r.returncode == 0, f"engine pr {args} failed: {r.stderr.strip()[-400:]}"
+        r = subprocess.run(["nu", "-c", f"use clanker.nu; clanker pr example/zoo 7 {args}"], cwd=N3, capture_output=True, text=True, env=env, timeout=120)
+        assert r.returncode == 0, f"clanker pr {args} failed: {r.stderr.strip()[-400:]}"
     pr(f"--thread {t} --try 'on a preview of its branch'")
     doc = json.load(open(os.path.join(d, "pr.json")))["example/zoo#7"]
     s = next(x for x in json.loads(http(port, "/stacks.json")) if x["id"] == doc["stack"])
@@ -5437,8 +5437,8 @@ print("flag: a wombat's home address" if "Wombat Lane" in sys.stdin.read() else 
 """
 
 
-def engine_vet(b, port):
-    # engine vet reads what a push would add before it reaches GitHub (n3
+def clanker_vet(b, port):
+    # clanker vet reads what a push would add before it reaches GitHub (n3
     # #1783, #6128): each check catches its own plant, in a repository of
     # its own, a picture once looked at goes through, and a clean push
     # passes. The plants are made as the check runs, so this file holds none.
@@ -5463,21 +5463,21 @@ def engine_vet(b, port):
     git("add", "-f", "."); git("commit", "-q", "-m", "one plant for each check")
     env = {**os.environ, "N3_URL": f"http://127.0.0.1:{port}", "N3_LOCAL": local, "PATH": bin_ + os.pathsep + os.environ["PATH"]}
     def vet(args):
-        r = subprocess.run(["nu", "-I", N3, "-c", f"use engine.nu; try {{ engine vet {args} }} catch {{|e| print $e.msg; exit 1 }}"], cwd=repo, capture_output=True, text=True, env=env, timeout=180)
+        r = subprocess.run(["nu", "-I", N3, "-c", f"use clanker.nu; try {{ clanker vet {args} }} catch {{|e| print $e.msg; exit 1 }}"], cwd=repo, capture_output=True, text=True, env=env, timeout=180)
         return r.returncode, r.stdout + r.stderr
     code, out = vet("start..HEAD")
-    assert code != 0, f"engine vet passed a push holding a plant for each check: {out[-800:]}"
+    assert code != 0, f"clanker vet passed a push holding a plant for each check: {out[-800:]}"
     for c in ("vapid.json  stays here", "license.nu:1  Stardust", "notes.md:1  deny list: quillfeather", "said.md:1  your words", "shot.png  picture or video", "deploy.sh:1  secret", "Haiku: flag: a wombat's home address"):
-        assert c in out, f"engine vet didn't say {c!r}: {out[-1500:]}"
+        assert c in out, f"clanker vet didn't say {c!r}: {out[-1500:]}"
     code, out = vet("start..HEAD --looked [shot.png]")
-    assert "picture or video" not in out, f"engine vet stopped a picture named with --looked: {out[-800:]}"
+    assert "picture or video" not in out, f"clanker vet stopped a picture named with --looked: {out[-800:]}"
     git("checkout", "-q", "-b", "clean", "start"); put("README.md", "a repository, and a line more\n")
     git("commit", "-q", "-am", "a clean change")
     code, out = vet("start..clean")
-    assert code == 0 and "clean" in out, f"engine vet stopped a clean push: {out[-800:]}"
+    assert code == 0 and "clean" in out, f"clanker vet stopped a clean push: {out[-800:]}"
 
 
-CHECKS["engine.vet"] = engine_vet
+CHECKS["clanker.vet"] = clanker_vet
 
 def inventory_touched(touched, whole):
     # Every item of the board's inventory (tests/inventory.py) is touched by
@@ -5501,7 +5501,7 @@ CHECKS["inventory.touched"] = inventory_touched
 
 
 # nu in the board's terminal at path (/term, the drop-down's, or
-# /term/engine, the engine's) reads what is typed next: the plugin reports
+# /term/clanker, the clanker's) reads what is typed next: the plugin reports
 # its cursor just after nu's prompt, which ends "> ", or ": " in vi's insert
 # mode. nu prints its banner before it draws the prompt, so the banner says
 # only that nu started.
@@ -5515,12 +5515,12 @@ def at_prompt(port, path="/term"):
 
 
 # What a check types next on a page reaches nu in the terminal named (quake,
-# the drop-down, or engine): the terminal's element holds the page's focus,
+# the drop-down, or clanker): the terminal's element holds the page's focus,
 # and nu is at its prompt. A terminal's rows can show before its element
 # takes the focus, and keys typed then went to the board, or to the
 # terminal that held the focus (n3 #8168).
 def typing(pg, port, term="quake"):
-    box, path, name = {"quake": ("#term-drop", "/term", "the drop-down"), "engine": ("#engine-col", "/term/engine", "the engine's terminal")}[term]
+    box, path, name = {"quake": ("#term-drop", "/term", "the drop-down"), "clanker": ("#clanker-col", "/term/clanker", "the clanker's terminal")}[term]
     until(lambda: pg.evaluate(f"!!document.querySelector('{box} ghostty-term')?.contains(document.activeElement)"), f"{name} shows, but typing doesn't go to it")
     until(lambda: at_prompt(port, path), f"nu in {name} never drew its prompt", timeout=15)
 
@@ -5605,179 +5605,179 @@ def term_drop(b, port):
 CHECKS["term.drop"] = term_drop
 
 
-def term_engine(b, port):
-    # the engine's own terminal (n3 #6918), on a board that loaded
+def term_clanker(b, port):
+    # the clanker's own terminal (n3 #6918), on a board that loaded
     # nu_plugin_ghostty: the row's last column, apart from the drop-down,
     # which stays the person's (needs: ghostty)
-    ts = [request(port, f"A thread beside the engine's terminal, {i}.") for i in range(3)]
+    ts = [request(port, f"A thread beside the clanker's terminal, {i}.") for i in range(3)]
     pg = page(b, port, f"#col-{ts[-1]}")
-    assert pg.evaluate("!!document.getElementById('engine-col')"), "the board has no column for the engine's terminal: did it load nu_plugin_ghostty (N3_GHOSTTY)?"
-    erows = "document.querySelector('#engine-col ghostty-term .win')?.innerText || ''"
+    assert pg.evaluate("!!document.getElementById('clanker-col')"), "the board has no column for the clanker's terminal: did it load nu_plugin_ghostty (N3_GHOSTTY)?"
+    erows = "document.querySelector('#clanker-col ghostty-term .win')?.innerText || ''"
     drows = "document.querySelector('#term-drop ghostty-term .win')?.innerText || ''"
-    box = lambda: pg.evaluate("(() => { const r = document.getElementById('engine-col').getBoundingClientRect(); return {left: r.left, right: r.right, last: Math.max(...[...document.querySelectorAll('.niri-col')].map((c) => c.getBoundingClientRect().right))}; })()")
+    box = lambda: pg.evaluate("(() => { const r = document.getElementById('clanker-col').getBoundingClientRect(); return {left: r.left, right: r.right, last: Math.max(...[...document.querySelectorAll('.niri-col')].map((c) => c.getBoundingClientRect().right))}; })()")
     shows = lambda: (lambda r: r["left"] < pg.viewport_size["width"] and r["right"] > 0)(box())
     # it stands after every thread, and H and L reach it beside the last one
     pg.keyboard.press("Shift+H"); pg.wait_for_timeout(900)
     r = box()
-    assert r["left"] >= r["last"], f"the engine's column isn't the row's last: it starts at {r['left']}, and a thread's column ends at {r['last']}"
-    assert not shows(), "the engine's column shows beside the first column, three columns from it"
+    assert r["left"] >= r["last"], f"the clanker's column isn't the row's last: it starts at {r['left']}, and a thread's column ends at {r['last']}"
+    assert not shows(), "the clanker's column shows beside the first column, three columns from it"
     pg.keyboard.press("Shift+L")
-    until(shows, "Shift L to the last column doesn't bring the engine's column into view beside it")
+    until(shows, "Shift L to the last column doesn't bring the clanker's column into view beside it")
     # in view, it opens, and what is typed in it comes back on the page's own stream
-    pg.evaluate("() => { const f = window.n3EngTick; window.ticks = 0; window.n3EngTick = (s) => { window.ticks++; f(s); }; }")
-    until(lambda: pg.evaluate("!!document.querySelector('#engine-col ghostty-term[data-started]')"), "the engine's column never opened its terminal", timeout=10)
-    pg.click("#engine-col .engine-term")
-    typing(pg, port, "engine"); pg.keyboard.type("expr 2 + 40"); pg.keyboard.press("Enter")
-    until(lambda: re.search(r"^42\s*$", pg.evaluate(erows), re.M), "what was typed in the engine's column didn't reach its terminal, or its answer didn't come back", timeout=10)
-    assert pg.evaluate("window.ticks") > 0, "the engine's rows came back with no tick on the page's stream"
+    pg.evaluate("() => { const f = window.n3ClankTick; window.ticks = 0; window.n3ClankTick = (s) => { window.ticks++; f(s); }; }")
+    until(lambda: pg.evaluate("!!document.querySelector('#clanker-col ghostty-term[data-started]')"), "the clanker's column never opened its terminal", timeout=10)
+    pg.click("#clanker-col .clanker-term")
+    typing(pg, port, "clanker"); pg.keyboard.type("expr 2 + 40"); pg.keyboard.press("Enter")
+    until(lambda: re.search(r"^42\s*$", pg.evaluate(erows), re.M), "what was typed in the clanker's column didn't reach its terminal, or its answer didn't come back", timeout=10)
+    assert pg.evaluate("window.ticks") > 0, "the clanker's rows came back with no tick on the page's stream"
     # the drop-down is another terminal, the person's
     pg.keyboard.press("Control+Backquote")
     typing(pg, port)
-    eh, dh = pg.evaluate("document.querySelector('#engine-col ghostty-term').dataset.started"), pg.evaluate("document.querySelector('#term-drop ghostty-term').dataset.started")
-    assert eh != dh, f"the drop-down and the engine's column show the same terminal, whose program started at {eh}"
-    assert not re.search(r"^42\s*$", pg.evaluate(drows), re.M), "what was typed in the engine's column shows in the drop-down"
+    eh, dh = pg.evaluate("document.querySelector('#clanker-col ghostty-term').dataset.started"), pg.evaluate("document.querySelector('#term-drop ghostty-term').dataset.started")
+    assert eh != dh, f"the drop-down and the clanker's column show the same terminal, whose program started at {eh}"
+    assert not re.search(r"^42\s*$", pg.evaluate(drows), re.M), "what was typed in the clanker's column shows in the drop-down"
     pg.keyboard.type("expr 5 + 5"); pg.keyboard.press("Enter")
     until(lambda: re.search(r"^10\s*$", pg.evaluate(drows), re.M), "what was typed in the drop-down didn't reach it", timeout=10)
-    assert not re.search(r"^10\s*$", pg.evaluate(erows), re.M), "what was typed in the drop-down shows in the engine's column"
+    assert not re.search(r"^10\s*$", pg.evaluate(erows), re.M), "what was typed in the drop-down shows in the clanker's column"
     pg.keyboard.press("Control+Backquote")
-    # closed, the drop-down gives the focus back to the engine's terminal,
+    # closed, the drop-down gives the focus back to the clanker's terminal,
     # which takes the keys: a click on a thread's column gives them to the board
-    assert pg.evaluate("!!document.activeElement.closest('#engine-col')"), "closing the drop-down didn't give the focus back to the engine's terminal"
+    assert pg.evaluate("!!document.activeElement.closest('#clanker-col')"), "closing the drop-down didn't give the focus back to the clanker's terminal"
     last = pg.evaluate("[...document.querySelectorAll('.niri-col:not(.gone)')].at(-1).dataset.thread")
     pg.click(f"#nc-{last} .stack-head")
     # out of view, the stream sends none of its ticks; back in view, it shows what ran meanwhile
     pg.keyboard.press("Shift+H")
-    until(lambda: not shows(), "Shift H to the first column leaves the engine's column in view")
+    until(lambda: not shows(), "Shift H to the first column leaves the clanker's column in view")
     pg.wait_for_timeout(600)
     n = pg.evaluate("window.ticks")
-    http(port, "/term/engine/input", {"t": "text", "s": "expr 3 + 4\r"})
+    http(port, "/term/clanker/input", {"t": "text", "s": "expr 3 + 4\r"})
     pg.wait_for_timeout(1500)
-    assert pg.evaluate("window.ticks") == n, "the page's stream sent the engine's ticks while its column was out of view"
+    assert pg.evaluate("window.ticks") == n, "the page's stream sent the clanker's ticks while its column was out of view"
     pg.keyboard.press("Shift+L")
-    until(lambda: re.search(r"^7\s*$", pg.evaluate(erows), re.M), "back in view, the engine's column doesn't show what its terminal ran meanwhile", timeout=10)
-    # the iPhone: Engine in the header opens the same terminal as a page, and a tap types into it
+    until(lambda: re.search(r"^7\s*$", pg.evaluate(erows), re.M), "back in view, the clanker's column doesn't show what its terminal ran meanwhile", timeout=10)
+    # the iPhone: Clanker in the header opens the same terminal as a page, and a tap types into it
     ctx = b.new_context(user_agent=IPHONE_UA, viewport={"width": 393, "height": 852}, has_touch=True, is_mobile=True)
     ph = ctx.new_page(); ph.goto(f"http://127.0.0.1:{port}/{ts[0]}")
-    ph.click(".phone-head a[href='/engine']")
-    at(ph, "/engine", "Engine in the iPhone's header doesn't open /engine")
-    until(lambda: re.search(r"^7\s*$", ph.evaluate(erows), re.M), "the iPhone's /engine doesn't show the engine's terminal", timeout=15)
-    assert ph.evaluate("document.querySelector('#engine-col ghostty-term').dataset.started") == eh, "the iPhone's /engine shows another terminal than the board's column"
-    ph.tap("#engine-col .engine-term")
-    typing(ph, port, "engine"); ph.keyboard.type("expr 40 + 3"); ph.keyboard.press("Enter")
-    until(lambda: re.search(r"^43\s*$", ph.evaluate(erows), re.M), "what was typed on the iPhone's /engine didn't come back there", timeout=10)
+    ph.click(".phone-head a[href='/clanker']")
+    at(ph, "/clanker", "Clanker in the iPhone's header doesn't open /clanker")
+    until(lambda: re.search(r"^7\s*$", ph.evaluate(erows), re.M), "the iPhone's /clanker doesn't show the clanker's terminal", timeout=15)
+    assert ph.evaluate("document.querySelector('#clanker-col ghostty-term').dataset.started") == eh, "the iPhone's /clanker shows another terminal than the board's column"
+    ph.tap("#clanker-col .clanker-term")
+    typing(ph, port, "clanker"); ph.keyboard.type("expr 40 + 3"); ph.keyboard.press("Enter")
+    until(lambda: re.search(r"^43\s*$", ph.evaluate(erows), re.M), "what was typed on the iPhone's /clanker didn't come back there", timeout=10)
     until(lambda: re.search(r"^43\s*$", pg.evaluate(erows), re.M), "what was typed on the iPhone didn't show in the board's column", timeout=10)
     ctx.close()
     # once its program ends, a click starts a new one
-    pg.click("#engine-col .engine-term")
-    typing(pg, port, "engine"); pg.keyboard.type("exit"); pg.keyboard.press("Enter")
-    until(lambda: pg.evaluate("!!document.querySelector('#engine-col ghostty-term.ended .ended-note')"), "the engine's column doesn't say its program ended", timeout=10)
-    pg.click("#engine-col .engine-term")
-    fresh = lambda: pg.evaluate("!!document.querySelector('#engine-col ghostty-term:not(.ended)')") and "Nushell" in pg.evaluate(erows) and not re.search(r"^43\s*$", pg.evaluate(erows), re.M)
-    until(fresh, "a click on the engine's column after its program ended doesn't start a new one", timeout=15)
+    pg.click("#clanker-col .clanker-term")
+    typing(pg, port, "clanker"); pg.keyboard.type("exit"); pg.keyboard.press("Enter")
+    until(lambda: pg.evaluate("!!document.querySelector('#clanker-col ghostty-term.ended .ended-note')"), "the clanker's column doesn't say its program ended", timeout=10)
+    pg.click("#clanker-col .clanker-term")
+    fresh = lambda: pg.evaluate("!!document.querySelector('#clanker-col ghostty-term:not(.ended)')") and "Nushell" in pg.evaluate(erows) and not re.search(r"^43\s*$", pg.evaluate(erows), re.M)
+    until(fresh, "a click on the clanker's column after its program ended doesn't start a new one", timeout=15)
     pg.close()
 
 
-CHECKS["term.engine"] = term_engine
+CHECKS["term.clanker"] = term_clanker
 
 
 def term_focus(b, port):
-    # the engine's terminal is selected or focused, as a pane of
+    # the clanker's terminal is selected or focused, as a pane of
     # nu_plugin_ghostty's panes demo (n3 #6918), and its cursor sits on the
     # row the plugin reports (n3 #6990) (needs: ghostty)
-    ts = [request(port, f"A thread before the engine's focus, {i}.") for i in range(2)]
+    ts = [request(port, f"A thread before the clanker's focus, {i}.") for i in range(2)]
     pg = page(b, port, f"#col-{ts[-1]}")
-    erows = "document.querySelector('#engine-col ghostty-term .win')?.innerText || ''"
-    st = lambda: pg.evaluate("""() => { const e = document.getElementById('engine-col'), t = e.querySelector('ghostty-term'), c = t?.querySelector('.cursor');
-      return {here: e.classList.contains('here'), focused: !!t?.classList.contains('focused'), active: !!document.activeElement?.closest?.('#engine-col'),
+    erows = "document.querySelector('#clanker-col ghostty-term .win')?.innerText || ''"
+    st = lambda: pg.evaluate("""() => { const e = document.getElementById('clanker-col'), t = e.querySelector('ghostty-term'), c = t?.querySelector('.cursor');
+      return {here: e.classList.contains('here'), focused: !!t?.classList.contains('focused'), active: !!document.activeElement?.closest?.('#clanker-col'),
               thread: document.querySelector('.niri-col.here')?.dataset.thread || '', foot: document.querySelector('#niri-foot .nf-place')?.textContent || '',
               width: e.getBoundingClientRect().width, col: document.querySelector('.niri-col').getBoundingClientRect().width,
-              head: getComputedStyle(e.querySelector('.stack-head')).color, ring: getComputedStyle(e.querySelector('.engine-term')).outlineStyle,
+              head: getComputedStyle(e.querySelector('.stack-head')).color, ring: getComputedStyle(e.querySelector('.clanker-term')).outlineStyle,
               cursor: !c || c.hidden ? 'hidden' : getComputedStyle(c).backgroundColor === 'rgba(0, 0, 0, 0)' ? 'hollow' : 'solid'}; }""")
-    cols = lambda: json.loads(http(port, "/term/engine/win?top=0&h=1"))["cols"]
-    # the last thread, then L: the engine's terminal is the column you're on,
+    cols = lambda: json.loads(http(port, "/term/clanker/win?top=0&h=1"))["cols"]
+    # the last thread, then L: the clanker's terminal is the column you're on,
     # selected and not focused
     pg.keyboard.press("Shift+L")
     last = pg.evaluate("[...document.querySelectorAll('.niri-col:not(.gone)')].at(-1).dataset.thread")
     until(lambda: st()["thread"] == last, f"Shift L doesn't reach the last column, {last}: the column you're on is {st()['thread']}")
-    until(lambda: pg.evaluate("!!document.querySelector('#engine-col ghostty-term[data-started]')"), "the engine's column never opened its terminal", timeout=10)
-    http(port, "/term/engine/input", {"t": "text", "s": "expr 1000 + 1\r"})
-    until(lambda: re.search(r"^1001\s*$", pg.evaluate(erows), re.M), "the engine's terminal didn't run what it was sent", timeout=15)
+    until(lambda: pg.evaluate("!!document.querySelector('#clanker-col ghostty-term[data-started]')"), "the clanker's column never opened its terminal", timeout=10)
+    http(port, "/term/clanker/input", {"t": "text", "s": "expr 1000 + 1\r"})
+    until(lambda: re.search(r"^1001\s*$", pg.evaluate(erows), re.M), "the clanker's terminal didn't run what it was sent", timeout=15)
     pg.keyboard.press("L")
-    s = until(lambda: (lambda s: s["here"] and s)(st()), "L from the last thread doesn't make the engine's terminal the column you're on")
-    assert not s["focused"] and not s["active"], f"L to the engine's terminal focused it: {s}"
-    assert not s["thread"], f"the engine's terminal and thread {s['thread']} are both the column you're on"
-    assert "Enter" in s["foot"], f"on the engine's terminal, the footer doesn't say Enter types in it: {s['foot']!r}"
-    assert s["cursor"] == "hollow", f"unfocused, the engine's cursor is {s['cursor']}, not hollow"
-    assert s["ring"] == "none", "unfocused, the engine's terminal has a ring round it"
+    s = until(lambda: (lambda s: s["here"] and s)(st()), "L from the last thread doesn't make the clanker's terminal the column you're on")
+    assert not s["focused"] and not s["active"], f"L to the clanker's terminal focused it: {s}"
+    assert not s["thread"], f"the clanker's terminal and thread {s['thread']} are both the column you're on"
+    assert "Enter" in s["foot"], f"on the clanker's terminal, the footer doesn't say Enter types in it: {s['foot']!r}"
+    assert s["cursor"] == "hollow", f"unfocused, the clanker's cursor is {s['cursor']}, not hollow"
+    assert s["ring"] == "none", "unfocused, the clanker's terminal has a ring round it"
     dim, foot = s["head"], s["foot"]
     # selected and not focused, the board's keys type nothing into it
     before = pg.evaluate(erows)
     for k in ["J", "K", "x"]: pg.keyboard.press(k)
     pg.wait_for_timeout(800)
-    assert pg.evaluate(erows) == before, "a board key pressed on the engine's terminal, not focused, typed into it"
+    assert pg.evaluate(erows) == before, "a board key pressed on the clanker's terminal, not focused, typed into it"
     # D doubles it, and its terminal takes the new width; D again puts it back
     c0 = cols()
     pg.keyboard.press("d")
-    until(lambda: st()["width"] > 1.9 * st()["col"], f"D on the engine's terminal, not focused, doesn't double its width: {st()['width']} beside a column of {st()['col']}")
-    until(lambda: cols() > 1.8 * c0, f"the engine's terminal didn't take its column's doubled width: {cols()} columns, from {c0}")
+    until(lambda: st()["width"] > 1.9 * st()["col"], f"D on the clanker's terminal, not focused, doesn't double its width: {st()['width']} beside a column of {st()['col']}")
+    until(lambda: cols() > 1.8 * c0, f"the clanker's terminal didn't take its column's doubled width: {cols()} columns, from {c0}")
     # D typed nothing: nu's cursor still sits just after its bare prompt, once
     # nu has redrawn it at the new width (its right prompt, a clock, redraws too)
-    until(lambda: at_prompt(port, "/term/engine"), f"D on the engine's terminal typed into it: its last rows {pg.evaluate(erows).strip()[-200:]!r}")
-    assert st()["here"] and not st()["focused"], f"D on the engine's terminal moved off it, or focused it: {st()}"
+    until(lambda: at_prompt(port, "/term/clanker"), f"D on the clanker's terminal typed into it: its last rows {pg.evaluate(erows).strip()[-200:]!r}")
+    assert st()["here"] and not st()["focused"], f"D on the clanker's terminal moved off it, or focused it: {st()}"
     pg.keyboard.press("d")
-    until(lambda: abs(st()["width"] - st()["col"]) < 2, "D again doesn't put the engine's terminal back to one column's width")
-    until(lambda: cols() == c0, f"the engine's terminal didn't take its width back: {cols()} columns, from {c0}")
+    until(lambda: abs(st()["width"] - st()["col"]) < 2, "D again doesn't put the clanker's terminal back to one column's width")
+    until(lambda: cols() == c0, f"the clanker's terminal didn't take its width back: {cols()} columns, from {c0}")
     # its cursor sits on the row and column the plugin reports, below rows
     # with glyphs the terminal's font lacks, as the harness draws them: the
     # board drew it a row high for each few of those (n3 #6990)
-    http(port, "/term/engine/input", {"t": "text", "s": 'print -n "\\e[2J\\e[H"; 1..14 | each {|i| print $"❯ ⏺ ⎿ ✻ ─── ($i)" } | ignore; print -n "\\e[16;1HMARK\\e[16;3H"; sleep 20sec\r'})
-    until(lambda: re.search(r"^MARK", pg.evaluate(erows), re.M), "the engine's terminal didn't print the cursor's mark", timeout=10)
+    http(port, "/term/clanker/input", {"t": "text", "s": 'print -n "\\e[2J\\e[H"; 1..14 | each {|i| print $"❯ ⏺ ⎿ ✻ ─── ($i)" } | ignore; print -n "\\e[16;1HMARK\\e[16;3H"; sleep 20sec\r'})
+    until(lambda: re.search(r"^MARK", pg.evaluate(erows), re.M), "the clanker's terminal didn't print the cursor's mark", timeout=10)
     pg.wait_for_timeout(600)
-    m = pg.evaluate("""() => { const t = document.querySelector('#engine-col ghostty-term'), w = document.createTreeWalker(t.querySelector('.win'), NodeFilter.SHOW_TEXT);
+    m = pg.evaluate("""() => { const t = document.querySelector('#clanker-col ghostty-term'), w = document.createTreeWalker(t.querySelector('.win'), NodeFilter.SHOW_TEXT);
       let n, mark = null; while ((n = w.nextNode())) { const j = n.data.lastIndexOf('MARK'); if (j >= 0 && (j === 0 || n.data[j - 1] === '\\n')) { const r = document.createRange(); r.setStart(n, j); r.setEnd(n, j + 4); mark = r.getBoundingClientRect(); } }
       const c = t.querySelector('.cursor'), cr = c.getBoundingClientRect();
       return {hidden: c.hidden, cur: {top: cr.top, left: cr.left, h: cr.height}, mark: mark && {top: mark.top, left: mark.left, w: mark.width / 4}}; }""")
-    http(port, "/term/engine/input", {"t": "text", "s": "\u0003"})
-    assert m["mark"] and not m["hidden"], f"the engine's cursor or its mark doesn't show: {m}"
-    assert abs(m["cur"]["top"] - m["mark"]["top"]) < m["cur"]["h"] / 2, f"the engine's cursor sits {round((m['mark']['top'] - m['cur']['top']) / m['cur']['h'], 1)} rows above the row the plugin reports"
-    assert abs(m["cur"]["left"] - (m["mark"]["left"] + 2 * m["mark"]["w"])) < m["mark"]["w"] / 2, f"the engine's cursor isn't in the column the plugin reports: {m}"
+    http(port, "/term/clanker/input", {"t": "text", "s": "\u0003"})
+    assert m["mark"] and not m["hidden"], f"the clanker's cursor or its mark doesn't show: {m}"
+    assert abs(m["cur"]["top"] - m["mark"]["top"]) < m["cur"]["h"] / 2, f"the clanker's cursor sits {round((m['mark']['top'] - m['cur']['top']) / m['cur']['h'], 1)} rows above the row the plugin reports"
+    assert abs(m["cur"]["left"] - (m["mark"]["left"] + 2 * m["mark"]["w"])) < m["mark"]["w"] / 2, f"the clanker's cursor isn't in the column the plugin reports: {m}"
     # Enter focuses it: every key goes to its terminal, d and Escape too
     pg.wait_for_timeout(600)
     pg.keyboard.press("Enter")
-    s = until(lambda: (lambda s: s["focused"] and s)(st()), "Enter on the engine's terminal doesn't focus it")
-    assert s["active"] and s["here"], f"focused, the engine's terminal doesn't hold the keys: {s}"
-    assert s["cursor"] == "solid", f"focused, the engine's cursor is {s['cursor']}, not solid"
-    assert s["ring"] != "none", "focused, the engine's terminal has no ring round it"
-    assert s["head"] != dim, "focused, the engine's name isn't lit"
+    s = until(lambda: (lambda s: s["focused"] and s)(st()), "Enter on the clanker's terminal doesn't focus it")
+    assert s["active"] and s["here"], f"focused, the clanker's terminal doesn't hold the keys: {s}"
+    assert s["cursor"] == "solid", f"focused, the clanker's cursor is {s['cursor']}, not solid"
+    assert s["ring"] != "none", "focused, the clanker's terminal has no ring round it"
+    assert s["head"] != dim, "focused, the clanker's name isn't lit"
     assert "Enter" in s["foot"] and s["foot"] != foot, f"focused, the footer doesn't say how to give the keys back: {s['foot']!r}"
     w = s["width"]
     pg.keyboard.type("echo dlhjk"); pg.keyboard.press("Enter")
     try: until(lambda: re.search(r"^dlhjk\s*$", pg.evaluate(erows), re.M), "", timeout=10)
-    except AssertionError: raise AssertionError(f"what was typed in the focused engine's terminal didn't reach it: {st()}, its last rows {pg.evaluate(erows).strip()[-200:]!r}")
+    except AssertionError: raise AssertionError(f"what was typed in the focused clanker's terminal didn't reach it: {st()}, its last rows {pg.evaluate(erows).strip()[-200:]!r}")
     # Escape goes to the terminal too, apart from the line: Escape and Enter
     # at once are Alt and Enter to a terminal
     pg.keyboard.press("Escape"); pg.wait_for_timeout(500)
     s = st()
-    assert s["focused"] and s["here"] and abs(s["width"] - w) < 1, f"d, the board's letters or Escape acted on the board while the engine's terminal was focused: {s}"
+    assert s["focused"] and s["here"] and abs(s["width"] - w) < 1, f"d, the board's letters or Escape acted on the board while the clanker's terminal was focused: {s}"
     # Cmd or Ctrl and Enter give the keys back and take them again; H goes back
     pg.keyboard.press("ControlOrMeta+Enter")
-    until(lambda: not st()["focused"] and not st()["active"], "Cmd and Enter don't unfocus the engine's terminal")
-    assert st()["here"], "Cmd and Enter unfocused the engine's terminal and left its column"
+    until(lambda: not st()["focused"] and not st()["active"], "Cmd and Enter don't unfocus the clanker's terminal")
+    assert st()["here"], "Cmd and Enter unfocused the clanker's terminal and left its column"
     pg.keyboard.press("ControlOrMeta+Enter")
-    until(lambda: st()["focused"], "Cmd and Enter on the engine's terminal, not focused, don't focus it")
+    until(lambda: st()["focused"], "Cmd and Enter on the clanker's terminal, not focused, don't focus it")
     # on a Mac, Ctrl and Enter go to the terminal and only Cmd and Enter give the keys back
     pg.evaluate("Object.defineProperty(navigator, 'platform', {get: () => 'MacIntel'})")
     pg.keyboard.press("Control+Enter"); pg.wait_for_timeout(500)
-    assert st()["focused"], "on a Mac, Ctrl and Enter unfocused the engine's terminal rather than reaching it"
+    assert st()["focused"], "on a Mac, Ctrl and Enter unfocused the clanker's terminal rather than reaching it"
     pg.keyboard.press("Meta+Enter")
-    until(lambda: not st()["focused"], "on a Mac, Cmd and Enter don't unfocus the engine's terminal")
+    until(lambda: not st()["focused"], "on a Mac, Cmd and Enter don't unfocus the clanker's terminal")
     pg.keyboard.press("H")
-    until(lambda: st()["thread"] == last and not st()["here"], "H from the engine's terminal doesn't go back to the last thread")
+    until(lambda: st()["thread"] == last and not st()["here"], "H from the clanker's terminal doesn't go back to the last thread")
     # a click in it focuses it, and a click outside it unfocuses it
-    pg.click("#engine-col .engine-term")
-    until(lambda: st()["focused"] and st()["here"], "a click in the engine's terminal doesn't focus it")
+    pg.click("#clanker-col .clanker-term")
+    until(lambda: st()["focused"] and st()["here"], "a click in the clanker's terminal doesn't focus it")
     pg.click(f"#nc-{last} .stack-head")
-    until(lambda: not st()["focused"] and not st()["here"] and st()["thread"] == last, "a click on a thread doesn't unfocus the engine's terminal")
+    until(lambda: not st()["focused"] and not st()["here"] and st()["thread"] == last, "a click on a thread doesn't unfocus the clanker's terminal")
     pg.close()
 
 
@@ -5792,27 +5792,27 @@ def term_wheel(b, port):
     # (needs: ghostty)
     t = request(port, "A thread under the wheel.")
     pg = page(b, port, f"#col-{t}")
-    # the engine's column: a program that asks for the mouse gets the wheel.
+    # the clanker's column: a program that asks for the mouse gets the wheel.
     # It goes before the drop-down's 300 rows: after a burst like that, the
     # page's stream can stop passing the terminals' changes on until the page
     # reloads (n3 #6990), which is a fault of its own, apart from the wheel.
-    erows = "document.querySelector('#engine-col ghostty-term .win')?.innerText || ''"
+    erows = "document.querySelector('#clanker-col ghostty-term .win')?.innerText || ''"
     pg.keyboard.press("Shift+L")
-    until(lambda: pg.evaluate("!!document.querySelector('#engine-col ghostty-term[data-started]')"), "the engine's column never opened its terminal", timeout=10)
-    until(lambda: at_prompt(port, "/term/engine"), "nu in the engine's terminal never drew its prompt", timeout=15)
-    pg.click("#engine-col .engine-term")
-    http(port, "/term/engine/input", {"t": "text", "s": r"""^sh -c 'printf "\033[?1000h\033[?1006h"; stty raw -echo; dd bs=64 count=1 2>/dev/null | tr "\033" E; stty sane; printf "\033[?1000l\033[?1006l\r\n"'""" + "\r"})
-    try: until(lambda: pg.evaluate("!!document.querySelector('#engine-col ghostty-term.grabbed')"), "", timeout=10)
-    except AssertionError: raise AssertionError(f"the engine's terminal doesn't know its program asked for the mouse: the plugin says mouse {json.loads(http(port, '/term/engine/win?top=0&h=1')).get('mouse')}, its last rows {pg.evaluate(erows).strip()[-200:]!r}")
-    r = pg.locator("#engine-col ghostty-term").bounding_box()
+    until(lambda: pg.evaluate("!!document.querySelector('#clanker-col ghostty-term[data-started]')"), "the clanker's column never opened its terminal", timeout=10)
+    until(lambda: at_prompt(port, "/term/clanker"), "nu in the clanker's terminal never drew its prompt", timeout=15)
+    pg.click("#clanker-col .clanker-term")
+    http(port, "/term/clanker/input", {"t": "text", "s": r"""^sh -c 'printf "\033[?1000h\033[?1006h"; stty raw -echo; dd bs=64 count=1 2>/dev/null | tr "\033" E; stty sane; printf "\033[?1000l\033[?1006l\r\n"'""" + "\r"})
+    try: until(lambda: pg.evaluate("!!document.querySelector('#clanker-col ghostty-term.grabbed')"), "", timeout=10)
+    except AssertionError: raise AssertionError(f"the clanker's terminal doesn't know its program asked for the mouse: the plugin says mouse {json.loads(http(port, '/term/clanker/win?top=0&h=1')).get('mouse')}, its last rows {pg.evaluate(erows).strip()[-200:]!r}")
+    r = pg.locator("#clanker-col ghostty-term").bounding_box()
     pg.mouse.move(r["x"] + r["width"] / 2, r["y"] + r["height"] / 2)
     pg.mouse.wheel(0, -20)
-    until(lambda: "E[<64;" in pg.evaluate(erows), f"the wheel over the engine's terminal didn't reach its program, which asked for the mouse: its last rows {pg.evaluate(erows).strip()[-200:]!r}", timeout=10)
-    assert not pg.evaluate("document.querySelector('#engine-col ghostty-term').classList.contains('unstuck')"), "the wheel that went to the program scrolled the engine's terminal too"
+    until(lambda: "E[<64;" in pg.evaluate(erows), f"the wheel over the clanker's terminal didn't reach its program, which asked for the mouse: its last rows {pg.evaluate(erows).strip()[-200:]!r}", timeout=10)
+    assert not pg.evaluate("document.querySelector('#clanker-col ghostty-term').classList.contains('unstuck')"), "the wheel that went to the program scrolled the clanker's terminal too"
     # the drop-down: the wheel scrolls back through what scrolled off, once
     # Cmd and Enter give the board its keys back
     pg.keyboard.press("ControlOrMeta+Enter")
-    until(lambda: not pg.evaluate("!!document.querySelector('#engine-col ghostty-term')?.classList.contains('focused') || !!document.activeElement?.closest?.('#engine-col')"), "Cmd and Enter don't unfocus the engine's terminal")
+    until(lambda: not pg.evaluate("!!document.querySelector('#clanker-col ghostty-term')?.classList.contains('focused') || !!document.activeElement?.closest?.('#clanker-col')"), "Cmd and Enter don't unfocus the clanker's terminal")
     rows = "document.querySelector('#term-drop ghostty-term .win')?.innerText || ''"
     pg.keyboard.press("Control+Backquote")
     typing(pg, port); pg.keyboard.type("1..300 | each {|i| $'row ($i)' } | str join (char nl)"); pg.keyboard.press("Enter")
@@ -5838,7 +5838,7 @@ CHECKS["term.wheel"] = term_wheel
 def term_kept(b, port):
     # through nu-plugin-server, the terminals and what runs in each outlive a
     # restart of the board, and the next board finds the same terminals (n3
-    # #5764, #6918): a board of its own, whose plugin is a script like the one engine
+    # #5764, #6918): a board of its own, whose plugin is a script like the one clanker
     # start writes, on a socket of its own
     server, plugin = os.environ["N3_PLUGIN_SERVER"], os.environ["N3_GHOSTTY"]
     sock = f"/tmp/n3k-{os.getpid()}.sock"
@@ -5859,23 +5859,23 @@ def term_kept(b, port):
         until(lambda: at_prompt(k), "nu in the terminal never drew its prompt", timeout=15)
         http(k, "/term/input", {"t": "text", "s": f"^sleep {secs}\r"})
         until(running, "the command typed in the terminal never started", timeout=10)
-        # and the engine's terminal (n3 #6918), another one
-        eng = json.loads(http(k, "/term/engine/open", {}))
-        assert eng["started"] > first["started"], f"the engine's terminal wasn't a new one of its own: its program started at {eng['started']}, the drop-down's at {first['started']}"
-        until(lambda: at_prompt(k, "/term/engine"), "nu in the engine's terminal never drew its prompt", timeout=15)
-        http(k, "/term/engine/input", {"t": "text", "s": f"^sleep {secs2}\r"})
-        until(running2, "the command typed in the engine's terminal never started", timeout=10)
-        # the board restarts, as engine reload restarts it
+        # and the clanker's terminal (n3 #6918), another one
+        clank = json.loads(http(k, "/term/clanker/open", {}))
+        assert clank["started"] > first["started"], f"the clanker's terminal wasn't a new one of its own: its program started at {clank['started']}, the drop-down's at {first['started']}"
+        until(lambda: at_prompt(k, "/term/clanker"), "nu in the clanker's terminal never drew its prompt", timeout=15)
+        http(k, "/term/clanker/input", {"t": "text", "s": f"^sleep {secs2}\r"})
+        until(running2, "the command typed in the clanker's terminal never started", timeout=10)
+        # the board restarts, as clanker reload restarts it
         p.terminate(); p.wait()
         p = start(store, os.path.join(WORK, "kept-2.log"), port=k, plugin=script)
         again = json.loads(http(k, "/term/open", {}))
         assert again["started"] == first["started"], f"after the restart the board opened a new terminal: its program started at {again['started']}, not {first['started']}"
         assert running(), "the command started in the terminal ended with the board"
-        eng2 = json.loads(http(k, "/term/engine/open", {}))
-        assert eng2["started"] == eng["started"], f"after the restart the board opened a new engine's terminal: its program started at {eng2['started']}, not {eng['started']}"
-        assert running2(), "the command started in the engine's terminal ended with the board"
-        http(k, "/term/engine/input", {"t": "text", "s": "\u0003"})
-        until(lambda: not running2(), "Ctrl-C typed in the engine's terminal after the restart didn't reach its command", timeout=10)
+        clank2 = json.loads(http(k, "/term/clanker/open", {}))
+        assert clank2["started"] == clank["started"], f"after the restart the board opened a new clanker's terminal: its program started at {clank2['started']}, not {clank['started']}"
+        assert running2(), "the command started in the clanker's terminal ended with the board"
+        http(k, "/term/clanker/input", {"t": "text", "s": "\u0003"})
+        until(lambda: not running2(), "Ctrl-C typed in the clanker's terminal after the restart didn't reach its command", timeout=10)
         # the rows as text: the terminal colours a command and its arguments apart
         text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", json.loads(http(k, "/term/win?top=0&h=500")).get("html", "")))
         assert f"sleep {secs}" in text, f"the terminal after the restart doesn't show what was typed before it: {text[-300:]!r}"
@@ -5949,35 +5949,35 @@ def term_names(b, port):
     text = lambda path: re.sub(r"<[^>]+>", "", json.loads(http(k, f"{path}/win?top=0&h=500")).get("html", ""))
     p = start(store, os.path.join(WORK, "names-1.log"), plugin=script); k = p.port
     try:
-        for topic in ("term.handle", "term.engine.handle"):
+        for topic in ("term.handle", "term.clanker.handle"):
             subprocess.run(["curl", "-sf", "--unix-socket", os.path.join(store, "sock"), "-X", "POST", f"http://l/append/{topic}?ttl=last:1", "-H", f"xs-meta: {base64.b64encode(json.dumps({'h': 1}).encode()).decode()}", "--data-binary", ""], check=True, capture_output=True)
         t = request(k, "A thread beside the terminals.")
         # two openings at once, by two pages, give one terminal
         with concurrent.futures.ThreadPoolExecutor(8) as ex: got = set(ex.map(lambda _: opened("/term/open"), range(8)))
         assert len(got) == 1, f"eight openings at once of the drop-down gave {len(got)} terminals"
-        quake, eng = got.pop(), opened("/term/engine/open")
-        until(lambda: at_prompt(k) and at_prompt(k, "/term/engine"), "nu in the terminals never drew its prompt", timeout=15)
+        quake, clank = got.pop(), opened("/term/clanker/open")
+        until(lambda: at_prompt(k) and at_prompt(k, "/term/clanker"), "nu in the terminals never drew its prompt", timeout=15)
         wire = Wire(k)
         pg = page(b, wire.port, f"#col-{t}")
         rows = "document.querySelector('#term-drop ghostty-term .win')?.innerText || ''"
         pg.keyboard.press("Control+Backquote")
         typing(pg, k); pg.keyboard.type("expr 70 + 7"); pg.keyboard.press("Enter")
         until(lambda: re.search(r"^77\s*$", pg.evaluate(rows), re.M), "what was typed didn't reach the drop-down", timeout=10)
-        # the plugin replaced, as an update of it does, and the engine's opened
+        # the plugin replaced, as an update of it does, and the clanker's opened
         # first
         wire.cut(); p.terminate(); p.wait(); stop()
         p = start(store, os.path.join(WORK, "names-2.log"), port=k, plugin=script)
-        eng2 = opened("/term/engine/open")
-        http(k, "/term/engine/input", {"t": "text", "s": "expr 80 + 8\r"})
-        until(lambda: re.search(r"^88\s*$", text("/term/engine"), re.M), "the engine's new terminal didn't run what it was sent", timeout=15)
+        clank2 = opened("/term/clanker/open")
+        http(k, "/term/clanker/input", {"t": "text", "s": "expr 80 + 8\r"})
+        until(lambda: re.search(r"^88\s*$", text("/term/clanker"), re.M), "the clanker's new terminal didn't run what it was sent", timeout=15)
         quake2 = opened("/term/open")
-        assert eng2 > eng and quake2 > quake and quake2 != eng2, f"after the plugin was replaced, the names didn't each get a new program: quake {quake} then {quake2}, engine {eng} then {eng2}"
-        assert not re.search(r"^88\s*$", text("/term"), re.M), "after the plugin was replaced, the drop-down shows the engine's terminal"
+        assert clank2 > clank and quake2 > quake and quake2 != clank2, f"after the plugin was replaced, the names didn't each get a new program: quake {quake} then {quake2}, clanker {clank} then {clank2}"
+        assert not re.search(r"^88\s*$", text("/term"), re.M), "after the plugin was replaced, the drop-down shows the clanker's terminal"
         # the page left open: its drop-down holds the new terminal's rows only
-        until(lambda: "Nushell" in pg.evaluate(rows) and not re.search(r"^(77|88)\s*$", pg.evaluate(rows), re.M), "a page left open while the plugin was replaced still shows the old drop-down's text, or the engine's", timeout=30)
+        until(lambda: "Nushell" in pg.evaluate(rows) and not re.search(r"^(77|88)\s*$", pg.evaluate(rows), re.M), "a page left open while the plugin was replaced still shows the old drop-down's text, or the clanker's", timeout=30)
         typing(pg, k); pg.keyboard.type("expr 90 + 9"); pg.keyboard.press("Enter")
         until(lambda: re.search(r"^99\s*$", pg.evaluate(rows), re.M), "what was typed in the page left open didn't reach the new drop-down", timeout=10)
-        assert not re.search(r"^99\s*$", text("/term/engine"), re.M), "what was typed in the drop-down reached the engine's terminal"
+        assert not re.search(r"^99\s*$", text("/term/clanker"), re.M), "what was typed in the drop-down reached the clanker's terminal"
         pg.close(); wire.s.close()
     finally:
         p.terminate(); p.wait(); stop()
@@ -6010,7 +6010,7 @@ for line in sys.stdin:
 
 def term_outdated(b, port):
     # n3 beside a plugin older than it needs (n3 #7703), as on a host that
-    # took n3's update and not the plugin's: engine start on a folder of its
+    # took n3's update and not the plugin's: clanker start on a folder of its
     # own that has one
     bin_ = os.path.join(WORK, "outdated-bin"); os.makedirs(bin_, exist_ok=True)
     script = os.path.join(bin_, "nu_plugin_ghostty")
@@ -6023,38 +6023,38 @@ def term_outdated(b, port):
     env = {**os.environ, "N3_PORT": str(k), "N3_STORE": os.path.join(local, "store"), "N3_TLS": "", "N3_URL": f"http://127.0.0.1:{k}", "N3_LOCAL": local, "N3_GHOSTTY": script, "N3_DIFF": script.replace("ghostty", "diff"), "N3_PLUGIN_SERVER": "", "N3_HTTP_NU": HTTP_NU}
     # and a nu_plugin_diff from before --ignore-whitespace
     shutil.copy(script, env["N3_DIFF"])
-    engine = lambda cmd: subprocess.run(["nu", "-c", f"use engine.nu; engine {cmd}"], cwd=N3, env=env, capture_output=True, text=True, timeout=120)
-    says = "engine fetch nu_plugin_ghostty"
+    clanker = lambda cmd: subprocess.run(["nu", "-c", f"use clanker.nu; clanker {cmd}"], cwd=N3, env=env, capture_output=True, text=True, timeout=120)
+    says = "clanker fetch nu_plugin_ghostty"
     try:
-        r = engine("start")
+        r = clanker("start")
         assert r.returncode == 0, f"the board doesn't start beside an old plugin: {r.stderr[-300:]!r}"
-        assert says in r.stdout, f"engine start doesn't say what gets the board its terminals: {r.stdout[-300:]!r}"
-        assert "engine fetch nu_plugin_diff" in r.stdout, f"engine start doesn't say what gets its diffs their colours: {r.stdout[-300:]!r}"
+        assert says in r.stdout, f"clanker start doesn't say what gets the board its terminals: {r.stdout[-300:]!r}"
+        assert "clanker fetch nu_plugin_diff" in r.stdout, f"clanker start doesn't say what gets its diffs their colours: {r.stdout[-300:]!r}"
         t = request(k, "A thread on a board with an old plugin.")
         pg = page(b, k, f"#col-{t}")
-        assert says in pg.inner_text("#engine-col"), f"the engine's column doesn't say what gets the board its terminals: {pg.inner_text('#engine-col')!r}"
+        assert says in pg.inner_text("#clanker-col"), f"the clanker's column doesn't say what gets the board its terminals: {pg.inner_text('#clanker-col')!r}"
         pg.keyboard.press("Control+Backquote")
         assert not pg.evaluate("!!document.querySelector('ghostty-term')"), "a board whose plugin is too old drew a terminal"
         pg.close()
         ctx = b.new_context(user_agent=IPHONE_UA, viewport={"width": 393, "height": 852}, has_touch=True, is_mobile=True)
         ph = ctx.new_page(); ph.goto(f"http://127.0.0.1:{k}/{t}")
-        ph.click(".phone-head a[href='/engine']")
-        until(lambda: says in ph.inner_text("#live"), "the iPhone's Engine page doesn't say what gets the board its terminals")
+        ph.click(".phone-head a[href='/clanker']")
+        until(lambda: says in ph.inner_text("#live"), "the iPhone's Clanker page doesn't say what gets the board its terminals")
         ctx.close()
-        for path in ("/term/open", "/term/engine/open"):
+        for path in ("/term/open", "/term/clanker/open"):
             code, said = post_status(k, path, {})
             assert code == 409 and says in said, f"POST {path} answered {code}: {said[:200]!r}"
     finally:
-        engine("stop")
+        clanker("stop")
 
 
 CHECKS["term.outdated"] = term_outdated
 
 
-def engine_relaunch(b, port):
-    # engine relaunch starts the engine again in the engine's terminal, the
-    # board's last column, in the n3 folder, and it outlives engine reload
-    # (README, Getting started; n3 #5764, #6918): a board engine start starts, as on a new machine, with a local
+def clanker_relaunch(b, port):
+    # clanker relaunch starts the clanker again in the clanker's terminal, the
+    # board's last column, in the n3 folder, and it outlives clanker reload
+    # (README, Getting started; n3 #5764, #6918): a board clanker start starts, as on a new machine, with a local
     # folder of its own, so a terminal socket of its own, short enough for
     # macOS
     local = f"/tmp/n3r-{os.getpid()}"
@@ -6083,116 +6083,116 @@ def engine_relaunch(b, port):
     env = {**os.environ, "N3_PORT": str(k), "N3_STORE": store, "N3_LOCAL": local, "N3_TLS": "", "N3_HTTP_NU": HTTP_NU,
            "N3_TERMINAL": """nu --no-config-file --no-history -e '$env.config.edit_mode = "vi"'""", "N3_EVAL": "", "N3_AGY": fake_agy}
     nu = shutil.which("nu") or "nu"
-    engine = lambda cmd, **over: subprocess.run([nu, "--no-config-file", "-c", f"use engine.nu; engine {cmd}"], cwd=N3, env={**env, **over}, capture_output=True, text=True, timeout=120)
+    clanker = lambda cmd, **over: subprocess.run([nu, "--no-config-file", "-c", f"use clanker.nu; clanker {cmd}"], cwd=N3, env={**env, **over}, capture_output=True, text=True, timeout=120)
     # a number no other check sleeps for: the shards are threads of one
     # process, so term.kept, beside it, has the same pid
     secs = 90000 + os.getpid() % 9000
     sleeps = lambda: subprocess.run(["pgrep", "-f", f"sleep {secs}$"], capture_output=True, text=True).stdout.split()
-    # engine lacks, which engine start prints, names what is missing and the line that gets it
-    r = engine("lacks | to json", N3_PLUGIN_SERVER="")
+    # clanker lacks, which clanker start prints, names what is missing and the line that gets it
+    r = clanker("lacks | to json", N3_PLUGIN_SERVER="")
     lack = {l["part"]: l for l in json.loads(r.stdout or "[]")}
-    assert "nu-plugin-server" in lack and not lack["nu-plugin-server"]["needed"] and "cargo install --locked" in lack["nu-plugin-server"]["get"], f"engine lacks doesn't name nu-plugin-server and how to get it: {r.stdout[-300:]!r} {r.stderr[-300:]!r}"
-    r = engine("start")
-    assert r.returncode == 0, f"engine start failed: {r.stderr[-400:]}"
+    assert "nu-plugin-server" in lack and not lack["nu-plugin-server"]["needed"] and "cargo install --locked" in lack["nu-plugin-server"]["get"], f"clanker lacks doesn't name nu-plugin-server and how to get it: {r.stdout[-300:]!r} {r.stderr[-300:]!r}"
+    r = clanker("start")
+    assert r.returncode == 0, f"clanker start failed: {r.stderr[-400:]}"
     # the person's own command in the drop-down, which relaunch leaves be
     mine = secs + 1
     minerun = lambda: subprocess.run(["pgrep", "-f", f"sleep {mine}$"], capture_output=True, text=True).stdout.split()
     try:
-        # without nu-plugin-server it refuses, as the engine would end at the next reload
-        r = engine(f"relaunch /bin/sleep {secs}", N3_PLUGIN_SERVER="")
-        assert r.returncode != 0 and "nu-plugin-server" in r.stderr, f"engine relaunch without nu-plugin-server didn't refuse: {r.stdout[-300:]!r} {r.stderr[-300:]!r}"
-        assert not sleeps(), "engine relaunch typed the command though it refused"
+        # without nu-plugin-server it refuses, as the clanker would end at the next reload
+        r = clanker(f"relaunch /bin/sleep {secs}", N3_PLUGIN_SERVER="")
+        assert r.returncode != 0 and "nu-plugin-server" in r.stderr, f"clanker relaunch without nu-plugin-server didn't refuse: {r.stdout[-300:]!r} {r.stderr[-300:]!r}"
+        assert not sleeps(), "clanker relaunch typed the command though it refused"
         drop = json.loads(http(k, "/term/open", {}))
         until(lambda: at_prompt(k), "nu in the drop-down's terminal never drew its prompt", timeout=15)
         http(k, "/term/input", {"t": "text", "s": f"^sleep {mine}\r"})
         until(minerun, "the command typed in the drop-down never started", timeout=10)
-        r = engine(f"relaunch /bin/sleep {secs}")
-        assert r.returncode == 0, f"engine relaunch failed: {r.stderr[-400:]}"
+        r = clanker(f"relaunch /bin/sleep {secs}")
+        assert r.returncode == 0, f"clanker relaunch failed: {r.stderr[-400:]}"
         def ran(r, how, folder=N3):
             # the command runs, as the pid relaunch names, in the n3 folder,
             # or the one --folder names, so the line arrived whole, its cd too
-            assert r.returncode == 0, f"engine relaunch {how} failed: {r.stderr[-400:]}"
+            assert r.returncode == 0, f"clanker relaunch {how} failed: {r.stderr[-400:]}"
             pids = sleeps()
-            assert pids, f"engine relaunch {how} returned, but its command isn't running"
-            assert f"pid {pids[0]}" in r.stdout, f"engine relaunch {how} didn't name the command's pid {pids[0]}: {r.stdout[-300:]!r}"
+            assert pids, f"clanker relaunch {how} returned, but its command isn't running"
+            assert f"pid {pids[0]}" in r.stdout, f"clanker relaunch {how} didn't name the command's pid {pids[0]}: {r.stdout[-300:]!r}"
             cwd = subprocess.run(["lsof", "-a", "-p", pids[0], "-d", "cwd", "-Fn"], capture_output=True, text=True).stdout
             here = [l[1:] for l in cwd.splitlines() if l.startswith("n")]
-            assert here and os.path.realpath(here[0]) == os.path.realpath(folder), f"the command engine relaunch {how} typed runs in {here}, not {folder}"
+            assert here and os.path.realpath(here[0]) == os.path.realpath(folder), f"the command clanker relaunch {how} typed runs in {here}, not {folder}"
             return pids
-        # into a new engine's terminal, at once, as on a new machine
+        # into a new clanker's terminal, at once, as on a new machine
         pids = ran(r, "into a new terminal")
-        term = json.loads(http(k, "/term/engine/open", {}))
-        assert sleeps() == pids, "opening the engine's terminal after engine relaunch started a new one"
+        term = json.loads(http(k, "/term/clanker/open", {}))
+        assert sleeps() == pids, "opening the clanker's terminal after clanker relaunch started a new one"
         # the drop-down's is the person's: relaunch typed nothing there
-        assert term["started"] != drop["started"], "engine relaunch typed into the drop-down's terminal"
+        assert term["started"] != drop["started"], "clanker relaunch typed into the drop-down's terminal"
         text = re.sub(r"<[^>]+>", "", json.loads(http(k, "/term/win?top=0&h=500")).get("html", ""))
-        assert f"sleep {secs}" not in text and minerun(), f"engine relaunch typed into the drop-down, or ended what ran there: {text[-200:]!r}"
+        assert f"sleep {secs}" not in text and minerun(), f"clanker relaunch typed into the drop-down, or ended what ran there: {text[-200:]!r}"
         # a second relaunch while it runs is refused, as the command would take the keys
-        r = engine("relaunch /bin/sleep 1")
-        assert r.returncode != 0 and "running" in r.stderr, f"a second engine relaunch didn't refuse while the first runs: {r.stderr[-300:]!r}"
-        r = engine("reload")
-        assert r.returncode == 0, f"engine reload failed: {r.stderr[-400:]}"
-        assert sleeps() == pids, f"the relaunched command didn't outlive engine reload: {sleeps()} after, {pids} before"
-        again = json.loads(http(k, "/term/engine/open", {}))
-        assert again["started"] == term["started"], f"after engine reload the board opened a new engine's terminal: {again}"
-        http(k, "/term/engine/input", {"t": "text", "s": "\u0003"})
-        until(lambda: not sleeps(), "Ctrl-C typed after engine reload didn't reach the relaunched command", timeout=10)
-        # nothing runs in the engine's terminal, as engine relaunch asks before
+        r = clanker("relaunch /bin/sleep 1")
+        assert r.returncode != 0 and "running" in r.stderr, f"a second clanker relaunch didn't refuse while the first runs: {r.stderr[-300:]!r}"
+        r = clanker("reload")
+        assert r.returncode == 0, f"clanker reload failed: {r.stderr[-400:]}"
+        assert sleeps() == pids, f"the relaunched command didn't outlive clanker reload: {sleeps()} after, {pids} before"
+        again = json.loads(http(k, "/term/clanker/open", {}))
+        assert again["started"] == term["started"], f"after clanker reload the board opened a new clanker's terminal: {again}"
+        http(k, "/term/clanker/input", {"t": "text", "s": "\u0003"})
+        until(lambda: not sleeps(), "Ctrl-C typed after clanker reload didn't reach the relaunched command", timeout=10)
+        # nothing runs in the clanker's terminal, as clanker relaunch asks before
         # it types: nu draws its prompt again only once every part of the line
-        # it ran has ended, engine feed too, which outlived the harness
+        # it ran has ended, clanker feed too, which outlived the harness
         def free():
-            try: until(lambda: at_prompt(k, "/term/engine"), "", timeout=15)
+            try: until(lambda: at_prompt(k, "/term/clanker"), "", timeout=15)
             except AssertionError:
-                w = json.loads(http(k, "/term/engine/win?top=0&h=1"))
-                row = unescape(re.sub(r"<[^>]+>", "", json.loads(http(k, f"/term/engine/win?top={w['cursor']['y']}&h=1"))["html"]))
-                raise AssertionError(f"nu in the engine's terminal never drew its prompt after Ctrl-C: the cursor is at {w['cursor']}, on the row {row!r}")
+                w = json.loads(http(k, "/term/clanker/win?top=0&h=1"))
+                row = unescape(re.sub(r"<[^>]+>", "", json.loads(http(k, f"/term/clanker/win?top={w['cursor']['y']}&h=1"))["html"]))
+                raise AssertionError(f"nu in the clanker's terminal never drew its prompt after Ctrl-C: the cursor is at {w['cursor']}, on the row {row!r}")
         # into a shell whose line editor was left in vi's normal mode, with
         # keys half typed: read as commands there, the line lost its first
         # letters, `cd /Us`, and the command never ran (n3 #6983)
         free()
-        http(k, "/term/engine/input", {"t": "text", "s": "\u001bxyz"})
+        http(k, "/term/clanker/input", {"t": "text", "s": "\u001bxyz"})
         time.sleep(0.5)
-        ran(engine(f"relaunch /bin/sleep {secs}"), "into a shell in vi's normal mode")
-        http(k, "/term/engine/input", {"t": "text", "s": "\u0003"})
+        ran(clanker(f"relaunch /bin/sleep {secs}"), "into a shell in vi's normal mode")
+        http(k, "/term/clanker/input", {"t": "text", "s": "\u0003"})
         until(lambda: not sleeps(), "Ctrl-C didn't reach the command relaunched into vi's normal mode", timeout=10)
-        # an engine started in another folder starts again there, with --folder;
+        # a clanker started in another folder starts again there, with --folder;
         # a folder that isn't one is refused, and nothing is typed
-        r = engine(f"relaunch --folder {local}/none /bin/sleep {secs}")
-        assert r.returncode != 0 and "no such folder" in r.stderr and not sleeps(), f"engine relaunch --folder a missing folder didn't refuse: {r.stderr[-300:]!r}"
+        r = clanker(f"relaunch --folder {local}/none /bin/sleep {secs}")
+        assert r.returncode != 0 and "no such folder" in r.stderr and not sleeps(), f"clanker relaunch --folder a missing folder didn't refuse: {r.stderr[-300:]!r}"
         free()
-        ran(engine(f"relaunch --folder {local} /bin/sleep {secs}"), "with --folder", local)
-        http(k, "/term/engine/input", {"t": "text", "s": "\u0003"})
+        ran(clanker(f"relaunch --folder {local} /bin/sleep {secs}"), "with --folder", local)
+        http(k, "/term/clanker/input", {"t": "text", "s": "\u0003"})
         until(lambda: not sleeps(), "Ctrl-C didn't reach the command relaunched with --folder", timeout=10)
-        # --pipeline runs the command as the harness between engine feed and
-        # engine show, with this board's settings, and a request is answered
+        # --pipeline runs the command as the harness between clanker feed and
+        # clanker show, with this board's settings, and a request is answered
         # through it (n3 #7098)
         free()
         harness = lambda: subprocess.run(["pgrep", "-f", f"harness.py {secs}$"], capture_output=True, text=True).stdout.split()
-        r = engine(f"relaunch --pipeline {sys.executable} -I {N3}/tests/harness.py {secs}")
-        assert r.returncode == 0 and harness(), f"engine relaunch --pipeline failed, or its harness isn't running: {r.stdout[-300:]!r} {r.stderr[-400:]!r}"
+        r = clanker(f"relaunch --pipeline {sys.executable} -I {N3}/tests/harness.py {secs}")
+        assert r.returncode == 0 and harness(), f"clanker relaunch --pipeline failed, or its harness isn't running: {r.stdout[-300:]!r} {r.stderr[-400:]!r}"
         kcursor = os.path.join(local, f"cursor-{k}")
-        c0 = until(lambda: os.path.exists(kcursor) and open(kcursor).read().strip(), "engine relaunch --pipeline's feed started no cursor")
+        c0 = until(lambda: os.path.exists(kcursor) and open(kcursor).read().strip(), "clanker relaunch --pipeline's feed started no cursor")
         t = request(k, "a request for the relaunched pipeline")
         until(lambda: open(kcursor).read().strip() > c0, "the relaunched pipeline never answered a request")
-        until(lambda: f"Answered #{t}." in re.sub(r"<[^>]+>", "", json.loads(http(k, "/term/engine/win?top=0&h=500")).get("html", "")), "the engine's terminal didn't show the pipeline's reply")
-        http(k, "/term/engine/input", {"t": "text", "s": "\u0003"})
+        until(lambda: f"Answered #{t}." in re.sub(r"<[^>]+>", "", json.loads(http(k, "/term/clanker/win?top=0&h=500")).get("html", "")), "the clanker's terminal didn't show the pipeline's reply")
+        http(k, "/term/clanker/input", {"t": "text", "s": "\u0003"})
         until(lambda: not harness(), "Ctrl-C didn't end the relaunched pipeline", timeout=10)
         # --pipeline resolves a bare adapter name to adapters/<name>
         free()
         agy_proc = lambda: subprocess.run(["pgrep", "-f", f"fake-agy-{os.getpid()}.*{secs}$"], capture_output=True, text=True).stdout.split()
-        r = engine(f"relaunch --pipeline agy {secs}")
-        assert r.returncode == 0 and agy_proc(), f"engine relaunch --pipeline agy failed: {r.stdout[-300:]!r} {r.stderr[-400:]!r}"
-        assert os.path.join(N3, "adapters", "agy") in r.stdout, f"engine relaunch --pipeline didn't resolve bare adapter name: {r.stdout[-300:]!r}"
+        r = clanker(f"relaunch --pipeline agy {secs}")
+        assert r.returncode == 0 and agy_proc(), f"clanker relaunch --pipeline agy failed: {r.stdout[-300:]!r} {r.stderr[-400:]!r}"
+        assert os.path.join(N3, "adapters", "agy") in r.stdout, f"clanker relaunch --pipeline didn't resolve bare adapter name: {r.stdout[-300:]!r}"
         c1 = open(kcursor).read().strip()
         t2 = request(k, "a request for the relaunched adapter")
         until(lambda: open(kcursor).read().strip() > c1, "the relaunched adapter never answered a request")
-        until(lambda: f"Agy answered #{t2}." in re.sub(r"<[^>]+>", "", json.loads(http(k, "/term/engine/win?top=0&h=500")).get("html", "")), "the engine's terminal didn't show the adapter's reply")
-        http(k, "/term/engine/input", {"t": "text", "s": "\u0003"})
+        until(lambda: f"Agy answered #{t2}." in re.sub(r"<[^>]+>", "", json.loads(http(k, "/term/clanker/win?top=0&h=500")).get("html", "")), "the clanker's terminal didn't show the adapter's reply")
+        http(k, "/term/clanker/input", {"t": "text", "s": "\u0003"})
         until(lambda: not agy_proc(), "Ctrl-C didn't end the relaunched adapter", timeout=10)
         http(k, "/term/input", {"t": "text", "s": "\u0003"})
-        until(lambda: not minerun(), "Ctrl-C typed in the drop-down after engine reload didn't reach its command", timeout=10)
+        until(lambda: not minerun(), "Ctrl-C typed in the drop-down after clanker reload didn't reach its command", timeout=10)
     finally:
-        engine("stop")
+        clanker("stop")
         server, plugin = os.environ["N3_PLUGIN_SERVER"], os.environ["N3_GHOSTTY"]
         subprocess.run([server, plugin, "--stop"], env={**os.environ, "NU_PLUGIN_SERVER_SOCKET": os.path.join(local, "terminal.sock")}, capture_output=True)
         shutil.rmtree(local, ignore_errors=True)
@@ -6200,17 +6200,17 @@ def engine_relaunch(b, port):
         except FileNotFoundError: pass
 
 
-CHECKS["engine.relaunch"] = engine_relaunch
+CHECKS["clanker.relaunch"] = clanker_relaunch
 
 
 def event(i, text, re="", frame="f"):
     return {"frame": frame, "type": "followup" if re else "request", "id": i, "re": re, "text": text}
 
 
-def engine_pipeline(b, port):
-    # The engine as a pipeline (n3 #7098): engine feed hands the harness all
+def clanker_pipeline(b, port):
+    # The clanker as a pipeline (n3 #7098): clanker feed hands the harness all
     # the board's events after the cursor as one JSON line, and never moves
-    # it; engine show draws what the harness does and moves the cursor
+    # it; clanker show draws what the harness does and moves the cursor
     # past the events a turn took in once it ends, so one the harness took in
     # but never finished comes again when the pipeline starts again. A
     # stand-in harness, tests/harness.py, answers.
@@ -6220,18 +6220,18 @@ def engine_pipeline(b, port):
     cursor = os.path.join(local, f"cursor-{port}")
     at = lambda: open(cursor).read().strip()
     nu = shutil.which("nu") or "nu"
-    eng = lambda c: f"{nu} --no-config-file -c 'use engine.nu; engine {c}'"
+    clank = lambda c: f"{nu} --no-config-file -c 'use clanker.nu; clanker {c}'"
     followers = lambda c: subprocess.run(["pgrep", "-f", f"after={c}"], capture_output=True, text=True).stdout.split()
     try:
-        # engine feed starts the cursor where there is none, at the newest
+        # clanker feed starts the cursor where there is none, at the newest
         # event, and its follower ends with it
-        try: subprocess.run([nu, "--no-config-file", "-c", "use engine.nu; engine feed"], cwd=N3, env=env, capture_output=True, text=True, timeout=4)
+        try: subprocess.run([nu, "--no-config-file", "-c", "use clanker.nu; clanker feed"], cwd=N3, env=env, capture_output=True, text=True, timeout=4)
         except subprocess.TimeoutExpired: pass
-        c0 = until(lambda: os.path.exists(cursor) and at(), "engine feed started no cursor")
-        until(lambda: not followers(c0), "engine feed's follower outlived it", timeout=10)
+        c0 = until(lambda: os.path.exists(cursor) and at(), "clanker feed started no cursor")
+        until(lambda: not followers(c0), "clanker feed's follower outlived it", timeout=10)
         def pipe(out, **over):
             started = at()
-            p = subprocess.Popen(["sh", "-c", f"{eng('feed')} | {sys.executable} -I tests/harness.py | {eng('show')}"], cwd=N3, env={**env, **over},
+            p = subprocess.Popen(["sh", "-c", f"{clank('feed')} | {sys.executable} -I tests/harness.py | {clank('show')}"], cwd=N3, env={**env, **over},
                                     stdout=open(out, "w"), stderr=subprocess.STDOUT, start_new_session=True)
             p.started = started
             return p
@@ -6242,10 +6242,10 @@ def engine_pipeline(b, port):
         # a harness that takes the event in but never ends its turn: the cursor stays
         p = pipe(os.path.join(local, "one.out"), N3_FAKE_UNFINISHED="1")
         t = request(port, f"a request the pipeline takes in {time.time()}")
-        until(lambda: f"Answered #{t}." in shown(os.path.join(local, "one.out")), "engine show never drew the harness's reply")
+        until(lambda: f"Answered #{t}." in shown(os.path.join(local, "one.out")), "clanker show never drew the harness's reply")
         out = shown(os.path.join(local, "one.out"))
-        assert f"── request #{t}: a request the pipeline takes in" in out, f"engine show didn't draw the event the harness took in: {out[-400:]!r}"
-        assert f"Bash look at #{t} with its thread" in out, f"engine feed didn't send the event with its thread: {out[-400:]!r}"
+        assert f"── request #{t}: a request the pipeline takes in" in out, f"clanker show didn't draw the event the harness took in: {out[-400:]!r}"
+        assert f"Bash look at #{t} with its thread" in out, f"clanker feed didn't send the event with its thread: {out[-400:]!r}"
         time.sleep(1)
         assert at() == c0, "the cursor moved though the harness never ended its turn"
         end(p)
@@ -6257,7 +6257,7 @@ def engine_pipeline(b, port):
         out = shown(os.path.join(local, "two.out"))
         assert 0 < out.find(f"── request #{t2}") < out.find(f"Answered #{t}."), f"the two events didn't come together: {out[-600:]!r}"
         end(p)
-        # engine show draws neutral lines (taken, text, tool, compact, done
+        # clanker show draws neutral lines (taken, text, tool, compact, done
         # and verbatim non-JSON), and moves the cursor only on done, past the
         # last event taken in
         lines = [
@@ -6268,15 +6268,15 @@ def engine_pipeline(b, port):
             "plain note",
         ]
         before = at()
-        r = subprocess.run([nu, "--no-config-file", "-c", "use engine.nu; engine show"], cwd=N3, env=env, input="\n".join(lines) + "\n", capture_output=True, text=True, timeout=60)
-        assert "A reply." in r.stdout and "· Read /a/file" in r.stdout and "40652 tokens to 13536" in r.stdout and "plain note" in r.stdout, f"engine show didn't draw the reply, tool, summary and plain line: {r.stdout!r} {r.stderr[-300:]!r}"
-        assert "── request #1: x" in r.stdout and "── followup #2 on #1: y" in r.stdout, f"engine show didn't draw each event taken in: {r.stdout!r}"
-        assert at() == before, "engine show moved the cursor without done"
-        r = subprocess.run([nu, "--no-config-file", "-c", "use engine.nu; engine show"], cwd=N3, env=env, input="\n".join(lines + [json.dumps({"kind": "done", "ok": False, "reason": "error_max_turns"})]) + "\n", capture_output=True, text=True, timeout=60)
-        assert "the turn ended: error_max_turns" in r.stdout, f"engine show didn't draw a failed done line: {r.stdout!r}"
-        assert at() == before, f"engine show moved the cursor on done with ok false: {at()} vs {before}"
-        r = subprocess.run([nu, "--no-config-file", "-c", "use engine.nu; engine show"], cwd=N3, env=env, input="\n".join(lines + [json.dumps({"kind": "done", "ok": True, "reason": "success"})]) + "\n", capture_output=True, text=True, timeout=60)
-        assert at() == "zzzzzzzzzzzzzzzzzzzzzzzzz", f"engine show didn't move the cursor past the event its turn took in: {at()}"
+        r = subprocess.run([nu, "--no-config-file", "-c", "use clanker.nu; clanker show"], cwd=N3, env=env, input="\n".join(lines) + "\n", capture_output=True, text=True, timeout=60)
+        assert "A reply." in r.stdout and "· Read /a/file" in r.stdout and "40652 tokens to 13536" in r.stdout and "plain note" in r.stdout, f"clanker show didn't draw the reply, tool, summary and plain line: {r.stdout!r} {r.stderr[-300:]!r}"
+        assert "── request #1: x" in r.stdout and "── followup #2 on #1: y" in r.stdout, f"clanker show didn't draw each event taken in: {r.stdout!r}"
+        assert at() == before, "clanker show moved the cursor without done"
+        r = subprocess.run([nu, "--no-config-file", "-c", "use clanker.nu; clanker show"], cwd=N3, env=env, input="\n".join(lines + [json.dumps({"kind": "done", "ok": False, "reason": "error_max_turns"})]) + "\n", capture_output=True, text=True, timeout=60)
+        assert "the turn ended: error_max_turns" in r.stdout, f"clanker show didn't draw a failed done line: {r.stdout!r}"
+        assert at() == before, f"clanker show moved the cursor on done with ok false: {at()} vs {before}"
+        r = subprocess.run([nu, "--no-config-file", "-c", "use clanker.nu; clanker show"], cwd=N3, env=env, input="\n".join(lines + [json.dumps({"kind": "done", "ok": True, "reason": "success"})]) + "\n", capture_output=True, text=True, timeout=60)
+        assert at() == "zzzzzzzzzzzzzzzzzzzzzzzzz", f"clanker show didn't move the cursor past the event its turn took in: {at()}"
 
         # adapters/claude translates neutral events <-> claude stream-json
         fake_claude = os.path.join(local, "fake-claude")
@@ -6356,20 +6356,20 @@ def engine_pipeline(b, port):
         ], f"adapters/agy output mismatch: {got_a!r}"
         before_u = at()
         ev_u = {"kind": "events", "events": [event("53", "unfinished", frame="zzzzzzzzzzzzzzzzzzzzzzzzzz")], "prompt": "half"}
-        r = subprocess.run(["sh", "-c", f"{os.path.join(N3, 'adapters', 'agy')} --extra-flag | {eng('show')}"], cwd=N3, env={**env, "N3_AGY": fake_agy, "N3_FAKE_UNFINISHED": "1"}, input=json.dumps(ev_u) + "\n", capture_output=True, text=True, timeout=60)
-        assert "Got half" in r.stdout and "· run_command ls -la" in r.stdout, f"adapters/agy | engine show didn't draw unfinished turn: {r.stdout!r} {r.stderr!r}"
+        r = subprocess.run(["sh", "-c", f"{os.path.join(N3, 'adapters', 'agy')} --extra-flag | {clank('show')}"], cwd=N3, env={**env, "N3_AGY": fake_agy, "N3_FAKE_UNFINISHED": "1"}, input=json.dumps(ev_u) + "\n", capture_output=True, text=True, timeout=60)
+        assert "Got half" in r.stdout and "· run_command ls -la" in r.stdout, f"adapters/agy | clanker show didn't draw unfinished turn: {r.stdout!r} {r.stderr!r}"
         assert at() == before_u, f"adapters/agy moved cursor on unfinished turn: {at()} vs {before_u}"
     finally:
         shutil.rmtree(local, ignore_errors=True)
 
 
-CHECKS["engine.pipeline"] = engine_pipeline
+CHECKS["clanker.pipeline"] = clanker_pipeline
 
 
-def engine_wait(b, port):
-    # engine wait prints the board's events after the cursor, each a JSON line,
+def clanker_wait(b, port):
+    # clanker wait prints the board's events after the cursor, each a JSON line,
     # with their threads, or the next one to come. The cursor moves only to the
-    # frame it is given, so events the engine did nothing about come again.
+    # frame it is given, so events the clanker did nothing about come again.
     local = f"/tmp/n3w-{os.getpid()}-{port}"
     shutil.rmtree(local, ignore_errors=True); os.makedirs(local)
     env = {**os.environ, "N3_PORT": str(port), "N3_URL": f"http://127.0.0.1:{port}", "N3_STORE": STORES[port], "N3_LOCAL": local, "N3_TLS": ""}
@@ -6380,25 +6380,25 @@ def engine_wait(b, port):
         r0 = subprocess.run(["curl", "-s", "--unix-socket", sock, "http://localhost/?last=1"], capture_output=True, text=True, timeout=10)
         c0 = json.loads(r0.stdout)["id"]
         open(cursor, "w").write(c0)
-        msg1 = f"engine wait queued event {time.time()}"
+        msg1 = f"clanker wait queued event {time.time()}"
         t1 = request(port, msg1)
         never = f"never mind {time.time()}"
         http(port, f"/followup/{t1}", {f"fu{t1}": never})
         until(lambda: any(c["text"] == never for c in cards(port)), "the follow-up wasn't stored")
-        wait = lambda seen="": subprocess.run([nu, "--no-config-file", "-c", f"use engine.nu; engine wait {seen}"], cwd=N3, env=env, capture_output=True, text=True, timeout=30)
+        wait = lambda seen="": subprocess.run([nu, "--no-config-file", "-c", f"use clanker.nu; clanker wait {seen}"], cwd=N3, env=env, capture_output=True, text=True, timeout=30)
         r = wait()
-        assert r.returncode == 0, f"engine wait failed: {r.stderr[-300:]!r}"
+        assert r.returncode == 0, f"clanker wait failed: {r.stderr[-300:]!r}"
         first = json.loads(r.stdout.splitlines()[0])
-        assert first["type"] == "request" and first["id"] == str(t1) and first["text"] == msg1, f"engine wait returned wrong item: {first!r}"
+        assert first["type"] == "request" and first["id"] == str(t1) and first["text"] == msg1, f"clanker wait returned wrong item: {first!r}"
         # with the follow-up sent after it, and their thread once
         then = json.loads(r.stdout.splitlines()[1])
-        assert then["type"] == "followup" and then["re"] == str(t1) and then["text"] == never, f"engine wait didn't return the follow-up with its request: {then!r}"
-        assert r.stdout.count(f"THREAD #{t1}") == 1, f"engine wait didn't print the thread once: {r.stdout[-300:]!r}"
-        assert open(cursor).read().strip() == c0, "engine wait moved the cursor past events with no card"
+        assert then["type"] == "followup" and then["re"] == str(t1) and then["text"] == never, f"clanker wait didn't return the follow-up with its request: {then!r}"
+        assert r.stdout.count(f"THREAD #{t1}") == 1, f"clanker wait didn't print the thread once: {r.stdout[-300:]!r}"
+        assert open(cursor).read().strip() == c0, "clanker wait moved the cursor past events with no card"
         assert wait().stdout == r.stdout, "events with no card didn't come again"
-        assert wait("9019").returncode != 0 and open(cursor).read().strip() == c0, "engine wait took what isn't a frame"
-        # also wait for a request that arrives after engine wait starts
-        msg2 = f"engine wait live event {time.time()}"
+        assert wait("9019").returncode != 0 and open(cursor).read().strip() == c0, "clanker wait took what isn't a frame"
+        # also wait for a request that arrives after clanker wait starts
+        msg2 = f"clanker wait live event {time.time()}"
         made = []
         def send_later():
             time.sleep(0.4)
@@ -6406,15 +6406,15 @@ def engine_wait(b, port):
         th = threading.Thread(target=send_later, daemon=True); th.start()
         r2 = wait(then["frame"])
         th.join(timeout=10)
-        assert r2.returncode == 0, f"engine wait (live) failed: {r2.stderr[-300:]!r}"
+        assert r2.returncode == 0, f"clanker wait (live) failed: {r2.stderr[-300:]!r}"
         second = json.loads(r2.stdout.splitlines()[0])
-        assert made and second["id"] == str(made[0]) and second["text"] == msg2, f"engine wait (live) returned wrong item: {second!r}"
-        assert open(cursor).read().strip() == then["frame"], "engine wait didn't move the cursor to the frame it was given"
+        assert made and second["id"] == str(made[0]) and second["text"] == msg2, f"clanker wait (live) returned wrong item: {second!r}"
+        assert open(cursor).read().strip() == then["frame"], "clanker wait didn't move the cursor to the frame it was given"
     finally:
         shutil.rmtree(local, ignore_errors=True)
 
 
-CHECKS["engine.wait"] = engine_wait
+CHECKS["clanker.wait"] = clanker_wait
 
 
 def agy_quota(b, port):
@@ -6791,7 +6791,7 @@ CHECKS["clear.stack.settled"] = clear_stack_settled
 
 
 def folded_thread(port, words):
-    # a thread on its third turn, folded as the engine folds it (n3 #6731):
+    # a thread on its third turn, folded as the clanker folds it (n3 #6731):
     # an ask passed by and a follow-up past it in the first two turns, then
     # a follow-up and its answer after the fold
     t = request(port, words)
@@ -6805,7 +6805,7 @@ def folded_thread(port, words):
 
 
 def fold_route(b, port):
-    # a thread folds from its third turn, the engine's answer carrying the
+    # a thread folds from its third turn, the clanker's answer carrying the
     # fold, a document in the thread's own list (n3 #6731, #3073)
     t = request(port, f"fold route {time.time()}")
     due = lambda: json.loads(http(port, f"/folds/{t}"))
@@ -6823,12 +6823,12 @@ def fold_route(b, port):
     d0 = os.path.join(WORK, f"fold-{port}"); os.makedirs(d0, exist_ok=True)
     open(os.path.join(d0, "card.md"), "w").write("**Up to 40 W.** The label inside the shade says so.\n")
     open(os.path.join(d0, "fold.md"), "w").write("## Hall fixture bulbs\n\nWarm light, picked. The fixture takes an E12 bulb.\n")
-    answer = lambda rec: subprocess.run(["nu", "-c", f"use engine.nu; try {{ {rec} | engine answer {t} | ignore }} catch {{|e| print $e.msg; exit 1 }}"], cwd=N3, capture_output=True, text=True, env=env, timeout=60)
+    answer = lambda rec: subprocess.run(["nu", "-c", f"use clanker.nu; try {{ {rec} | clanker answer {t} | ignore }} catch {{|e| print $e.msg; exit 1 }}"], cwd=N3, capture_output=True, text=True, env=env, timeout=60)
     n = len(cards(port))
     r = answer(f"{{text: (open --raw {d0}/card.md)}}")
-    assert r.returncode != 0 and "fold turns 1 to 2" in r.stdout + r.stderr and len(cards(port)) == n, f"engine answer posted a card on a thread due a fold, with none: {(r.stdout + r.stderr)[-600:]}"
+    assert r.returncode != 0 and "fold turns 1 to 2" in r.stdout + r.stderr and len(cards(port)) == n, f"clanker answer posted a card on a thread due a fold, with none: {(r.stdout + r.stderr)[-600:]}"
     r = answer(f"{{text: (open --raw {d0}/card.md), fold: (open --raw {d0}/fold.md)}}")
-    assert r.returncode == 0, f"engine answer refused a card with its fold: {(r.stdout + r.stderr)[-600:]}"
+    assert r.returncode == 0, f"clanker answer refused a card with its fold: {(r.stdout + r.stderr)[-600:]}"
     d = due()
     assert d["folded"] == d["upto"] and not d["due"], f"the fold didn't bring the thread up to date: {d}"
     clip = d["clip"]; listed = lambda: next(c for c in cards(port) if str(c["id"]) == t)["clips"]
@@ -6842,7 +6842,7 @@ def fold_route(b, port):
     assert m["clip"] == clip and listed().count(clip) == 1 and listed()[listed().index(m["upto"]) + 1] == clip, f"a later fold isn't #{clip} after #{m['upto']} in the thread's list: {m}, {listed()}"
     v = json.loads(http(port, f"/clips.json?only={clip}"))[0]
     assert len(v.get("versions", [])) == 2 and "an E12 bulb up to 40 W" in v.get("text", ""), f"the later fold isn't a new version of the document: {v}"
-    # a fork's wordless first card starts a turn when the engine answers it,
+    # a fork's wordless first card starts a turn when the clanker answers it,
     # and not when your words come next
     src = request(port, f"fold fork source {time.time()}")
     k = respond(port, src, {"text": "An answer to fork.", "status": "done"})
@@ -6851,7 +6851,7 @@ def fold_route(b, port):
         if answered: respond(port, f, {"text": "What the fork holds, read.", "status": "done"})
         http(port, f"/followup/{f}", {f"fu{f}": "And then?"})
         n = json.loads(http(port, f"/folds/{f}"))["turns"]
-        assert n == (2 if answered else 1), f"a fork {'the engine answered' if answered else 'you wrote in first'} has {n} turns after one follow-up"
+        assert n == (2 if answered else 1), f"a fork {'the clanker answered' if answered else 'you wrote in first'} has {n} turns after one follow-up"
     # frames from when a fold had a stack of its own fold to the same list,
     # with no stack left
     old = """use fold.nu; [
@@ -6877,7 +6877,7 @@ def fold_route(b, port):
     http(port, f"/followup/{t}", {f"fu{t}": "Clear if settled."})
     open(os.path.join(d0, "settled.md"), "w").write("Settled: the bulb is picked.\n")
     r = answer(f"{{text: (open --raw {d0}/settled.md), status: settled}}")
-    assert r.returncode == 0, f"engine answer refused a settled card for want of a fold: {(r.stdout + r.stderr)[-600:]}"
+    assert r.returncode == 0, f"clanker answer refused a settled card for want of a fold: {(r.stdout + r.stderr)[-600:]}"
 
 
 def fold_draw(b, port):
@@ -6922,7 +6922,7 @@ def fold_draw(b, port):
 
 
 def fold_edit(b, port):
-    # your edit of a fold comes to the engine as a follow-up in its thread,
+    # your edit of a fold comes to the clanker as a follow-up in its thread,
     # with the diff, and starts no thread in the fold's stack (n3 #6731)
     t, ask, made = folded_thread(port, f"fold edit {time.time()}")
     roots = {c["id"] for c in cards(port) if not c.get("re")}
@@ -7071,18 +7071,18 @@ def main():
     # closing slide on a Linux host, n3 #5705). A Mac
     # always has one, and a Linux host has one when /dev/dri gives it one.
     # The drop-down terminal needs nu_plugin_ghostty (N3_GHOSTTY). The skipped
-    # go to WORK/skipped.json, which engine contract tells the host's board
+    # go to WORK/skipped.json, which clanker contract tells the host's board
     # of, once (n3 #5705). A plugin too old to open terminals by name (n3
     # #7703) is none to these checks: a host that takes n3's update before the
-    # plugin's isn't kept from it, and its engine start says what to fetch.
+    # plugin's isn't kept from it, and its clanker start says what to fetch.
     ghostty = os.environ.get("N3_GHOSTTY")
     if ghostty and "true" not in subprocess.run([HTTP_NU, "eval", "--plugin", ghostty, "-c", 'scope commands | where name == "ghostty open" | is-not-empty'], capture_output=True, text=True).stdout:
-        print("nu_plugin_ghostty here is older than n3 needs, so its checks are skipped: engine fetch nu_plugin_ghostty", flush=True)
+        print("nu_plugin_ghostty here is older than n3 needs, so its checks are skipped: clanker fetch nu_plugin_ghostty", flush=True)
         outdated = True; os.environ["N3_GHOSTTY"] = ""
     else: outdated = False
     diffs = os.environ.get("N3_DIFF")
     if diffs and "true" not in subprocess.run([HTTP_NU, "eval", "--plugin", diffs, "-c", 'scope commands | where name == "diff open" | get signatures | to json | str contains "ignore-whitespace"'], capture_output=True, text=True).stdout:
-        print("nu_plugin_diff here is older than n3 needs, so its checks are skipped: engine fetch nu_plugin_diff", flush=True)
+        print("nu_plugin_diff here is older than n3 needs, so its checks are skipped: clanker fetch nu_plugin_diff", flush=True)
         os.environ["N3_DIFF"] = ""
     has = {"gpu": sys.platform == "darwin" or bool(glob.glob("/dev/dri/renderD*")),
            "ghostty": bool(os.environ.get("N3_GHOSTTY")),
@@ -7095,7 +7095,7 @@ def main():
     json.dump([{"id": p["id"], "lacks": p["lacks"]} for p in skipped if not (outdated and "ghostty" in p["lacks"])], open(os.path.join(WORK, "skipped.json"), "w"))
     for p in skipped: print(f"skip {p['id']:<18} needs {', '.join(p['lacks'])}, which this host lacks", flush=True)
     os.makedirs(WORK, exist_ok=True)
-    # no check downloads a release: engine start on a fresh local folder is a
+    # no check downloads a release: clanker start on a fresh local folder is a
     # new machine, and would fetch what it lacks (n3 #5764); setup.fetch
     # serves its own
     json.dump({"base": "", "parts": {}}, open(os.path.join(WORK, "releases.json"), "w"))

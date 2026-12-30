@@ -152,14 +152,14 @@ export def draw [b: record, id: any, --sheet, --item: string = "", --pick: strin
    attrs: $'data-thread="($t.request.id)" data-target="($t.request.id)" data-lane="($t.lane)"'} | .mj $THREAD
 }
 
-# Where the board has a terminal, the header's Engine opens /engine: the
-# engine's terminal alone, as the board's last column shows it (n3 #6918).
+# Where the board has a terminal, the header's Clanker opens /clanker: the
+# clanker's terminal alone, as the board's last column shows it (n3 #6918).
 # Its stream sends the terminal's ticks while the page reports it shows it,
 # as the board's page does (POST /term/shows/<v>).
 export def route [req: record, rows: closure, rev: string, search: closure]: nothing -> any {
   let term = terminal on
   let col = terminal shown
-  let page = {|body, sse, more| {thread: $body sse: $sse datastar: $DATASTAR_ROCKET_JS_PATH rev: $rev brand_css: (do $rows | where kind == brand | get 0?.html | default "") engine: ($col != "") compose: (compose --at $req.path) follow: ""} | merge $more | .mj ($TPL | path join index.html) }
+  let page = {|body, sse, more| {thread: $body sse: $sse datastar: $DATASTAR_ROCKET_JS_PATH rev: $rev brand_css: (do $rows | where kind == brand | get 0?.html | default "") clanker: ($col != "") compose: (compose --at $req.path) follow: ""} | merge $more | .mj ($TPL | path join index.html) }
   match [$req.method ($req.path | str replace -r '^/\d+(/\d+)?$' '/')] {
     ["GET" "/"] => {
       let b = fold board
@@ -167,13 +167,13 @@ export def route [req: record, rows: closure, rev: string, search: closure]: not
       let body = if $id == null { home $b $search } else { draw $b $id }
       do $page $body $"/iphone/sse?at=($id | default '')" {home: ($id == null) follow: (if $id != null { follow ($id | into string) } else { "" })}
     }
-    ["GET" "/engine"] if $col != "" => {
+    ["GET" "/clanker"] if $col != "" => {
       # no terminal to draw where the plugin is too old: the page says so
-      if not $term { return (do $page $col "/iphone/sse?at=engine" {}) }
+      if not $term { return (do $page $col "/iphone/sse?at=clanker" {}) }
       let v = random int 100000000..999999999
       # nu_plugin_ghostty's element draws it, with the plugin's stylesheet
       # first, as the board's page has it (serve.nu TERM_CSS).
-      do $page $col $"/iphone/sse?at=engine&v=($v)" {view: $v term_css: $'<link rel="stylesheet" href="/ghostty/ghostty-term.css?v=($rev)">'}
+      do $page $col $"/iphone/sse?at=clanker&v=($v)" {view: $v term_css: $'<link rel="stylesheet" href="/ghostty/ghostty-term.css?v=($rev)">'}
     }
     _ => null
   }
@@ -185,7 +185,7 @@ export def route [req: record, rows: closure, rev: string, search: closure]: not
 
 export def live [at: string, boot: string, vid: string = ""]: nothing -> any {
   null | interleave {
-    if $at == "engine" {
+    if $at == "clanker" {
       terminal ticks $vid | each { to datastar-patch-signals }
     } else if $at == "" {
       .cat --follow --new | where topic == "n3.cols" | each { [(list (fold board) | to datastar-patch-elements)] } | view settled

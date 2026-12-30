@@ -1,4 +1,4 @@
-# The shape of a card, checked twice: by `engine answer` before it posts,
+# The shape of a card, checked twice: by `clanker answer` before it posts,
 # and by the board's /respond and /cards routes before they append, so a
 # card the fold can't read never reaches the store (n3 #4975). Each check
 # answers the problems it found, one sentence each, and nothing when the

@@ -1,5 +1,5 @@
 # The notify actor sends a Web Push to every subscribed browser for each card
-# the engine posts that leaves a thread waiting on you or finished, through
+# the clanker posts that leaves a thread waiting on you or finished, through
 # tools/push/send.ts, and notes what it sent as an n3notify.out frame. It
 # reads the store from the start for the subscriptions, and sends only for
 # cards after that (xs.threshold). serve.nu fills in N3_DIR, DENO and SEND.

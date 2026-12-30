@@ -1,5 +1,5 @@
 # Search for the whole board (n3 #4258). Find stack, the iPhone's home and
-# engine search all call find, below. The columns actor calls index each
+# clanker search all call find, below. The columns actor calls index each
 # time it redraws a column, so the index is always current.
 use columns.nu
 use fold.nu

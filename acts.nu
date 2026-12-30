@@ -41,7 +41,7 @@ export def place [b: record, target: string, item: any = null]: nothing -> any {
   if $t == null { return null }
   let ids = $t.cards | get id | each { into string }
   if $i != null and $i not-in $ids { return null }
-  # A card is annotated while the engine isn't working on its thread, as
+  # A card is annotated while the clanker isn't working on its thread, as
   # view.nu draws its annotate; a fork's empty first card never is.
   let c = if $i == null { null } else { $b.cards | get -o $i }
   let marks = ($t.lane in [finished snoozed] or $t.ask_lane? == needs) and not ($c != null and $c.text == "" and $c.from? != null)
@@ -139,8 +139,8 @@ export def picks [b: record, name: string, target: string, item: any = null, --r
     }
     "sleep" => {
       let now = [{label: $"Stash ($p.kind)"}]
-      # A thread the engine is working on, or cleared, has no times: it
-      # wakes when the engine answers.
+      # A thread the clanker is working on, or cleared, has no times: it
+      # wakes when the clanker answers.
       if $p.lane == moving { return $now }
       let times = [{sleep: morning label: "Sleep until morning"} {sleep: monday label: "Sleep until Monday"} {sleep: hours label: "Sleep for 2 hours"}]
       let after = $b | fold tasks | where {|t| $t.lane in [moving needs] and ($t.request.id | into string) != $p.id and not $t.request.cleared } | each {|t| let e = columns thread-entry $b $t; {label: $"Until #($e.id) finishes: ($e.name | cut)" after: $e.id} }
@@ -320,7 +320,7 @@ export def do-it [b: record, name: string, a: record, ua: string]: nothing -> re
       {}
     }
     "unstash" => { do $tag $p.key stashed false; {} }
-    # Clear asks the engine to settle what it clears (n3 #5845): a thread
+    # Clear asks the clanker to settle what it clears (n3 #5845): a thread
     # gets the follow-up "Clear if settled.", unless its last card is
     # already its settled card; a stack gets it as a new thread in it,
     # cleared with it at once.

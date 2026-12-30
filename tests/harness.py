@@ -1,6 +1,6 @@
 # A stand-in adapter for the contract: it reads neutral JSON lines of events on
 # standard input and writes neutral JSON lines on standard output, as any
-# pipeline adapter does (engine feed | <adapter> | engine show; n3 #7098).
+# pipeline adapter does (clanker feed | <adapter> | clanker show; n3 #7098).
 # For each line it emits taken, replies with each event's id, calls a tool,
 # and ends the turn with done, unless N3_FAKE_UNFINISHED is set, when
 # it never ends a turn.

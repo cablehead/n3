@@ -5,7 +5,7 @@ name: n3-mermaid
 # that run on any distribution. A pushed tag n3-mermaid-v<version> attaches
 # each binary, with its sha256, to the release of that tag, as
 # n3-mermaid-v<version>-<target>, where <target> is darwin-arm64, linux-amd64
-# or linux-arm64. engine start downloads them (releases.json). Run by hand,
+# or linux-arm64. clanker start downloads them (releases.json). Run by hand,
 # it only builds.
 
 on:

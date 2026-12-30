@@ -93,7 +93,7 @@
      must sit inside the placed element's containing block. The column is each
      one's default anchor, the only kind whose scrolling the browser follows
      as the row slides. */
-  :is(.niri-col, .engine-col).here { anchor-name: --here; }
+  :is(.niri-col, .clanker-col).here { anchor-name: --here; }
   #niri-foot { anchor-name: --foot; }
   #filter-add { anchor-name: --chip; }
   #niri-foot > #niri-menu[data-from] { position-anchor: --chip; top: anchor(bottom); bottom: auto; left: anchor(left); right: auto; width: min(28rem, calc(100vw - 2 * var(--size-1))); max-height: 70dvh; border-radius: 0 0 8px 8px; }
@@ -145,11 +145,11 @@
 <footer id="niri-foot" class="board-foot"><div id="niri-menu" hidden><form class="send-box" onsubmit="return false"><div class="send-chips"></div><input placeholder="Type a follow-up, a note, or search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="the menu: a note, or a search"></form><p id="menu-head" hidden></p><div id="menu-rows" class="choices" role="listbox"></div></div><div class="nf-here"><span class="nf-place"></span><div class="undo-note" hidden></div><button type="button" class="act nf-menu">Actions <kbd>⌘</kbd><kbd>U</kbd></button></div></footer>
 {#- The board's terminals, when it has them (www/term.js): the drop-down
     (n3 #5693), which Ctrl and the backquote slide over the board, and the
-    engine's, the row's last column (n3 #6918). Each is nu_plugin_ghostty's
+    clanker's, the row's last column (n3 #6918). Each is nu_plugin_ghostty's
     own element, <ghostty-term>, served from the plugin. Their ticks come as
-    the termtick and engtick signals while each shows. -#}
+    the termtick and clanktick signals while each shows. -#}
 {% if term %}<div id="term-drop" class="term-drop" data-signals:termtick__ifmissing="''"><span hidden data-effect="window.n3TermTick && window.n3TermTick($termtick)"></span></div>
-<span hidden data-signals:engtick__ifmissing="''" data-effect="window.n3EngTick && window.n3EngTick($engtick)"></span>
+<span hidden data-signals:clanktick__ifmissing="''" data-effect="window.n3ClankTick && window.n3ClankTick($clanktick)"></span>
 <script type="module" src="/ghostty/ghostty-term.js?v={{ rev }}"></script>
 <script src="/static/term.js?v={{ rev }}"></script>{% endif %}
 {% endblock %}
@@ -165,13 +165,13 @@
     const colOf = (id) => !id ? null : box.querySelector(`.niri-col[data-thread="${id}"]:not(.gone)`);
     const stackOf = (c) => !c ? [] : c.dataset.lane === 'stack' ? [c.dataset.thread] : (c.dataset.stack || '').split(' ').filter(Boolean);
     const cols = () => [...box.querySelectorAll('.niri-col:not(.gone)')];
-    // The engine's terminal ends the row, after every thread (www/term.js, n3
+    // The clanker's terminal ends the row, after every thread (www/term.js, n3
     // #6918). L from the last thread picks it, as the panes demo of
     // nu_plugin_ghostty selects a pane, and a click in it does too: it is the
-    // column you're on (onEng), and here stays the thread you came from, which
+    // column you're on (onClank), and here stays the thread you came from, which
     // H goes back to. Enter there focuses it, so its terminal takes every key.
-    let onEng = false;
-    const engCol = () => document.getElementById('engine-col');
+    let onClank = false;
+    const clankCol = () => document.getElementById('clanker-col');
     // A draft for each column (n3 #2825): what you typed in the Actions menu
     // on a column and didn't send waits under the column's id, and comes back
     // when the menu opens on that column again. The tab holding the column is
@@ -210,12 +210,12 @@
     // stream fills around where it stops (Shift H, Shift L) jumps to that
     // many short of it and slides the rest: the columns it would pass are
     // empty, and those it slides over are the ones the stream fills (n3
-    // #4017). Where the board has the engine's terminal, it ends the row,
+    // #4017). Where the board has the clanker's terminal, it ends the row,
     // after the last column: the last column goes as far right as keeps it
     // whole, so the terminal shows beside it, at the window's edge when there
     // is room for both (n3 #6918).
     const settle = (c, smooth) => {
-      const row = c.parentElement, all = cols(), gap = parseFloat(getComputedStyle(row).columnGap) || 0, end = row.querySelector(':scope > .engine-col') || all.at(-1);
+      const row = c.parentElement, all = cols(), gap = parseFloat(getComputedStyle(row).columnGap) || 0, end = row.querySelector(':scope > .clanker-col') || all.at(-1);
       const lo = all[0].offsetLeft - gap, hi = end.offsetLeft + end.offsetWidth + gap - row.clientWidth;
       const place = (x) => x === all.at(-1) && x !== end ? Math.max(lo, Math.min(hi, x.offsetLeft - gap)) : Math.max(lo, Math.min(hi, x.offsetLeft + (x.offsetWidth - row.clientWidth) / 2)), left = place(c);
       if (smooth && Math.abs(left - row.scrollLeft) >= 1) {
@@ -533,7 +533,7 @@
       if (!all.some((c) => c.dataset.thread === here) && performance.now() > holdHere) { const was = here, to = landOn && all.some((c) => c.dataset.thread === landOn) ? landOn : ''; here = (to || all[Math.min(Math.max(place, 0), all.length - 1)]?.dataset.thread) || ''; if (!to && seenAt[was] !== undefined) stand = seenAt[was]; landOn = ''; sessionStorage.setItem('niri-here', here); place = -1; }
       // Each step is timed for the heartbeat's telemetry (n3 #1780).
       const t0 = performance.now();
-      all.forEach((c) => c.classList.toggle('here', !onEng && c.dataset.thread === here));
+      all.forEach((c) => c.classList.toggle('here', !onClank && c.dataset.thread === here));
       if (footHeld && footHeld.c.dataset.thread !== here) unholdFoot();
       const t1 = performance.now();
       drawTabs();
@@ -549,7 +549,7 @@
       // at all when it is (n2 #12454). A redraw that moves it keeps it where
       // you saw it, in the room at the row's ends (n3 #3640). Keys, and the
       // page opening, settle it in the middle (n2 #12599, n3 #3690).
-      if (scroll && !onEng && i >= 0 && i !== place) {
+      if (scroll && !onClank && i >= 0 && i !== place) {
         const r = all[i].getBoundingClientRect(), row = all[i].parentElement.getBoundingClientRect();
         t5 = performance.now();
         if (near) { if (r.left < row.left || r.right > row.right) all[i].scrollIntoView({inline: 'nearest', block: 'nearest', behavior: slide ? 'smooth' : 'auto'}); }
@@ -565,7 +565,7 @@
       if (!slide) glide();
       place = i;
       remember();
-      if (onEng) footEng(); else foot(all, i);
+      if (onClank) footClank(); else foot(all, i);
       markCard();
     };
     // The footer: the picked column's place in the row.
@@ -579,25 +579,25 @@
       const said = {needs: 'needs you', finished: 'finished', moving: 'moving', snoozed: 'snoozed'};
       if (c) { const a = document.createElement('a'); a.href = pathOf(c.dataset.thread); a.textContent = `#${c.dataset.thread}`; placeEl.append(`${i + 1} of ${all.length} `, a, said[c.dataset.lane] ? `, ${said[c.dataset.lane]}` : ''); }
     };
-    // On the engine's terminal, the footer says where the keys go, as the
+    // On the clanker's terminal, the footer says where the keys go, as the
     // panes demo's mode badge does, and the key that changes it.
     const kbd = (...ks) => ks.map((k) => Object.assign(document.createElement('kbd'), {textContent: k}));
-    const footEng = () => {
+    const footClank = () => {
       const placeEl = footEl?.querySelector('.nf-place'); if (!placeEl) return;
-      const on = !!engCol()?.contains(document.activeElement);
-      placeEl.replaceChildren(...(on ? ['Typing in the engine, ', ...kbd('\u2318', 'Enter'), ' to stop'] : ['Engine, ', ...kbd('Enter'), ' to type in it']));
+      const on = !!clankCol()?.contains(document.activeElement);
+      placeEl.replaceChildren(...(on ? ['Typing in the clanker, ', ...kbd('\u2318', 'Enter'), ' to stop'] : ['Clanker, ', ...kbd('Enter'), ' to type in it']));
     };
     // Picked by a key, the column slides into view as a thread's does; by a
     // click, only as far as shows it whole.
-    const toEng = (near) => {
-      const e = engCol(); if (!e) return;
-      onEng = true;
+    const toClank = (near) => {
+      const e = clankCol(); if (!e) return;
+      onClank = true;
       for (const c of box.querySelectorAll('.niri-col.here')) c.classList.remove('here');
       e.classList.add('here');
       if (near) e.scrollIntoView({inline: 'nearest', block: 'nearest', behavior: 'smooth'}); else settle(e, true);
-      footEng();
+      footClank();
     };
-    const offEng = () => { if (!onEng) return false; onEng = false; engCol()?.classList.remove('here'); return true; };
+    const offClank = () => { if (!onClank) return false; onClank = false; clankCol()?.classList.remove('here'); return true; };
     // The menu (Cmd+U, or Actions in the footer; n2 #11996). Everything in it
     // works a control the page already has, so there is one of each. What you
     // type is a note: alone, the first row sends it; on a choice, it goes
@@ -845,7 +845,7 @@
       open(b.dataset.menu, b);
     });
     // Clear (n3 #974, #1167): the server clears a thread or a stack, and
-    // asks the engine to settle it (acts.nu). Clearing the column you're on,
+    // asks the clanker to settle it (acts.nu). Clearing the column you're on,
     // in a stack, lands you on the stack rather than the column
     // sliding into its place. Undo brings it back once the clear is in.
     let landOn = '';
@@ -914,14 +914,14 @@
       const o = new MutationObserver(() => { if (has()) { o.disconnect(); then(); } });
       o.observe(box, {childList: true, subtree: true});
     };
-    const go = (id, near) => { offEng(); here = id; cardPick = ''; sessionStorage.setItem('niri-here', id); place = -1; mark(true, true, near); };
+    const go = (id, near) => { offClank(); here = id; cardPick = ''; sessionStorage.setItem('niri-here', id); place = -1; mark(true, true, near); };
     // A click in a column picks it once the click is done. Picked on the
     // press, the row slid away under the pointer and the click landed
     // somewhere else (n2 #11818). Focus from the keyboard picks it too; focus
     // from a press waits for the click.
     const pick = (e) => {
-      if (e.target.closest('#engine-col')) { if (!onEng) toEng(true); return; }
-      const c = e.target.closest('.niri-col'); if (c && (c.dataset.thread !== here || onEng)) go(c.dataset.thread, true);
+      if (e.target.closest('#clanker-col')) { if (!onClank) toClank(true); return; }
+      const c = e.target.closest('.niri-col'); if (c && (c.dataset.thread !== here || onClank)) go(c.dataset.thread, true);
     };
     let pressing = false;
     box.addEventListener('pointerdown', () => { pressing = true; });
@@ -932,8 +932,8 @@
       const k = e.target.closest('.card, .stack-head');
       if (k && colOf(here)?.contains(k) && !e.target.closest('a, button, input:not(.file-line input), textarea, select, [contenteditable]') && !getSelection().toString()) { cardPick = k.id; markCard(); }
     });
-    box.addEventListener('focusin', (e) => { if (!pressing) pick(e); if (onEng) footEng(); });
-    box.addEventListener('focusout', () => { if (onEng) setTimeout(footEng); });
+    box.addEventListener('focusin', (e) => { if (!pressing) pick(e); if (onClank) footClank(); });
+    box.addEventListener('focusout', () => { if (onClank) setTimeout(footClank); });
     // Plain keys, as Linear and Figma use them, whenever you aren't typing in
     // a box (n2 #12875). ? lists them all. The menu's box takes the letters,
     // so the menu moves only between its rows (n2 #13533).
@@ -993,18 +993,18 @@
     // D doubles the width of the column you're on, and D again puts it back
     // (n3 #1063). The wide columns are a style of their own, by id, so a
     // redrawn column stays wide, and this browser remembers them. The
-    // engine's terminal, picked and not focused, is the column you're on,
-    // kept as engine (n3 #6918); its terminal takes the new width.
+    // clanker's terminal, picked and not focused, is the column you're on,
+    // kept as clanker (n3 #6918); its terminal takes the new width.
     const wideEl = document.head.appendChild(document.createElement('style'));
     let wide = [];
     try { wide = JSON.parse(localStorage.getItem('n3-wide') || '[]'); } catch {}
-    const drawWide = () => { wideEl.textContent = wide.map((id) => `${id === 'engine' ? '#niri-cols > #engine-col' : `.niri-col[data-thread="${CSS.escape(id)}"]`} { grid-column: span 2; }`).join('\n'); };
+    const drawWide = () => { wideEl.textContent = wide.map((id) => `${id === 'clanker' ? '#niri-cols > #clanker-col' : `.niri-col[data-thread="${CSS.escape(id)}"]`} { grid-column: span 2; }`).join('\n'); };
     drawWide();
     const toggleWide = () => {
-      const id = onEng ? 'engine' : here; if (!id) return;
+      const id = onClank ? 'clanker' : here; if (!id) return;
       wide = wide.includes(id) ? wide.filter((x) => x !== id) : [...wide, id];
       drawWide();
-      const c = onEng ? engCol() : colOf(here); if (c && !onEng) keep(c);
+      const c = onClank ? clankCol() : colOf(here); if (c && !onClank) keep(c);
       try { localStorage.setItem('n3-wide', JSON.stringify(wide)); } catch {}
       tell();
       c?.scrollIntoView({block: 'nearest', inline: 'nearest'});
@@ -1018,7 +1018,7 @@
     const clipOf = (c) => { const k = c?.dataset.lane === 'stack' ? pickedCard() : null; return k?.closest('.stack-clips > .doc-card') ? k : null; };
     const ACTIONS = [
       {label: 'Column before', key: 'H', run: () => { const n = col(-1); if (n) go(n.dataset.thread); }},
-      {label: 'Column after', key: 'L', run: () => { const n = col(1); if (n && n.dataset.thread !== here) go(n.dataset.thread); else if (n) toEng(); }},
+      {label: 'Column after', key: 'L', run: () => { const n = col(1); if (n && n.dataset.thread !== here) go(n.dataset.thread); else if (n) toClank(); }},
       {label: 'Next card', key: 'J', run: () => step(1)},
       {label: 'Card before', key: 'K', run: () => step(-1)},
       // A goes to the nearest column that could use you (an ask waiting on
@@ -1035,7 +1035,7 @@
       {label: 'Last card', key: '\u21e7J', run: () => step(Infinity)},
       {label: 'The whole stack or thread', key: '\u21e7K', run: () => step(-Infinity)},
       // Clear fades the column at once (clear). Those that act on no one
-      // column (rest) work on the engine's terminal too.
+      // column (rest) work on the clanker's terminal too.
       {say: 'Clear', key: 'C', label: (c) => `Clear ${kindOf(c)}`, applies: (c) => c && !tagsOf(c).includes('cleared'), run: (c) => clear(c)},
       // T opens the menu straight at Tag\u2026 for the column you're on (n3
       // #5540).
@@ -1050,9 +1050,9 @@
       {label: 'The document\u2019s version after', key: ']', run: () => window.n3StepVersion?.(pickedCard(), 1)},
       {label: 'Focus on this column', key: 'F', run: () => focusOn(here)},
       {label: 'Leave the focus', key: 'Esc', run: () => focusOn('')},
-      // On the engine's terminal (onEng), Enter focuses it, and Cmd and Enter
+      // On the clanker's terminal (onClank), Enter focuses it, and Cmd and Enter
       // focus it and give the keys back (www/term.js).
-      {label: 'Type in the engine\u2019s terminal, on its column', key: 'Enter', run: () => engCol()?.enter?.()},
+      {label: 'Type in the clanker\u2019s terminal, on its column', key: 'Enter', run: () => clankCol()?.enter?.()},
       {label: 'Type in it, or give the keys back to the board', key: '\u2318Enter', run: () => {}},
       {label: 'New thread', key: 'N', rest: true, run: () => newTask()},
       {label: 'Find stack\u2026', key: '/', rest: true, run: () => open('find')},
@@ -1078,12 +1078,12 @@
       const k = e.key === '?' ? '?' : (e.shiftKey && /^[A-Z]$/.test(e.key) ? '\u21e7' : '') + e.key.toUpperCase();
       if (k === '?') { e.preventDefault(); keysEl.hidden ? keysShow() : (keysEl.hidden = true); return; }
       if (e.key === 'Escape') { if (focused() && keysEl.hidden && menuEl.hidden) { e.preventDefault(); focusOn(''); } return; }
-      // On the engine's terminal, the keys that act on a thread have none to
+      // On the clanker's terminal, the keys that act on a thread have none to
       // act on: Enter focuses it, H goes back to the thread you came from,
       // D doubles it, and the keys that move elsewhere or act on no column
       // work.
-      if (onEng) {
-        if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); engCol()?.enter?.(); return; }
+      if (onClank) {
+        if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); clankCol()?.enter?.(); return; }
         if (k === 'H') { e.preventDefault(); go(here); return; }
         if (!['\u21e7H', '\u21e7L', 'A', 'B', 'D'].includes(k) && !ACTIONS.find((x) => x.key === k)?.rest) return;
       }
@@ -1184,7 +1184,7 @@
     new MutationObserver((records) => {
       // A time label's own text, rewritten each second, changes no column.
       records = records.filter((r) => r.target.nodeName !== 'N3-AGO'); if (!records.length) return;
-      if (records.every((r) => r.attributeName === 'class')) { const c = colOf(here), k = pickedCard(); if ((c && !onEng && !c.classList.contains('here')) || (k && !k.classList.contains('picked'))) mark(); return; }
+      if (records.every((r) => r.attributeName === 'class')) { const c = colOf(here), k = pickedCard(); if ((c && !onClank && !c.classList.contains('here')) || (k && !k.classList.contains('picked'))) mark(); return; }
       order(); under(records); mark(true);
     }).observe(box, {childList: true, subtree: true, attributes: true, attributeFilter: ['data-ms', 'class']});
     mark(true);

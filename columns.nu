@@ -154,7 +154,7 @@ export def title-ask [b: record, k: string]: nothing -> any {
   let cs = [$q] | append (fold own $b $q) | where status != "in-flight"
   let n = $cs | length
   let lines = $cs | enumerate | each {|e|
-    let who = if $e.item.kind == "request" { "PERSON" } else { "ENGINE" }
+    let who = if $e.item.kind == "request" { "PERSON" } else { "CLANKER" }
     let room = if $e.index >= $n - 4 { 1500 } else { 200 }
     let t = $e.item.text | str trim
     $"($who): (if ($t | str length) > $room { $"($t | str substring 0..<$room)..." } else { $t })"

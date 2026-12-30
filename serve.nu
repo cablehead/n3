@@ -37,9 +37,9 @@ let design_tpl = .mj compile ($TPL | path join design.html)
 let diff_tpl = .mj compile ($TPL | path join stack_diff.html)
 # The board's terminals, when http-nu loaded nu_plugin_ghostty (terminal.nu).
 let TERM_ON = terminal on
-# The engine's terminal, the board's last column (n3 #6918), or why the
+# The clanker's terminal, the board's last column (n3 #6918), or why the
 # board has none, where the plugin it loaded is too old (terminal.nu).
-let ENGINE_COL = terminal shown
+let CLANKER_COL = terminal shown
 let TERM_LACK = terminal outdated
 if $TERM_ON { terminal follow }
 # The plugin's element, <ghostty-term>, and its stylesheet, which the board
@@ -50,7 +50,7 @@ let TERM_FILES = if $TERM_ON { terminal files } else { [] }
 # has a stack to read, select and ask about (n3 #8097). These are the frames
 # that give out the board's first number, so once any was written, the
 # stack never comes back, cleared or not. The document takes number 1. Neither
-# frame is a request, so the engine is asked nothing. N3_EMPTY=1 leaves a new
+# frame is a request, so the clanker is asked nothing. N3_EMPTY=1 leaves a new
 # board empty, as the contract's are.
 if ($env.N3_EMPTY? | is-empty) and ([n3.request n3.fork n3.share n3.clip n3.stack] | all {|t| .cat -T $t --limit 1 | is-empty }) {
   let text = open --raw ($DIR | path join templates getting-started.md) | if $TERM_ON { $in + (open --raw ($DIR | path join templates getting-started-terminal.md)) } else { $in }
@@ -171,7 +171,7 @@ def board-rows [f: list, --table: string = "n3_cols"]: nothing -> record {
     extra: (do $q $"SELECT * FROM ($table) WHERE id IN \('brand', 'titles'\)" [] | each $parse)
   }
 }
-# tail goes at the end of the row: the engine's column (terminal.nu), which
+# tail goes at the end of the row: the clanker's column (terminal.nu), which
 # the page lays out after every other column (web.css).
 def board-view [r: record, --around: any, --tail: string = ""]: nothing -> record {
   let cs = $r.shown
@@ -316,7 +316,7 @@ def page [fq: any = null, path: string = "/"]: nothing -> string {
   let f = filter-of $fq
   let r = board-rows $f
   let at = focus-of $path
-  let v = board-view $r --around {focus: $at wide: []} --tail $ENGINE_COL
+  let v = board-view $r --around {focus: $at wide: []} --tail $CLANKER_COL
   # The id of this page's stream, which its focus reports name (POST /view/<id>),
   # and its reports of the terminals it shows (POST /term/shows/<id>).
   let vid = random int 100000000..999999999
@@ -364,11 +364,11 @@ def form-parts [body: binary, ctype: string]: nothing -> list {
 }
 def ua-of [req: record]: nothing -> string { $req.headers | get -o user-agent | default "" }
 # Which of the board's terminals a /term address names (terminal.nu).
-def term-of [req: record]: nothing -> string { if ($req.path | str starts-with "/term/engine/") { "engine" } else { "quake" } }
+def term-of [req: record]: nothing -> string { if ($req.path | str starts-with "/term/clanker/") { "clanker" } else { "quake" } }
 
 # Recent… (n3 #2873) lists the changes made on the board's pages, newest
 # first, each with an undo. A page's change is a frame whose user agent is a
-# browser's: the engine changes the board with curl and nu, and its actors
+# browser's: the clanker changes the board with curl and nu, and its actors
 # write frames with none. A thread's Bring back also tags it not cleared, as
 # older threads were cleared by tag, so that tag is left out as the same change.
 const UNDOABLE = [n3.clear n3.tag n3.stack.drop n3.clip.update]
@@ -409,8 +409,8 @@ def recent [b: record, n: int]: nothing -> list<record> {
   $fs | each {|f| {frame: $f.id what: (change-label $b $f) ago: (if $f.meta.at? == null { "" } else { view ago-text ($f.meta.at | into datetime | into int | $in // 1000000) }) undone: ($f.id in $undone)} }
 }
 # An undo writes the change that reverses one, marked with the frame it undid.
-# An edit is undone by the document's text before it, which tells the engine
-# nothing, as the engine's own rewrites don't.
+# An edit is undone by the document's text before it, which tells the clanker
+# nothing, as the clanker's own rewrites don't.
 def undo [f: record, ua: string]: nothing -> nothing {
   let m = $f.meta
   let mark = {undid: $f.id ua: $ua at: (now)}
@@ -541,7 +541,7 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
       let vid = $req.query | get -o v | default "" | into string
       let first = board-rows (filter-of $fk)
       let at = $req.query | get -o at | default "" | into string
-      let v = board-view $first --around {focus: $at wide: []} --tail $ENGINE_COL
+      let v = board-view $first --around {focus: $at wide: []} --tail $CLANKER_COL
       # The chips go first: they hold the filter the page's keys read (F,
       # Esc, Shift-click on a tab), so a key pressed as the columns change
       # already reads the new filter. WebKit can hold the end of a burst for
@@ -562,7 +562,7 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
           let st = $st | merge {focus: $ev.view.focus wide: $ev.view.wide seq: $ev.view.seq}
           if $ev.view.f? != null and $ev.view.f != $st.fk {
             let rows = board-rows (filter-of $ev.view.f)
-            let v = board-view $rows --around {focus: $st.focus wide: $st.wide} --tail $ENGINE_COL
+            let v = board-view $rows --around {focus: $st.focus wide: $st.wide} --tail $CLANKER_COL
             return {out: (do $whole $v $rows $ev.view.f) next: ($st | merge {fk: $ev.view.f order: ($v.rows | get id) full: $v.full near: $v.near})}
           }
           let ids = $st.full | get id
@@ -572,7 +572,7 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
           return {out: (patches $rows $ids $moved) next: ($st | update near $near)}
         }
         let rows = board-rows (filter-of $st.fk)
-        let v = board-view $rows --around {focus: $st.focus wide: $st.wide was: $st.order} --tail $ENGINE_COL
+        let v = board-view $rows --around {focus: $st.focus wide: $st.wide was: $st.order} --tail $CLANKER_COL
         let order = $v.rows | get id
         let moved = $v.near | where $it not-in $st.near | append ($st.near | where {|x| $x not-in $v.near and $x in $order })
         let ids = $ev.cols.ids? | default [] | append $moved | uniq
@@ -583,7 +583,7 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
         }
         # A focus that left the row, as a Clear takes it, hands its place to
         # the column now standing there. A second redraw before the page
-        # reports where it landed, as the Clear's follow-up for the engine
+        # reports where it landed, as the Clear's follow-up for the clanker
         # makes, then keeps the same place instead of drawing around the
         # newest column and emptying the one landed on (n3 #5266, #5845).
         let at = {|xs| $xs | enumerate | where {|e| $e.item == $st.focus or $e.item == $"s($st.focus)" } | get 0?.index }
@@ -611,10 +611,10 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
       ok
     }
     # The board's terminals (terminal.nu): /term is the drop-down's, the
-    # person's own (n3 #5693), and /term/engine the engine's, the board's
+    # person's own (n3 #5693), and /term/clanker the clanker's, the board's
     # last column (n3 #6918). Opening one starts its program when none runs;
     # the page asks for its rows and posts its keys.
-    ["POST" "/term/open"] | ["POST" "/term/engine/open"] => {
+    ["POST" "/term/open"] | ["POST" "/term/clanker/open"] => {
       if $TERM_LACK != "" { return ($TERM_LACK | metadata set { merge {'http.response': {status: 409}} }) }
       if not $TERM_ON { return ("No terminal on this board" | metadata set { merge {'http.response': {status: 404}} }) }
       terminal start (term-of $req) | to json -r | metadata set { merge {'http.response': {headers: {content-type: "application/json"}}} }
@@ -623,16 +623,16 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
     # those (terminal.nu ticks).
     ["POST" "/term/shows/:id"] => {
       let m = $raw | from json
-      {v: ($req.path | parse -r '/(?<id>\d+)$' | get 0.id) quake: ($m.quake? | default false) engine: ($m.engine? | default false) seq: ($m.seq? | default 0 | into int)} | .bus pub "n3.termview"
+      {v: ($req.path | parse -r '/(?<id>\d+)$' | get 0.id) quake: ($m.quake? | default false) clanker: ($m.clanker? | default false) seq: ($m.seq? | default 0 | into int)} | .bus pub "n3.termview"
       ok
     }
-    ["GET" "/term/win"] | ["GET" "/term/engine/win"] => {
+    ["GET" "/term/win"] | ["GET" "/term/clanker/win"] => {
       if $TERM_LACK != "" { return ($TERM_LACK | metadata set { merge {'http.response': {status: 409}} }) }
       let w = if $TERM_ON { terminal window (term-of $req) $req.query } else { null }
       if $w == null { return ("No terminal" | metadata set { merge {'http.response': {status: 404}} }) }
       $w | to json -r | metadata set { merge {'http.response': {headers: {content-type: "application/json" cache-control: "no-store"}}} }
     }
-    ["POST" "/term/input"] | ["POST" "/term/engine/input"] => {
+    ["POST" "/term/input"] | ["POST" "/term/clanker/input"] => {
       if $TERM_ON { terminal input (term-of $req) ($raw | into string) | ignore }
       ok
     }
@@ -755,11 +755,11 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
       }
       ok
     }
-    # Clear clears a thread at once, and asks the engine to settle it with
-    # the follow-up "Clear if settled." (n3 #5845). The engine appends the
+    # Clear clears a thread at once, and asks the clanker to settle it with
+    # the follow-up "Clear if settled." (n3 #5845). The clanker appends the
     # settled card, which leaves the thread cleared, or brings the thread
     # back with an ask about what is still open. A thread whose last card is
-    # already its settled card has nothing to ask, as when the engine clears
+    # already its settled card has nothing to ask, as when the clanker clears
     # a thread it just settled; Bring back and Undo ask nothing either.
     ["POST" "/clear/:id"] => {
       let undo = $req.query.undo? == "1"
@@ -891,8 +891,8 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
       {id: (made $f | into string)} | to json
     }
     # An edit of a document starts a thread in each of the document's stacks,
-    # holding what changed, so it reaches the engine whatever became of the
-    # thread the document came from (n3 #255). The engine's own rewrites pass
+    # holding what changed, so it reaches the clanker whatever became of the
+    # thread the document came from (n3 #255). The clanker's own rewrites pass
     # quiet. Upkeep passes still too, which leaves the document's stacks where
     # they were among the most recent (n3 #4081).
     ["POST" "/clips/:id"] => {
@@ -1009,7 +1009,7 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
       .append n3.viewed --meta ({clip: $clip.id hash: ($m.hash? | default $clip.hash)} | merge ($set | reduce --fold {} {|s, acc| $acc | insert $s.k $s.v }) | merge {ua: (ua-of $req) at: (now)}) | ignore
       ok
     }
-    # Both texts of a PR's files, from engine pr, and the documents they go with.
+    # Both texts of a PR's files, from clanker pr, and the documents they go with.
     ["POST" "/sides"] => {
       let files = try { ($raw | from json).files } catch { [] }
       let clips = (board).clips

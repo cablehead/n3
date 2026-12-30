@@ -19,7 +19,7 @@
 #               the thread (n3 #5824)
 #   n3.share    {text, images, at}  a share from another app's share sheet
 #               (POST /share): a card in the Shared stack, a thread of its own
-#               whose first card is marked shared; the engine is never handed
+#               whose first card is marked shared; the clanker is never handed
 #               it, and Move to sends a share on to a thread
 #   n3.fork     {from, focus?, at}  a new thread from the card or document from,
 #               its first card holding no words, only from; focus is where
@@ -28,7 +28,7 @@
 #   n3.respond  {task, text, type?, status?, steps?, choices?, at}
 #               Each frame that adds something new to a thread or stack
 #               carries wake: true, and brings it back to the board (wake).
-#   n3.card     {id, text?, status?, steps?}   the engine updates its card
+#   n3.card     {id, text?, status?, steps?}   the clanker updates its card
 #   n3.answer   {card, answer}
 #   n3.clear    {task, undo?}
 #   n3.task     {task, stack, out?}  joins a task to a stack, or takes it
@@ -211,7 +211,7 @@ export def stacks-of [b: record, q: record, --depth: int = 0]: nothing -> list {
 # Anything new in a thread or stack brings it back to the board, stashed
 # or cleared, and a stash with a set end ends early (n3 #5852). The route
 # that writes a frame marks it wake when it is new: a request, a follow-up or
-# an answer, a card from the engine, a document, or an edit. Finishing a clear
+# an answer, a card from the clanker, a document, or an edit. Finishing a clear
 # isn't new, neither the board's "Clear if settled." nor the settled card
 # that answers it; nor is upkeep, a card's steps ticked (n3.card) or a
 # rewrite marked still. Frames from before the mark change nothing, so the
@@ -303,7 +303,7 @@ export def step [f: record]: record -> record {
       let b = $b | put ($r | update cleared false) | update n { $in + 1 } | put (do $new request $b.shared | update id ($b.n + 1) | insert share true) | arrive $b.shared ($b.n + 1)
       if (woke $m) { $b | wake-thread ($b.shared | into string) } else { $b }
     }
-    # A fork is a request with no words yet, and nothing for the engine.
+    # A fork is a request with no words yet, and nothing for the clanker.
     "n3.fork" => { $b | step {topic: "n3.request" id: ($f.id? | default "") meta: ($m | reject -o re text | insert about true)} }
     "n3.answer" => { let c = $b | card $m.card; if $c == null or $c.answer != "" { return $b }; $b | put ($c | update answer $m.answer | upsert answer_images ($m.images? | default []) | upsert answer_ua ($m.ua? | default "") | upsert answered_at ($m.at? | default $c.at)) | if (woke $m) { wake-thread (thread-of $c) } else { $in } }
     "n3.clear" => { let c = $b | card $m.task; if $c == null { return $b }; $b | put ($c | update cleared (not ($m.undo? | default false))) }
@@ -496,9 +496,9 @@ export def step [f: record]: record -> record {
 
 # A thread's turns (n3 #6731). Each starts with a card of the person's: the
 # request, a follow-up, or what they picked or typed on an ask. It holds the
-# engine's cards after that, up to the person's next. A fork's first card
+# clanker's cards after that, up to the person's next. A fork's first card
 # holds no words: it starts none when the person's words come next, and
-# does when the engine answered the fork itself. A turn is {at}: the card
+# does when the clanker answered the fork itself. A turn is {at}: the card
 # it starts with, or for an answer, the ask it answers.
 export def turns [q: record, rs: list]: nothing -> list {
   let cs = [$q] | append $rs | sort-by id

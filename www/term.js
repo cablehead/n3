@@ -1,28 +1,28 @@
 // The board's terminals (terminal.nu): the drop-down, the person's own,
 // which Ctrl and the backquote slide down over the top of the board and away
-// (n3 #5693), and the engine's, the board's last column and the iPhone's
-// /engine page (n3 #6918). Each is the board server's: this page holds only
+// (n3 #5693), and the clanker's, the board's last column and the iPhone's
+// /clanker page (n3 #6918). Each is the board server's: this page holds only
 // the rows it shows.
 //
 // Each is drawn by <ghostty-term>, nu_plugin_ghostty's own element, which
 // the board serves from the plugin it runs (/ghostty/ghostty-term.js): the
-// drop-down's as <ghostty-term src="/term" pane="quake">, the engine's as
-// <ghostty-term src="/term/engine" pane="engine">. It opens no stream of its
+// drop-down's as <ghostty-term src="/term" pane="quake">, the clanker's as
+// <ghostty-term src="/term/clanker" pane="clanker">. It opens no stream of its
 // own: the page's stream sends a tick each time the program writes, while
 // the page shows that terminal, as the termtick signal for the drop-down and
-// engtick for the engine's, and the page hands each to its element as a
+// clanktick for the clanker's, and the page hands each to its element as a
 // ghostty-tick event. The element asks for the rows in view and a screenful
 // either side (GET {src}/win), and posts keys, text, pastes, the mouse and
 // the wheel, its size and focus (POST {src}/input).
 
 // Which of the board's terminals the page shows, for its stream: quake, the
-// drop-down, and engine, posted to POST /term/shows/<view> when that changes,
+// drop-down, and clanker, posted to POST /term/shows/<view> when that changes,
 // and again each time the page's stream opens, as a new stream knows nothing
 // yet. The stream sends the ticks of those it shows (terminal.nu ticks). The
 // board's page and the iPhone's each name their view in data-view.
 const shows = (() => {
   let sent = '', seq = 0;
-  const now = () => ({quake: !!document.querySelector('#term-drop.open ghostty-term'), engine: !!window.n3EngShown?.()});
+  const now = () => ({quake: !!document.querySelector('#term-drop.open ghostty-term'), clanker: !!window.n3ClankShown?.()});
   const tell = (again) => {
     const v = document.querySelector('[data-view]')?.dataset.view, m = JSON.stringify(now());
     if (!v || (m === sent && again !== true)) return;
@@ -123,12 +123,12 @@ document.addEventListener('focusin', (e) => e.target.closest?.('ghostty-term')?.
   window.n3TermTick = (s) => { if (drop.classList.contains('open')) tick(term(), s, show); };
 })();
 
-// The engine's terminal (n3 #6918): <n3-engine>, the board's last column, at
-// the right end of the row, and the iPhone's /engine page. It opens as it
+// The clanker's terminal (n3 #6918): <n3-clanker>, the board's last column, at
+// the right end of the row, and the iPhone's /clanker page. It opens as it
 // comes into view, which starts its program when none runs, and opens again
 // each time it comes back, so the page that shows it last sets its size.
 // While it shows, the page's report names it (shows), and the page's stream
-// sends its ticks as the engtick signal. Without its .engine-term box it
+// sends its ticks as the clanktick signal. Without its .clanker-term box it
 // does nothing, as on /design.
 //
 // As a pane of nu_plugin_ghostty's panes demo, it is focused or not (n3
@@ -137,16 +137,16 @@ document.addEventListener('focusin', (e) => e.target.closest?.('ghostty-term')?.
 // program ended starts a new one; on the board, so does Enter while it is the
 // column you're on (niri.html). Cmd and Enter (Ctrl on a host without Cmd)
 // focus it from there and unfocus it, and a click outside it unfocuses it.
-class N3Engine extends HTMLElement {
+class N3Clanker extends HTMLElement {
   connectedCallback() {
-    const box = this.querySelector('.engine-term');
+    const box = this.querySelector('.clanker-term');
     if (!box || this.io || box.querySelector('ghostty-term:not([src])')) return;
     const term = () => box.querySelector('ghostty-term'), board = !!document.getElementById('niri');
     let shown = false;
-    window.n3EngShown = () => shown && !document.hidden && !!term();
-    const show = (started) => draw(box, '/term/engine', 'engine', started, `${board ? 'Click' : 'Tap'} here to start a new one.`);
-    const load = async () => show(await opened('/term/engine'));
-    this.off = again(term, window.n3EngShown, load);
+    window.n3ClankShown = () => shown && !document.hidden && !!term();
+    const show = (started) => draw(box, '/term/clanker', 'clanker', started, `${board ? 'Click' : 'Tap'} here to start a new one.`);
+    const load = async () => show(await opened('/term/clanker'));
+    this.off = again(term, window.n3ClankShown, load);
     const open = async () => {
       try { await load(); } catch {}
       term()?.fit?.();
@@ -186,7 +186,7 @@ class N3Engine extends HTMLElement {
       if (on) document.activeElement.blur(); else this.enter();
     };
     addEventListener('keydown', this.toggle, true);
-    window.n3EngTick = (s) => tick(term(), s, show);
+    window.n3ClankTick = (s) => tick(term(), s, show);
     if (board) return;
     // The iPhone's page fills the screen above the keyboard while it shows,
     // so the program's last rows stay in sight.
@@ -197,4 +197,4 @@ class N3Engine extends HTMLElement {
 
   disconnectedCallback() { this.io?.disconnect(); this.io = null; this.off?.(); document.removeEventListener('visibilitychange', this.seen); removeEventListener('keydown', this.toggle, true); }
 }
-customElements.define('n3-engine', N3Engine);
+customElements.define('n3-clanker', N3Clanker);

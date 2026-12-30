@@ -211,7 +211,7 @@ def actions [b: record, s: record, p: any]: nothing -> record {
   let mine = item-rows $list $s
   let stack = $list | where {|r| $r.of == stack and $r.pick != box and $r.name != recent and ($r.name == render or $r.name not-in ($mine | each { get name })) } | each {|r| act-row $r $s }
   # A PR's stack offers its squash merge first, from any of its documents,
-  # sent to the engine as a thread in the stack, as Fork is (n3 #343).
+  # sent to the clanker as a thread in the stack, as Fork is (n3 #343).
   # Its status document says which PR and where it stands. While its checks run
   # it offers the merge for when they pass (n3 #405); with a check failed,
   # neither. What you type goes with it, as a note on a choice does (n3
@@ -268,7 +268,7 @@ def act-row [r: record, s: record]: nothing -> record {
 }
 
 # A PR stack's squash merge row, from its status document's <p data-pr
-# data-state data-checks> (engine.nu), or null.
+# data-state data-checks> (clanker.nu), or null.
 def squash [b: record, p: record]: nothing -> any {
   let st = $p.clips | each {|i| $b | fold item $i | if $in == null { "" } else if $in.text? != null { $in.text } else { .cas $in.hash | default "" | into string } | parse -r '<p data-pr="(?<pr>[^"]+)" data-state="open" data-checks="(?<checks>green|running)"(?<rest>[^>]*)>' } | flatten | where {|m| $m.rest !~ 'data-scheduled' } | get 0?
   if $st == null { null } else if $st.checks == green { $"Squash merge ($st.pr)" } else { $"Squash merge ($st.pr) when its checks pass" }

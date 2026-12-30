@@ -1,5 +1,5 @@
 {
-  "about": "What engine fetch downloads where this machine lacks it (n3 #5764): each program's GitHub release, its file for each system, with {target} one of darwin-arm64, linux-amd64 or linux-arm64, and that file's sha256. A file with no sha256 here is never downloaded. nushell is the Nushell the http-nu found must bundle, as nu-plugin-server is built for it.",
+  "about": "What clanker fetch downloads where this machine lacks it (n3 #5764): each program's GitHub release, its file for each system, with {target} one of darwin-arm64, linux-amd64 or linux-arm64, and that file's sha256. A file with no sha256 here is never downloaded. nushell is the Nushell the http-nu found must bundle, as nu-plugin-server is built for it.",
   "base": "https://github.com",
   "nushell": "0.117",
   "parts": {

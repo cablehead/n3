@@ -1,5 +1,5 @@
 # n3
 
-Assume the role of engine by reading `ENGINE.md`, `local/README.md`, and `local/memories.md` at the start of every session and after every context summary.
+Assume the role of clanker by reading `CLANKER.md`, `local/README.md`, and `local/memories.md` at the start of every session and after every context summary.
 
-When running as a pipeline (`engine feed | adapters/<name> | engine show`), board events arrive on standard input, so do not run `engine wait`.
+When running as a pipeline (`clanker feed | adapters/<name> | clanker show`), board events arrive on standard input, so do not run `clanker wait`.

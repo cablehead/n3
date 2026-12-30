@@ -33,7 +33,7 @@ export def diff-figure [id: string, added: int, removed: int, body: string, attr
   $"<figure class=\"diff\" id=\"($id)\" data-ignore-morph($attrs)><figcaption><span class=\"added\">+($added)</span> <span class=\"removed\">&minus;($removed)</span></figcaption><pre><code>($body)</code></pre></figure>"
 }
 
-# The one file a document's text is the diff of, as engine pr writes a document for
+# The one file a document's text is the diff of, as clanker pr writes a document for
 # each file: its path, and the lines its hunks add and remove. Null for any
 # other text.
 export def diff-file []: string -> any {
@@ -131,7 +131,7 @@ def move-links [parts: list<string>, games: list<record>]: nothing -> list<strin
 }
 
 # A document may hold HTML of its own (--trusted), since only the person and the
-# engine write documents (n3 #340).
+# clanker write documents (n3 #340).
 export def md-html [--trusted]: string -> string {
   let src = $in
   # A diff or a chess fence inside a longer one (```` or ~~~) is shown as

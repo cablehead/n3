@@ -22,7 +22,7 @@ export def main []: nothing -> record {
   } | merge deep (local-types)
 }
 
-# A document's type. Markdown that is one file's diff is a diff, as engine pr
+# A document's type. Markdown that is one file's diff is a diff, as clanker pr
 # wrote each file before the type, and a type with no folder is Markdown, as
 # "" is.
 export def kind []: record -> string {

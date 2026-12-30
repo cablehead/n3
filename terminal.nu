@@ -1,16 +1,16 @@
 # The board's terminals: programs nu_plugin_ghostty holds in the board's
 # server, each by name (n3 #7703). quake, the drop-down, is the person's own,
 # for their own commands, which Ctrl+` slides over the board (n3 #5693).
-# engine is the engine's: the board's last column, at the right end of the
-# row, and the iPhone's /engine page, and engine relaunch types into it (n3
+# clanker is the clanker's: the board's last column, at the right end of the
+# row, and the iPhone's /clanker page, and clanker relaunch types into it (n3
 # #6918). Each runs while
 # nothing shows it, and every page shows the same one. The board has them
-# only when http-nu loaded the plugin, which engine start does when this host
+# only when http-nu loaded the plugin, which clanker start does when this host
 # has it (N3_GHOSTTY, or local/nu_plugin_ghostty).
 #
 # The page holds no terminal: the plugin's own element, <ghostty-term>,
-# asks for the rows it shows, as HTML (GET /term/win, /term/engine/win), and
-# posts keys, the mouse and the wheel (POST /term/input, /term/engine/input).
+# asks for the rows it shows, as HTML (GET /term/win, /term/clanker/win), and
+# posts keys, the mouse and the wheel (POST /term/input, /term/clanker/input).
 # Each write of a program is a tick on the page's own stream (serve.nu's
 # /sse), sent only while the page shows that terminal.
 
@@ -19,9 +19,9 @@
 export def on []: nothing -> bool { scope commands | where name == "ghostty open" | is-not-empty }
 
 # What the board says where this host's plugin is older, and opens none by
-# name. engine start doesn't load it (N3_GHOSTTY_OUTDATED), as this file's
+# name. clanker start doesn't load it (N3_GHOSTTY_OUTDATED), as this file's
 # calls don't parse against its commands, and the board wouldn't start.
-const OUTDATED = "The board has no terminals: its nu_plugin_ghostty is older than this n3 needs. Run engine fetch nu_plugin_ghostty, then engine reload. The reload ends what still runs in the old terminals, an engine in one too."
+const OUTDATED = "The board has no terminals: its nu_plugin_ghostty is older than this n3 needs. Run clanker fetch nu_plugin_ghostty, then clanker reload. The reload ends what still runs in the old terminals, a clanker in one too."
 
 # OUTDATED where that is so, or "".
 export def outdated []: nothing -> string {
@@ -43,17 +43,17 @@ def info [name: string]: nothing -> any { try { ghostty info $name } catch { nul
 # The terminal by that name, as it is while its program runs, or with a new
 # program when none does. The plugin knows it by the name, so the board keeps
 # nothing about it: where the board loads the plugin through nu-plugin-server
-# (engine.nu terminal-plugin), the plugin outlives the board, and the name
+# (clanker.nu terminal-plugin), the plugin outlives the board, and the name
 # still opens the same terminal after a restart. Gives when its program
 # started, later for each new one, and the palette its rows' colours name.
 export def start [name: string]: nothing -> record {
   # nu, in your home folder, unless N3_TERMINAL names another command:
   # the contract's boards run nu without your config or history. The
-  # engine's runs under a shell named n3-engine, which engine relaunch
+  # clanker's runs under a shell named n3-clanker, which clanker relaunch
   # finds it by, as the plugin names no terminal's process. The exit keeps
   # that shell from handing itself to nu.
   let shell = $env.N3_TERMINAL? | default "nu"
-  let cmd = if $name == engine { ["sh" "-c" $'cd "$HOME" && ($shell); exit $?' "n3-engine"] } else { ["sh" "-c" $'cd "$HOME" && exec ($shell)'] }
+  let cmd = if $name == clanker { ["sh" "-c" $'cd "$HOME" && ($shell); exit $?' "n3-clanker"] } else { ["sh" "-c" $'cd "$HOME" && exec ($shell)'] }
   let t = ghostty open $name $cmd --cols 100 --rows 30
   {started: (ghostty info $t).started palette: (ghostty palette $t)}
 }
@@ -102,10 +102,10 @@ export def follow []: nothing -> nothing {
 # writes, and a last one when it ends, each {term started seq total base gen
 # rows alive code?}, term its name and started its program's start. The
 # page's last report (POST /term/shows/<vid>) says which it shows: quake, the
-# drop-down, whose ticks go as the termtick signal, and engine, whose ticks
-# go as engtick. The page hands each to its element as a ghostty-tick event
+# drop-down, whose ticks go as the termtick signal, and clanker, whose ticks
+# go as clanktick. The page hands each to its element as a ghostty-tick event
 # (www/term.js). It is a report of its own, apart from the page's report of
-# its columns (POST /view), so the engine's column coming into view as the
+# its columns (POST /view), so the clanker's column coming into view as the
 # row slides sends no second report of where the slide stops. They skip the
 # board's settle, which waits 50 ms after each change of the columns, so a
 # key's echo isn't held behind it.
@@ -115,38 +115,38 @@ export def ticks [vid: string]: nothing -> any {
     if $ev.view? != null {
       # a report older than the last one taken came in late
       if $ev.view.seq <= $st.seq { return {out: [] next: $st} }
-      return {out: [] next: ($ev.view | select quake engine seq)}
+      return {out: [] next: ($ev.view | select quake clanker seq)}
     }
     let t = $ev.tick.term
-    let out = [(if $t == quake and $st.quake { {termtick: ($ev.tick | to json -r)} }) (if $t == engine and $st.engine { {engtick: ($ev.tick | to json -r)} })] | compact
+    let out = [(if $t == quake and $st.quake { {termtick: ($ev.tick | to json -r)} }) (if $t == clanker and $st.clanker { {clanktick: ($ev.tick | to json -r)} })] | compact
     {out: $out next: $st}
-  } {quake: false engine: false seq: 0}
+  } {quake: false clanker: false seq: 0}
   | flatten
 }
 
-# The engine's terminal as the board's last column, and as the iPhone's
-# /engine page: its name, then the terminal, which <n3-engine> (www/term.js)
+# The clanker's terminal as the board's last column, and as the iPhone's
+# /clanker page: its name, then the terminal, which <n3-clanker> (www/term.js)
 # opens once the column comes into view. The board's redraws leave it alone
 # (data-ignore-morph), as the page fills it. /design passes rows of its own
 # and the palette they name.
 export def column [rows: string = "", --style: string = ""]: nothing -> string {
-  engine-col $'<div class="engine-term">($rows)</div>' $style
+  clanker-col $'<div class="clanker-term">($rows)</div>' $style
 }
 
-# The engine's column where the plugin is older than the board needs: a card
+# The clanker's column where the plugin is older than the board needs: a card
 # that says so, where the terminal would stand.
 export def outdated-column []: nothing -> string {
-  engine-col $'<article class="card response"><div class="text md"><p>($OUTDATED)</p></div></article>'
+  clanker-col $'<article class="card response"><div class="text md"><p>($OUTDATED)</p></div></article>'
 }
 
-# The engine's column as this board shows it: its terminal, or why it has
+# The clanker's column as this board shows it: its terminal, or why it has
 # none, or "" where the board loaded no plugin.
 export def shown []: nothing -> string {
   if (on) { return (column) }
   if (outdated) == "" { "" } else { outdated-column }
 }
 
-def engine-col [body: string, style: string = ""]: nothing -> string {
+def clanker-col [body: string, style: string = ""]: nothing -> string {
   let style = if $style == "" { "" } else { $' style="($style)"' }
-  $'<n3-engine id="engine-col" class="engine-col" data-ignore-morph role="region" aria-label="the engine&apos;s terminal"($style)><p class="stack-head"><b>Engine</b></p>($body)</n3-engine>'
+  $'<n3-clanker id="clanker-col" class="clanker-col" data-ignore-morph role="region" aria-label="the clanker&apos;s terminal"($style)><p class="stack-head"><b>Clanker</b></p>($body)</n3-clanker>'
 }

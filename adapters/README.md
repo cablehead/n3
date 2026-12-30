@@ -1,16 +1,16 @@
 # Pipeline adapters
 
-An adapter sits between `engine feed` and `engine show` so any headless LLM harness can run as the engine:
+An adapter sits between `clanker feed` and `clanker show` so any headless LLM harness can run as the clanker:
 
 ```
-engine feed | adapters/<name> [harness flags...] | engine show
+clanker feed | adapters/<name> [harness flags...] | clanker show
 ```
 
-`engine relaunch --pipeline <name> [flags...]` resolves a bare name to an executable in this folder, or runs the command as given when it is a path or another program.
+`clanker relaunch --pipeline <name> [flags...]` resolves a bare name to an executable in this folder, or runs the command as given when it is a path or another program.
 
 ## Input on stdin
 
-`engine feed` writes one JSON object per line: first every board event the engine hasn't seen, together, then each as it comes.
+`clanker feed` writes one JSON object per line: first every board event the clanker hasn't seen, together, then each as it comes.
 
 ```json
 {"kind":"events","events":[{"frame":"03hf...","type":"request","id":"7098","re":"","text":"Add adapters",...}],"prompt":"{\"frame\":\"03hf...\",...}\n\nTHREAD #7098 ..."}
@@ -21,7 +21,7 @@ engine feed | adapters/<name> [harness flags...] | engine show
 
 ## Output on stdout
 
-The adapter writes one JSON object per line to `engine show`, with `kind` set to one of `taken`, `text`, `tool`, `compact`, or `done`. Any non-JSON line is printed verbatim.
+The adapter writes one JSON object per line to `clanker show`, with `kind` set to one of `taken`, `text`, `tool`, `compact`, or `done`. Any non-JSON line is printed verbatim.
 
 ```json
 {"kind":"taken","events":[{"frame":"03hf...","type":"request","id":"7098","re":"","text":"Add adapters",...}]}
@@ -31,11 +31,11 @@ The adapter writes one JSON object per line to `engine show`, with `kind` set to
 {"kind":"done","ok":true,"reason":"success"}
 ```
 
-- `taken`: the harness took these `events` into its active turn, as they came. `engine show` prints a heading for each.
+- `taken`: the harness took these `events` into its active turn, as they came. `clanker show` prints a heading for each.
 - `text`: assistant reply text to print.
 - `tool`: a tool call with `name` and an optional short `detail`.
 - `compact`: a context summary boundary. `before` and `after` are optional token counts or strings.
-- `done`: the turn ended. `ok` is a boolean and `reason` is a short status string. `engine show` moves the cursor past the last event taken in only when `done` arrives with `ok` true, so one never finished or whose turn failed comes again on restart.
+- `done`: the turn ended. `ok` is a boolean and `reason` is a short status string. `clanker show` moves the cursor past the last event taken in only when `done` arrives with `ok` true, so one never finished or whose turn failed comes again on restart.
 
 ## Included adapters
 

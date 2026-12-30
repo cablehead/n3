@@ -77,8 +77,8 @@ main :is(p, li, dd, dt, blockquote, h1, h2, h3, h4) { max-width: 99ch; }
 .badge.ts-finished { background: var(--ok-3); color: var(--neutral-1-on); }
 .badge.ts-failed { background: var(--error-3); color: var(--neutral-1-on); }
 
-#engine-now { position: fixed; top: 64px; right: 16px; z-index: 50; width: min(34rem, calc(100vw - 32px)); max-height: calc(100vh - 64px); overflow-y: auto; padding: 10px 12px; border-radius: 8px; background: var(--neutral-2); color: var(--neutral-2-on); box-shadow: 0 4px 18px rgb(0 0 0 / 0.18); border: var(--border-width-1) solid var(--neutral-4); font-size: var(--font-size--1); }
-#engine-now[hidden] { display: none; }
+#clanker-now { position: fixed; top: 64px; right: 16px; z-index: 50; width: min(34rem, calc(100vw - 32px)); max-height: calc(100vh - 64px); overflow-y: auto; padding: 10px 12px; border-radius: 8px; background: var(--neutral-2); color: var(--neutral-2-on); box-shadow: 0 4px 18px rgb(0 0 0 / 0.18); border: var(--border-width-1) solid var(--neutral-4); font-size: var(--font-size--1); }
+#clanker-now[hidden] { display: none; }
 .eo-head { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
 .eo-quiet, .eo-time { color: var(--neutral-2-dim); }
 .eo-quiet a { color: inherit; }
@@ -305,7 +305,7 @@ figure.diagram :is(.bar-plot-11, .line-plot-11) { --xy: var(--chart-qualitative-
 .timeline .tl-track > :is(i, time) { position: absolute; left: calc(var(--t) * 1%); top: 50%; translate: -50% -50%; }
 .timeline .tl-track > i { inline-size: var(--size--2); block-size: var(--size--2); border-radius: 50%; background: var(--secondary-9); }
 .timeline .tl-track > time { color: var(--neutral-1-dim); white-space: nowrap; }
-/* A bar of the lines a change added and removed, a row of engine pr's table
+/* A bar of the lines a change added and removed, a row of clanker pr's table
    by area (n3 #2257): an i for each, as wide as its --n percent of the bar,
    in the colour of the count beside it (.added, .removed). */
 .line-bar { display: flex; inline-size: calc(4 * var(--font-size-0)); }
@@ -520,8 +520,8 @@ figure.chess .moves button[data-noted] { text-decoration: underline dotted; text
 .conn[data-state="down"] { background: var(--error-7); color: var(--error-7-on); font-weight: 600; }
 .conn[data-state="down"] .dot { background: currentColor; }
 
-/* A terminal of the board's (www/term.js): the drop-down, the engine's
-   column, and the iPhone's /engine page, each nu_plugin_ghostty's own
+/* A terminal of the board's (www/term.js): the drop-down, the clanker's
+   column, and the iPhone's /clanker page, each nu_plugin_ghostty's own
    element, <ghostty-term>, laid out by the plugin's stylesheet
    (/ghostty/ghostty-term.css), which comes before this one. Here it takes
    the board's font and the colours its rows name. The system's own
@@ -532,7 +532,7 @@ figure.chess .moves button[data-noted] { text-decoration: underline dotted; text
    (the harness's ❯ and ⏺) grew taller, and the cursor, placed by its row,
    drew rows above where it was (n3 #6990). Its cursor is solid while it is
    focused and takes the keys, and hollow while it isn't, as Ghostty draws
-   it (n3 #6918). The engine's column draws its own ring when it is focused,
+   it (n3 #6918). The clanker's column draws its own ring when it is focused,
    so the element draws none. */
 ghostty-term {
   --term-font: ui-monospace, Menlo, monospace; --term-size: var(--font-size--1); --term-line: 1.2;
@@ -542,15 +542,15 @@ ghostty-term {
 ghostty-term:focus-within { outline: 0; }
 ghostty-term.ended .win { opacity: var(--anim-opacity-muted); }
 ghostty-term .ended-note { padding: var(--size--2) var(--size--1); font-family: var(--font-sans); font-size: var(--font-size--1); background: var(--neutral-12); color: var(--neutral-12-on); }
-/* The engine's terminal (n3 #6918): its name over its rows, in the
+/* The clanker's terminal (n3 #6918): its name over its rows, in the
    terminal's own dark, the colours its rows name, which the page gets the
    first time it opens it. As the board's last column and as the iPhone's
    page, it fills the box it is given. */
-.engine-col { display: flex; flex-direction: column; min-block-size: 0; }
+.clanker-col { display: flex; flex-direction: column; min-block-size: 0; }
 /* Focused or not, as a pane of nu_plugin_ghostty's panes demo (n3 #6918):
    unfocused, its name is dim; focused, its name is lit and a ring goes round
    its terminal. */
-.engine-col > .stack-head { margin: 0 0 var(--size--2); color: var(--neutral-1-dim); }
-.engine-col > .engine-term { flex: 1; min-block-size: 0; padding: var(--size--2) var(--size--1); border-radius: var(--border-radius-2); background: var(--vt-palette-0); color: var(--vt-palette-7); cursor: text; }
-.engine-col:has(ghostty-term.focused) > .stack-head { color: var(--neutral-1-on); }
-.engine-col:has(ghostty-term.focused) > .engine-term { outline: var(--border-width-3) solid var(--primary-8); outline-offset: var(--border-width-1); }
+.clanker-col > .stack-head { margin: 0 0 var(--size--2); color: var(--neutral-1-dim); }
+.clanker-col > .clanker-term { flex: 1; min-block-size: 0; padding: var(--size--2) var(--size--1); border-radius: var(--border-radius-2); background: var(--vt-palette-0); color: var(--vt-palette-7); cursor: text; }
+.clanker-col:has(ghostty-term.focused) > .stack-head { color: var(--neutral-1-on); }
+.clanker-col:has(ghostty-term.focused) > .clanker-term { outline: var(--border-width-3) solid var(--primary-8); outline-offset: var(--border-width-1); }

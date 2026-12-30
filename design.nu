@@ -12,11 +12,11 @@ use types
 const HERE = path self .
 const START = path self templates/getting-started.md
 
-# /design shows each lint the card check runs (engine.nu, n3 #1294) as its
+# /design shows each lint the card check runs (clanker.nu, n3 #1294) as its
 # comment and its def, read from the file, so it shows the code that runs
 # today.
 def lint-code [kind: string]: nothing -> string {
-  let src = open --raw ($HERE | path join engine.nu)
+  let src = open --raw ($HERE | path join clanker.nu)
   let at = $src | str index-of $"\ndef lint-($kind) "
   if $at < 0 { return "" }
   let before = $src | str substring 0..<$at | lines | reverse | take while {|l| $l | str starts-with "#" } | reverse
@@ -126,7 +126,7 @@ const MD_SAMPLE = "## A heading
 | 3094 | a test copy |
 
 ```
-nu -c \"use engine.nu; engine start\"
+nu -c \"use clanker.nu; clanker start\"
 ```
 
 ```js
@@ -139,7 +139,7 @@ col.scrollIntoView({inline: 'center', behavior: 'smooth'});
 ```mermaid
 flowchart LR
   Y[\"you\"] -->|\"a request\"| B[\"the board\"]
-  E[\"the engine\"] -->|\"its cards\"| B
+  E[\"the clanker\"] -->|\"its cards\"| B
 ```"
 
 const CHESS_SAMPLE = "The Scotch, after 4.Nxd4, and the French Advance, after 3.e5:
@@ -183,7 +183,7 @@ def chess-at [i: int]: nothing -> string {
 }
 
 export const CATALOG = [
-  {slug: "moving" title: "moving" desc: "a task the engine is working on: your request, then its in-flight card ticking off steps."}
+  {slug: "moving" title: "moving" desc: "a task the clanker is working on: your request, then its in-flight card ticking off steps."}
   {slug: "ask" title: "ask" desc: "a decision only you can make: its choices, the recommended one first; and once picked, your pick."}
   {slug: "finished" title: "finished" desc: "a task with nothing left: the answer, and the task's follow up, clear and sleep; or settled, each tangent closed or open in a linked thread."}
   {slug: "snoozed" title: "snoozed" desc: "a task waiting on something outside (CI, a release, a time), quiet until it moves."}
@@ -195,12 +195,12 @@ export const CATALOG = [
   {slug: "clear" title: "clear" desc: "Clear on a column: it fades at once, then the server's update removes it and the next column glides into its place. With the live stream down, no update comes, and it pulses where it stood. The footer under the column you're on says what was cleared, with Undo beside Actions, for five seconds."}
   {slug: "footer" title: "footer" desc: "the bar under the board's columns, and in it, under the column you're on and lined up with its cards: where you are at the left, as the column's place in the row and its status; Actions and its keys at the right; and beside Actions, what you can do just now, such as Undo after a Clear. They move with the column as the row slides."}
   {slug: "far" title: "far column" desc: "a column more than 5 columns from the middle of your screen: it keeps its place in the row, empty, and the stream fills it in once you move or scroll near it."}
-  {slug: "annotate" title: "annotate" desc: "your marked-up copy of a card or a document, sent to the engine as what changed; the card or document stays as it was. In a thread it is a follow-up. In a stack it starts a thread about the document, which stands above your marks."}
+  {slug: "annotate" title: "annotate" desc: "your marked-up copy of a card or a document, sent to the clanker as what changed; the card or document stays as it was. In a thread it is a follow-up. In a stack it starts a thread about the document, which stands above your marks."}
   {slug: "clip-edit" title: "document edit" desc: "editing a document in place, in an editor with Vim's keys on the board, and your edit, filed as a task in the document's stack, with what changed. Annotate opens a thread's card in the same editor. The iPhone's is a plain text box."}
   {slug: "in-a-document" title: "in a stack" desc: "a thread that belongs to a stack, and carries tags: links to each."}
   {slug: "fork" title: "fork" desc: "a fork starts with a copy of the list it came from, up to the card or document picked. A thread's fork is a new thread, and what is written in it comes after. A stack's fork is a new stack, holding the same documents."}
   {slug: "about" title: "about" desc: "a thread about a document or a stack, from Follow up or Annotate: it starts with the thing itself, not a copy, so an edit shows there. A stack shows as one card, with its name and how many documents it holds. Your question says which version of the document you were looking at."}
-  {slug: "fold" title: "fold" desc: "a thread of three turns or more, folded: every turn before the latest is held in one document in the thread's list, which the engine rewrites as it answers each turn, and the column draws it above the latest turn's cards. A line above it says what it folded, and its button shows those cards in its place, each as it was sent, and back. You edit the fold in place, and your edit reaches the engine as a follow-up in the thread. On the Penstar, the fold is the thread's first page. The board's Actions menu answers an ask only while it is the column's last card, so your words on a thread with an older ask nobody answered follow up at its end."}
+  {slug: "fold" title: "fold" desc: "a thread of three turns or more, folded: every turn before the latest is held in one document in the thread's list, which the clanker rewrites as it answers each turn, and the column draws it above the latest turn's cards. A line above it says what it folded, and its button shows those cards in its place, each as it was sent, and back. You edit the fold in place, and your edit reaches the clanker as a follow-up in the thread. On the Penstar, the fold is the thread's first page. The board's Actions menu answers an ask only while it is the column's last card, so your words on a thread with an older ask nobody answered follow up at its end."}
   {slug: "attachments" title: "attachments" desc: "pictures and files in a card: a picture drawn, which a tap opens to fill the window, and a file as a plate to download."}
   {slug: "send-box" title: "send box" desc: "the box you write in: a new request, a follow-up, a note on an ask."}
   {slug: "phone-home" title: "phone home" desc: "what an iPhone opens to: a search over threads and stacks, then the threads and stacks you pinned, then every other open thread and stack in one list, the newest change first. Each is a row: its name, the first words of its newest card or document, where it stands and when that changed, and, for a thread started on the Penstar, its cover at the right."}
@@ -221,8 +221,8 @@ export const CATALOG = [
   {slug: "filter" title: "filter" desc: "the top bar's filter: the tags the board shows, and those it hides."}
   {slug: "settings" title: "settings" desc: "settings: one card per section, each setting named on the left with its control on the right, two cards to a row when there's room."}
   {slug: "terminal" title: "terminal" desc: "the drop-down terminal, yours for your own commands: Ctrl and the backquote slide it over the top of the board, and away. It runs while it's away, and every page shows the same one."}
-  {slug: "engine-terminal" title: "engine's terminal" desc: "the terminal the engine runs in, apart from your drop-down: the board's last column, at the right end of the row beside the threads, shows it live. It is selected or focused: focused, it takes every key, to answer what the engine's harness asks; selected, the board's keys work, and D doubles its width. L from the last thread selects it, and Enter or a click focuses it. It runs while nothing shows it, and every page shows the same one, at the size of the page that showed it last. On the iPhone, Engine at the top of every page opens it as a page of its own, where a tap types into it."}
-  {slug: "first-run" title: "first run" desc: "a new board starts with one real stack, Getting started, which says what the board is and how to ask the engine for something. It is written once, when a board that never held anything starts, and doesn't come back once cleared. A board with nothing open says so, and Cmd and U there still sends a request."}
+  {slug: "clanker-terminal" title: "clanker's terminal" desc: "the terminal the clanker runs in, apart from your drop-down: the board's last column, at the right end of the row beside the threads, shows it live. It is selected or focused: focused, it takes every key, to answer what the clanker's harness asks; selected, the board's keys work, and D doubles its width. L from the last thread selects it, and Enter or a click focuses it. It runs while nothing shows it, and every page shows the same one, at the size of the page that showed it last. On the iPhone, Clanker at the top of every page opens it as a page of its own, where a tap types into it."}
+  {slug: "first-run" title: "first run" desc: "a new board starts with one real stack, Getting started, which says what the board is and how to ask the clanker for something. It is written once, when a board that never held anything starts, and doesn't come back once cleared. A board with nothing open says so, and Cmd and U there still sends a request."}
 ]
 
 # A made-up board for the actions' stories: a finished thread, its title
@@ -279,13 +279,13 @@ def term-sample [--ended]: nothing -> string {
   $'<div class="term-story" style="($PALETTE)"><div class="term-drop open">(term-el $rows --ended=$ended)</div></div>'
 }
 
-# The engine's terminal, the board's last column, its harness asking before
+# The clanker's terminal, the board's last column, its harness asking before
 # it runs a command, or ended.
-def engine-sample [--ended]: nothing -> string {
+def clanker-sample [--ended]: nothing -> string {
   let rows = [
     $"(vt 2 '~/n3')(vt 4 '>') harness --resume"
     ""
-    $" (vt 2 '●') Watching the board: engine wait"
+    $" (vt 2 '●') Watching the board: clanker wait"
     $" (vt 2 '●') Setting up the nightly backup"
     ""
     $" (vt 3 'Run this command?')"
@@ -298,27 +298,27 @@ def engine-sample [--ended]: nothing -> string {
   terminal column (term-el $rows --ended=$ended --again "Click here to start a new one.") --style $PALETTE
 }
 
-# The engine's terminal at its harness's input box, the cursor in it, as the
+# The clanker's terminal at its harness's input box, the cursor in it, as the
 # column you're on: focused, or not.
-def engine-input [--focused]: nothing -> string {
+def clanker-input [--focused]: nothing -> string {
   let rule = "─" | fill -c "─" -w 44
   let rows = [
     $"(vt 2 '~/n3')(vt 4 '>') harness --resume"
     ""
-    $" (vt 2 '●') Watching the board: engine wait"
+    $" (vt 2 '●') Watching the board: clanker wait"
     $" (vt 2 '●') The nightly backup copies at 2:00."
     ""
     $rule
     $" (vt 4 '>') "
     $rule
   ]
-  terminal column (term-el $rows --cursor {x: 3 y: 6} --focused=$focused) --style $PALETTE | str replace 'class="engine-col"' 'class="engine-col here"'
+  terminal column (term-el $rows --cursor {x: 3 y: 6} --focused=$focused) --style $PALETTE | str replace 'class="clanker-col"' 'class="clanker-col here"'
 }
 
-# The footer under the engine's terminal, as niri.html's footEng writes it:
+# The footer under the clanker's terminal, as niri.html's footClank writes it:
 # where the keys go, and the key that changes it.
-def engine-foot [--focused]: nothing -> string {
-  let say = if $focused { 'Typing in the engine, <kbd>⌘</kbd><kbd>Enter</kbd> to stop' } else { 'Engine, <kbd>Enter</kbd> to type in it' }
+def clanker-foot [--focused]: nothing -> string {
+  let say = if $focused { 'Typing in the clanker, <kbd>⌘</kbd><kbd>Enter</kbd> to stop' } else { 'Clanker, <kbd>Enter</kbd> to type in it' }
   $'<div class="bar board-foot"><div class="nf-here"><span class="nf-place">($say)</span><button type="button" class="act nf-menu">Actions <kbd>⌘</kbd><kbd>U</kbd></button></div></div>'
 }
 
@@ -403,7 +403,7 @@ export def stories [slug: string]: nothing -> list {
       ] }}
       {label: "answered: your pick, a card of its own after the question" frames: {|b| [
         (req "It looks like there are uncommitted changes. Talk me through them." 40)
-        (resp ($b + 1) "**The changes make the board run its own engine. They're waiting for your go to commit.**" 35 --status "" --choices ["Commit it" "Not yet"])
+        (resp ($b + 1) "**The changes make the board run its own clanker. They're waiting for your go to commit.**" 35 --status "" --choices ["Commit it" "Not yet"])
         {topic: "n3.answer" meta: {card: ($b + 2) answer: "Commit it" images: []}}
       ] }}
     ]
@@ -430,7 +430,7 @@ export def stories [slug: string]: nothing -> list {
       ] }}
     ]
     "snoozed" => [
-      {label: "waiting on the world: says what it waits for, and when the engine will look" frames: {|b| [
+      {label: "waiting on the world: says what it waits for, and when the clanker will look" frames: {|b| [
         (req "Squash merge xs #214 when its checks pass." 90)
         (resp ($b + 1) "**Waiting on xs #214's release builds, about 25 minutes. I'll merge and deploy when they pass.**" 80 --status snoozed)
       ] }}
@@ -467,7 +467,7 @@ export def stories [slug: string]: nothing -> list {
         {topic: "n3.clip" meta: {type: "html" text: "<table><thead><tr><th data-type=\"string\">first</th><th data-type=\"string\">second</th><th data-type=\"float\">Elo</th></tr></thead><tbody>\n<tr><td>Maia 1400</td><td>Maia 1500</td><td data-value=\"-21.4\">-21</td></tr>\n<tr><td>Stockfish 1400</td><td>Rodent 1400</td><td data-value=\"142.2\">+142</td></tr>\n<tr><td>Maia 1100</td><td>Maia 1900</td><td data-value=\"-204.1\">-204</td></tr>\n<tr><td>Maia 1900</td><td>Rodent 1250</td><td data-value=\"7.3\">+7</td></tr>\n</tbody></table>" at: (ago 10)}}
         {topic: "n3.stack" meta: {name: "Matches" clips: [($b + 1)] at: (ago 10)}}
       ] }}
-      {label: "an HTML card: the engine's answer built from these components, here the table drawn from Nushell data, instead of Markdown" frames: {|b| [
+      {label: "an HTML card: the clanker's answer built from these components, here the table drawn from Nushell data, instead of Markdown" frames: {|b| [
         (req "Which pairings are furthest from even?" 8)
         (resp ($b + 1) "<p><strong>Maia 1100 against Maia 1900 is furthest from even, at 204 points.</strong> Click Elo to sort by it.</p>\n<table><thead><tr><th data-type=\"string\">first</th><th data-type=\"string\">second</th><th data-type=\"float\">Elo</th></tr></thead><tbody>\n<tr><td>Maia 1400</td><td>Maia 1500</td><td data-value=\"-21.4\">-21</td></tr>\n<tr><td>Stockfish 1400</td><td>Rodent 1400</td><td data-value=\"142.2\">+142</td></tr>\n<tr><td>Maia 1100</td><td>Maia 1900</td><td data-value=\"-204.1\">-204</td></tr>\n</tbody></table>" 6 --type html)
       ] }}
@@ -695,7 +695,7 @@ export def stories [slug: string]: nothing -> list {
       ] }}
     ]
     "annotate" => [
-      {label: "a card annotated: what you marked up, beside the card, for the engine to answer" frames: {|b| [
+      {label: "a card annotated: what you marked up, beside the card, for the clanker to answer" frames: {|b| [
         (req "How are Nushell's docs served?" 30)
         (resp ($b + 1) "**Nushell's docs are static HTML built with VuePress 2 and served by GitHub Pages.** On every push to `main`, a workflow runs `vuepress build` and publishes the output." 25)
         (req $"Annotated card #($b + 2)." 10 --re ($b + 1) --from ($b + 2) --diff "@@ -1,1 +1,1 @@\n-**Nushell's docs are static HTML built with VuePress 2 and served by GitHub Pages.** On every push to `main`, a workflow runs `vuepress build` and publishes the output.\n+**Nushell's docs are static HTML built with VuePress 2 and served by GitHub Pages.** Which workflow? Link it. On every push to `main`, a workflow runs `vuepress build` and publishes the output.")
@@ -1028,26 +1028,26 @@ export def stories [slug: string]: nothing -> list {
       {label: "a new request: what New (N) opens" html: $'<div class="request-area" (view busy-area designnew)>(view send-box designnew "/followup/900000" "New request")</div>'}
       {label: "a follow-up, as the iPhone's Follow up opens it; on the board, the Actions menu takes a follow-up" html: (view send-box designfu "/followup/900000" "Follow up on this")}
     ]
-    "engine-terminal" => [
-      {label: "at the right end of the row, beside the threads: the engine's harness asks before it runs a command for the thread it works on, and a click on the column lets you answer it there" tail: (engine-sample) frames: {|b| [
+    "clanker-terminal" => [
+      {label: "at the right end of the row, beside the threads: the clanker's harness asks before it runs a command for the thread it works on, and a click on the column lets you answer it there" tail: (clanker-sample) frames: {|b| [
         (req "Back up the photos to the NAS every night." 8)
         (resp ($b + 1) "Setting up the nightly backup." 6 --status in-flight --steps (step-list ["Mount the NAS" "Schedule the copy"] 1))
       ] }}
-      {label: "selected, not focused: L from the last thread makes it the column you're on, and the board's keys still work, D doubling it as any column; its name is dim and its cursor hollow, and the footer says Enter types in it" tail: (engine-input) after: (engine-foot) frames: {|b| [
+      {label: "selected, not focused: L from the last thread makes it the column you're on, and the board's keys still work, D doubling it as any column; its name is dim and its cursor hollow, and the footer says Enter types in it" tail: (clanker-input) after: (clanker-foot) frames: {|b| [
         (req "Back up the photos to the NAS every night." 8)
         (resp ($b + 1) "The nightly backup copies the photos to the NAS at 2:00." 6)
       ] }}
-      {label: "focused, after Enter or a click in it: every key goes to its terminal, Escape too; its name is lit, a ring goes round it, and its cursor is solid. Cmd or Ctrl and Enter, or a click outside it, give the keys back to the board" tail: (engine-input --focused) after: (engine-foot --focused) frames: {|b| [
+      {label: "focused, after Enter or a click in it: every key goes to its terminal, Escape too; its name is lit, a ring goes round it, and its cursor is solid. Cmd or Ctrl and Enter, or a click outside it, give the keys back to the board" tail: (clanker-input --focused) after: (clanker-foot --focused) frames: {|b| [
         (req "Back up the photos to the NAS every night." 8)
         (resp ($b + 1) "The nightly backup copies the photos to the NAS at 2:00." 6)
       ] }}
-      {label: "its program ended: the last screen stays, and a click starts a new one" tail: (engine-sample --ended) frames: {|b| [
+      {label: "its program ended: the last screen stays, and a click starts a new one" tail: (clanker-sample --ended) frames: {|b| [
         (req "Back up the photos to the NAS every night." 8)
       ] }}
       {label: "this host's nu_plugin_ghostty is older than n3 needs, so the board has no terminals: the column says what gets them" tail: (terminal outdated-column) frames: {|b| [
         (req "Back up the photos to the NAS every night." 8)
       ] }}
-      {label: "on the iPhone, Engine at the top of every page opens it alone, filling the screen; a tap types into it" html: $'<div class="phone-frame">(engine-sample)</div>'}
+      {label: "on the iPhone, Clanker at the top of every page opens it alone, filling the screen; a tap types into it" html: $'<div class="phone-frame">(clanker-sample)</div>'}
     ]
     "terminal" => [
       {label: "open, at nu's prompt in your home folder; Ctrl and the backquote again slide it away" html: (term-sample)}
