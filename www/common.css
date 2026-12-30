@@ -280,7 +280,7 @@ figure.diagram :is(.bar-plot-11, .line-plot-11) { --xy: var(--chart-qualitative-
 .tm-files { flex: 1; position: relative; min-height: 0; }
 @container (width < 4em) or (height < 3em) { .tm-area > .tm-section { display: none; } }
 .file-map > p { display: flex; gap: var(--size-1); }
-.file-map:has([value="left"]:checked) > div:last-child, .file-map:has([value="all"]:checked) > div:first-of-type { display: none; }
+.file-map:has([value="left"]:checked) > .map-all, .file-map:has([value="all"]:checked) > .map-left { display: none; }
 .treemap [data-viewed] { opacity: 0.35; }
 @container (height < 2.6em) { .tm-leaf > .tm-value { display: none; } }
 @container (width < 3em) or (height < 1.4em) { .tm-leaf > * { display: none; } }

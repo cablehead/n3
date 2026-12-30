@@ -390,7 +390,7 @@
     box.addEventListener('scrollend', (e) => { if (e.target.id === 'niri-cols' && (slideTo === null || Math.abs(e.target.scrollLeft - slideTo) < 1)) slid(); }, true);
     // A new pick is noted as your place in its column.
     let noted = '';
-    const markCard = () => { const k = pickedCard(); for (const x of box.querySelectorAll(':is(.card, .stack-head).picked')) if (x !== k) x.classList.remove('picked'); k?.classList.add('picked'); keepSpot(); if (here + k?.id !== noted) { noted = here + k?.id; notePlace(colOf(here)); } };
+    const markCard = () => { const k = pickedCard(); for (const x of box.querySelectorAll(':is(.card, .stack-head).picked')) if (x !== k) x.classList.remove('picked'); k?.classList.add('picked'); const w = k?.matches('.stack-head') ? k.parentElement : null; for (const x of box.querySelectorAll('.niri-col.whole')) if (x !== w) x.classList.remove('whole'); w?.classList.add('whole'); keepSpot(); if (here + k?.id !== noted) { noted = here + k?.id; notePlace(colOf(here)); } };
     const remember = () => { seenAt = {}; for (const c of cols()) seenAt[c.dataset.thread] = at(c); markCard(); };
     const still = window.matchMedia('(prefers-reduced-motion: reduce)');
     const glide = () => {

@@ -2673,13 +2673,16 @@ def whole(b, port, col, ids, at):
     pg.keyboard.press("Shift+K"); until(lambda: picked() == head, f"Shift+K didn't pick {col} whole: {picked()}")
     until(lambda: bg() != one, f"{col} picked whole has the background of one card picked: {one}")
     # a redraw from the live stream can drop the column's mark for a moment, until the page marks it again
-    looks = lambda: pg.evaluate(f"[...document.querySelectorAll('#nc-{col} :is(.stack-clips > .doc-card, .thread-cards) > .card')].map((k) => [getComputedStyle(k).opacity, getComputedStyle(k).boxShadow !== 'none'])")
+    looks = lambda: pg.evaluate(f"[...document.querySelectorAll('#nc-{col} :is(.stack-clips > .doc-card, .thread-cards) > .card')].map((k) => [getComputedStyle(k).opacity, getComputedStyle(k).outlineStyle !== 'none'])")
     until(lambda: (lambda l: l and all(o == "1" and sh for o, sh in l))(looks()), f"with {col} picked whole, not every one shows as picked: {looks()}")
     # a redraw that resets the column's classes, as the stream's first patch can: the marks come back
     pg.evaluate(f"(() => {{ const c = document.getElementById('nc-{col}'); c.classList.remove('here'); c.querySelector('.stack-head').classList.remove('picked'); }})()")
     until(lambda: pg.evaluate(f"document.getElementById('nc-{col}').classList.contains('here')") and picked() == head, f"a redraw that reset the classes left {col} or its head unmarked")
     # J from the head picks the first document or card (n3 #4114)
     pg.keyboard.press("j"); until(lambda: picked() == ids[0], f"J from the head didn't pick the first, in {col}: {picked()}")
+    # one card picked is outlined, and the others aren't faded (n3 #4106)
+    want = [["1", x == ids[0]] for x in ids]
+    until(lambda: looks() == want, f"with the first picked in {col}, each card's opacity and outline are {looks()}")
     if len(ids) > 1:
         pg.keyboard.press("j"); until(lambda: picked() == ids[1], f"J from the first didn't pick the second in {col}: {picked()}")
         pg.keyboard.press("k"); until(lambda: picked() == ids[0], f"K from the second didn't pick the first in {col}: {picked()}")

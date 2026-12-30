@@ -31,5 +31,5 @@ use ../../squarify.nu
   let left = $files | where not viewed
   let rest = if ($left | is-empty) { "<p>You have viewed every file.</p>" } else { do $map "the files still to view" $left }
   let pick = {|value, says, on| $'<label><input type="radio" name="files-($clip.id)" value="($value)"(if $on { " checked" } else { "" })> ($says)</label>' }
-  $"($clip.text | md-html)<div class=\"file-map\"><p>(do $pick left $'Still to view: ($left | length)' true) (do $pick all $'All: ($files | length)' false)</p><div>($rest)</div><div>(do $map 'all the files' $files)</div></div>"
+  $"($clip.text | md-html)<div class=\"file-map\"><p>(do $pick left $'Still to view: ($left | length)' true) (do $pick all $'All: ($files | length)' false)</p><div class=\"map-left\">($rest)</div><div class=\"map-all\">(do $map 'all the files' $files)</div></div>"
 }

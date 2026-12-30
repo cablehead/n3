@@ -232,13 +232,14 @@ html.fold {
    comes and goes (n3 #5710). The clanker's terminal, picked, is the column
    you're on too (niri.html, n3 #6918). */
 :is(.niri-col, .clanker-col).here { padding-bottom: calc(var(--size-2) + var(--size--1)); margin-bottom: 0; border-radius: 0; background: var(--primary-4); box-shadow: var(--shadow-3); clip-path: inset(0 -2rem); }
-/* Picked whole, the column takes a colour of its own, so a whole stack
-   picked doesn't read as one card picked with the rest at full strength (n3
-   #2925). */
-.niri-col.here:has(> .stack-head.picked) { background: var(--secondary-4); }
-/* With a column's head picked, the whole stack or thread is, and every
-   document or card shows as picked (n3 #2698, #2865). */
-.niri-col.here:not(:has(> .stack-head.picked)) .card:not(.picked) { opacity: 0.6; }
+/* The picked card is outlined, as the clanker's terminal is with the focus,
+   and the others look as they always do (n3 #4106). Picked whole, a stack or a
+   thread shows every document or card as picked (n3 #2698, #2865), and its
+   column takes a colour of its own, so it doesn't read as one card picked (n3
+   #2925). The page marks it .whole (niri.html): a :has() for it makes the
+   browser check the column's cards again on every move. */
+.niri-col.here.whole { background: var(--secondary-4); }
+.niri-col.here :is(.card, .stack-head).picked, .niri-col.here.whole :is(.stack-clips > .doc-card, .thread-cards) > .card { outline: var(--border-width-3) solid var(--primary-8); outline-offset: calc(-1 * var(--border-width-3)); box-shadow: var(--shadow-2); }
 /* A column is two rows: a stack's title, or a thread's stacks and tags,
    then its documents or cards scrolling under it, so the first row stays in view
    without being pinned (n3 #778, #964). */
@@ -249,7 +250,6 @@ html.fold {
    it is open (n3 #4774). A stack's cards keep theirs in their own
    margins. */
 .niri-col.thread > .thread-cards { padding-bottom: var(--card-gap); }
-.niri-col.here :is(.card, .stack-head).picked, .niri-col.here:has(> .stack-head.picked) :is(.stack-clips > .doc-card, .thread-cards) > .card { box-shadow: var(--shadow-2); }
 /* Room left around a card the movement keys bring into view (n3 #945). */
 .niri-col .card { scroll-margin-block: var(--size-1); }
 

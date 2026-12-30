@@ -266,7 +266,7 @@ def design-page [b: record, slug: string, --bare]: nothing -> string {
       if ($e.item.html? != null) { {label: $e.item.label html: $e.item.html} } else if ($e.item.diff? != null) { {label: $e.item.label html: (diff-html $e.item.diff.a $e.item.diff.b)} } else {
         let d = design board (900000 + ($e.index + 1) * 1000) (do $e.item.frames (900000 + ($e.index + 1) * 1000))
         let v = cols $d (if $e.item.focus? == null { [] } else { filter-of (do $e.item.focus (900000 + ($e.index + 1) * 1000)) }) --around (if $e.item.around? == null { null } else { {focus: (do $e.item.around (900000 + ($e.index + 1) * 1000)) wide: []} }) --tail ($e.item.tail? | default "")
-        let cols = if ($e.item.pick? | default "") == "head" { $v.cols | str replace -r 'class="((?:[^"]* )?niri-col)([ "])' 'class="$1 here$2' | str replace 'class="stack-head"' 'class="stack-head picked"' } else { $v.cols }
+        let cols = if ($e.item.pick? | default "") == "head" { $v.cols | str replace -r 'class="((?:[^"]* )?niri-col)([ "])' 'class="$1 here whole$2' | str replace 'class="stack-head"' 'class="stack-head picked"' } else { $v.cols }
         # A Penstar story with `ink` stands in for Pai Sho, which offers Fast
         # ink, on or off (n3 #5849).
         let ink = if $e.item.ink? == null { "" } else { "<script>window.paisho = {ink: () => Promise.resolve(" + ($e.item.ink | into string) + "), strokes: () => Promise.resolve([])};</script>" }
