@@ -134,14 +134,14 @@ def move-links [parts: list<string>, games: list<record>]: nothing -> list<strin
 # engine write documents (n3 #340).
 export def md-html [--trusted]: string -> string {
   let src = $in
+  # A diff or a chess fence inside a longer one (```` or ~~~) is shown as
+  # written, so a card can show how to write one.
+  let kept = $src | parse --regex '(?ms)^(?<f>(````+|~~~+)[^\n]*\n.*?\n\2[ \t]*$)' | get f
+  let src = $kept | enumerate | reduce --fold $src {|k, acc| $acc | str replace $k.item $"N3KEEP($k.index)K" }
   # A fence opens and closes at a line's start. Inside, every line of a diff
   # starts with its mark, so a fence in the text it shows can't end it.
   let diffs = $src | parse --regex '(?ms)^```diff\n(?<d>.*?)\n```$' | get d
   let src = $diffs | enumerate | reduce --fold $src {|d, acc| $acc | str replace $"```diff\n($d.item)\n```" $"N3DIFF($d.index)" }
-  # A chess fence inside a longer one (```` or ~~~) is shown as written, so a
-  # card can show how to write one.
-  let kept = $src | parse --regex '(?ms)^(?<f>(````+|~~~+)[^\n]*\n.*?\n\2[ \t]*$)' | get f
-  let src = $kept | enumerate | reduce --fold $src {|k, acc| $acc | str replace $k.item $"N3KEEP($k.index)K" }
   let boards = $src | parse --regex '(?ms)^```chess\n(?<d>.*?)\n```$' | get d
   let src = $boards | enumerate | reduce --fold $src {|d, acc| $acc | str replace $"```chess\n($d.item)\n```" $"\n\nN3CHESS($d.index)\n\n" }
   let src = $kept | enumerate | reduce --fold $src {|k, acc| $acc | str replace $"N3KEEP($k.index)K" $k.item }

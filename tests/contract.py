@@ -4387,6 +4387,11 @@ def diff_copy(b, port):
             fig.hover(); button.click()
             got = pg.evaluate("window.n3Took"); assert got == patch, f"copy on {'a coloured' if coloured else 'a plain'} diff took {got!r}"
             assert button.get_attribute("aria-label") == "copied" and not pg.locator(".zoom").count(), "a press on copy opened the diff, or didn't say it was copied"
+    # a diff inside a longer fence stays as written, for a comment to paste
+    note = int(json.loads(http(port, "/clips", {"text": f"````text\nA comment:\n\n{body}\n````"}))["id"])
+    http(port, f"/stacks/{s}", {"clips": [a, n, note]})
+    code = pg.locator(f"#c-{note} pre"); code.wait_for()
+    assert code.text_content().strip() == f"A comment:\n\n{body}", f"a diff inside a longer fence drew as {code.text_content()!r}"
     pg.close()
 
 
