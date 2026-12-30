@@ -6227,7 +6227,7 @@ def engine_pipeline(b, port):
         with open(fake_claude, "w") as f:
             f.write(
                 f"#!{sys.executable}\n"
-                "import json, sys\n"
+                "import json, os, sys\n"
                 "assert '--print' in sys.argv and '--replay-user-messages' in sys.argv and '--extra-flag' in sys.argv\n"
                 "for raw in sys.stdin:\n"
                 "    d = json.loads(raw)\n"
@@ -6235,7 +6235,7 @@ def engine_pipeline(b, port):
                 "    print(json.dumps({**d, 'isReplay': True}), flush=True)\n"
                 "    print(json.dumps({'type': 'assistant', 'message': {'content': [{'type': 'text', 'text': 'Claude reply.'}, {'type': 'tool_use', 'name': 'Read', 'input': {'file_path': '/c/file'}}]}}), flush=True)\n"
                 "    print(json.dumps({'type': 'system', 'subtype': 'compact_boundary', 'compact_metadata': {'pre_tokens': 40652, 'post_tokens': 13536}}), flush=True)\n"
-                "    print(json.dumps({'type': 'result', 'subtype': 'success'}), flush=True)\n"
+                "    print(json.dumps({'type': 'result', 'subtype': 'success', 'is_error': bool(os.environ.get('N3_FAKE_FAILED')), 'terminal_reason': os.environ.get('N3_FAKE_FAILED', 'completed')}), flush=True)\n"
             )
         os.chmod(fake_claude, 0o755)
         ev_c = {"kind": "event", "frame": "f-claude-1", "type": "request", "id": "42", "re": "", "text": "hello claude", "prompt": "full prompt"}
@@ -6247,8 +6247,11 @@ def engine_pipeline(b, port):
             {"kind": "text", "text": "Claude reply."},
             {"kind": "tool", "name": "Read", "detail": "/c/file"},
             {"kind": "compact", "before": 40652, "after": 13536},
-            {"kind": "done", "ok": True, "reason": "success"},
+            {"kind": "done", "ok": True, "reason": "completed"},
         ], f"adapters/claude output mismatch: {got_c!r}"
+        # a turn that failed (signed out, no such model) still says success: only is_error tells
+        r = subprocess.run([os.path.join(N3, "adapters", "claude"), "--extra-flag"], cwd=N3, env={**env, "N3_CLAUDE": fake_claude, "N3_FAKE_FAILED": "api_error"}, input=json.dumps(ev_c) + "\n", capture_output=True, text=True, timeout=30)
+        assert json.loads(r.stdout.splitlines()[-1]) == {"kind": "done", "ok": False, "reason": "api_error"}, f"adapters/claude took a failed turn for a finished one: {r.stdout!r}"
 
         # adapters/agy translates neutral events <-> agy stream-json: FIFO
         # taken, buffered agent_response text, single tool per step_index,

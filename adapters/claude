@@ -110,8 +110,7 @@ def --wrapped main [...flags: string] {
         let out = if ($cm.post_tokens? != null) { $out | insert after $cm.post_tokens } else { $out }
         print ($out | to json -r)
       } else if $dtype == "result" {
-        let sub = $d.subtype? | default "success" | into string
-        print ({kind: "done", ok: ($sub == "success"), reason: $sub} | to json -r)
+        print ({kind: "done", ok: (not $d.is_error), reason: $d.terminal_reason} | to json -r)
       }
     }
   } | ignore
