@@ -67,12 +67,25 @@ def launch(store, log, port=None, env=None, plugin=None):
     if diffs: plugin = [*plugin, "--plugin", diffs]
     p = subprocess.Popen([HTTP_NU, "--datastar-rocket", "--services", "--log-format", "jsonl", *plugin, "--store", store, f"127.0.0.1:{port}", "serve.nu"],
                          cwd=N3, stdout=open(log, "w"), stderr=subprocess.STDOUT,
-                         env={**os.environ, "N3_LOCAL": LOCAL, "N3_TERMINAL": "nu --no-config-file --no-history", "N3_NAMER": os.path.join(N3, "tests", "namer.sh"), "N3_REC": os.path.join(N3, "tests", "rec.sh"), "N3_HAIKU": os.path.join(N3, "tests", "haiku.sh"), **({"N3_MERMAID": mermaid_drawer()} if mermaid_drawer() else {}),
+                         env={**os.environ, "N3_LOCAL": LOCAL, "N3_TERMINAL": "nu --no-config-file --no-history", "N3_NAMER": os.path.join(N3, "tests", "namer.sh"), "N3_REC": os.path.join(N3, "tests", "rec.sh"), "N3_HAIKU": os.path.join(N3, "tests", "haiku.sh"),
+                              # no board here asks the real GitHub (FAKE_GH)
+                              "PATH": fake_gh() + os.pathsep + os.environ["PATH"], "GH_SAYS": gh_says(port), "N3_PULLS_PULSE": "2000", **({"N3_MERMAID": mermaid_drawer()} if mermaid_drawer() else {}),
                               # a board as it comes, even on a host whose own board runs with /eval on
                               "N3_EVAL": "", **(env or {})})
     p.port, p.log, STORES[port] = port, log, store
     LOGS[log] = (port, getattr(NOW, "check", None))
     return p
+
+
+# The store itself, by its socket: a frame put in it, and those it has
+def append(port, topic, meta, body=""):
+    subprocess.run(["curl", "-sf", "--unix-socket", os.path.join(STORES[port], "sock"), "-X", "POST", "-H", "xs-meta: " + base64.b64encode(json.dumps(meta).encode()).decode(), "--data-binary", "@-", f"http://l/append/{topic}"], input=body.encode(), capture_output=True, check=True)
+def frames(port, topic):
+    out = subprocess.run(["curl", "-sf", "--unix-socket", os.path.join(STORES[port], "sock"), f"http://l/?topic={topic}"], capture_output=True, check=True, text=True).stdout
+    return [f for f in map(json.loads, out.splitlines()) if f["topic"] == topic]
+# a file's two texts, as the pulls service keeps them (pulls.nu)
+def sides(port, clip, path, old, new):
+    append(port, "n3.sides", {"clip": clip, "hash": json.loads(http(port, f"/clips.json?only={clip}"))[0]["hash"], "path": path}, json.dumps({"path": path, "old": old, "new": new}))
 
 
 # until it answers with the board drawn, not still reading the store
@@ -4334,7 +4347,7 @@ def diff_colours(b, port):
         v = look(pg, a)
         assert v["rows"] == 0 and v["removed"] == 2 and "let dig = 2;" in v["text"], f"a board without nu_plugin_diff drew a diff as {v}"
         # nor does it offer to ignore whitespace, with both texts there
-        http(k, "/sides", {"files": [{"clip": a, "hash": json.loads(http(k, f"/clips.json?only={a}"))[0]["hash"], "path": "src/burrow.rs", "old": "a\n", "new": " a\n"}]})
+        sides(k, a, "src/burrow.rs", "a\n", " a\n")
         offers = [r["label"] for r in json.loads(http(k, f"/acts.json?pick=render&target=s{s}&item={a}"))]
         assert offers == ["Render as default", "Render as source"], f"a board without nu_plugin_diff offers {offers}"
         pg.close()
@@ -4346,7 +4359,7 @@ def dots_menu(b, port):
     # file's few actions (n3 #2674).
     diff = lambda p, n: f"```diff\ndiff --git a/{p} b/{p}\n--- a/{p}\n+++ b/{p}\n@@ -1 +1,{n} @@\n-old\n" + "\n".join(f"+line {i}" for i in range(n)) + "\n```"
     a, z = [int(json.loads(http(port, "/clips", {"text": diff(p, n), "type": "diff"}))["id"]) for p, n in (("src/den.rs", 14), ("src/dune.rs", 60))]
-    http(port, "/sides", {"files": [{"clip": a, "hash": json.loads(http(port, f"/clips.json?only={a}"))[0]["hash"], "path": "src/den.rs", "old": "a\n", "new": " a\nb\n"}]})
+    sides(port, a, "src/den.rs", "a\n", " a\nb\n")
     s = json.loads(http(port, "/stacks", {"name": "Files with dots", "clips": [a, z]}))["id"]
     pg = page(b, port, f"#col-s{s}"); pg.set_viewport_size({"width": 1400, "height": 900})
     look = lambda: pg.evaluate("""() => { const m = document.getElementById('niri-menu'), q = (x) => m.querySelector(x), r = m.getBoundingClientRect(), l = q('.picked')?.getBoundingClientRect(), on = document.activeElement;
@@ -4486,9 +4499,7 @@ def diff_whitespace(b, port):
         menu_click(pg, "Render all\u2026"); row = pg.locator("#niri-menu .choice", has_text=f"Render all as {r}"); row.wait_for(); row.click()
     until(lambda: look(pg, a), "the stack didn't draw")
     assert offers(a) == ["Render as default", "Render as source"] and offers() == ["Render all as default", "Render all as source"], f"files the board has no texts for offer {offers(a)}, {offers()}"
-    code, _ = post_status(port, "/sides", {"files": [{"clip": a, "hash": clip(a)["hash"], "path": "src/dig.rs", "old": old}]})
-    assert code == 400, f"a file with no new text answered {code}"
-    http(port, "/sides", {"files": [{"clip": a, "hash": clip(a)["hash"], "path": "src/dig.rs", "old": old, "new": new}, {"clip": z, "hash": clip(z)["hash"], "path": "src/nest.rs", "old": "a\n", "new": "  a\n"}]})
+    sides(port, a, "src/dig.rs", old, new); sides(port, z, "src/nest.rs", "a\n", "  a\n")
     assert offers(a) == ["Render as default", f"Render as {ig}", "Render as source"] and offers() == ["Render all as default", f"Render all as {ig}", "Render all as source"] and offers(n) == ["Render as default", "Render as source"], f"a file with its texts offers {offers(a)}, its stack {offers()}, and one without {offers(n)}"
     until(lambda: len(look(pg, a)["rows"]) == 8, "the whole diff isn't drawn by default")
     http(port, "/viewed", {"clip": a, "hash": clip(a)["hash"], "viewed": True, "open": True})
@@ -5258,24 +5269,53 @@ def tally():
     return {c: sorted(t) for c, t in sorted(out.items())}
 
 
-# a stand-in for gh: one open pull request with its checks passed, and its
-# diff of two files
+# A stand-in for gh. It answers from the board's GH_SAYS folder, a file for each
+# pull request, writes down each question there, and answers nothing, as with
+# no network, when it is asked about one it has no file for.
 FAKE_GH = r"""#!/usr/bin/env python3
-import json, os, sys
-a = sys.argv[1:3]
-if a == ["pr", "view"]:
-    print(json.dumps({"title": "feat: a wombat", "url": "https://github.com/example/zoo/pull/7", "state": "OPEN", "headRefName": "wombat", "headRefOid": os.environ["GH_HEAD"], "baseRefName": "main", "baseRefOid": os.environ["GH_BASE"], "body": os.environ.get("GH_BODY", "Adds a wombat."), "statusCheckRollup": [{"name": "test", "status": "COMPLETED", "conclusion": "SUCCESS"}], "additions": 6, "deletions": 2}))
-elif a == ["api", "-X"]:
+import json, os, re, sys
+if sys.argv[1:3] == ["api", "-X"]:
     open(os.environ["GH_PUT"], "w").write(json.dumps({"to": sys.argv[3:5], **json.load(sys.stdin)}))
-elif a != ["pr", "checks"]:
-    sys.exit(f"the stand-in gh has no {a}")
+elif sys.argv[1:3] == ["api", "graphql"]:
+    says = os.environ["GH_SAYS"]; asked = re.findall(r'(p\d+): repository\(owner: "([^"]+)", name: "([^"]+)"\) \{ pullRequest\(number: (\d+)\)', sys.argv[-1])
+    open(os.path.join(says, "asked"), "a").write("".join(f"{o}/{r}#{n}\n" for _, o, r, n in asked))
+    try: print(json.dumps({"data": {p: {"pullRequest": json.load(open(os.path.join(says, f"{o}-{r}-{n}.json")))} for p, o, r, n in asked}}))
+    except FileNotFoundError: sys.exit("error connecting to api.github.com")
+else:
+    sys.exit(f"the stand-in gh has no {sys.argv[1:3]}")
 """
 
 
-# The pull request's repository, as GitHub has it, and a home folder with a
-# clone from before the pull request: what clanker pr reads them from.
+def fake_gh():
+    d = os.path.join(WORK, "gh-bin"); gh = os.path.join(d, "gh"); os.makedirs(d, exist_ok=True)
+    if not os.path.exists(gh):
+        new = f"{gh}-{threading.get_ident()}"; open(new, "w").write(FAKE_GH); os.chmod(new, 0o755); os.replace(new, gh)
+    return d
+
+
+def gh_says(port, number=None, **more):
+    d = os.path.join(WORK, f"gh-{port}"); os.makedirs(d, exist_ok=True)
+    if number:
+        checks = [{"name": n, "status": "COMPLETED", "conclusion": c} for n, c in more.pop("checks", {"test": "SUCCESS"}).items()]
+        v = {"title": "feat: a wombat", "url": f"https://github.com/example/zoo/pull/{number}", "state": "OPEN", "headRefName": "wombat", "baseRefName": "main", "headRefOid": "0" * 40, "baseRefOid": "0" * 40, "body": "Adds a wombat.", "additions": 6, "deletions": 2,
+             "commits": {"nodes": [{"commit": {"statusCheckRollup": {"contexts": {"nodes": checks}}}}]}, **more}
+        f = os.path.join(d, f"example-zoo-{number}.json"); open(f + ".new", "w").write(json.dumps(v)); os.replace(f + ".new", f)
+    return d
+
+
+# what the pulls service drew of a pull request last, once it has drawn what
+# GitHub says now
+def drawn(port, number, what, test=lambda text: True):
+    def look():
+        f = [f["meta"] for f in frames(port, "n3.pr.stack") if f["meta"]["number"] == number]
+        return f and f[-1]["from"] and test(json.loads(http(port, f"/clips.json?only={f[-1]['status']}"))[0]["text"]) and f[-1]
+    return until(look, what, timeout=20)
+
+
+# The pull request's repository, as GitHub has it, and a clone from before the
+# pull request, which the board is told of
 def zoo(d):
-    hub, home = os.path.join(d, "example", "zoo"), os.path.join(d, "home")
+    hub, clone = os.path.join(d, "example", "zoo"), os.path.join(d, "clones", "zoo")
     git = lambda *a: subprocess.run(["git", "-c", "user.name=zoo", "-c", "user.email=zoo@example.com", *a], check=True, capture_output=True, text=True).stdout
     def put(files):
         for f, x in files.items():
@@ -5283,38 +5323,40 @@ def zoo(d):
         git("-C", hub, "add", "."); git("-C", hub, "commit", "-qm", "zoo"); return git("-C", hub, "rev-parse", "HEAD").strip()
     git("init", "-qb", "main", hub)
     dig = "fn dig() {\n    one();\n    two();\n    three();\n    four();\n"
-    base = put({"README.md": "The zoo.\n", "crates/burrow/src/wombat.rs": "old\n", "crates/burrow/src/den/tunnel.rs": dig + "-- a dug line\n}\n"})
-    git("clone", "-q", hub, os.path.join(home, "zoo"))
+    put({"README.md": "The zoo.\n", "crates/burrow/src/wombat.rs": "old\n", "crates/burrow/src/den/tunnel.rs": dig + "-- a dug line\n}\n"})
+    git("clone", "-q", hub, clone)
     git("-C", hub, "checkout", "-q", "--detach")
     head = put({"README.md": "The zoo.\na wombat\n", "crates/burrow/src/wombat.rs": "new\nmore", "crates/burrow/src/den/tunnel.rs": dig + "++ a new line\none\ntwo\n}\n", "wombat.png": b"\x89PNG\0\1"})
     git("-C", hub, "update-ref", "refs/pull/7/head", head)
     # main moves on, which is no part of the pull request
     git("-C", hub, "checkout", "-q", "main"); base = put({"README.md": "The zoo, and its gate.\n"})
-    return {"HOME": home, "GH_BASE": base, "GH_HEAD": head}, git("-C", hub, "diff", f"{base}...{head}", "--abbrev=10")
+    def push(files):
+        git("-C", hub, "checkout", "-q", "--detach", "refs/pull/7/head"); new = put(files)
+        git("-C", hub, "update-ref", "refs/pull/7/head", new); git("-C", hub, "checkout", "-q", "main"); return new
+    return clone, {"baseRefOid": base, "headRefOid": head}, git("-C", hub, "diff", f"{base}...{head}", "--abbrev=10"), push
 
 
 def pr_picture(b, port):
     # clanker picture puts a picture on the board and on GitHub at one path, and
-    # clanker pr shows the board's own in the description it keeps; a picture
+    # the pulls service shows the board's own in the description it keeps; a picture
     # this board doesn't have keeps its link (n3 #3551)
-    d = os.path.join(WORK, f"picture-{port}"); os.makedirs(os.path.join(d, "bin"), exist_ok=True)
-    gh = os.path.join(d, "bin", "gh"); open(gh, "w").write(FAKE_GH); os.chmod(gh, 0o755)
+    d = os.path.join(WORK, f"picture-{port}"); os.makedirs(d, exist_ok=True)
     png = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")
     shot = os.path.join(d, "a wombat.png"); open(shot, "wb").write(png)
-    env = {**os.environ, "N3_URL": f"http://127.0.0.1:{port}", "N3_LOCAL": d, "GH_PUT": os.path.join(d, "put.json"), **zoo(d)[0], "PATH": os.path.join(d, "bin") + os.pathsep + os.environ["PATH"]}
-    def nu(cmd, **more):
-        r = subprocess.run(["nu", "-c", f"use clanker.nu; {cmd}"], cwd=N3, capture_output=True, text=True, env={**env, **more}, timeout=120)
-        assert r.returncode == 0, f"{cmd} failed: {r.stderr.strip()[-400:]}"
-        return r.stdout.strip()
-    url = nu(f"clanker picture '{shot}' example/zoo")
+    env = {**os.environ, "N3_URL": f"http://127.0.0.1:{port}", "N3_LOCAL": d, "GH_PUT": os.path.join(d, "put.json"), "PATH": fake_gh() + os.pathsep + os.environ["PATH"]}
+    r = subprocess.run(["nu", "-c", f"use clanker.nu; clanker picture '{shot}' example/zoo"], cwd=N3, capture_output=True, text=True, env=env, timeout=120)
+    assert r.returncode == 0, f"clanker picture failed: {r.stderr.strip()[-400:]}"
+    url = r.stdout.strip()
     m = re.fullmatch(r"https://github\.com/example/zoo/blob/pr-assets(/uploads/[0-9a-z]+/a_wombat\.png)\?raw=true", url)
     assert m, f"clanker picture answered {url!r}"
     own = m.group(1); put = json.load(open(env["GH_PUT"]))
     assert put["to"] == ["PUT", f"repos/example/zoo/contents{own}"] and put["branch"] == "pr-assets" and base64.b64decode(put["content"]) == png, f"the picture went to GitHub as {put}"
     other = "https://github.com/example/zoo/blob/pr-assets/uploads/0nothere/den.png?raw=true"
     t = request(port, "A thread whose pull request has pictures.")
-    nu(f"clanker pr example/zoo 7 --thread {t} --try 'on a preview'", GH_BODY=f"![A wombat]({url})\n\n![A den]({other})")
-    doc = json.load(open(os.path.join(d, "pr.json")))["example/zoo#7"]
+    gh_says(port, 8, body=f"![A wombat]({url})\n\n![A den]({other})")
+    http(port, "/pulls", {"repo": "example/zoo", "number": 8, "thread": int(t)})
+    # the board isn't told where a clone is, so the stack has no diffs and says why
+    doc = drawn(port, 8, "a pull request followed got no stack that says it has no diffs", lambda x: "n3 isn't told where example/zoo's clone is" in x)
     text = json.loads(http(port, f"/clips.json?only={doc['description']}"))[0]["text"]
     assert text == f"![A wombat]({own})\n\n![A den]({other})", f"the description document says {text!r}"
     pg = page(b, port, str(doc["stack"]))
@@ -5358,20 +5400,19 @@ def files_map(b, port):
 
 
 def pr_stack(b, port):
-    # clanker pr makes a pull request's stack (n3 #5714): its status, its
+    # A pull request the board follows gets a stack (n3 #5714, #9338): its status, its
     # description, a table of its lines added and removed by area (n3
     # #2257), and a document for each file's diff, with the thread that made it;
     # the menu offers its squash merge, and once one is scheduled, no second
     t = request(port, "A thread that opened a pull request.")
-    d = os.path.join(WORK, f"pr-{port}"); os.makedirs(os.path.join(d, "bin"), exist_ok=True)
-    gh = os.path.join(d, "bin", "gh"); open(gh, "w").write(FAKE_GH); os.chmod(gh, 0o755)
-    more, diff = zoo(d)
-    env = {**os.environ, "N3_URL": f"http://127.0.0.1:{port}", "N3_LOCAL": d, **more, "PATH": os.path.join(d, "bin") + os.pathsep + os.environ["PATH"]}
-    def pr(args):
-        r = subprocess.run(["nu", "-c", f"use clanker.nu; clanker pr example/zoo 7 {args}"], cwd=N3, capture_output=True, text=True, env=env, timeout=120)
-        assert r.returncode == 0, f"clanker pr {args} failed: {r.stderr.strip()[-400:]}"
-    pr(f"--thread {t} --try 'on a preview of its branch'")
-    doc = json.load(open(os.path.join(d, "pr.json")))["example/zoo#7"]
+    clone, now, diff, push = zoo(os.path.join(WORK, f"pr-{port}"))
+    code, said = post_status(port, "/pulls", {"repo": "example/burrow", "folder": clone})
+    assert code == 400 and "folder must be a clone of example/burrow" in said, f"a folder that is another repository's clone answered {code} {said}"
+    code, said = post_status(port, "/pulls", {"repo": "example/zoo", "number": 7})
+    assert code == 400 and not frames(port, "n3.repo"), f"a pull request with no thread answered {code} {said}"
+    gh_says(port, 7, **now)
+    http(port, "/pulls", {"repo": "example/zoo", "folder": clone, "number": 7, "thread": int(t), "try": "on a preview of its branch"})
+    doc = drawn(port, 7, "a pull request followed got no stack")
     s = next(x for x in json.loads(http(port, "/stacks.json")) if x["id"] == doc["stack"])
     assert s["name"] == "zoo #7 feat: a wombat", f"the stack is named {s['name']!r}"
     text = {c["id"]: c["text"] for c in json.loads(http(port, f"/clips.json?only={','.join(map(str, s['clips']))}"))}
@@ -5415,45 +5456,39 @@ def pr_stack(b, port):
     menu_click(pg, "Squash merge zoo #7")
     until(lambda: any(c["text"] == "Squash merge zoo #7" for c in cards(port)), "the squash merge sent no task")
     pg.close()
-    pr("--schedule 'merges when its checks pass'")
-    st = json.loads(http(port, f"/clips.json?only={doc['status']}"))[0]["text"]
-    assert "data-scheduled" in st and "merges when its checks pass" in st, f"the scheduled merge isn't on the status clip: {st!r}"
+    http(port, "/pulls", {"repo": "example/zoo", "number": 7, "scheduled": "merges when its checks pass"})
+    drawn(port, 7, "the scheduled merge isn't on the status document", lambda x: "data-scheduled" in x and "merges when its checks pass" in x and "Try it: on a preview" in x)
     pg = page(b, port, str(s["id"]))
     pg.keyboard.press("ControlOrMeta+u"); rows_in(pg)
     rows = pg.evaluate("[...document.querySelectorAll('#niri-menu .choice')].map((e) => e.textContent.trim())")
     assert not any(r.startswith("Squash merge") for r in rows), f"the menu offers a second merge once one is scheduled: {rows}"
     pg.close()
-    # a stack made with the treemap of new lines by file, which the table
-    # replaced, gets the table in its place on a refresh; words of your own
-    # in its place stay
-    book = json.load(open(os.path.join(d, "pr.json"))); old = book["example/zoo#7"]; old["treemap"] = old.pop("areas")
-    json.dump(book, open(os.path.join(d, "pr.json"), "w"))
-    http(port, f"/clips/{old['treemap']}", {"clip_text": f'## New lines by file\n\n```mermaid\ntreemap-beta\n"burrow"\n    "[wombat.rs](/{s["id"]}/{s["clips"][6]})": 2\n```', "type": "Markdown", "quiet": True})
-    pr("")
-    c = json.loads(http(port, f"/clips.json?only={old['treemap']}"))[0]
-    now = json.load(open(os.path.join(d, "pr.json")))["example/zoo#7"]
-    assert c["text"] == tm and c["type"] == "html" and now.get("areas") == old["treemap"] and "treemap" not in now, f"a refresh didn't turn the old treemap into the table: {c['type']} {c['text'][:80]!r} {now}"
-    assert next(x for x in json.loads(http(port, "/stacks.json")) if x["id"] == doc["stack"])["clips"] == s["clips"], "a refresh moved the stack's documents"
+    # When GitHub's answer changes, the same stack shows it with nothing asked of
+    # the board: a new commit's file comes last, words of your own in place of
+    # the table stay, a map you dropped stays out, and a stack you cleared stays
+    # cleared, with no task filed
+    one = lambda c: json.loads(http(port, f"/clips.json?only={c}"))[0]
+    stacks = lambda: [x for x in json.loads(http(port, "/stacks.json")) if x["name"].startswith("zoo #7 ")]
     mine = "## Lines by area\n\nMostly tests."
-    http(port, f"/clips/{old['treemap']}", {"clip_text": mine, "quiet": True})
-    pr("")
-    assert json.loads(http(port, f"/clips.json?only={old['treemap']}"))[0]["text"] == mine, "a refresh rewrote the table's words of your own"
-    # a file's document is a diff; one made as Markdown, before the type, becomes
-    # one on a refresh, with its marks and no new version
-    f = s["clips"][6]; one = lambda: json.loads(http(port, f"/clips.json?only={f}"))[0]
-    was = one(); assert was["type"] == "diff", f"a file's document is of type {was['type']}"
-    http(port, f"/clips/{f}", {"clip_text": was["text"], "type": "Markdown", "quiet": True}); assert one()["type"] == "Markdown"
-    http(port, "/viewed", {"clip": f, "hash": was["hash"], "viewed": True, "open": False})
-    pr("")
-    c = one(); assert c["type"] == "diff" and c["mark"]["viewed"] and c["mark"]["hash"] == c["hash"] and c["sides"]["hash"] == c["hash"] and len(c["versions"]) == len(was["versions"]), f"a refresh turned a Markdown file into {dict(c, text='')}"
-    # a stack made before the map gets it under the table, and one you dropped
-    # it from doesn't get it back
-    order = lambda: next(x for x in json.loads(http(port, "/stacks.json")) if x["id"] == doc["stack"])["clips"]
-    http(port, f"/stacks/{s['id']}", {"drop": doc["map"]}); pr("")
-    assert doc["map"] not in order(), "a refresh put back the map you dropped"
-    book = json.load(open(os.path.join(d, "pr.json"))); book["example/zoo#7"].pop("map"); json.dump(book, open(os.path.join(d, "pr.json"), "w")); pr("")
-    new = json.load(open(os.path.join(d, "pr.json")))["example/zoo#7"]["map"]
-    assert order() == [new if i == doc["map"] else i for i in s["clips"]], f"a refresh put no map under the table: {order()}, not as {s['clips']}"
+    http(port, f"/clips/{doc['areas']}", {"clip_text": mine, "quiet": True})
+    http(port, f"/stacks/{s['id']}", {"drop": doc["map"]})
+    http(port, "/tag", {"target": f"s{s['id']}", "tag": "cleared", "on": True})
+    until(lambda: f'id="nc-s{s["id"]}"' not in http(port, "/"), "the stack didn't clear")
+    n = len(cards(port)); had = len(one(s["clips"][6])["versions"])
+    head = push({"crates/burrow/src/wombat.rs": "new\nmore\nstill\n", "crates/burrow/src/zebra.rs": "stripes\n"})
+    gh_says(port, 7, **{**now, "headRefOid": head}, checks={"test": "SUCCESS", "lint": "FAILURE"}, body="Adds a wombat and a zebra.")
+    new = drawn(port, 7, "a change on GitHub didn't reach the status document", lambda x: 'data-checks="failed"' in x and "Failed: lint." in x)
+    until(lambda: "crates/burrow/src/zebra.rs" in new["files"], "the new commit's file got no document")
+    [x] = stacks(); want = [i for i in s["clips"] if i != doc["map"]]; want.insert(len(want) - 1, new["files"]["crates/burrow/src/zebra.rs"])
+    assert x["id"] == s["id"] and x["clips"] == want, f"after a new commit the stack holds {x}, not {want}"
+    assert one(doc["description"])["text"] == "Adds a wombat and a zebra." and one(doc["areas"])["text"] == mine, "the description isn't GitHub's, or the table lost words of your own"
+    c = one(s["clips"][6]); assert "+still" in c["text"] and len(c["versions"]) == had + 1 and c["sides"]["hash"] == c["hash"], f"the changed file is {dict(c, text='')}"
+    assert f'id="nc-s{s["id"]}"' not in http(port, "/") and not [c for c in cards(port)[n:] if "zoo #7" in c["text"]], "a change on GitHub brought the cleared stack back, or filed a task"
+    # merged is the last change, and GitHub is asked about it no more
+    gh_says(port, 7, **{**now, "headRefOid": head}, state="MERGED")
+    drawn(port, 7, "the merge didn't reach the status document", lambda x: 'data-state="merged"' in x and "data-scheduled" not in x)
+    asked = lambda: open(os.path.join(gh_says(port), "asked")).read().count("example/zoo#7\n")
+    n = asked(); time.sleep(5); assert asked() == n, "GitHub is still asked about a merged pull request"
 
 
 CHECKS["files.map"] = files_map
@@ -5462,9 +5497,8 @@ CHECKS["pr.picture"] = pr_picture
 
 def bar_local(b, port):
     # A host's script appends n3.local-bar frames; the bar shows the newest
-    sock = os.path.join(STORES[port], "sock")
     def frame(pills):
-        subprocess.run(["curl", "-s", "--unix-socket", sock, "-X", "POST", "-H", "xs-meta: " + base64.b64encode(json.dumps({"pills": pills}).encode()).decode(), "http://l/append/n3.local-bar?ttl=last:1"], capture_output=True, check=True)
+        append(port, "n3.local-bar?ttl=last:1", {"pills": pills})
     pills = lambda pg: pg.evaluate("[...document.querySelectorAll('#local-bar .local-pill')].map((p) => [p.textContent, p.title])")
     request(port, "a thread under the top bar")
     pg = page(b, port)

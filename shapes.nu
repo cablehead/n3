@@ -102,3 +102,20 @@ export def update []: any -> list<string> {
     (if "steps" in ($c | columns) { steps-problems $c.steps } else { [] })
   ] | flatten
 }
+
+# A repository's clone or a pull request to follow, as POST /pulls takes it.
+export def pull []: any -> list<string> {
+  let c = $in
+  if ($c | kind) != "record" { return ["a pull request must be a record"] }
+  let repo = if ($c.repo? | kind) == "string" and $c.repo =~ '^[\w.-]+/[\w.-]+$' { $c.repo } else { null }
+  let origin = if $repo == null or ($c.folder? | kind) != "string" { null } else { ^git -C ($c.folder | path expand) remote get-url origin | complete | get stdout | str trim | str replace -r '\.git$' '' }
+  let extra = $c | columns | where $it not-in [repo folder number thread try note scheduled]
+  [
+    (if $repo == null { "repo must be owner/name" })
+    (if $c.folder? == null and $c.number? == null { "it needs a number to follow, or the folder of the repository's clone" })
+    (if $c.folder? != null and $repo != null and not ($origin | default "" | str ends-with $repo) { $"folder must be a clone of ($repo)" })
+    ...([number thread] | each {|k| if ($c | get -o $k) != null and ($c | get $k | kind) != "int" { $"($k) must be a whole number" } })
+    ...([try note scheduled] | each {|k| if ($c | get -o $k | kind) not-in [string nothing] { $"($k) must be a string, or null to take it off" } })
+    (if ($extra | is-not-empty) { $"a pull request has no field ($extra | str join ', ')" })
+  ] | compact
+}

@@ -37,7 +37,7 @@ def in-flow []: record -> string {
 }
 
 # Whether the board can leave whitespace out of a document's diff: it has the
-# plugin, and both texts of the file, which clanker pr sends (n3.sides, n3
+# plugin, and both texts of the file, which pulls.nu keeps (n3.sides, n3
 # #2674).
 export def sided []: record -> bool { ($in | fold sides) != null and (on) }
 

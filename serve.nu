@@ -58,31 +58,22 @@ if ($env.N3_EMPTY? | is-empty) and ([n3.request n3.fork n3.share n3.clip n3.stac
   .append n3.stack --meta {name: "Getting started" clips: [1] at: (now)} | ignore
 }
 
-# Each actor is registered with the store only when its script has changed.
-# http-nu runs the actors only when it is started with --services.
-# An actor that stopped on an error stays stopped through a restart, so it is
+# Each actor, service and action is registered with the store only when its
+# script has changed. http-nu runs them only when it is started with --services.
+# One that stopped on an error stays stopped through a restart, so it is
 # registered again, which starts it (n3 #4977).
-def stopped [name: string] {
-  let made = .cat -T $"xs.actor.($name).create" | last | get id? | default ""
-  let failed = .cat -T $"xs.actor.($name).fin.error" | last | get id? | default ""
-  $failed > $made
+def register [name: string, file: string, fill: record = {}] {
+  let script = $fill | items {|k, v| [$k $v] } | reduce --fold (open --raw ($DIR | path join $file)) {|x, t| $t | str replace -a $x.0 $x.1 }
+  let made = .cat -T $"xs.($name).create" | last
+  let failed = .cat -T $"xs.($name).fin.error" | last | get id? | default ""
+  if $made == null or (.cas $made.hash | into string) != $script or $failed > $made.id { $script | .append $"xs.($name).create" | ignore }
 }
-let notify = open --raw ($DIR | path join actors notify.nu) | str replace -a "N3_DIR" $DIR | str replace -a "DENO" (which deno | get 0?.path | default "deno") | str replace -a "SEND" ($DIR | path join tools push send.ts)
-let registered = .cat -T xs.actor.n3notify.create | last | if $in == null { "" } else { .cas $in.hash | into string }
-if $registered != $notify or (stopped n3notify) { $notify | .append xs.actor.n3notify.create | ignore }
-let stash = open --raw ($DIR | path join actors stash.nu)
-let stash_registered = .cat -T xs.actor.n3stash.create | last | if $in == null { "" } else { .cas $in.hash | into string }
-if $stash_registered != $stash or (stopped n3stash) { $stash | .append xs.actor.n3stash.create | ignore }
-let columns_actor = open --raw ($DIR | path join actors columns.nu) | str replace -a "N3_DIR" $DIR
-let columns_registered = .cat -T xs.actor.n3cols.create | last | if $in == null { "" } else { .cas $in.hash | into string }
-if $columns_registered != $columns_actor or (stopped n3cols) { $columns_actor | .append xs.actor.n3cols.create | ignore }
-let namer_actor = open --raw ($DIR | path join actors namer.nu) | str replace -a "NAMER" ($env.N3_NAMER? | default ($DIR | path join local bin n3-namer))
-let namer_registered = .cat -T xs.actor.n3namer.create | last | if $in == null { "" } else { .cas $in.hash | into string }
-if $namer_registered != $namer_actor or (stopped n3namer) { $namer_actor | .append xs.actor.n3namer.create | ignore }
-
-let proofread_action = open --raw ($DIR | path join actions proofread.nu) | str replace -a "HAIKU" ($env.N3_HAIKU? | default ($env.HOME | path join .local bin claude))
-let proofread_registered = .cat -T xs.action.proofread.create | last | if $in == null { "" } else { .cas $in.hash | into string }
-if $proofread_registered != $proofread_action { $proofread_action | .append xs.action.proofread.create | ignore }
+register actor.n3notify actors/notify.nu {N3_DIR: $DIR DENO: (which deno | get 0?.path | default "deno") SEND: ($DIR | path join tools push send.ts)}
+register actor.n3stash actors/stash.nu
+register actor.n3cols actors/columns.nu {N3_DIR: $DIR}
+register actor.n3namer actors/namer.nu {NAMER: ($env.N3_NAMER? | default ($DIR | path join local bin n3-namer))}
+register service.n3pulls services/pulls.nu {N3_DIR: $DIR}
+register action.proofread actions/proofread.nu {HAIKU: ($env.N3_HAIKU? | default ($env.HOME | path join .local bin claude))}
 
 # The id the fold gave the card, document or stack that frame f made. It is
 # found by its frame, not taken as the newest id, because another write can
@@ -337,7 +328,7 @@ const BRAND_CSS = '^:root \{ (--neutral-\d{1,2}(-on|-dim)?: #[0-9a-f]{6}; )+\} :
 def signals [req: record]: string -> record { let r = $in; if ($r | is-empty) { {} } else { $r | from datastar-signals $req | default {} } }
 def ok [] { null | metadata set { merge {'http.response': {status: 204}} } }
 # A post whose shape is wrong: 400, with each problem (n3 #4975).
-def refused [problems: list<string>] { {error: "refused: the card's shape is wrong" problems: $problems} | to json -r | metadata set { merge {'http.response': {status: 400 headers: {content-type: application/json}}} } }
+def refused [problems: list<string>] { {error: "refused: its shape is wrong" problems: $problems} | to json -r | metadata set { merge {'http.response': {status: 400 headers: {content-type: application/json}}} } }
 # The record button's takes (tools/n3-rec). Each is a folder of takes/ named
 # for when it started, with the screen in screen.mp4 and every key, pointer
 # move, click and scroll in events.jsonl. takes/current names the take
@@ -1009,20 +1000,19 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
       .append n3.viewed --meta ({clip: $clip.id hash: ($m.hash? | default $clip.hash)} | merge ($set | reduce --fold {} {|s, acc| $acc | insert $s.k $s.v }) | merge {ua: (ua-of $req) at: (now)}) | ignore
       ok
     }
-    # The diff of each file, from its two texts, for clanker pr, which has no
-    # plugin of its own.
-    ["POST" "/diffs"] => {
-      if not (rows on) { return ("The board makes diffs with nu_plugin_diff, which it runs without: clanker fetch nu_plugin_diff, then clanker reload" | metadata set { merge {'http.response': {status: 501}} }) }
-      let files = try { ($raw | from json).files } catch { [] }
-      if ($files | any {|f| [old new] | any {|k| ($f | get -o $k | describe) != "string" } }) { return ("Each file needs its old and new texts" | metadata set { merge {'http.response': {status: 400}} }) }
-      $files | each {|f| rows between $f.old $f.new | str join "\n" } | to json -r
-    }
-    # Both texts of a PR's files, from clanker pr, and the documents they go with.
-    ["POST" "/sides"] => {
-      let files = try { ($raw | from json).files } catch { [] }
-      let clips = (board).clips
-      if ($files | is-empty) or ($files | any {|f| ($clips | get -o ($f.clip? | default "" | into string)) == null or ([hash path old new] | any {|k| ($f | get -o $k | describe) != "string" }) }) { return ("Each file needs its document as clip, the document's hash, a path, and the old and new texts" | metadata set { merge {'http.response': {status: 400}} }) }
-      for f in $files { $f | select path old new | to json -r | .append n3.sides --meta {clip: $f.clip hash: $f.hash path: $f.path at: (now)} | ignore }
+    # Where a repository's clone is, a pull request to follow, or both, as
+    # {repo, folder?, number?, thread?, try?, note?, scheduled?}. The pulls
+    # service does the rest (pulls.nu).
+    ["POST" "/pulls"] => {
+      let m = try { $raw | from json } catch { null }
+      let bad = $m | shapes pull
+      if ($bad | is-not-empty) { return (refused $bad) }
+      if $m.number? != null {
+        let known = .cat -T n3.pr.follow | any {|f| $f.meta.repo == $m.repo and $f.meta.number == $m.number }
+        if ($m.thread? == null and not $known) or ($m.thread? != null and ((board).cards | get -o ($m.thread | into string)) == null) { return (refused ["the first time, a pull request needs the thread that made it"]) }
+      }
+      if $m.folder? != null { .append n3.repo --meta {repo: $m.repo folder: ($m.folder | path expand)} | ignore }
+      if $m.number? != null { .append n3.pr.follow --meta ($m | reject -o folder) | ignore }
       ok
     }
     # Sleep and Wake send their tag in the address, and the page's menu sends

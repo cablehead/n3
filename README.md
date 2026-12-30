@@ -125,6 +125,10 @@ Background actors in `actors/` run when http-nu starts with `--services`.
 
 `actors/notify.nu` loads browser subscriptions (`n3.push.subscribe`) from the store. It sends a Web Push through `tools/push/send.ts` with Deno whenever the clanker posts an ask or done card after startup. It records each send as an `n3notify.out` frame.
 
+### Services
+
+`services/pulls.nu` keeps a stack for each pull request the board follows. Its work is slow, so it is a service and holds no actor up. It asks GitHub about all the open ones in one question a minute, through `gh`, and appends an `n3.pr.changed` frame when the answer differs from the last. Each such frame draws the stack again, with the diffs made from this machine's clone of the repository by nu_plugin_diff. A merged or closed one isn't asked about again. Where something is missing (`gh`, its sign-in, the clone or the plugin), the stack's status says so.
+
 ### Store frames
 
 Every write appends a frame on an `n3.*` topic.
@@ -145,6 +149,10 @@ Every write appends a frame on an `n3.*` topic.
 | `n3.sides` | `{clip, hash, path, at}` |
 | `n3.stack` | `{name, clips, at}` |
 | `n3.stack.update` | `{id, name?, clips?, at}` |
+| `n3.repo` | `{repo, folder}`: where a repository's clone is |
+| `n3.pr.follow` | `{repo, number, thread, try?, note?, scheduled?}`, and any of the last three again to change it |
+| `n3.pr.changed` | `{repo, number, title, url, state, head, base, branch, into, added, removed, checks}`, the description its content, or `{repo, number, problem}` |
+| `n3.pr.stack` | `{repo, number, stack, status, description, areas, map, files, from}`: the documents drawn, and the frames they were drawn from |
 
 A document's text is the content of its frame in the store's CAS. Editing a document appends a new frame with the new text so earlier versions stay in the store. An `n3.stack` frame whose name is already in use adds its documents to that stack.
 
@@ -161,7 +169,7 @@ types/
   files/     default.nu
 ```
 
-A document of type files draws the stack it is in: its file diffs as a treemap, sized by lines changed, with a switch between the files still to view and all of them. `clanker pr` puts one in each pull request's stack. It needs a clone of the pull request's repository in your home folder, and nu_plugin_diff, which makes the diffs.
+A document of type files draws the stack it is in: its file diffs as a treemap, sized by lines changed, with a switch between the files still to view and all of them. Each pull request's stack has one (Services, above).
 
 A document is drawn with the render it names, set by an `n3.render` frame (`POST /render`), so every view of it follows one change. A document that names none is drawn with the render the place drawing it asks for, and otherwise with `default`. A name its type lacks draws `default` too. A host keeps its own types in `local/types/mod.nu`, whose `local-types` returns a record of renders by type, merged over the built-in ones (`types/mod.nu`).
 
@@ -182,6 +190,7 @@ The clanker answers tasks with `POST /respond/<task>` and updates existing cards
 | `POST /tasks/<id>` | `{stack}` or `{stack, out: true}` |
 | `POST /tag` | `{target, tag, on?}` |
 | `POST /render` | `{clip, render}` |
+| `POST /pulls` | `{repo, folder?, number?, thread?, try?, note?, scheduled?}` |
 | `GET /clips.json` | `?only=<ids>` |
 | `GET /stacks.json` | |
 

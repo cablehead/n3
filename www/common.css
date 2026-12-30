@@ -312,7 +312,7 @@ figure.diagram :is(.bar-plot-11, .line-plot-11) { --xy: var(--chart-qualitative-
 .timeline .tl-track > :is(i, time) { position: absolute; left: calc(var(--t) * 1%); top: 50%; translate: -50% -50%; }
 .timeline .tl-track > i { inline-size: var(--size--2); block-size: var(--size--2); border-radius: 50%; background: var(--secondary-9); }
 .timeline .tl-track > time { color: var(--neutral-1-dim); white-space: nowrap; }
-/* A bar of the lines a change added and removed, a row of clanker pr's table
+/* A bar of the lines a change added and removed, a row of a pull request's table
    by area (n3 #2257): an i for each, as wide as its --n percent of the bar,
    in the colour of the count beside it (.added, .removed). */
 .line-bar { display: flex; inline-size: calc(4 * var(--font-size-0)); }

@@ -112,7 +112,7 @@ let loaded = if $saved == null { null } else {
       }
       return {next: ($s | merge {live: true prints: $prints saved: (date now)})}
     }
-    if not ($frame.topic | str starts-with "n3.") or $frame.topic in [n3.cols n3.upload n3.title.want n3.tags.want n3.telemetry] { return {next: $s} }
+    if not ($frame.topic | str starts-with "n3.") or $frame.topic in [n3.cols n3.upload n3.title.want n3.tags.want n3.telemetry n3.repo] or ($frame.topic | str starts-with "n3.pr.") { return {next: $s} }
     let b = $s.b | fold step $frame
     if not $s.live { return {next: ($s | update b $b | update at $frame.id)} }
     let row = {at: $frame.id b: ($b | to json -r)}

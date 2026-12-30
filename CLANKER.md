@@ -152,6 +152,7 @@ The store's word for a document is clip, and the calls below keep it: `clips` li
 | `POST /stacks/<id>` | `{name?, clips?}` or `{drop}` |
 | `POST /tasks/<id>` | `{stack}`, or `{stack, out: true}` |
 | `POST /tag` | `{target, tag, on?}` |
+| `POST /pulls` | `{repo, folder?, number?, thread?, try?, note?, scheduled?}` |
 | `GET /clips.json` | `?only=<ids>` |
 | `GET /stacks.json` | |
 | `GET /acts.json` | `?target=<id or s<id>>&item=<card or document>`: the actions on it |
@@ -160,6 +161,7 @@ The store's word for a document is clip, and the calls below keep it: `clips` li
 | `GET /folds/<task>` | the thread's turns, and whether its fold is `due` |
 
 - `source` is the task a document was made from. When the clanker makes a stack from a thread, that thread goes in the stack too (`task` on `POST /stacks`, or `POST /tasks/<id> {stack}`).
+- `POST /pulls` follows a pull request: the board makes its stack, and keeps it as GitHub changes. Post it once a pull request opens, with `repo` as owner/name, its `number`, the `thread` that made it, and `try`, where to try it. A repository's first also takes `folder`, its clone on this machine. Post `try`, `note` or `scheduled` (a merge that waits on its checks) again to change it, and null to take it off.
 - Where a document came from is metadata, never its text: the thread goes in `source` (`POST /clips`, or `POST /clips/<id>` to change it), and the document's header shows it. No "From #N" line, date or "as of" goes in a document's text.
 - The person's own prose in a document is theirs: rewrite it only when asked.
 - The clanker posts a document with `clanker document <file>` (`--stack`, `--source`, `--html`), and rewrites one with `clanker document <file> --id <document>`, which `--html` turns into an html document. It runs the card check first, as `clanker answer` does, and its rewrite is quiet: a rewrite posted without `quiet: true` files a task in each of the document's stacks, as the person's edits do.
