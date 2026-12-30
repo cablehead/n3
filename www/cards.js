@@ -94,11 +94,12 @@
     e.preventDefault(); e.stopImmediatePropagation(); step(d);
   }, true);
   // A picture that links elsewhere opens its link, as does a treemap's box
-  // that links (n3 #2650).
+  // that links (n3 #2650). A file's own diff stays where it is, as it is read
+  // and marked in its stack.
   const elsewhere = (el) => { const a = el.closest('a'); return a && el.tagName === 'IMG' && a.href !== el.src; };
   document.addEventListener('click', (e) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.target.closest?.('.zoom')) return;
-    const el = e.target.closest?.(':is(.card, .md) :is(figure.diagram, figure.diff, img)');
+    const el = e.target.closest?.(':is(.card, .md) :is(figure.diagram, figure.diff:not(.file-line + .text > *), img)');
     if (!el || e.target.closest('button') || String(getSelection()) || (el.matches('figure.diagram') && e.target.closest('a[href]'))) return;
     if (elsewhere(el)) return;
     if (el.closest('a')) e.preventDefault();

@@ -4430,6 +4430,11 @@ def diff_edges(b, port):
         until(lambda: p.locator(f"#c-{a} figure.diff").count(), f"no diff on {on}"); p.wait_for_timeout(1200)
         v = p.evaluate(boxes, a); assert all(abs(v[x]) < 1.5 for x in ("left", "right", "foot", "head")) and v["border"] == 0 and v["clip"] == "clip", f"a file's diff doesn't run to its card's edges on {on}: {v}"
         v = p.evaluate(boxes, n); assert v["border"] > 0 and v["pad"] > 0 and v["left"] > 8, f"a diff written in a card lost its box on {on}: {v}"
+        # a click on it opens nothing, and one on a card's diff fills the window
+        line = lambda c: p.locator(f"#c-{c} figure.diff :is(.added:not(figcaption *), .add)").first
+        line(a).click(); p.wait_for_timeout(300)
+        assert p.locator(".zoom").count() == 0, f"a click on a file's diff opened it over the page on {on}"
+        line(n).click(); until(lambda: p.locator(".zoom > figure.diff").count() == 1, f"a click on a diff written in a card didn't open it on {on}")
     pg.close(); ph.context.close()
 
 

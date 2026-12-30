@@ -340,7 +340,7 @@ html.dark .keycaps { --cap-lit: var(--neutral-5); --cap-face: var(--neutral-4); 
 }
 figure.video figcaption { margin-top: var(--size--2); font-size: var(--font-size--1); text-align: right; }
 .card a > img, .md a > img { cursor: zoom-in; }
-:is(.card, .md) :is(figure.diagram, figure.diff, img) { cursor: zoom-in; }
+:is(.card, .md) :is(figure.diagram, figure.diff:not(.file-line + .text > *), img) { cursor: zoom-in; }
 .zoom { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 56px 24px 24px; background: color-mix(in oklab, var(--neutral-1) 72%, transparent); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); cursor: zoom-out; }
 .zoom > figure { margin: 0; overflow: hidden; width: min(100%, calc((100dvh - 80px) * var(--ar, 1))); aspect-ratio: var(--ar, 1); max-height: 100%; background: var(--neutral-1); border: var(--border-width-1) solid var(--neutral-4); border-radius: 6px; box-shadow: 0 8px 32px color-mix(in oklab, var(--neutral-12) 25%, transparent); }
 .zoom > figure > :is(img, svg, .treemap) { display: block; width: 100%; height: 100%; max-width: none; object-fit: contain; }
