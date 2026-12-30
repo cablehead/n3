@@ -52,6 +52,23 @@ def compared []: record -> any {
   [($sides.file? | default { .cas $sides.cas | into string | from json })] | diff open --name $name --ignore-whitespace
 }
 
+# The lines of a file's diff, from its two texts, as git writes them: each
+# hunk's header with the last line before it that starts at the margin, which
+# is most often the function it is in, and a mark where a text ends without a
+# newline.
+export def between [old: string, new: string]: nothing -> list<string> {
+  let was = $old | lines
+  let ends = {old: (if $old ends-with "\n" { 0 } else { $was | length }) new: (if $new ends-with "\n" { 0 } else { $new | lines | length })}
+  diff hunks $old $new | each {|h|
+    let above = $was | take ([($h.old_start - 1) 0] | math max) | reverse | where {|l| $l =~ '^[A-Za-z_$]' } | get 0? | default "" | str substring --utf-8-bytes 0..79 | str trim --right
+    let rows = $h.rows | each {|r|
+      let last = if $r.kind == add { $r.new == $ends.new } else { $r.old == $ends.old }
+      [$"({context: ' ', add: '+', delete: '-'} | get $r.kind)($r.text)" ...(if $last { ['\ No newline at end of file'] } else { [] })]
+    } | flatten
+    [($"($h.header) ($above)" | str trim --right) ...$rows]
+  } | flatten
+}
+
 # A document's diff with whitespace left out, written as its own is: its header,
 # then what still differs. Null where the board can't tell.
 export def quiet []: record -> any {

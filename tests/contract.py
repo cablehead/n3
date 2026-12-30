@@ -5232,20 +5232,33 @@ FAKE_GH = r"""#!/usr/bin/env python3
 import json, os, sys
 a = sys.argv[1:3]
 if a == ["pr", "view"]:
-    print(json.dumps({"title": "feat: a wombat", "url": "https://github.com/example/zoo/pull/7", "state": "OPEN", "headRefName": "wombat", "baseRefName": "main", "body": os.environ.get("GH_BODY", "Adds a wombat."), "statusCheckRollup": [{"name": "test", "status": "COMPLETED", "conclusion": "SUCCESS"}], "additions": 6, "deletions": 2}))
-elif a == ["pr", "diff"]:
-    sys.stdout.write("diff --git a/crates/burrow/src/wombat.rs b/crates/burrow/src/wombat.rs\nindex aaaaaa1..aaaaaa2 100644\n--- a/crates/burrow/src/wombat.rs\n+++ b/crates/burrow/src/wombat.rs\n@@ -1 +1,2 @@\n-old\n+new\n+more\n"
-                     "diff --git a/crates/burrow/src/den/tunnel.rs b/crates/burrow/src/den/tunnel.rs\n--- a/crates/burrow/src/den/tunnel.rs\n+++ b/crates/burrow/src/den/tunnel.rs\n@@ -1 +1,3 @@\n--- a dug line\n+++ a new line\n+one\n+two\n"
-                     "diff --git a/README.md b/README.md\nindex bbbbbb1..bbbbbb2 100644\n--- a/README.md\n+++ b/README.md\n@@ -1 +1,2 @@\n+a wombat\n")
-elif a == ["api", "graphql"]:
-    assert "bbbbbb1" not in sys.argv[4], "asked for the texts of a file whose lines are only added"
-    text = lambda t: {"text": t, "byteSize": len(t), "isTruncated": False}
-    print(json.dumps({"data": {"repository": {"taaaaaa1": text("old\n"), "taaaaaa2": text("new\nmore\n")}}}))
+    print(json.dumps({"title": "feat: a wombat", "url": "https://github.com/example/zoo/pull/7", "state": "OPEN", "headRefName": "wombat", "headRefOid": os.environ["GH_HEAD"], "baseRefName": "main", "baseRefOid": os.environ["GH_BASE"], "body": os.environ.get("GH_BODY", "Adds a wombat."), "statusCheckRollup": [{"name": "test", "status": "COMPLETED", "conclusion": "SUCCESS"}], "additions": 6, "deletions": 2}))
 elif a == ["api", "-X"]:
     open(os.environ["GH_PUT"], "w").write(json.dumps({"to": sys.argv[3:5], **json.load(sys.stdin)}))
 elif a != ["pr", "checks"]:
     sys.exit(f"the stand-in gh has no {a}")
 """
+
+
+# The pull request's repository, as GitHub has it, and a home folder with a
+# clone from before the pull request: what clanker pr reads them from.
+def zoo(d):
+    hub, home = os.path.join(d, "example", "zoo"), os.path.join(d, "home")
+    git = lambda *a: subprocess.run(["git", "-c", "user.name=zoo", "-c", "user.email=zoo@example.com", *a], check=True, capture_output=True, text=True).stdout
+    def put(files):
+        for f, x in files.items():
+            os.makedirs(os.path.dirname(os.path.join(hub, f)), exist_ok=True); open(os.path.join(hub, f), "wb").write(x if isinstance(x, bytes) else x.encode())
+        git("-C", hub, "add", "."); git("-C", hub, "commit", "-qm", "zoo"); return git("-C", hub, "rev-parse", "HEAD").strip()
+    git("init", "-qb", "main", hub)
+    dig = "fn dig() {\n    one();\n    two();\n    three();\n    four();\n"
+    base = put({"README.md": "The zoo.\n", "crates/burrow/src/wombat.rs": "old\n", "crates/burrow/src/den/tunnel.rs": dig + "-- a dug line\n}\n"})
+    git("clone", "-q", hub, os.path.join(home, "zoo"))
+    git("-C", hub, "checkout", "-q", "--detach")
+    head = put({"README.md": "The zoo.\na wombat\n", "crates/burrow/src/wombat.rs": "new\nmore", "crates/burrow/src/den/tunnel.rs": dig + "++ a new line\none\ntwo\n}\n", "wombat.png": b"\x89PNG\0\1"})
+    git("-C", hub, "update-ref", "refs/pull/7/head", head)
+    # main moves on, which is no part of the pull request
+    git("-C", hub, "checkout", "-q", "main"); base = put({"README.md": "The zoo, and its gate.\n"})
+    return {"HOME": home, "GH_BASE": base, "GH_HEAD": head}, git("-C", hub, "diff", f"{base}...{head}", "--abbrev=10")
 
 
 def pr_picture(b, port):
@@ -5256,7 +5269,7 @@ def pr_picture(b, port):
     gh = os.path.join(d, "bin", "gh"); open(gh, "w").write(FAKE_GH); os.chmod(gh, 0o755)
     png = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")
     shot = os.path.join(d, "a wombat.png"); open(shot, "wb").write(png)
-    env = {**os.environ, "N3_URL": f"http://127.0.0.1:{port}", "N3_LOCAL": d, "GH_PUT": os.path.join(d, "put.json"), "PATH": os.path.join(d, "bin") + os.pathsep + os.environ["PATH"]}
+    env = {**os.environ, "N3_URL": f"http://127.0.0.1:{port}", "N3_LOCAL": d, "GH_PUT": os.path.join(d, "put.json"), **zoo(d)[0], "PATH": os.path.join(d, "bin") + os.pathsep + os.environ["PATH"]}
     def nu(cmd, **more):
         r = subprocess.run(["nu", "-c", f"use clanker.nu; {cmd}"], cwd=N3, capture_output=True, text=True, env={**env, **more}, timeout=120)
         assert r.returncode == 0, f"{cmd} failed: {r.stderr.strip()[-400:]}"
@@ -5316,7 +5329,8 @@ def pr_stack(b, port):
     t = request(port, "A thread that opened a pull request.")
     d = os.path.join(WORK, f"pr-{port}"); os.makedirs(os.path.join(d, "bin"), exist_ok=True)
     gh = os.path.join(d, "bin", "gh"); open(gh, "w").write(FAKE_GH); os.chmod(gh, 0o755)
-    env = {**os.environ, "N3_URL": f"http://127.0.0.1:{port}", "N3_LOCAL": d, "PATH": os.path.join(d, "bin") + os.pathsep + os.environ["PATH"]}
+    more, diff = zoo(d)
+    env = {**os.environ, "N3_URL": f"http://127.0.0.1:{port}", "N3_LOCAL": d, **more, "PATH": os.path.join(d, "bin") + os.pathsep + os.environ["PATH"]}
     def pr(args):
         r = subprocess.run(["nu", "-c", f"use clanker.nu; clanker pr example/zoo 7 {args}"], cwd=N3, capture_output=True, text=True, env=env, timeout=120)
         assert r.returncode == 0, f"clanker pr {args} failed: {r.stderr.strip()[-400:]}"
@@ -5330,15 +5344,19 @@ def pr_stack(b, port):
     assert '<p data-pr="zoo #7" data-state="open" data-checks="green">' in st and f"Made in [#{t}](/{t})" in st, f"the status document says {st!r}"
     # both texts of a file with lines added and removed, once
     sided = [c for c in json.loads(http(port, "/clips.json")) if c.get("sides") and c["id"] in s["clips"]]
-    assert [(c["id"], c["sides"]["path"], c["sides"]["hash"] == c["hash"]) for c in sided] == [(s["clips"][4], "crates/burrow/src/wombat.rs", True)], f"the files with both texts are {[(c['id'], c['sides']) for c in sided]}"
+    assert [(c["id"], c["sides"]["path"], c["sides"]["hash"] == c["hash"]) for c in sided] == [(s["clips"][5], "crates/burrow/src/den/tunnel.rs", True), (s["clips"][6], "crates/burrow/src/wombat.rs", True)], f"the files with both texts are {[(c['id'], c['sides']) for c in sided]}"
     assert desc == "Adds a wombat.", f"the description document says {desc!r}"
-    assert [re.match(r"```diff\ndiff --git a/\S+ b/(\S+)", f).group(1) for f in files] == ["crates/burrow/src/wombat.rs", "crates/burrow/src/den/tunnel.rs", "README.md"], f"the file documents are {[f[:40] for f in files]}"
+    # each file's diff is git's own, from the clone, which had none of the PR's
+    # commits: the function a hunk is in, a text with no newline at its end
+    # and a binary file too
+    want = ["```diff\n" + x.rstrip("\n") + "\n```" for x in re.split(r"(?m)^(?=diff --git )", diff) if x]
+    assert files == want and len(files) == 4, f"the files' documents aren't git's diffs: {files} not {want}"
     # an area is a file's second and third folders, src left out, or its one
     # folder, or the repository's name at its top; the most lines first,
     # each linking to its file's document, a removed line that starts with ---
     # counted
     rows = re.findall(r'<tr><td><a href="/(\d+)/(\d+)">([^<]+)</a></td><td class="added" data-value="(\d+)">\+\d+</td><td class="removed" data-value="(\d+)">&minus;\d+</td>', tm)
-    want = [(str(s["id"]), str(s["clips"][5]), "burrow&nbsp;den", "3", "1"), (str(s["id"]), str(s["clips"][4]), "burrow", "2", "1"), (str(s["id"]), str(s["clips"][6]), "zoo", "1", "0")]
+    want = [(str(s["id"]), str(s["clips"][5]), "burrow&nbsp;den", "3", "1"), (str(s["id"]), str(s["clips"][6]), "burrow", "2", "1"), (str(s["id"]), str(s["clips"][4]), "zoo", "1", "0")]
     assert rows == want and '<td><b>Total</b></td><td class="added">+6</td><td class="removed">&minus;2</td>' in tm, f"the table by area says {tm!r}"
     pg = page(b, port, str(s["id"]))
     bars = pg.evaluate(f"""[...document.querySelectorAll('#c-{doc["areas"]} .line-bar')].map((r) => [...r.children].map((i) => [i.className, Math.round(i.getBoundingClientRect().width), getComputedStyle(i).backgroundColor]))""")
@@ -5374,7 +5392,7 @@ def pr_stack(b, port):
     # in its place stay
     book = json.load(open(os.path.join(d, "pr.json"))); old = book["example/zoo#7"]; old["treemap"] = old.pop("areas")
     json.dump(book, open(os.path.join(d, "pr.json"), "w"))
-    http(port, f"/clips/{old['treemap']}", {"clip_text": f'## New lines by file\n\n```mermaid\ntreemap-beta\n"burrow"\n    "[wombat.rs](/{s["id"]}/{s["clips"][4]})": 2\n```', "type": "Markdown", "quiet": True})
+    http(port, f"/clips/{old['treemap']}", {"clip_text": f'## New lines by file\n\n```mermaid\ntreemap-beta\n"burrow"\n    "[wombat.rs](/{s["id"]}/{s["clips"][6]})": 2\n```', "type": "Markdown", "quiet": True})
     pr("")
     c = json.loads(http(port, f"/clips.json?only={old['treemap']}"))[0]
     now = json.load(open(os.path.join(d, "pr.json")))["example/zoo#7"]
@@ -5386,7 +5404,7 @@ def pr_stack(b, port):
     assert json.loads(http(port, f"/clips.json?only={old['treemap']}"))[0]["text"] == mine, "a refresh rewrote the table's words of your own"
     # a file's document is a diff; one made as Markdown, before the type, becomes
     # one on a refresh, with its marks and no new version
-    f = s["clips"][4]; one = lambda: json.loads(http(port, f"/clips.json?only={f}"))[0]
+    f = s["clips"][6]; one = lambda: json.loads(http(port, f"/clips.json?only={f}"))[0]
     was = one(); assert was["type"] == "diff", f"a file's document is of type {was['type']}"
     http(port, f"/clips/{f}", {"clip_text": was["text"], "type": "Markdown", "quiet": True}); assert one()["type"] == "Markdown"
     http(port, "/viewed", {"clip": f, "hash": was["hash"], "viewed": True, "open": False})

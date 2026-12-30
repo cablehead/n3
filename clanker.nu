@@ -1084,7 +1084,8 @@ export def document [
 # for each file's diff, which each area links to its first of. The thread
 # that made the
 # PR goes in it. This host keeps each PR's stack in local/pr.json, so a
-# refresh needs only the PR.
+# refresh needs only the PR. The diffs come from a clone of the repository in
+# your home folder, and the board makes them with nu_plugin_diff.
 #
 #   clanker pr owner/name 213 --thread 405 --try "on a preview of its branch"   make it
 #   clanker pr owner/name 213              refresh it, as its checks, description or diff change
@@ -1124,16 +1125,16 @@ export def pr [
   let found = if $update != null { pr-adopt $s $update $short $number $description } else { $book | get -o $key | default {} }
   let given = {thread: $thread try: $try note: $note scheduled: $schedule} | pr-set
   let entry = $found | merge $given
-  let v = ^gh pr view $number -R $repo --json title,url,state,headRefName,baseRefName,body,statusCheckRollup,additions,deletions | from json
+  let v = ^gh pr view $number -R $repo --json title,url,state,headRefName,headRefOid,baseRefName,baseRefOid,body,statusCheckRollup,additions,deletions | from json
   let state = $v.state | str lowercase
   # a merge waits on the checks only while the PR is open
   let entry = if $state == open { $entry } else { $entry | reject -o scheduled }
-  let files = ^gh pr diff $number -R $repo | pr-files
   if ($entry.thread? == null) or ($entry.try? == null) { error make {msg: $"($key) has no stack on this host yet: make one with --thread and --try, or take one on with --update"} }
+  let files = pr-files $s $repo $number $v
   let status = pr-status $v $short $number $entry
   let entry = if $entry.stack? == null { pr-make $s $v $short $number $entry $status $files } else { pr-refresh $s $v $short $number $entry $status $files }
   $book | upsert $key $entry | save -f $book_f
-  pr-sides $s $repo $entry.stack $files
+  pr-sides $s $entry.stack $files
   let checks = $v.statusCheckRollup | each {|c| pr-check $c } | where res != "" | group-by res | items {|k, l| $"($l | length) ($k)" } | str join ", "
   print $"($short) #($number) ($state)(if $checks == '' { '' } else { $', checks: ($checks)' }): stack ($entry.stack), status ($entry.status), description ($entry.description? | default 'unknown'), areas ($entry.areas? | default 'unknown'), ($files | length) file documents"
 }
@@ -1210,63 +1211,62 @@ def pr-status [v: record, short: string, number: int, entry: record]: nothing ->
   ] | str join "\n"
 }
 
-# the diff, a piece for each file, keyed by its path after the change, with
-# the lines its hunks add and remove, and git's ids of its old and new texts
-def pr-files []: string -> list<record<path: string, added: int, removed: int, ids: any, text: string>> {
-  let ls = $in | split row "\n"
-  let starts = $ls | enumerate | where {|l| $l.item | str starts-with "diff --git " } | get index
-  $starts | enumerate | each {|st|
-    let piece = $ls | slice $st.item..<($starts | get -o ($st.index + 1) | default ($ls | length)) | str join "\n" | str trim --right
-    let m = $piece | parse -r '^diff --git a/(?<a>\S+) b/(?<b>\S+)' | get 0?
-    if $m != null {
-      # the header's ---/+++ lines come before the first hunk
-      let body = $piece | lines | skip until {|l| $l | str starts-with "@@" }
-      let added = $body | where {|l| $l | str starts-with "+" } | length
-      let removed = $body | where {|l| $l | str starts-with "-" } | length
-      {path: $m.b added: $added removed: $removed ids: ($piece | parse -r '(?m)^index (?<old>[0-9a-f]+)\.\.(?<new>[0-9a-f]+)' | get 0?) text: $"```diff\n($piece)\n```"}
+# The PR's files, each with its diff, the lines that adds and removes, and its
+# two texts. Git finds them in the repository's clone in your home folder,
+# which gets the PR's commits first, and the board makes each diff from the
+# texts (rows.nu between). A file without text, such as a binary one, has only
+# a header.
+def pr-files [s: record, repo: string, number: int, v: record]: nothing -> list<record<path: string, added: int, removed: int, old: any, new: any, text: string>> {
+  let clone = $nu.home-dir | path join ($repo | split row / | last)
+  let origin = ^git -C $clone remote get-url origin | complete | get stdout | str trim | str replace -r '\.git$' ''
+  if not ($origin | str ends-with $repo) { error make --unspanned {msg: $"($clone) is not a clone of ($repo), which its pull requests' stacks are made from: gh repo clone ($repo) ($clone)"} }
+  ^git -C $clone fetch --quiet --no-write-fetch-head origin $v.baseRefOid $"refs/pull/($number)/head"
+  let from = ^git -C $clone merge-base $v.baseRefOid $v.headRefOid | str trim
+  let text = {|id| if $id =~ '^0+$' { "" } else {
+    let blob = ^git -C $clone cat-file blob $id | complete
+    if $blob.exit_code == 0 and ($blob.stdout | describe) == "string" and not ($blob.stdout | str contains (char nul)) { $blob.stdout } else { null }
+  } }
+  let files = ^git -C $clone diff --raw -z -M --abbrev=10 $from $v.headRefOid
+    | parse -r ':(?<was>\d+) (?<mode>\d+) (?<a>[0-9a-f]+) (?<b>[0-9a-f]+) (?<how>[A-Z])\d*\x00(?<from>[^\x00]+)\x00(?:(?<to>[^:\x00][^\x00]*)\x00)?'
+    | each {|f| {path: ($f.to | default $f.from) old: (do $text $f.a) new: (do $text $f.b) git: $f} }
+  let texts = $files | each {|f| if $f.old == null or $f.new == null { {old: "" new: ""} } else { $f | select old new } }
+  let diffs = pr-post $s /diffs {files: $texts}
+  let diffs = if ($diffs | describe) == "string" { $diffs | from json } else { $diffs }
+  $files | zip $diffs | each {|x|
+    let f = $x.0; let g = $f.git
+    let a = if $g.how == A { "/dev/null" } else { $"a/($g.from)" }
+    let b = if $g.how == D { "/dev/null" } else { $"b/($f.path)" }
+    let head = [
+      $"diff --git a/($g.from) b/($f.path)"
+      ...(if $g.how == A { [$"new file mode ($g.mode)"] } else if $g.how == D { [$"deleted file mode ($g.was)"] } else if $g.was != $g.mode { [$"old mode ($g.was)" $"new mode ($g.mode)"] } else { [] })
+      ...(if $g.how == R { [$"rename from ($g.from)" $"rename to ($f.path)"] } else { [] })
+      ...(if $g.a == $g.b { [] } else { [$"index ($g.a)..($g.b)(if $g.how in [A D] or $g.was != $g.mode { '' } else { $' ($g.mode)' })"] })
+    ]
+    let body = if $f.old == null or $f.new == null { [$"Binary files ($a) and ($b) differ"] } else if $x.1 == "" { [] } else { [$"--- ($a)" $"+++ ($b)" $x.1] }
+    let lines = $x.1 | lines
+    {
+      path: $f.path
+      added: ($lines | where {|l| $l | str starts-with "+" } | length)
+      removed: ($lines | where {|l| $l | str starts-with "-" } | length)
+      old: $f.old new: $f.new
+      text: $"```diff\n([...$head ...$body] | str join "\n")\n```"
     }
-  } | compact
+  }
 }
 
 # Sends the board both texts of each file it has none for, so it can
 # ignore whitespace changes (rows.nu). Only a file with lines both added and
 # removed can read differently without them, so a new, deleted, binary or
-# merely renamed file sends none.
-def pr-sides [s: record, repo: string, stack: int, files: list] {
+# merely renamed file sends none, nor does one over PR_TEXT_MOST bytes.
+const PR_TEXT_MOST = 1_000_000
+def pr-sides [s: record, stack: int, files: list] {
   let order = pr-get $s /stacks.json | where id == $stack | get 0.clips
   let clips = pr-get $s $"/clips.json?only=($order | str join ',')"
-  let want = $files | where {|f| $f.added > 0 and $f.removed > 0 and $f.ids != null } | each {|f|
+  let found = $files | where {|f| $f.added > 0 and $f.removed > 0 and ([$f.old $f.new] | all {|t| ($t | str length) <= $PR_TEXT_MOST }) } | each {|f|
     let c = $clips | where text == $f.text | get 0?
-    if $c == null or $c.sides?.hash? == $c.hash { null } else { {clip: $c.id hash: $c.hash path: $f.path ids: $f.ids} }
+    if $c == null or $c.sides?.hash? == $c.hash { null } else { {clip: $c.id hash: $c.hash path: $f.path old: $f.old new: $f.new} }
   } | compact
-  if ($want | is-empty) { return }
-  let texts = pr-texts $repo ($want | each {|f| [$f.ids.old $f.ids.new] } | flatten | uniq)
-  let found = $want | each {|f| $f | reject ids | merge {old: ($texts | get -o $f.ids.old) new: ($texts | get -o $f.ids.new)} } | where old != null and new != null
   if ($found | is-not-empty) { pr-post $s /sides {files: $found} | ignore }
-}
-
-# Texts by git's ids for them, from a clone of the repository in your home
-# folder where it has them, and the rest from GitHub. A binary file has none,
-# nor one over PR_TEXT_MOST bytes.
-const PR_TEXT_MOST = 1_000_000
-def pr-texts [repo: string, ids: list<string>]: nothing -> record {
-  let clone = $nu.home-dir | path join ($repo | split row / | last)
-  let origin = if ($clone | path join .git | path exists) { ^git -C $clone remote get-url origin | complete | get stdout | str trim | str replace -r '\.git$' '' } else { "" }
-  let here = if not ($origin | str ends-with $repo) { {} } else {
-    $ids | reduce --fold {} {|id, acc|
-      let blob = ^git -C $clone cat-file blob $id | complete
-      if $blob.exit_code != 0 { return $acc }
-      $acc | insert $id (if ($blob.stdout | describe) != "string" or ($blob.stdout | str length) > $PR_TEXT_MOST { null } else { $blob.stdout })
-    }
-  }
-  let name = $repo | split row /
-  $ids | where $it not-in $here | chunks 40 | reduce --fold $here {|some, acc|
-    let ask = $some | each {|id| $"t($id): object\(expression: \"($id)\"\) { ... on Blob { text byteSize isTruncated } }" } | str join " "
-    let got = ^gh api graphql -f $"query={ repository\(owner: \"($name.0)\", name: \"($name.1)\"\) { ($ask) } }" | complete
-    if $got.exit_code != 0 { return $acc }
-    let r = $got.stdout | from json | get data.repository
-    $some | reduce --fold $acc {|id, acc| let t = $r | get -o $"t($id)"; $acc | insert $id (if $t.text? == null or $t.isTruncated or $t.byteSize > $PR_TEXT_MOST { null } else { $t.text }) }
-  }
 }
 
 # The table of lines by area: a row for each area, the most lines changed

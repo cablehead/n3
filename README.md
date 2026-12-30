@@ -161,7 +161,7 @@ types/
   files/     default.nu
 ```
 
-A document of type files draws the stack it is in: its file diffs as a treemap, sized by lines changed, with a switch between the files still to view and all of them. `clanker pr` puts one in each pull request's stack.
+A document of type files draws the stack it is in: its file diffs as a treemap, sized by lines changed, with a switch between the files still to view and all of them. `clanker pr` puts one in each pull request's stack. It needs a clone of the pull request's repository in your home folder, and nu_plugin_diff, which makes the diffs.
 
 A document is drawn with the render it names, set by an `n3.render` frame (`POST /render`), so every view of it follows one change. A document that names none is drawn with the render the place drawing it asks for, and otherwise with `default`. A name its type lacks draws `default` too. A host keeps its own types in `local/types/mod.nu`, whose `local-types` returns a record of renders by type, merged over the built-in ones (`types/mod.nu`).
 

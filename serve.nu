@@ -1009,6 +1009,14 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
       .append n3.viewed --meta ({clip: $clip.id hash: ($m.hash? | default $clip.hash)} | merge ($set | reduce --fold {} {|s, acc| $acc | insert $s.k $s.v }) | merge {ua: (ua-of $req) at: (now)}) | ignore
       ok
     }
+    # The diff of each file, from its two texts, for clanker pr, which has no
+    # plugin of its own.
+    ["POST" "/diffs"] => {
+      if not (rows on) { return ("The board makes diffs with nu_plugin_diff, which it runs without: clanker fetch nu_plugin_diff, then clanker reload" | metadata set { merge {'http.response': {status: 501}} }) }
+      let files = try { ($raw | from json).files } catch { [] }
+      if ($files | any {|f| [old new] | any {|k| ($f | get -o $k | describe) != "string" } }) { return ("Each file needs its old and new texts" | metadata set { merge {'http.response': {status: 400}} }) }
+      $files | each {|f| rows between $f.old $f.new | str join "\n" } | to json -r
+    }
     # Both texts of a PR's files, from clanker pr, and the documents they go with.
     ["POST" "/sides"] => {
       let files = try { ($raw | from json).files } catch { [] }
