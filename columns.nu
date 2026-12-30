@@ -50,7 +50,7 @@ export def thread-tags [b: record, t: record]: nothing -> list {
 #   html   the column, drawn by column.html
 #   parts  where its head and its cards are in html: {shell, head, cards},
 #          head {at, len}, and a card {id, hash, file, at, len}. hash is of
-#          what the card is drawn from, file is {viewed} for a file's diff,
+#          what the card is drawn from, file is {viewed, path, added, removed} for a file's diff,
 #          and shell is a hash of the rest of the column and its cards' order
 #   cards  the ids of the cards that changed, when only they and the head
 #          did, and null when more did
@@ -70,7 +70,7 @@ export def rows [b: record, col_tpl: any, doc_tpl: any, --only: list<string>, --
       let hash = $src | to json -r | hash md5
       let cs = $had | get -o $hash
       if $cs != null { $cs | each {|c| $c | insert html ($old.html | str substring $c.at..<($c.at + $c.len)) } } else {
-        do $draw | each {|c| {id: $c.id hash: $hash file: (if $c.file? == null { null } else { {viewed: $c.file.viewed} }) html: ({c: $c bare: $bare} | .mj render $doc_tpl)} }
+        do $draw | each {|c| {id: $c.id hash: $hash file: (if $c.file? == null { null } else { $c.file | select viewed path added removed }) html: ({c: $c bare: $bare} | .mj render $doc_tpl)} }
       }
     }
   }

@@ -17,6 +17,7 @@ export def main []: nothing -> record {
   {
     markdown: {default: (source markdown/default.nu) source: (source markdown/source.nu)}
     html: {default: (source html/default.nu) source: (source html/source.nu)}
+    files: {default: (source files/default.nu) source: (source markdown/source.nu)}
     diff: {default: (source markdown/default.nu) ignore-whitespace: (source diff/ignore-whitespace.nu) source: (source markdown/source.nu)}
   } | merge deep (local-types)
 }

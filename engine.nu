@@ -41,6 +41,7 @@
 
 const here = path self .
 
+use area.nu
 use shapes.nu
 
 export def settings []: nothing -> record {
@@ -1270,18 +1271,6 @@ def pr-texts [repo: string, ids: list<string>]: nothing -> record {
   }
 }
 
-# A file's area: its second and third folders, leaving out any src, as
-# server/api/src/routes/x.rs is "api routes"; its folder when it
-# has only one, and the repository's name for a file at its top.
-def pr-area [path: string, short: string]: nothing -> string {
-  let dirs = $path | split row / | drop 1 | where $it != src
-  match ($dirs | length) {
-    0 => $short
-    1 => $dirs.0
-    _ => ($dirs | slice 1..2 | str join " ")
-  }
-}
-
 # The table of lines by area: a row for each area, the most lines changed
 # first, its name a link to its first file's document, its lines added and
 # removed, and a bar of the two (common.css's .line-bar) on the widest row's
@@ -1290,7 +1279,7 @@ const PR_AREAS = "## Lines by area\n\n<table>"
 def pr-areas [stack: int, ids: list<record<path: string, id: int>>, files: list, short: string]: nothing -> string {
   # an area's name stays on one line
   let esc = {|t| $t | str replace -a "&" "&amp;" | str replace -a "<" "&lt;" | str replace -a ">" "&gt;" | str replace -a " " "&nbsp;" }
-  let rows = $files | where {|f| $f.added + $f.removed > 0 } | each {|f| $f | insert area (pr-area $f.path $short) } | group-by area | items {|area, fs|
+  let rows = $files | where {|f| $f.added + $f.removed > 0 } | each {|f| $f | insert area (area $f.path $short) } | group-by area | items {|area, fs|
     {area: $area added: ($fs.added | math sum) removed: ($fs.removed | math sum) id: ($ids | where path == $fs.0.path | get 0.id)}
   } | insert lines {|r| $r.added + $r.removed } | sort-by area | sort-by -r lines
   let widest = $rows | reduce -f 1 {|r, n| [$n $r.lines] | math max }

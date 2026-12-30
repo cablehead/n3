@@ -201,7 +201,12 @@ export def stacks [each: closure, --only: list<string>]: record -> list {
   $b.stacks | values | where {|s| $only == null or ($s.id | into string) in $only } | each {|s|
     let cs = $s.clips | each {|i| $b | fold item $i } | compact
     let annotate = {url: $"/followup/s($s.id)" sig: $"fus($s.id)"}
-    let docs = $cs | each {|c| do $each {c: $c edit: $annotate} { [(if $c.kind? == null { clip-card $c $annotate } else { card-clip $c })] } } | flatten
+    let draw = {|c| do $each {c: $c edit: $annotate} { [(if $c.kind? == null { clip-card $c $annotate } else { card-clip $c })] } }
+    let docs = $cs | each {|c| if $c.type? == files { [{id: $c.id file: null}] } else { do $draw $c } } | flatten
+    # A document of type files draws the stack's files, so it is drawn after
+    # them, and again when one is marked.
+    let its = $docs | where file? != null | each {|d| {href: $"/($s.id)/($d.id)" ...($d.file | select path added removed viewed)} } | where {|f| $f.added + $f.removed > 0 }
+    let docs = $cs | zip $docs | each {|p| if $p.0.type? == files { do $draw ($p.0 | insert files $its) } else { [$p.1] } } | flatten
     # How many of its documents are a file's diff, and how many of those are
     # marked viewed.
     let files = $docs | get -o file | compact

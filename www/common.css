@@ -266,22 +266,29 @@ figure.diagram :is(.bar-plot-11, .line-plot-11) { --xy: var(--chart-qualitative-
 .treemap { position: relative; width: 100%; aspect-ratio: var(--tm-aspect); min-height: calc(var(--size-12) * 1.5); font-size: var(--font-size--1); }
 .treemap > :is(div, a) { position: absolute; left: calc(var(--x) * 1%); top: calc(var(--y) * 1%); width: calc(var(--w) * 1%); height: calc(var(--h) * 1%); box-sizing: border-box; overflow: hidden; container-type: size; }
 .treemap > .tm-section { display: flex; justify-content: space-between; gap: var(--size--2); padding: 0 var(--size--2); background: var(--neutral-3); color: var(--neutral-1-on); font-size: var(--font-size--2); font-weight: bold; }
-.treemap > .tm-leaf { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0 var(--size--2); background: var(--tm); color: var(--tm-on); border: var(--border-width-2) solid var(--neutral-1); text-align: center; }
+.treemap > .tm-leaf { display: flex; flex-direction: column; align-items: center; justify-content: center; background: var(--tm); color: var(--tm-on); border: var(--border-width-2) solid var(--neutral-1); text-align: center; }
+.treemap > .tm-leaf > span { padding: 0 var(--size--2); box-sizing: border-box; }
 .treemap :is(.tm-name, .tm-value) { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The files of a stack (types/files): its switch shows one of the two maps. */
+.file-map > p { display: flex; gap: var(--size-1); }
+.file-map:has([value="left"]:checked) > div:last-child, .file-map:has([value="all"]:checked) > div:first-of-type { display: none; }
+.treemap > [data-viewed] { opacity: 0.35; }
+.file-map ul { display: flex; flex-wrap: wrap; gap: var(--size--2) var(--size-1); margin: var(--size--1) 0 0; padding: 0; list-style: none; font-size: var(--font-size--1); }
+.file-map li::before { content: ""; display: inline-block; inline-size: var(--size--1); block-size: var(--size--1); margin-inline-end: var(--size--2); background: var(--tm); }
 @container (height < 2.6em) { .tm-leaf > .tm-value { display: none; } }
 @container (width < 3em) or (height < 1.4em) { .tm-leaf > * { display: none; } }
-.treemap > .k1 { --tm: var(--chart-qualitative-1); --tm-on: var(--chart-qualitative-1-on); }
-.treemap > .k2 { --tm: var(--chart-qualitative-2); --tm-on: var(--chart-qualitative-2-on); }
-.treemap > .k3 { --tm: var(--chart-qualitative-3); --tm-on: var(--chart-qualitative-3-on); }
-.treemap > .k4 { --tm: var(--chart-qualitative-4); --tm-on: var(--chart-qualitative-4-on); }
-.treemap > .k5 { --tm: var(--chart-qualitative-5); --tm-on: var(--chart-qualitative-5-on); }
-.treemap > .k6 { --tm: var(--chart-qualitative-6); --tm-on: var(--chart-qualitative-6-on); }
-.treemap > .k7 { --tm: var(--chart-qualitative-7); --tm-on: var(--chart-qualitative-7-on); }
-.treemap > .k8 { --tm: var(--chart-qualitative-8); --tm-on: var(--chart-qualitative-8-on); }
-.treemap > .k9 { --tm: var(--chart-qualitative-9); --tm-on: var(--chart-qualitative-9-on); }
-.treemap > .k10 { --tm: var(--chart-qualitative-10); --tm-on: var(--chart-qualitative-10-on); }
-.treemap > .k11 { --tm: var(--chart-qualitative-11); --tm-on: var(--chart-qualitative-11-on); }
-.treemap > .k12 { --tm: var(--chart-qualitative-12); --tm-on: var(--chart-qualitative-12-on); }
+:is(.treemap, .file-map ul) > .k1 { --tm: var(--chart-qualitative-1); --tm-on: var(--chart-qualitative-1-on); }
+:is(.treemap, .file-map ul) > .k2 { --tm: var(--chart-qualitative-2); --tm-on: var(--chart-qualitative-2-on); }
+:is(.treemap, .file-map ul) > .k3 { --tm: var(--chart-qualitative-3); --tm-on: var(--chart-qualitative-3-on); }
+:is(.treemap, .file-map ul) > .k4 { --tm: var(--chart-qualitative-4); --tm-on: var(--chart-qualitative-4-on); }
+:is(.treemap, .file-map ul) > .k5 { --tm: var(--chart-qualitative-5); --tm-on: var(--chart-qualitative-5-on); }
+:is(.treemap, .file-map ul) > .k6 { --tm: var(--chart-qualitative-6); --tm-on: var(--chart-qualitative-6-on); }
+:is(.treemap, .file-map ul) > .k7 { --tm: var(--chart-qualitative-7); --tm-on: var(--chart-qualitative-7-on); }
+:is(.treemap, .file-map ul) > .k8 { --tm: var(--chart-qualitative-8); --tm-on: var(--chart-qualitative-8-on); }
+:is(.treemap, .file-map ul) > .k9 { --tm: var(--chart-qualitative-9); --tm-on: var(--chart-qualitative-9-on); }
+:is(.treemap, .file-map ul) > .k10 { --tm: var(--chart-qualitative-10); --tm-on: var(--chart-qualitative-10-on); }
+:is(.treemap, .file-map ul) > .k11 { --tm: var(--chart-qualitative-11); --tm-on: var(--chart-qualitative-11-on); }
+:is(.treemap, .file-map ul) > .k12 { --tm: var(--chart-qualitative-12); --tm-on: var(--chart-qualitative-12-on); }
 /* A timeline (n3 #2885). A document writes it as HTML: a row is a div of a name,
    a track and a note, and a dot is an i in the track at --t percent of the
    span. A time in the first row's track marks an hour. A name's --d indents
