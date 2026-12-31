@@ -738,6 +738,13 @@ def penstar_live(b, port):
     for i in range(5): http(port, "/clips", {"text": f"## Burst {i}\n\nA change in a burst."}); time.sleep(0.06)
     pg.wait_for_timeout(1500); pg.remove_listener("framenavigated", seen)
     assert len(navs) == 1, f"five changes 60 ms apart drew the list {len(navs)} times"
+    # a change just before a tap doesn't draw the list again while the thread
+    # tapped is still opening, which would cancel the tap
+    def slow(route): time.sleep(1.5); route.continue_()
+    pg.route(f"**/{t}?p=Infinity", slow)
+    http(port, "/clips", {"text": "## A change before a tap"}); time.sleep(0.1)
+    pg.click(f'a[href="/{t}?p=Infinity"]'); at(pg, f"/{t}", "a change on the board just before a tap cancelled opening the thread")
+    pg.unroute(f"**/{t}?p=Infinity")
     # an open thread draws itself again when a card arrives, on its last
     # page, where the card is
     pg.goto(f"http://127.0.0.1:{port}/{t}"); pg.wait_for_selector("#doc")
