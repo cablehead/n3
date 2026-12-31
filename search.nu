@@ -66,6 +66,36 @@ def put [table: string, col: string, target: string, title: string, body: string
   stor open | query db $"INSERT INTO ($table) VALUES \(?, ?, ?, ?\)" -p [$col $target $title $body] | ignore
 }
 
+# Keeps the live board's index in step with its drawn columns, for
+# actors/search.nu. prints has the fingerprint each column was drawn at, null
+# for one that is gone. A column's fingerprint in n3_found is written last, so
+# one stopped halfway is indexed again.
+export def follow [b: record, prints: record]: nothing -> nothing {
+  let ids = $prints | columns
+  for id in $ids { stor open | query db "DELETE FROM n3_found WHERE id = ?" -p [$id] | ignore }
+  index $b $ids
+  for id in $ids { let p = $prints | get $id; if $p != null { stor open | query db "INSERT INTO n3_found VALUES (?, ?)" -p [$id $p] | ignore } }
+}
+# Indexes every column n3_found has at another fingerprint than n3_cols does.
+# With no columns drawn yet, it does nothing. A fingerprint begins with a hash
+# of the code (actors/columns.nu), and an index made by other code is made over.
+export def sync [b: record]: nothing -> nothing {
+  let of = {|t| try { stor open | query db $"SELECT id, print FROM ($t)" | reduce --fold {} {|r, acc| $acc | insert $r.id $r.print } } catch { null } }
+  let drawn = do $of n3_cols
+  if ($drawn | is-empty) { return }
+  let code = $drawn | values | first | str substring 0..<32
+  let found = do $of n3_found
+  if $found == null or ($found | values | any {|p| not ($p | str starts-with $code) }) {
+    stor open | query db "DROP TABLE IF EXISTS n3_found" | ignore
+    stor open | query db "CREATE TABLE n3_found (id TEXT PRIMARY KEY, print TEXT)" | ignore
+    index $b
+    for r in ($drawn | transpose id print) { stor open | query db "INSERT INTO n3_found VALUES (?, ?)" -p [$r.id $r.print] | ignore }
+  } else {
+    let ids = columns changed $found $drawn
+    if ($ids | is-not-empty) { follow $b ($ids | reduce --fold {} {|id, acc| $acc | insert $id ($drawn | get -o $id) }) }
+  }
+}
+
 # Finds the threads and stacks with a card or document holding every word.
 # A word needs two letters or more, and matches the start of a word, so
 # "drag" finds "dragon". Given f, a filter as serve.nu's filter-of reads it,

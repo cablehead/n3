@@ -541,7 +541,40 @@ export def tasks [--only: list<string>]: record -> list {
   }
 }
 
-# The columns actor keeps its fold in n3_board, as of a frame (n3 #2824), so
+# The topics whose frames change the board. The others under n3. are asks,
+# notes between its parts, and what the pull request service keeps.
+export def takes [topic: string]: nothing -> bool {
+  ($topic | str starts-with "n3.") and $topic not-in [n3.cols n3.upload n3.title.want n3.tags.want n3.telemetry n3.repo] and not ($topic | str starts-with "n3.pr.")
+}
+
+# The board's snapshot (actors/keep.nu), which the actors that fold the store
+# start from, reading only the events after it. It is in the local folder the
+# board's starter names in N3_LOCAL (clanker start names this host's), in a
+# file named for the store's first frame. A copy of a store shares that frame,
+# and starts with the actors its original registered, so the folder is read
+# from the server's environment as an actor starts: filled in when it was
+# registered, it would have the copy save over its original's. A board
+# started without N3_LOCAL has none.
+export def snapshot []: nothing -> any {
+  if ($env.N3_LOCAL? | is-empty) { null } else { try { $env.N3_LOCAL | path join snapshot $"(.cat --limit 1 | get 0.id).db" } catch { null } }
+}
+const SELF = path self
+export def version []: nothing -> string { open --raw $SELF | hash md5 }
+# The fold in the snapshot and the frame it ends at, or null when there is
+# none, it was folded by another fold.nu, or its frame isn't in this store.
+export def kept []: nothing -> any {
+  try { let k = open (snapshot) | query db "SELECT at, b, fold FROM n3_board" | get 0; if $k.fold != (version) { null } else { .get $k.at | ignore; {at: $k.at b: ($k.b | from json)} } } catch { null }
+}
+# A hash of the fingerprints a database's columns are drawn and indexed at,
+# or null while any is not indexed as drawn.
+export def agreed []: any -> any {
+  let db = $in
+  let of = {|t| $db | query db $"SELECT id, print FROM ($t) ORDER BY id" | to json -r | hash md5 }
+  let drawn = do $of n3_cols
+  if $drawn == (do $of n3_found) { $drawn } else { null }
+}
+
+# The keep actor keeps its fold in n3_board, as of a frame (n3 #2824), so
 # this folds only the frames after that one. Before the actor has one, it
 # folds the whole store.
 export def board []: nothing -> record {

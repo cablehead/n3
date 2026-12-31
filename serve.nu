@@ -72,6 +72,8 @@ register actor.n3notify actors/notify.nu {N3_DIR: $DIR DENO: (which deno | get 0
 register actor.n3stash actors/stash.nu
 register actor.n3cols actors/columns.nu {N3_DIR: $DIR}
 register actor.n3namer actors/namer.nu {NAMER: ($env.N3_NAMER? | default ($DIR | path join local bin n3-namer))}
+register actor.n3search actors/search.nu {N3_DIR: $DIR}
+register actor.n3keep actors/keep.nu {N3_DIR: $DIR}
 register service.n3pulls services/pulls.nu {N3_DIR: $DIR}
 register action.proofread actions/proofread.nu {HAIKU: ($env.N3_HAIKU? | default ($env.HOME | path join .local bin claude))}
 

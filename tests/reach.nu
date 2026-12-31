@@ -18,7 +18,7 @@ let doc = .mj compile ($TPL | path join doc_card.html)
 # A label says how long ago as it is drawn, so it is left out.
 let still = {|h| $h | str replace -a -r '(<n3-ago[^>]*>)[^<]*' '$1' }
 
-let fs = .cat | where {|f| ($f.topic | str starts-with "n3.") and $f.topic not-in [n3.cols n3.upload n3.title.want n3.tags.want n3.telemetry] }
+let fs = .cat | where {|f| fold takes $f.topic }
 let skip = [(($fs | length) - ($env.N3_LAST? | default ($fs | length) | into int)) 0] | math max
 let step = {|b, fs| $fs | reduce --fold $b {|f, b| $b | fold step $f } }
 let draw = {|b, ids, was| columns rows $b $col $doc --only ($ids | where $it not-in [brand titles]) --was $was | reduce --fold {} {|r, acc| $acc | insert $r.id $r } }

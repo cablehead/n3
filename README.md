@@ -119,7 +119,13 @@ Every action by you or the clanker appends an event frame to the `xs` store. `se
 
 Background actors in `actors/` run when http-nu starts with `--services`.
 
-`actors/columns.nu` folds the store into an in-memory SQLite table named `n3_cols`. For each new event it works out which columns the event can reach, and redraws only the cards that changed in them. It then appends a short-lived `n3.cols` frame naming those columns and cards. Board pages read their columns from `n3_cols`. The `/sse` stream sends each open page only the changed columns, or only their changed cards, over Datastar, so neither the page nor `/sse` folds the whole store itself.
+Three of them are a pipeline, each doing one job:
+
+- `actors/columns.nu` draws. For each new event it works out which columns the event can reach, and redraws only the cards that changed in them, in an in-memory SQLite table named `n3_cols`. It then appends a short-lived `n3.cols` frame naming those columns and cards.
+- `actors/search.nu` follows those frames, and indexes the columns they name for search.
+- `actors/keep.nu` follows the events, keeps the folded board for the routes, and saves a snapshot the next start begins from.
+
+Board pages read their columns from `n3_cols`. The `/sse` stream follows the `n3.cols` frames too, and sends each open page only the changed columns, or only their changed cards, over Datastar. So neither the page nor `/sse` folds the whole store itself, and a page never waits for search or the snapshot.
 
 `actors/stash.nu` watches stashes with an `until` timestamp (in milliseconds) or an `after` task ID. The actor appends a frame taking the stash off with `why` once the time arrives or the watched task finishes.
 

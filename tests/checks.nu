@@ -775,7 +775,7 @@ export def start.kept [] {
     request "a thread after the fourth start"
     (do $saved) == $was | must "the fourth start, with nothing new since the snapshot, saved it again"
     # a snapshot from other drawing code keeps its fold, and every column is drawn again
-    do $again "UPDATE n3_board SET draw = 'other code'"
+    do $again "UPDATE n3_cols SET print = 'other code'"
     do $from_snapshot "with other drawing code"
     do $have $t $u
     "data-kept" in (page) | not $in | must "a snapshot from other drawing code kept its drawn columns"

@@ -1,0 +1,18 @@
+# The search actor (n3 #4403) keeps search's index (search.nu) in step with the
+# drawn columns. It follows actors/columns.nu: each n3.cols frame names the
+# columns just drawn, and those are indexed again. The table n3_found holds the
+# fingerprint each column was indexed at, so a start, or an {all: true} frame,
+# indexes only the columns whose fingerprint in n3_cols differs. serve.nu
+# fills in N3_DIR.
+use N3_DIR/fold.nu
+use N3_DIR/search.nu
+let kept = fold kept
+{
+  start: ($kept.at? | default "first")
+  initial: {b: ($kept.b? | default (fold empty))}
+  run: {|frame, s|
+    if (fold takes $frame.topic) { return {next: ($s | update b { fold step $frame })} }
+    if $frame.topic == "xs.threshold" or ($frame.topic == "n3.cols" and ($frame.meta.all? | default false)) { search sync $s.b } else if $frame.topic == "n3.cols" { search follow $s.b $frame.meta.prints }
+    {next: $s}
+  }
+}
