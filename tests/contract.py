@@ -3308,6 +3308,7 @@ def acts_iphone(b, port):
     pg.click("#compose-open"); pg.fill("#compose textarea", text); pg.click("#compose form button[type=submit]")
     sent = until(lambda: next((c for c in cards(port) if c["text"] == text), None), "the request from the stack wasn't sent")
     assert sent.get("focus", "").startswith(f"/{s}"), f"the request doesn't say it was sent from the stack: {sent.get('focus')!r}"
+    at(pg, f"/{sent['id']}", "a request sent on the iPhone didn't go to its thread")
     # a card's own: Fork opens the new thread
     t = request(port, "a thread forked on a phone")
     r = respond(port, t, {"text": "A card to fork.", "status": "done"})
@@ -5959,10 +5960,10 @@ def main():
     servers, results, lock = [], {}, threading.Lock()
     try:
         on_real = [pr for pr in promises if pr["id"] in ("real.store", "real.apart")]
-        # and fewer boards for the checks that open no page
+        # a quarter of the boards are for the checks that open no page
         some = lambda kind, n: [servers.append(launch(os.path.join(WORK, f"fresh-{kind}{i}"), os.path.join(WORK, f"fresh-{kind}{i}.log"))) or servers[-1] for i in range(min(n, len(todo[kind == ""])))]
-        with_page = some("", SHARDS)
-        boards = with_page + some("nu-", (SHARDS + 1) // 3)
+        with_page = some("", SHARDS - SHARDS // 4)
+        boards = with_page + some("nu-", SHARDS // 4)
         # the live store is copied while they start, its events before their
         # texts, so an event that comes meanwhile has its text in the copy
         if on_real or any(pr["id"] in apart for pr in promises):
