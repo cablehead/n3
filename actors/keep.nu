@@ -30,7 +30,8 @@ let kept = fold kept
         stor open | query db "INSERT OR REPLACE INTO n3_board (one, at, b, fold) VALUES (1, ?, ?, ?)" -p [$at ($b | to json -r) $s.fold_v] | ignore
       } catch { null }
     }
-    if $frame.topic == "xs.threshold" { return {next: ($s | update live true)} }
+    # A start with nothing new since its snapshot counts as just saved.
+    if $frame.topic == "xs.threshold" { return {next: ($s | merge {live: true when: (if $s.saved != null and $s.saved.at == $s.at { date now })})} }
     if $takes {
       let b = $s.b | fold step $frame
       do $put $b $frame.id
