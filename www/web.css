@@ -230,16 +230,18 @@ html.fold {
    others keep. It takes that margin as room under its cards, so its box for
    them stays the same size, and its cards stay where they were as the focus
    comes and goes (n3 #5710). The clanker's terminal, picked, is the column
-   you're on too (niri.html, n3 #6918). */
-:is(.niri-col, .clanker-col).here { padding-bottom: calc(var(--size-2) + var(--size--1)); margin-bottom: 0; border-radius: 0; background: var(--primary-4); box-shadow: var(--shadow-3); clip-path: inset(0 -2rem); }
+   you're on too (niri.html, n3 #6918). It has no shadow: Safari draws one
+   again on each frame of the menu's slide, about 80 ms a frame (n3 #4106). */
+:is(.niri-col, .clanker-col).here { padding-bottom: calc(var(--size-2) + var(--size--1)); margin-bottom: 0; border-radius: 0; background: var(--primary-4); }
 /* The picked card is outlined, as the clanker's terminal is with the focus,
-   and the others look as they always do (n3 #4106). Picked whole, a stack or a
-   thread shows every document or card as picked (n3 #2698, #2865), and its
-   column takes a colour of its own, so it doesn't read as one card picked (n3
-   #2925). The page marks it .whole (niri.html): a :has() for it makes the
-   browser check the column's cards again on every move. */
+   and the others look as they always do (n3 #4106). A stack or a thread picked
+   whole has the one outline around its column instead (n3 #2698), and the
+   column takes a colour of its own (n3 #2925). The page marks it .whole
+   (niri.html): a :has() for it makes the browser check the column's cards
+   again on every move. */
 .niri-col.here.whole { background: var(--secondary-4); }
-.niri-col.here :is(.card, .stack-head).picked, .niri-col.here.whole :is(.stack-clips > .doc-card, .thread-cards) > .card { outline: var(--border-width-3) solid var(--primary-8); outline-offset: calc(-1 * var(--border-width-3)); box-shadow: var(--shadow-2); }
+.niri-col.here .card.picked, .niri-col.here.whole { outline: var(--border-width-3) solid var(--primary-8); outline-offset: calc(-1 * var(--border-width-3)); }
+.niri-col.here .card.picked { box-shadow: var(--shadow-2); }
 /* A column is two rows: a stack's title, or a thread's stacks and tags,
    then its documents or cards scrolling under it, so the first row stays in view
    without being pinned (n3 #778, #964). */

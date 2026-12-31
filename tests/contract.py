@@ -2687,7 +2687,8 @@ def whole(b, port, col, ids, at):
     until(lambda: bg() != one, f"{col} picked whole has the background of one card picked: {one}")
     # a redraw from the live stream can drop the column's mark for a moment, until the page marks it again
     looks = lambda: pg.evaluate(f"[...document.querySelectorAll('#nc-{col} :is(.stack-clips > .doc-card, .thread-cards) > .card')].map((k) => [getComputedStyle(k).opacity, getComputedStyle(k).outlineStyle !== 'none'])")
-    until(lambda: (lambda l: l and all(o == "1" and sh for o, sh in l))(looks()), f"with {col} picked whole, not every one shows as picked: {looks()}")
+    ring = lambda: pg.evaluate(f"getComputedStyle(document.getElementById('nc-{col}')).outlineStyle")
+    until(lambda: ring() == "solid" and all(l == ["1", False] for l in looks()), f"with {col} picked whole, its column's outline is {ring()}, and each card's opacity and outline are {looks()}")
     # a redraw that resets the column's classes, as the stream's first patch can: the marks come back
     pg.evaluate(f"(() => {{ const c = document.getElementById('nc-{col}'); c.classList.remove('here'); c.querySelector('.stack-head').classList.remove('picked'); }})()")
     until(lambda: pg.evaluate(f"document.getElementById('nc-{col}').classList.contains('here')") and picked() == head, f"a redraw that reset the classes left {col} or its head unmarked")
