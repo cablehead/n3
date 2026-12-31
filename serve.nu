@@ -572,24 +572,24 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
     ["GET" "/sse"] => {
       let fk = filter-key ($req.query | get -o f)
       let vid = $req.query | get -o v | default "" | into string
-      let first = board-rows (filter-of $fk)
       let path = $req.query | get -o at | default "" | into string
       let at = focus-of $path
       let docs = docs-at $path
-      let v = board-view $first --around {focus: $at wide: [] docs: $docs} --tail $CLANKER_COL
       # The chips go first: they hold the filter the page's keys read (F,
       # Esc, Shift-click on a tab), so a key pressed as the columns change
       # already reads the new filter. WebKit can hold the end of a burst for
       # the settle 50 ms on, and chips sent last were read after the columns.
       let whole = {|v, rows, fk| [(css-link | to datastar-patch-elements) (chips (filter-of $fk) (names-of $rows) | to datastar-patch-elements) ($v.tabs | to datastar-patch-elements) ($v.cols | to datastar-patch-elements) (glance $v | to datastar-patch-elements) (brand-style $rows | to datastar-patch-elements)] }
-      # After the whole board, the stream sends only what changed. A move
+      # The whole board goes out at xs.threshold, once the stream hears of every
+      # change: read any sooner, it missed one that landed in between (n3 #9438).
+      # After it, the stream sends only what changed. A move
       # of the page's focus (POST /view) sends the columns that came near in
       # full, and empties those that went far, from the columns the stream
       # last read (n3 #3831). A new filter in the page's report sends the
       # board for it, drawn around the focus (n3 #4243).
       let term = if $TERM_ON { [{ terminal ticks $vid | each { to datastar-patch-signals } }] } else { [] }
       null | interleave {
-        null | interleave { .cat --follow --new | where topic == "n3.cols" | each {|fr| {cols: ($fr.meta? | default {})} } } { .bus sub "n3.view" | where {|e| ($e.value.v? | default "") == $vid } | each {|e| {view: $e.value} } }
+        null | interleave { .cat --follow --last 1 -T n3.cols | each {|fr| {cols: ($fr.meta? | default {})} } } { .bus sub "n3.view" | where {|e| ($e.value.v? | default "") == $vid } | each {|e| {view: $e.value} } }
         | generate {|ev, st|
         if $ev.view? != null {
           # A report older than the last one taken came in late, and changes nothing.
@@ -637,7 +637,7 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
           if $i == null or ($order | is-empty) { $st.focus } else { $order | get ([$i (($order | length) - 1)] | math min) }
         }
         {out: $out next: ($st | merge {order: $order full: $v.full near: $v.near focus: $focus})}
-      } {order: ($v.rows | get id) full: $v.full near: $v.near focus: $at wide: [] docs: $docs seq: 0 fk: $fk} | prepend [(do $whole $v $first $fk)] | view settled
+      } {order: [] full: [] near: [] focus: $at wide: [] docs: $docs seq: 0 fk: $fk} | view settled
       } { .bus sub "n3.beat" | each {|e| {beat: ($e.value.n? | default "")} | to datastar-patch-signals } } { .cat --follow --new | where topic == "n3.local-bar" | each {|fr| local-bar $fr | to datastar-patch-elements } } ...$term {
         # The Actions menu's rows for this page (POST /menu): a draw older
         # than the last one sent came in late, and is dropped.

@@ -188,11 +188,10 @@ export def live [at: string, boot: string, vid: string = ""]: nothing -> any {
     if $at == "clanker" {
       terminal ticks $vid | each { to datastar-patch-signals }
     } else if $at == "" {
-      .cat --follow --new | where topic == "n3.cols" | each { [(list (fold board) | to datastar-patch-elements)] } | view settled
+      .cat --follow --last 1 -T n3.cols | each { [(list (fold board) | to datastar-patch-elements)] } | view settled
     } else {
-      .cat --follow --new | where topic == "n3.cols" | where {|f| ($f.meta.all? | default false) or ($at in ($f.meta.ids? | default [])) }
+      .cat --follow --last 1 -T n3.cols | where {|f| $f.topic == "xs.threshold" or ($f.meta.all? | default false) or ($at in ($f.meta.ids? | default [])) }
       | each { [(draw (fold board) $at | to datastar-patch-elements)] }
-      | prepend [[(draw (fold board) $at | to datastar-patch-elements)]]
       | view settled
     }
   } { .bus sub "n3.beat" | each {|e| {beat: ($e.value.n? | default "")} | to datastar-patch-signals } }
