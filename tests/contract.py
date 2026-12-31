@@ -128,7 +128,7 @@ def until(test, what, timeout=8):
         v = test()
         if v: return v
         time.sleep(0.2)
-    raise AssertionError(what)
+    raise AssertionError(what() if callable(what) else what)
 
 
 # a page that navigates: wait for it to load at path, as asking the page
@@ -3139,7 +3139,7 @@ def clip_window(b, port):
     small, s = make("A short stack", 24), make("A long stack", 60)
     pg = page(b, port, f"#nc-s{s} .doc-card")
     drawn = lambda i: pg.evaluate(f"(() => {{ const d = [...document.querySelectorAll('#nc-s{i} > .stack-clips > .doc-card > .card')]; return [d.filter((k) => !k.classList.contains('far')).length, d.length]; }})()")
-    until(lambda: 0 < drawn(s)[0] < 60 and drawn(s)[1] == 60, "a stack of 60 documents wasn't sent with only some of them drawn")
+    until(lambda: 0 < drawn(s)[0] < 60 and drawn(s)[1] == 60, lambda: f"a stack of 60 documents wasn't sent with only some of them drawn: {drawn(s)}")
     assert drawn(small) == [24, 24], f"a stack of 24 documents wasn't sent whole: {drawn(small)}"
     pg.wait_for_timeout(600)
     list_of = f"document.querySelector('#nc-s{s} > .stack-clips')"
