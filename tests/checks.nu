@@ -835,7 +835,7 @@ export def setup.fetch [] {
     nu_plugin_ghostty: (do $part ghostty "nu_plugin_ghostty-v9-{target}" ($script | hash sha256))
   }} | to json | save $env.N3_RELEASES
   job spawn { ^$http_nu $"127.0.0.1:($web)" -c $"{|req| .static '($dir)/rel' $req.path}" }
-  until "the fake release didn't come up" { (try { http get --full --allow-errors $"http://127.0.0.1:($web)/" }).status? != null }
+  until "the fake release didn't come up" { (try { http get --full --allow-errors $"http://127.0.0.1:($web)/" } | default {}).status? != null }
 
   let lack = clanker lacks | where part == http-nu | get -o 0
   ($lack.fetch? == true and $lack.get starts-with "clanker fetch http-nu, or ") | must $"clanker lacks doesn't offer clanker fetch for http-nu: ($lack)"
