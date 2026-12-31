@@ -127,7 +127,7 @@ def until(test, what, timeout=8):
     while time.time() < end:
         v = test()
         if v: return v
-        time.sleep(0.2)
+        time.sleep(0.05)
     raise AssertionError(what() if callable(what) else what)
 
 
@@ -155,13 +155,24 @@ def on_board(port, col, f=None):
     return f'id="nc-{col}"' in http(port, "/" + (f"?f={f}" if f else ""))
 
 
+# A page is still once nothing in its columns has changed, moved or
+# scrolled for 300 ms, and its fonts are in. One that never is, as a terminal
+# writes in it, is taken as it is after 3 s.
+STILL = """() => { const box = document.getElementById('niri');
+  if (!window.__still) { window.__still = {at: '', since: 0, began: performance.now()}; new MutationObserver(() => { window.__still.since = performance.now(); }).observe(box, {subtree: true, childList: true, attributes: true, characterData: true}); }
+  const s = window.__still, at = [...box.querySelectorAll('.niri-col')].map((c) => { const r = c.getBoundingClientRect(), l = c.querySelector(':scope > :is(.stack-clips, .thread-cards)'); return [r.left, r.height, l?.scrollTop, l?.scrollHeight]; }).join();
+  if (at !== s.at || document.fonts.status !== 'loaded') { s.at = at; s.since = performance.now(); }
+  return performance.now() - s.since > 300 || performance.now() - s.began > 3000; }"""
+
+
 def page(browser, port, hash=""):
     # a column opens by its address, /N, so the page is drawn around it; an
     # old #col-N link opens around the newest column, the one far away
     m = re.fullmatch(r"(\?[^#]*)?#col-s?(\d+)", hash)
     if m: hash = m.group(2) + (m.group(1) or "")
     pg = browser.new_page(viewport={"width": 1300, "height": 800})
-    pg.goto(f"http://127.0.0.1:{port}/{hash}"); pg.wait_for_selector(".niri-col", timeout=15000); pg.wait_for_timeout(1200)
+    pg.goto(f"http://127.0.0.1:{port}/{hash}"); pg.wait_for_selector(".niri-col", timeout=15000)
+    pg.wait_for_function(STILL, timeout=15000)
     return pg
 
 
@@ -1215,7 +1226,7 @@ def menu_slide(b, port):
     seen = pg.evaluate("""() => { const m = document.getElementById('niri-menu');
       return {top: m.scrollTop, picked: m.querySelector('.picked').getBoundingClientRect().top, box: m.querySelector('form').getBoundingClientRect().bottom}; }""")
     assert seen["top"] == 0 and seen["picked"] >= seen["box"] - 1, f"the menu opened scrolled, with its picked row under the search box: {seen}"
-    size = pg.evaluate("""() => { const c = document.querySelector('.niri-col.here'), s = c.querySelector(':scope > :is(.stack-clips, .thread-cards)').getBoundingClientRect(), m = document.getElementById('niri-menu').getBoundingClientRect();
+    size = pg.evaluate("""() => { const c = document.querySelector('.niri-col.here'), s = c.querySelector(':scope > .thread-cards > .card').getBoundingClientRect(), m = document.getElementById('niri-menu').getBoundingClientRect();
       return {w: m.width, cw: s.width, h: m.height, ch: c.getBoundingClientRect().height}; }""")
     assert abs(size["w"] - size["cw"]) < 1, f"the menu isn't as wide as the column's cards: {size}"
     assert size["h"] <= 0.4 * size["ch"] + 1, f"the menu is taller than 40% of the column: {size}"
@@ -1686,7 +1697,8 @@ def start_kept(b, port):
     # saved with its fold as of a frame (n3 #2824, #3776): its own store and port
     store, log = os.path.join(WORK, "kept"), os.path.join(WORK, "kept.log")
     shutil.rmtree(store, ignore_errors=True)
-    frames = lambda: [json.loads(l) for l in subprocess.run(["curl", "-s", "--unix-socket", os.path.join(store, "sock"), "http://l/"], capture_output=True, text=True).stdout.splitlines()]
+    # the page can answer a moment before the store's socket does
+    frames = lambda: until(lambda: [json.loads(l) for l in subprocess.run(["curl", "-s", "--unix-socket", os.path.join(store, "sock"), "http://l/"], capture_output=True, text=True).stdout.splitlines()], "the store's socket has no events")
     began = lambda: [f["meta"].get("start") for f in frames() if f["topic"] == "xs.actor.n3cols.active"][-1]
     drawn = lambda *ts: until(lambda: all(f'id="nc-{x}"' in http(k, "/") for x in ts), f"threads {ts} aren't all drawn")
     # A new thread is named as it arrives, by an n3.title event that changes
@@ -3136,7 +3148,7 @@ def clip_window(b, port):
     # says, so each document changes height as it is drawn (n3 #4094).
     text = lambda i: f"## Long stack document {i}\n\n" + "".join(f"- {'wide ' * (3 + (i * j) % 7)}\n" for j in range(1, 8 + i % 5)) + "\n```\n" + "x\n" * (i % 9) + "```\n"
     make = lambda name, n: str(json.loads(http(port, "/stacks", {"name": name, "clips": [int(json.loads(http(port, "/clips", {"text": text(i)}))["id"]) for i in range(n)]}))["id"])
-    small, s = make("A short stack", 24), make("A long stack", 60)
+    small, s = make("A stack sent whole", 24), make("A stack sent in part", 60)
     pg = page(b, port, f"#nc-s{s} .doc-card")
     drawn = lambda i: pg.evaluate(f"(() => {{ const d = [...document.querySelectorAll('#nc-s{i} > .stack-clips > .doc-card > .card')]; return [d.filter((k) => !k.classList.contains('far')).length, d.length]; }})()")
     until(lambda: 0 < drawn(s)[0] < 60 and drawn(s)[1] == 60, lambda: f"a stack of 60 documents wasn't sent with only some of them drawn: {drawn(s)}")
