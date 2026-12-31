@@ -169,7 +169,8 @@ def with-docs [r: record, docs: any]: nothing -> string {
   let cards = $r.parts | from json | get cards
   let from = $cards | first | get at
   let to = $cards | last | $in.at + $in.len
-  [($html | str substring 0..<$from)] | append ($cards | each {|c| if $c.id in $docs { $html | str substring $c.at..<($c.at + $c.len) } else { far-doc $c } }) | append ($html | str substring $to..) | str join
+  let cut = columns cutter $html
+  [($html | str substring 0..<$from)] | append ($cards | each {|c| if $c.id in $docs { do $cut $c } else { far-doc $c } }) | append ($html | str substring $to..) | str join
 }
 # The documents a page's address says it is at: {s212: "215"} for /212/215.
 def docs-at [path: string]: nothing -> record {
@@ -254,7 +255,7 @@ def patches [rows: list, was: list, ids: list, cards: record = {}]: nothing -> l
     let few = $cards | get -o $e.item
     if $few != null and $e.item in $was {
       let parts = $row.parts | from json
-      let cut = {|p| $html | str substring $p.at..<($p.at + $p.len) }
+      let cut = columns cutter $html
       return ($parts.cards | where id in $few | each {|c|
         if ($e.item | str starts-with "s") { doc-patch $row $c } else { do $cut $c | to datastar-patch-elements --selector $"#nc-($e.item) #c-($c.id)" }
       } | prepend (do $cut $parts.head | to datastar-patch-elements))
@@ -1048,7 +1049,11 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
     # of the two is sent, on the text the page showed.
     ["POST" "/viewed"] => {
       let m = try { $raw | from json } catch { {} } | default {}
-      let clip = (board).clips | get -o ($m.clip? | default "" | into string)
+      # The page sends the text's hash, so of the board only the document's
+      # number is looked up, and the rest isn't read (n3 #4403).
+      let id = $m.clip? | default "" | into string
+      let known = $m.hash? != null and $id =~ '^\d+$' and (try { stor open | query db "SELECT json_extract(b, ?) AS id FROM n3_board" -p [$'$.clips."($id)".id'] | get 0.id } catch { null }) != null
+      let clip = if $known { {id: ($id | into int) hash: $m.hash} } else { (board).clips | get -o $id }
       let set = $m | select -o viewed open | transpose k v | where v != null
       if $clip == null or ($set | is-empty) or ($set | any {|s| ($s.v | describe) != "bool" }) { return ("A mark needs a document, and viewed or open, true or false" | metadata set { merge {'http.response': {status: 400}} }) }
       .append n3.viewed --meta ({clip: $clip.id hash: ($m.hash? | default $clip.hash)} | merge ($set | reduce --fold {} {|s, acc| $acc | insert $s.k $s.v }) | merge {ua: (ua-of $req) at: (now)}) | ignore

@@ -66,11 +66,12 @@ export def rows [b: record, col_tpl: any, doc_tpl: any, --only: list<string>, --
   let each = {|k: string|
     let old = do $old $k
     let had = $old.parts.cards | group-by hash
+    let cut = cutter $old.html
     let bare = not ($k | str starts-with "s")
     {|src, draw|
       let hash = $src | to json -r | hash md5
       let cs = $had | get -o $hash
-      if $cs != null { $cs | each {|c| $c | insert html ($old.html | str substring $c.at..<($c.at + $c.len)) } } else {
+      if $cs != null { $cs | each {|c| $c | insert html (do $cut $c) } } else {
         do $draw | each {|c| {id: $c.id hash: $hash file: (if $c.file? == null { null } else { $c.file | select viewed path added removed }) tall: $c.tall? html: ({c: $c bare: $bare} | .mj render $doc_tpl)} }
       }
     }
@@ -110,6 +111,14 @@ export def rows [b: record, col_tpl: any, doc_tpl: any, --only: list<string>, --
      meta: {lane: $t.lane cleared: $t.request.cleared stacks: $t.stacks ask: $ask}}
   }
   $stacks | append $threads
+}
+
+# Cuts the parts {at, len} out of a drawn column. The column is made bytes
+# once, as str substring reads all of it for every cut: a big pull request's
+# hundred cards took 57 ms that way, and take 2 ms from bytes (n3 #4403).
+export def cutter [html: string]: nothing -> closure {
+  let bytes = $html | encode utf-8
+  {|p| $bytes | bytes at $p.at..<($p.at + $p.len) | decode utf-8 }
 }
 
 # A row's html, parts and cards: the column's HTML with its cards put in at
