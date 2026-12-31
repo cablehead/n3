@@ -3865,6 +3865,12 @@ def stack_title(b, port):
     at0 = head()
     pg.evaluate(f"(() => {{ const c = document.getElementById('nc-s{s}'); const sc = c.querySelector('.stack-clips') || c; sc.scrollTop = sc.scrollHeight / 2; }})()"); pg.wait_for_timeout(300)
     assert head() == at0 == top, f"the title moved: {top}, {at0}, {head()} px from the column's top"
+    # the scroll bar has the column's padding to itself, beside the cards
+    # (n3 #4230)
+    t = request(port, "a thread's scroll bar"); pg.wait_for_selector(f"#nc-{t} .card", timeout=10000)
+    for col in (f"s{s}", t):
+        edge, gap = pg.evaluate(f"(() => {{ const c = document.getElementById('nc-{col}'), l = c.querySelector(':scope > :is(.stack-clips, .thread-cards)'), r = (e) => e.getBoundingClientRect().right; return [r(c) - r(l), r(l) - Math.max(...[...l.querySelectorAll('.card')].map(r))]; }})()")
+        assert abs(edge) < 1 and gap > 9, f"{col}'s cards scroll in a box {edge} px from the column's edge, with {gap} px beside the cards"
     pg.close()
 
 

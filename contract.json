@@ -85,7 +85,7 @@
     {"id": "drop.clip", "says": "Drop document, in the Actions menu on a picked document, takes it out of its stack; the store records only which document it took out, so a document that joined the stack since stays"},
     {"id": "stack.ids", "says": "every stack is a list of ids, a thread's as a stack's, its first card among them: Drop card takes a card out of its thread, and a share out of Shared, as Drop document takes a document out of a stack, and Recent puts it back where it was; with a card or document picked, Add to and Move to offer every stack and thread, and a document added to a thread draws there after its cards, as a document"},
     {"id": "board.name", "says": "an installation can be renamed: the name is kept on its stream and shows in the top bar and the tab title, through changes of colour; the square that opens the name and colour sits right after the name"},
-    {"id": "stack.title", "says": "a stack's title stays in view while its documents scroll"},
+    {"id": "stack.title", "says": "a stack's title stays in view while its documents scroll; a stack's documents and a thread's cards scroll in a box that reaches their column's right edge, so the scroll bar is drawn beside them, not over them"},
     {"id": "stack.projected", "says": "a stack made with of: {diff: [a, b]} draws a and b compared as its documents, its head naming both, and an edit in either redraws it on an open page"},
     {"id": "live.column", "says": "a change reaches an open page within a second, as the changed column alone, not the whole board"},
     {"id": "live.card", "says": "marking a file viewed sends an open page that file and its stack's head, not the stack's other files, in every stack the file stands in"},

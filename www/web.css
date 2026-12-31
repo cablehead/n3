@@ -246,7 +246,9 @@ html.fold {
    then its documents or cards scrolling under it, so the first row stays in view
    without being pinned (n3 #778, #964). */
 .niri-col:is(.stack-col, .thread) { display: flex; flex-direction: column; overflow: hidden; }
-.niri-col:is(.stack-col, .thread) > :is(.stack-clips, .thread-cards) { flex: 1; min-height: 0; overflow-y: auto; }
+/* They scroll in a box that reaches the column's right edge, over its padding,
+   so the scroll bar is drawn beside the cards (n3 #4230). */
+.niri-col:is(.stack-col, .thread) > :is(.stack-clips, .thread-cards) { flex: 1; min-height: 0; overflow-y: auto; margin-right: calc(-1 * var(--size--1)); padding-right: var(--size--1); }
 /* A thread's last card keeps the gap its cards have between them above
    what sits at the column's foot, the Actions menu as it slides and while
    it is open (n3 #4774). A stack's cards keep theirs in their own
