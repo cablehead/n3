@@ -1468,12 +1468,14 @@ def telemetry_beat(b, port):
     follow = subprocess.Popen(["curl", "-sN", "--max-time", "12", "--unix-socket", sock, "http://l/?follow=true&new=true"], stdout=subprocess.PIPE, text=True)
     time.sleep(0.5)
     request(port, "a column to move to")
-    pg = page(b, port)
+    # a width of its own tells its beats from the last of a page an earlier check closed
+    pg = b.new_page(viewport={"width": 1234, "height": 800})
+    pg.goto(f"http://127.0.0.1:{port}/"); pg.wait_for_function(STILL, timeout=15000)
     pg.keyboard.press("l"); pg.wait_for_timeout(200); pg.keyboard.press("h")
     out = follow.communicate()[0]
     pg.close()
     frames = [json.loads(l) for l in out.splitlines() if l.strip().startswith("{")]
-    tel = [f for f in frames if f.get("topic") == "n3.telemetry"]
+    tel = [f for f in frames if f.get("topic") == "n3.telemetry" and f["meta"].get("w") == 1234]
     assert tel, "no n3.telemetry frame came while the page beat"
     m = tel[-1]["meta"]
     assert m.get("w", 0) > 0 and "cols" in m and "nodes" in m, f"the telemetry lacks the page's size or counts: {m}"
@@ -3322,6 +3324,7 @@ def acts_iphone(b, port):
     sheet(); tap("Move to…")
     tap(until(lambda: next((l for l in rows() if l.startswith(f"Move to #{t}:")), None), f"Move to doesn't list #{t}: {rows()}"))
     until(lambda: str(next(c for c in cards(port) if str(c["id"]) == a).get("re")) == t, "Move to on the iPhone didn't move the thread")
+    at(pg, f"/{t}", "Move to on the iPhone didn't go to the thread it moved to")
     # a choice picked on an ask answers it
     q = request(port, "a thread that asks on a phone")
     k = respond(port, q, {"text": "Which one?", "choices": ["This one", "That one"]})
