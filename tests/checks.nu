@@ -464,6 +464,31 @@ export def fold.edit [] {
 # --------------------------------------------------------- the clanker's commands
 
 # The clanker searches through the board's own search (n3 #4258).
+export def find.meaning [] {
+  # beside a stand-in n3-vec: a script that keeps what the board gives it, and
+  # http-nu answering on the socket (n3 #2862)
+  let dir = scratch meaning
+  let vec = $"($dir)/n3-vec"
+  "#!/bin/sh\nexec cat > \"$3\"\n" | save $vec
+  ^chmod +x $vec
+  own-board meaning {N3_VEC: $vec, N3_VEC_MODEL: $dir} {
+    let finds = {|| (ask "/search?q=feline").target }
+    let cat = request "the cat is asleep"
+    let both = request "a feline and its supper"
+    let word = request "feline feline feline"
+    until "n3-vec wasn't given a new thread's words" {
+      open --raw $"($dir)/vectors" | lines | each { from json } | get cols | any {|c| $c | get -o $"($cat)" | default [] | any { str contains "the cat is asleep" } }
+    }
+    until "without n3-vec's answer, search didn't find by words alone" { (do $finds | sort) == ([$both $word] | each { into string } | sort) }
+    let near = [{col: $"($both)", score: 0.9, text: "a feline and its supper"} {col: $"($cat)", score: 0.8, text: "the cat is asleep"}] | to json -r
+    let http_nu = $env.HTTP_NU
+    job spawn { ^$http_nu $"($dir)/vec.sock" -c $"{|req| r#'($near)'# }" }
+    let got = until "search didn't find the thread that means the same" { let got = do $finds; if $"($cat)" in $got { $got } }
+    ($got | sort) == ([$both $word $cat] | each { into string } | sort) | must $"search found ($got)"
+    $got.0 == $"($both)" | must $"the thread found both ways isn't first: ($got)"
+  }
+}
+
 export def find.clanker [] {
   let t = request "quokkacontract is the word the clanker finds"
   send $"/clear/($t)" {}

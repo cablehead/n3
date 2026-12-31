@@ -76,6 +76,7 @@ register actor.n3namer actors/namer.nu {NAMER: ($env.N3_NAMER? | default ($DIR |
 register actor.n3search actors/search.nu {N3_DIR: $DIR}
 register actor.n3keep actors/keep.nu {N3_DIR: $DIR}
 register service.n3pulls services/pulls.nu {N3_DIR: $DIR}
+register service.n3meaning services/meaning.nu {N3_DIR: $DIR}
 register action.proofread actions/proofread.nu {HAIKU: ($env.N3_HAIKU? | default ($env.HOME | path join .local bin claude))}
 
 # The id the fold gave the card, document or stack that frame f made. It is

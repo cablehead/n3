@@ -3,6 +3,7 @@
 # time it redraws a column, so the index is always current.
 use columns.nu
 use fold.nu
+use meaning.nu
 use view.nu
 
 # A thread or stack changed this many days ago ranks as it matches.
@@ -96,7 +97,13 @@ export def sync [b: record]: nothing -> nothing {
   }
 }
 
-# Finds the threads and stacks with a card or document holding every word.
+# How many places down a list a result's weight halves (rank fusion).
+const RANK = 60
+
+# Finds the threads and stacks with a card or document holding every word,
+# and those that mean nearly the same (meaning.nu), where this host can. Each
+# list has its own order, and a result weighs 1 / (RANK + its place) in each
+# list it is in, so one found both ways comes before one found once.
 # A word needs two letters or more, and matches the start of a word, so
 # "drag" finds "dragon". Given f, a filter as serve.nu's filter-of reads it,
 # it finds only what that filter shows, or with --hidden, only what it hides.
@@ -110,12 +117,14 @@ export def sync [b: record]: nothing -> nothing {
 export def find [q: string, --f: any, --hidden, --table: string = "n3_search", --cols: any]: nothing -> list<record> {
   let words = $q | parse -r '(?<w>[\p{L}\p{N}]{2,})' | get w
   if ($words | is-empty) { return [] }
+  let live = $table == "n3_search"
   let fts = $words | each {|w| $'"($w)"*' } | str join " "
   let rows = if $cols != null { $cols } else { try { stor open | query db "SELECT id, ms, tags FROM n3_cols" } catch { [] } | reduce --fold {} {|r, acc| $acc | insert $r.id {ms: $r.ms tags: ($r.tags | from json)} } }
   let now = (date now | into int) // 1_000_000
   let hits = try { stor open | query db $"SELECT col, target, title, snippet\(($table), 3, '', '', '...', 12\) AS snip, bm25\(($table)\) AS rank FROM ($table) WHERE ($table) MATCH ? ORDER BY rank LIMIT 1000" -p [$fts] } catch { [] }
-  $hits
-  | where {|r| $f == null or (($rows | get -o $r.col) != null and (columns fits ($rows | get $r.col).tags $f) != $hidden) }
+  let shown = {|col| $f == null or (($rows | get -o $col) != null and (columns fits ($rows | get $col).tags $f) != $hidden) }
+  let found = $hits
+  | where {|r| do $shown $r.col }
   | update rank {|r| let ms = $rows | get -o $r.col | get -o ms | default 0; $r.rank * (0.5 + 2 ** (-1 * ($now - $ms) / 86_400_000 / $RECENT)) }
   | sort-by rank
   # A stack can give two results (n3 #1177). The first is its text: as
@@ -141,6 +150,16 @@ export def find [q: string, --f: any, --hidden, --table: string = "n3_search", -
     let was = if $pick.m == "!" { ", in a dropped document" } else { ", words since removed" }
     $base | merge {title: $"($top.title)($was)" snippet: ($pick.snip | str replace -a "\n" " ") clip: ($pick.c | into int) version: ($pick.v | into int) dropped: ($pick.m == "!")}
   }
+  if not $live { return $found }
+  let near = meaning near $q | where {|n| ($rows | get -o $n.col) != null and (do $shown $n.col) }
+  let titles = $near | where col not-in ($found | get target) | each {|n| {target: $n.col, title: (titled $n.col $table), snippet: ($n.text | split row -r '\s+' | first 12 | str join " "), gone: (["cleared" "stashed"] | any {|t| $t in ($rows | get $n.col).tags }), ago: (view ago-text ($rows | get $n.col).ms)} }
+  let places = [($found | get target) ($near | get col)] | each { enumerate | reduce --fold {} {|p, acc| $acc | upsert $p.item (1 / ($RANK + $p.index + 1)) } }
+  $found | append $titles | sort-by -r {|r| $places | each { get -o $r.target | default 0 } | math sum } | first 20
+}
+
+# A thread's or a stack's title, as the index has it.
+def titled [col: string, table: string]: nothing -> string {
+  stor open | query db $"SELECT title FROM ($table) WHERE col = ? LIMIT 1" -p [$col] | get 0?.title | default $col
 }
 
 # Searches a board that isn't the live one, such as one of /design's made-up

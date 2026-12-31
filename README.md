@@ -47,6 +47,16 @@ nu -c "use clanker.nu; clanker start"
 
 An LLM harness running as the clanker follows [CLANKER.md](CLANKER.md). It waits for incoming events with `nu -c "use clanker.nu; clanker wait"`. It posts replies with `clanker answer`.
 
+### Search by meaning
+
+Search finds the threads and stacks with the words you type. With `n3-vec` it also finds those that mean nearly the same, and puts one found both ways first. `n3-vec` reads the board's text with an embedding model on this host, and nothing leaves it. To set it up:
+
+1. Build it: `cargo build --release --manifest-path tools/n3-vec/Cargo.toml`, then link `tools/n3-vec/target/release/n3-vec` as `local/n3-vec`, or name it with `N3_VEC`.
+2. Put a BERT model's `config.json`, `tokenizer.json` and `model.safetensors`, such as those of [bge-base-en-v1.5](https://huggingface.co/BAAI/bge-base-en-v1.5), in `local/vec-model`, or name their folder with `N3_VEC_MODEL`.
+3. Run `clanker reload`.
+
+The first run reads the whole board, which takes minutes, and search goes by words alone until it has. After that it reads only what changed. Without `n3-vec`, search always goes by words.
+
 ### Terminal
 
 A diff on the board shows its code in colour, with the words that changed marked, where the board has [nu_plugin_diff](https://github.com/cablehead/nu_plugin_diff): `clanker fetch nu_plugin_diff` downloads its release as `local/nu_plugin_diff`, or build it as its README says and link it there, or name it with `N3_DIFF`. Without it, or with one from before v0.3.0, a diff is coloured by line only.

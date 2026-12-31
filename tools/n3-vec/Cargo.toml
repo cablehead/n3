@@ -1,0 +1,23 @@
+[package]
+name = "n3-vec"
+version = "0.1.0"
+edition = "2021"
+description = "Finds n3's threads and stacks by what they mean: their texts on stdin, answers on a Unix socket."
+license = "MIT OR Apache-2.0"
+publish = false
+
+[dependencies]
+# The model, on the CPU, in Rust alone, so a static binary runs it.
+candle-core = "0.11"
+candle-nn = "0.11"
+candle-transformers = "0.11"
+tokenizers = { version = "0.23", default-features = false, features = ["fancy-regex"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tiny_http = "0.12"
+anyhow = "1"
+
+[profile.release]
+strip = true
+lto = "thin"

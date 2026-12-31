@@ -56,6 +56,11 @@ export def settings []: nothing -> record {
   # nu_plugin_diff, which colours the code in a diff (rows.nu), where this
   # host has it: N3_DIFF, or local/nu_plugin_diff. Empty where there is none.
   let diffs = $local | path join nu_plugin_diff
+  # n3-vec, which finds threads and stacks by what they mean, and the folder
+  # of the model it reads with, where this host has both: N3_VEC and
+  # N3_VEC_MODEL, or local/n3-vec and local/vec-model.
+  let vec = $local | path join n3-vec
+  let model = $local | path join vec-model
   # nu-plugin-server, which keeps the terminal plugin running across a
   # reload, so the terminal and its shell outlive the board (n3 #5764), where
   # this host has it: N3_PLUGIN_SERVER, or local/nu-plugin-server, the one
@@ -82,6 +87,8 @@ export def settings []: nothing -> record {
     plugin_server: ($env.N3_PLUGIN_SERVER? | default (if ($server | path exists) { $server } else { installed nu-plugin-server | default '' }))
     http_nu: ($env.N3_HTTP_NU? | default (if ($http_nu | path exists) { $http_nu } else { installed http-nu | default http-nu }))
     mermaid: ($env.N3_MERMAID? | default ($here | path join bin n3-mermaid))
+    vec: ($env.N3_VEC? | default (if ($vec | path exists) { $vec } else { '' }))
+    vec_model: ($env.N3_VEC_MODEL? | default (if ($model | path exists) { $model } else { '' }))
     python: ($env.N3_PYTHON? | default (if ($venv | path exists) { $venv } else { "python3" }))
   }
 }
@@ -277,7 +284,7 @@ export def start [] {
   # adds to it.
   # The board is told this host's local folder, where it keeps its snapshot
   # and client log. A board started without N3_LOCAL keeps no snapshot.
-  let pid = with-env {N3_LOCAL: $s.local N3_GHOSTTY_OUTDATED: (if $outdated { "1" } else { "" })} { detach $log $s.http_nu --datastar-rocket --services --log-format jsonl ...$tls ...$plugin --store $s.store $"127.0.0.1:($s.port)" serve.nu }
+  let pid = with-env {N3_LOCAL: $s.local N3_VEC: $s.vec N3_VEC_MODEL: $s.vec_model N3_GHOSTTY_OUTDATED: (if $outdated { "1" } else { "" })} { detach $log $s.http_nu --datastar-rocket --services --log-format jsonl ...$tls ...$plugin --store $s.store $"127.0.0.1:($s.port)" serve.nu }
   $pid | into string | save -f ($s.local | path join server.pid)
   for _ in 1..60 {
     if (answering $s) { list-terminal $s; print $"n3 on ($s.url), pid ($pid), log ($log)"; warn-terminals $s; return }
