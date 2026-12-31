@@ -14,7 +14,7 @@ WORK_DIR holds the stores and the servers' logs; its path must stay short,
 as an xs store's socket can't be made at a path over about 104 characters
 on macOS. The results go to WORK_DIR/results.json, in contract.json's
 order, each with the board it ran on, and what each check touched goes to
-WORK_DIR/touched.json, which tests/inventory.py reads.
+WORK_DIR/touched.json, which tests/inventory.nu reads.
 """
 import base64, collections, concurrent.futures, glob, hashlib, json, os, platform, re, shutil, signal, socket, sqlite3, struct, subprocess, sys, threading, time, traceback, urllib.error, urllib.parse, urllib.request, zlib
 from html import unescape
@@ -5289,19 +5289,26 @@ def _ms(stamp):
     return int(stamp, 36) >> 80
 
 
+def inventory(requests=(), rows=()):
+    """The board's inventory (tests/inventory.nu): its items, and the name of
+    the item each of these requests and menu rows is, all in one run of nu."""
+    said = {"requests": [dict(zip(("method", "path", "query", "ua"), r)) for r in requests], "rows": [json.loads(r) for r in rows]}
+    r = subprocess.run(["nu", "--no-config-file", "--stdin", "-c", "use tests/inventory.nu; $in | from json | inventory named $env.PWD | to json --raw"],
+                       cwd=N3, input=json.dumps(said), capture_output=True, text=True)
+    if r.returncode: raise RuntimeError(f"tests/inventory.nu failed: {r.stderr[-600:]}")
+    return json.loads(r.stdout)
+
+
 def tally():
     """What each check touched, as the inventory's items: the requests in
     the boards' logs, by the check's header, the check that started the
     board, or the check running on the board then; the frames each fresh
     board's store took, by the check running on it then; and what the
     checks' pages and commands said."""
-    sys.path.insert(0, os.path.join(N3, "tests"))
-    import inventory
-    items = inventory.inventory(N3)
     ran = collections.defaultdict(list)
     for p, t0, t1, c in WINDOWS: ran[p].append((t0 * 1000, t1 * 1000, c))
     on = lambda port, ms: next((c for t0, t1, c in ran[port] if t0 <= ms <= t1), None)
-    out = collections.defaultdict(set)
+    out, asked = collections.defaultdict(set), collections.defaultdict(set)
     for log, (port, owner) in LOGS.items():
         if not os.path.exists(log): continue
         for l in open(log, errors="replace"):
@@ -5311,8 +5318,13 @@ def tally():
             if e.get("message") != "request": continue
             r = e["request"]; h = r.get("headers", {})
             c = h.get("x-n3-check") or owner or on(port, _ms(e["stamp"]))
-            it = inventory.request_of(items, r["method"], r["path"], r.get("query") or {}, h.get("user-agent", ""))
-            if c and it: out[c].add(f"request: {it['name']}")
+            if c: asked[(r["method"], r["path"], tuple(sorted(r.get("query") or {})), h.get("user-agent", ""))].add(c)
+    rows = sorted({what for said in TOUCHES.values() for kind, what in said if kind == "row"})
+    named = inventory(asked, rows)
+    items, row_of = named["items"], dict(zip(rows, named["rows"]))
+    for checks, name in zip(asked.values(), named["requests"]):
+        for c in checks:
+            if name: out[c].add(f"request: {name}")
     topics = {it["topic"] for it in items if it["kind"] == "event"}
     for port, (frames, follow) in FOLLOWS.items():
         follow.terminate(); follow.wait()
@@ -5323,11 +5335,11 @@ def tally():
             if c and f["topic"] in topics: out[c].add(f"event: {f['topic']}")
     keys = {it["key"]: it for it in items if it["kind"] == "key"}
     for c, said in TOUCHES.items():
-        for kind, what in said:
-            what = json.loads(what)
+        for kind, raw in said:
+            what = json.loads(raw)
             if kind == "command": out[c].add(f"command: clanker {what}")
             elif kind == "key" and what in keys: out[c].add(f"key: {keys[what]['name']}")
-            elif kind == "row" and (it := inventory.row_of(items, what)): out[c].add(f"row: {it['name']}")
+            elif kind == "row" and row_of[raw]: out[c].add(f"row: {row_of[raw]}")
     return {c: sorted(t) for c, t in sorted(out.items())}
 
 
@@ -5630,13 +5642,11 @@ def clanker_vet(b, port):
 CHECKS["clanker.vet"] = clanker_vet
 
 def inventory_touched(touched, whole):
-    # Every item of the board's inventory (tests/inventory.py) is touched by
+    # Every item of the board's inventory (tests/inventory.nu) is touched by
     # some check, or is on contract.json's list of what no check touches yet.
     # Only a run of every promise can say.
     assert whole, "only a run of every promise can say what no check touches"
-    sys.path.insert(0, os.path.join(N3, "tests"))
-    import inventory
-    every = {f"{it['kind']}: {it['name']}" for it in inventory.inventory(N3)}
+    every = {f"{it['kind']}: {it['name']}" for it in inventory()["items"]}
     hit = set().union(*touched.values()) if touched else set()
     known = set(json.load(open(os.path.join(N3, "contract.json"))).get("untouched", []))
     new = sorted(every - hit - known)

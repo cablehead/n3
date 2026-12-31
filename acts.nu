@@ -12,7 +12,7 @@
 # button of the row's name (n3Own, cards.js). home
 # says the target leaves the list once it's done. Each label is written
 # after `label:`, as a string, a $"…" template or an if of them, and each
-# say after `say:`, which is how tests/inventory.py reads the rows.
+# say after `say:`, which is how tests/inventory.nu reads the rows.
 use fold.nu
 use columns.nu
 use types

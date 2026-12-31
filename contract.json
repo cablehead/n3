@@ -189,7 +189,7 @@
     {"id": "fold.penstar", "says": "on the Penstar, a folded thread's first page is its fold, under a line saying what it folded with a link to every card (?all=1); the latest turn starts on the next page, no folded card is drawn past the fold, and ?all=1 draws every card with no fold"},
     {"id": "board.first", "says": "a new board, whose store never held a thread, stack or document, starts with one real stack, Getting started, selected: Cmd and U opens its actions, and what is typed there starts a thread linked to it; the stack asks the clanker nothing; it is written once, so a restart brings back neither the stack once cleared nor its document once dropped, a board that ran without being used gets it at its next start, and one that ever held anything never does"},
     {"id": "board.none", "says": "on a board with nothing open, Cmd and U and the Actions button open the menu, and what is typed there starts a thread"},
-    {"id": "inventory.touched", "says": "every request the server answers, every kind of event the store keeps, every clanker command, every row of the Actions menu and every key the ? list shows, each read from the code (tests/inventory.py), is touched by some check in a run of the whole contract, or is on untouched, the list below of what no check touches yet"}
+    {"id": "inventory.touched", "says": "every request the server answers, every kind of event the store keeps, every clanker command, every row of the Actions menu and every key the ? list shows, each read from the code (tests/inventory.nu), is touched by some check in a run of the whole contract, or is on untouched, the list below of what no check touches yet"}
   ],
   "untouched": [
     "request: GET /prototypes/niri/sse",
