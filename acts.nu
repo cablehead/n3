@@ -37,7 +37,7 @@ export def place [b: record, target: string, item: any = null]: nothing -> any {
     return {kind: stack key: $target id: ($s.id | into string) name: $s.name tags: (columns own-tags $b $target) stack: $s clips: $clips stacks: [] lane: "" marks: true asleep: ($target in ($b.holds? | default {}))
       item: (if $i == null { null } else { {id: $i kind: clip} })}
   }
-  let t = $b | fold tasks | where {|t| ($t.request.id | into string) == $target } | get 0?
+  let t = $b | fold tasks --only [$target] | get 0?
   if $t == null { return null }
   let ids = $t.cards | get id | each { into string }
   if $i != null and $i not-in $ids { return null }
