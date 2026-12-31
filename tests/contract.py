@@ -2,9 +2,9 @@
 """Check n3's contract (contract.json): each promise, in WebKit, against a
 throwaway n3 on a fresh store, and real.store against a copy of the real
 store. N3_SHARDS boards (unless set, one for each of the machine's cores,
-from 4 to 8) run the checks side by side, each with a fresh store and a browser of its own, taking the next check from
-one queue as it finishes the last (n3 #4977). Each board takes a free port,
-so two runs never collide. It starts every server itself and stops them
+from 4 to 8) run the checks side by side, each with a fresh store and a
+browser of its own, taking the next check from one queue as it finishes the
+last (n3 #4977). Each board takes a free port, so two runs never collide. It starts every server itself and stops them
 when done. Never point it at the live board: it sends requests, answers
 asks and clears threads.
 
@@ -5465,7 +5465,11 @@ def files_map(b, port):
     assert v["maps"] == 1 and [x["faded"] for x in v["boxes"]] == [True, False, False], f"the map of all the files doesn't stay up, the viewed one faded: {v}"
     v = until(lambda: (lambda x: x and x["says"].startswith("Still to view: 2") and x)(look(other)), "another open page's map wasn't redrawn")
     assert [x["to"] for x in v["boxes"]] == [f"/{s}/{i}" for i in ids[1:]], f"the files still to view are {v['boxes']}"
-    for i in ids[1:]: other.locator(f"#c-{i} .file-line input").click()
+    # a file marked viewed folds up, which moves the next one's box
+    folded = lambda i: other.evaluate(f"(() => {{ const c = document.getElementById('c-{i}'); return c.querySelector('.file-line > [aria-expanded]').getAttribute('aria-expanded') === 'false' && !c.getAnimations({{subtree: true}}).length; }})()")
+    for i in ids[1:]:
+        other.locator(f"#c-{i} .file-line input").click()
+        until(lambda: folded(i), "a file marked viewed didn't fold up")
     until(lambda: "You have viewed every file." in other.evaluate("(m) => document.querySelector(`#c-${m} .file-map`).innerText", m), "with every file viewed, the map says nothing")
     other.close()
     pg.locator(f"#c-{m} .file-map > div:last-child .tm-leaf").nth(1).click()
