@@ -21,8 +21,9 @@
       for t in $picked { .append n3.tag --meta {target: ($frame.meta.task | into string) tag: $t on: true at: $at} | ignore }
       return {next: null}
     }
-    let name = $r.stdout | lines | where {|l| $l | str trim | is-not-empty } | first | default "" | str trim | str trim -c '"' | str trim -c '.' | str substring 0..<60
-    if $name == "" or $name == ($frame.meta.old? | default "") { return {next: null} }
+    let name = $r.stdout | lines | where {|l| $l | str trim | is-not-empty } | first | default "" | str trim | str trim -c '"' | str trim -c '.'
+    # Past 60 characters it is a sentence, such as a refusal, and no name.
+    if $name == "" or ($name | str length) > 60 or $name == ($frame.meta.old? | default "") { return {next: null} }
     .append n3.title --meta {task: ($frame.meta.task | into int) name: $name at: $at} | ignore
     {next: null}
   }
