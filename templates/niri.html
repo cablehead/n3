@@ -183,10 +183,11 @@
     // marked, and the pencil counts it. Kept for the tab's session, so a
     // reload keeps it. Pictures pasted there are the draft's too, held by
     // send-files.js for the tab's life. The open menu counts as its column's
-    // draft (menuAt).
+    // draft (menuAt). A column that leaves the board, as a cleared one does,
+    // takes its draft with it, and brings it back if it returns (n3 #9603).
     const drafts = JSON.parse(sessionStorage.getItem('n3-drafts') || '{}');
     let menuAt = '';
-    const draftIds = () => [...new Set([...Object.keys(drafts), ...(window.n3ChipsDrafts?.() || [])])].filter((id) => id !== menuAt);
+    const draftIds = () => [...new Set([...Object.keys(drafts), ...(window.n3ChipsDrafts?.() || [])])].filter((id) => id !== menuAt && colOf(id));
     const draftSet = (id, t) => {
       if (!id || (drafts[id] || '') === (t || '')) return;
       if (t) drafts[id] = t; else delete drafts[id];
@@ -194,8 +195,6 @@
       document.dispatchEvent(new Event('n3-drafts'));
     };
     window.n3Drafts = draftIds;
-    // Drafts kept from before a reload are counted once the page is up.
-    if (Object.keys(drafts).length) setTimeout(() => document.dispatchEvent(new Event('n3-drafts')));
     let place = -1;
     // After a redraw, a column that moved glides from where you saw it to
     // where it is now, so a thread you send in visibly travels to the front,
@@ -496,11 +495,12 @@
     // and a click goes there.
     const tabsEl = () => document.getElementById('stack-tabs');
     const drawTabs = () => {
+      window.n3Unsent?.();
       const el = tabsEl(); if (!el) return;
       const cur = box.querySelector(`.niri-col[data-thread="${here}"]:not(.gone)`);
       const lit = !cur ? [] : cur.dataset.lane === 'stack' || !cur.dataset.stack ? [cur.dataset.thread] : cur.dataset.stack.split(' ');
       // A thread in no stack has a tab of its own; one in stacks marks theirs.
-      const drafted = new Set(draftIds().flatMap((id) => { const c = colOf(id); return !c ? [] : c.dataset.lane === 'stack' || !c.dataset.stack ? [id] : stackOf(c); }));
+      const drafted = new Set(draftIds().flatMap((id) => { const c = colOf(id); return c.dataset.lane === 'stack' || !c.dataset.stack ? [id] : stackOf(c); }));
       for (const b of el.querySelectorAll('.stack-tab')) { b.toggleAttribute('aria-current', lit.includes(b.dataset.id)); b.toggleAttribute('data-draft', drafted.has(b.dataset.id)); }
       const on = el.querySelector('[aria-current]');
       if (on && (on.offsetLeft < el.scrollLeft || on.offsetLeft + on.offsetWidth > el.scrollLeft + el.clientWidth)) el.scrollLeft = on.offsetLeft - (el.clientWidth - on.offsetWidth) / 2;

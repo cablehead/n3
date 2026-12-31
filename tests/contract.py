@@ -3463,6 +3463,14 @@ def drafts_column(b, port):
     pg.keyboard.press("Enter")
     until(lambda: any(c["text"] == "words for later" and str(c.get("re")) == a for c in cards(port)), "sending the draft didn't follow up on its thread")
     until(lambda: a not in marked(), f"the sent draft's tab still has its pencil: {marked()}")
+    # a cleared column takes its draft along, and brings it back (n3 #9603)
+    pencil = lambda: pg.evaluate("!document.getElementById('drafts').hidden")
+    pg.keyboard.press("ControlOrMeta+u"); rows_in(pg); pg.keyboard.type("a second thought"); pg.keyboard.press("Escape")
+    until(pencil, "a second draft didn't show the pencil")
+    http(port, f"/clear/{a}", {})
+    until(lambda: not pencil(), "the pencil stayed on for a draft whose column was cleared")
+    http(port, f"/clear/{a}?undo=1", {})
+    until(pencil, "the draft didn't come back with its column")
     pg.close()
 
 

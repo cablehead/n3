@@ -176,7 +176,8 @@
       form.classList.add('found'); setTimeout(() => form.classList.remove('found'), 1500);
     });
     document.addEventListener('input', sync, true);
-    document.addEventListener('n3-drafts', sync);
+    // The board counts again as it draws its tabs (niri.html).
+    window.n3Unsent = sync;
     // Datastar sets a box's value without an input event, after a signal
     // patch it announces. A heartbeat's patch carries only the beat, and is
     // skipped (n3 #3367). A redraw can add or take away a box.
