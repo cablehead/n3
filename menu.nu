@@ -247,7 +247,9 @@ def actions [b: record, s: record, p: any]: nothing -> record {
   # Typed, Enter sends your words or, where nothing would send them, runs
   # nothing until you pick a row (n3 #982).
   let sel = if $t != "" { $rows | enumerate | where {|e| $e.item.send? | default false } | get 0?.index | default (-1) } else { first-run $rows }
-  let q = if $ask == null { "" } else { $ask.text | parse -r '\*\*(?<q>[^*]+)\*\*' | get -o q | last | default "" | str replace -ar '\[([^\]]*)\]\([^)\s]*\)' '$1' | str trim }
+  # The question is the ask's last bold words, a link in them by its name alone
+  # (n3 #87).
+  let q = if $ask == null { "" } else { $ask.text | str replace -ar '!?\[([^\]]*)\]\((?:[^()]|\([^()]*\))*\)' '$1' | parse -r '\*\*(?<q>[^*]+)\*\*' | get -o q | last | default "" | str trim }
   {rows: $rows sel: $sel head: (if $q == "" { "" } else { $"#($s.target) asks: ($q)" })}
 }
 
