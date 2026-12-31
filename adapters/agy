@@ -1,683 +1,236 @@
-#!/usr/bin/env python3
-"""Pipeline adapter for the agy CLI (see adapters/README.md)."""
-import collections
-import datetime
-import json
-import os
-import re
-import signal
-import ssl
-import subprocess
-import sys
-import threading
-import time
-import urllib.request
-
-DEFAULT_FALLBACK_MODEL = "claude-sonnet-5-5-high"
-QUOTA_PATTERNS = (
-    "resource_exhausted",
-    "http 429",
-    "individual quota reached",
-    "quota",
-)
-
-
-def emit(obj):
-    sys.stdout.write(json.dumps(obj) + "\n")
-    sys.stdout.flush()
-
-
-def status_line(msg):
-    sys.stdout.write(msg + "\n")
-    sys.stdout.flush()
-
-
-def terminate_child(proc):
-    if proc is None or proc.poll() is not None:
-        return
-    try:
-        proc.terminate()
-    except OSError:
-        return
-    try:
-        proc.wait(timeout=2)
-    except subprocess.TimeoutExpired:
-        try:
-            proc.kill()
-            proc.wait(timeout=2)
-        except OSError:
-            pass
-
-
-def tool_detail(params):
-    if isinstance(params, dict):
-        for key in ("CommandLine", "Path", "toolSummary", "Query", "Prompt"):
-            val = params.get(key)
-            if val is not None and str(val):
-                return str(val)
-        return json.dumps(params, separators=(",", ":")) if params else ""
-    return str(params)
-
-
-def parse_args(argv):
-    fallback = os.environ.get("N3_AGY_FALLBACK_MODEL", DEFAULT_FALLBACK_MODEL)
-    base_args = []
-    primary_model = None
-    i = 0
-    while i < len(argv):
-        arg = argv[i]
-        if arg == "--fallback-model" and i + 1 < len(argv):
-            fallback = argv[i + 1]
-            i += 2
-            continue
-        if arg.startswith("--fallback-model="):
-            fallback = arg.split("=", 1)[1]
-            i += 1
-            continue
-        if arg == "--model" and i + 1 < len(argv):
-            primary_model = argv[i + 1]
-            base_args.extend([arg, argv[i + 1]])
-            i += 2
-            continue
-        if arg.startswith("--model="):
-            primary_model = arg.split("=", 1)[1]
-            base_args.append(arg)
-            i += 1
-            continue
-        base_args.append(arg)
-        i += 1
-    fallback = (fallback or "").strip()
-    if fallback.lower() == "none":
-        fallback = ""
-    return base_args, primary_model, fallback
-
-
-def args_for_model(base_args, model):
-    if not model:
-        return list(base_args)
-    out = []
-    i = 0
-    while i < len(base_args):
-        arg = base_args[i]
-        if arg == "--model" and i + 1 < len(base_args):
-            i += 2
-            continue
-        if arg.startswith("--model="):
-            i += 1
-            continue
-        out.append(arg)
-        i += 1
-    out.extend(["--model", model])
-    return out
-
-
-def reset_buffer():
-    try:
-        return max(0, int(os.environ.get("N3_AGY_RESET_BUFFER", "30")))
-    except ValueError:
-        return 30
-
-
-def parse_iso(ts):
-    if not ts or not isinstance(ts, str):
-        return None
-    try:
-        s = ts.strip()
-        if s.endswith("Z"):
-            s = s[:-1] + "+00:00"
-        dt = datetime.datetime.fromisoformat(s)
-        if dt.tzinfo is None:
-            dt = dt.replace(tzinfo=datetime.timezone.utc)
-        return dt.timestamp()
-    except ValueError:
-        return None
-
-
-def format_iso(ts):
-    return datetime.datetime.fromtimestamp(ts, tz=datetime.timezone.utc).strftime(
-        "%Y-%m-%dT%H:%M:%SZ"
-    )
-
-
-def parse_resets_in(text):
-    m = re.search(r"resets?\s+in\s+((?:\d+\s*[dhms]\s*)+)", text or "", re.IGNORECASE)
-    if not m:
-        return None
-    total = 0
-    for num, unit in re.findall(r"(\d+)\s*([dhms])", m.group(1), re.IGNORECASE):
-        mult = {"d": 86400, "h": 3600, "m": 60, "s": 1}[unit.lower()]
-        total += int(num) * mult
-    return time.time() + total if total > 0 else None
-
-
-def text_mentions_quota(text):
-    low = (text or "").lower()
-    return any(p in low for p in QUOTA_PATTERNS)
-
-
-def model_family(model_name):
-    low = (model_name or "").lower()
-    if "claude" in low or "gpt" in low:
-        return "3p"
-    return "gemini"
-
-
-def query_usage(agy_bin):
-    try:
-        r = subprocess.run(
-            [agy_bin, "usage", "--json"],
-            capture_output=True,
-            text=True,
-            timeout=15,
-        )
-    except (OSError, subprocess.SubprocessError):
-        return None
-    if r.returncode != 0 or not r.stdout.strip():
-        return None
-    try:
-        data = json.loads(r.stdout)
-    except ValueError:
-        return None
-    groups = ((data.get("command") or {}).get("data") or {}).get("groups")
-    return groups if isinstance(groups, list) else None
-
-
-def find_group(groups, family):
-    if not groups or not family:
-        return None
-    for g in groups:
-        if not isinstance(g, dict):
-            continue
-        buckets = g.get("buckets") or []
-        name = str(g.get("name") or "").lower()
-        ids = [str(b.get("id") or "").lower() for b in buckets if isinstance(b, dict)]
-        if family == "gemini":
-            if any(bid.startswith("gemini-") for bid in ids) or "gemini" in name:
-                return g
-        elif family == "3p":
-            if any(bid.startswith("3p-") for bid in ids) or "claude" in name or "gpt" in name:
-                return g
-    return None
-
-
-def group_quota(group):
-    """Return (exhausted, reset_ts, reset_iso) for a usage group."""
-    if not isinstance(group, dict):
-        return False, None, None
-    buckets = [b for b in (group.get("buckets") or []) if isinstance(b, dict)]
-    exhausted = False
-    latest_ts = None
-    latest_iso = None
-    for b in buckets:
-        try:
-            rem = float(b.get("remaining_fraction", 1.0))
-        except (TypeError, ValueError):
-            rem = 1.0
-        if rem <= 1e-9:
-            exhausted = True
-            iso = b.get("reset_time")
-            ts = parse_iso(iso)
-            if ts is not None and (latest_ts is None or ts > latest_ts):
-                latest_ts = ts
-                latest_iso = iso
-    return exhausted, latest_ts, latest_iso
-
-
-def fallback_reset_time(group, err_text):
-    if isinstance(group, dict):
-        earliest_ts = None
-        earliest_iso = None
-        for b in group.get("buckets") or []:
-            if not isinstance(b, dict):
-                continue
-            iso = b.get("reset_time")
-            ts = parse_iso(iso)
-            if ts is not None and (earliest_ts is None or ts < earliest_ts):
-                earliest_ts = ts
-                earliest_iso = iso
-        if earliest_ts is not None:
-            return earliest_ts, earliest_iso
-    ts = parse_resets_in(err_text)
-    if ts is not None:
-        return ts, format_iso(ts)
-    return None, None
-
-
-def board_url():
-    if "N3_URL" in os.environ:
-        return os.environ["N3_URL"].strip().rstrip("/")
-    port = os.environ.get("N3_PORT", "3093").strip() or "3093"
-    if "N3_TLS" in os.environ:
-        scheme = "https" if os.environ["N3_TLS"].strip() else "http"
-    else:
-        pem = os.path.expanduser("~/.config/n3/combined.pem")
-        scheme = "https" if os.path.exists(pem) else "http"
-    return f"{scheme}://127.0.0.1:{port}"
-
-
-def post_snooze(events, reset_iso, wake_iso):
-    base = board_url()
-    if not base:
-        return
-    tasks = []
-    for ev in events:
-        task = ev["re"] or ev["id"]
-        if task.isdigit() and task not in tasks:
-            tasks.append(task)
-    if not tasks:
-        return
-    if reset_iso and wake_iso and reset_iso != wake_iso:
-        text = (
-            f"The clanker hit its quota limit. Quota resets at {reset_iso}, "
-            f"and the clanker will resume at {wake_iso}."
-        )
-    else:
-        when = wake_iso or reset_iso or "the next quota reset"
-        text = f"The clanker hit its quota limit and will resume at {when}."
-    body = json.dumps({"text": text, "status": "snoozed"}).encode("utf-8")
-    ctx = ssl._create_unverified_context() if base.startswith("https://") else None
-    for task in tasks:
-        req = urllib.request.Request(
-            f"{base}/respond/{task}",
-            data=body,
-            headers={"content-type": "application/json"},
-            method="POST",
-        )
-        try:
-            with urllib.request.urlopen(req, timeout=5, context=ctx):
-                pass
-        except Exception:
-            pass
-
-
-def main():
-    agy_bin = os.environ.get("N3_AGY", "agy")
-    base_args, primary_model, fallback_model = parse_args(sys.argv[1:])
-
-    active_proc = [None]
-
-    def on_signal(signum, _frame):
-        sys.exit(128 + signum)
-
-    signal.signal(signal.SIGTERM, on_signal)
-    signal.signal(signal.SIGINT, on_signal)
-
-    incoming_cond = threading.Condition()
-    incoming = collections.deque()
-    stdin_eof = [False]
-
-    def read_stdin():
-        try:
-            for raw in sys.stdin:
-                line = raw.strip()
-                if not line:
-                    continue
-                try:
-                    ev = json.loads(line)
-                except ValueError:
-                    continue
-                if not isinstance(ev, dict) or ev.get("kind") != "events":
-                    continue
-                with incoming_cond:
-                    incoming.append(ev)
-                    incoming_cond.notify_all()
-        finally:
-            with incoming_cond:
-                stdin_eof[0] = True
-                incoming_cond.notify_all()
-
-    stdin_thread = threading.Thread(target=read_stdin, daemon=True)
-    stdin_thread.start()
-
-    using_fallback = False
-    primary_reset_at = None
-    replay = collections.deque()
-    consecutive_sleeps = 0
-    first_run = True
-
-    try:
-        while True:
-            if not first_run:
-                with incoming_cond:
-                    if stdin_eof[0] and not replay and not incoming:
-                        return 0
-            first_run = False
-
-            child_args = args_for_model(base_args, fallback_model) if using_fallback else list(base_args)
-            cmd = [
-                agy_bin,
-                "--input-format", "stream-json",
-                "--output-format", "stream-json",
-                *child_args,
-            ]
-            proc = subprocess.Popen(
-                cmd,
-                stdin=subprocess.PIPE,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True,
-                bufsize=1,
-            )
-            active_proc[0] = proc
-
-            child_stop = threading.Event()
-            idle_switch = threading.Event()
-            state_lock = threading.Lock()
-            pending = collections.deque()
-            taken_in_turn = []
-            err_lock = threading.Lock()
-            err_lines = collections.deque(maxlen=40)
-
-            def drain_stderr(p=proc, elock=err_lock, elines=err_lines):
-                try:
-                    for raw in p.stderr:
-                        with elock:
-                            elines.append(raw)
-                        try:
-                            sys.stderr.write(raw)
-                            sys.stderr.flush()
-                        except OSError:
-                            pass
-                except OSError:
-                    pass
-
-            def feed_child(
-                p=proc,
-                stop=child_stop,
-                iswitch=idle_switch,
-                slock=state_lock,
-                pend=pending,
-                taken=taken_in_turn,
-                on_fallback=using_fallback,
-                p_reset=primary_reset_at,
-            ):
-                try:
-                    while not stop.is_set():
-                        item = None
-                        if replay:
-                            item = replay.popleft()
-                        else:
-                            with incoming_cond:
-                                while not incoming and not stdin_eof[0] and not stop.is_set():
-                                    incoming_cond.wait(timeout=0.5)
-                                if stop.is_set():
-                                    return
-                                if incoming:
-                                    if on_fallback and p_reset is not None and time.time() >= p_reset + reset_buffer():
-                                        with slock:
-                                            idle = not taken and not pend
-                                        if idle:
-                                            iswitch.set()
-                                            try:
-                                                p.stdin.close()
-                                            except OSError:
-                                                pass
-                                            try:
-                                                p.terminate()
-                                            except OSError:
-                                                pass
-                                            return
-                                    item = incoming.popleft()
-                                elif stdin_eof[0]:
-                                    try:
-                                        p.stdin.close()
-                                    except OSError:
-                                        pass
-                                    return
-                        if item is None:
-                            continue
-                        with slock:
-                            pend.append(item)
-                        msg = {"event": "user", "message": {"content": item["prompt"]}}
-                        try:
-                            p.stdin.write(json.dumps(msg) + "\n")
-                            p.stdin.flush()
-                        except (BrokenPipeError, OSError):
-                            return
-                finally:
-                    if stop.is_set():
-                        try:
-                            p.stdin.close()
-                        except OSError:
-                            pass
-
-            stderr_thread = threading.Thread(target=drain_stderr, daemon=True)
-            writer_thread = threading.Thread(target=feed_child, daemon=True)
-            stderr_thread.start()
-            writer_thread.start()
-
-            text_buf = {}
-            seen_tools = set()
-            seen_user = set()
-            quota_hit = False
-            switch_to_primary = False
-            emitted_done_for_error = False
-            cached_groups = None
-            have_usage = False
-
-            for raw in proc.stdout:
-                try:
-                    d = json.loads(raw)
-                except ValueError:
-                    sys.stdout.write(raw)
-                    sys.stdout.flush()
-                    continue
-                if not isinstance(d, dict):
-                    sys.stdout.write(raw)
-                    sys.stdout.flush()
-                    continue
-
-                ev_name = d.get("event", "")
-                if ev_name == "step_update":
-                    su = d.get("step_update") if isinstance(d.get("step_update"), dict) else d
-                    idx = su.get("step_index")
-                    stype = su.get("step_type", "")
-                    state = su.get("state", "")
-
-                    if stype == "user_input" and state == "DONE" and idx not in seen_user:
-                        seen_user.add(idx)
-                        item = None
-                        with state_lock:
-                            if pending:
-                                item = pending.popleft()
-                                taken_in_turn.append(item)
-                        if item:
-                            emit({"kind": "taken", "events": item["events"]})
-
-                    elif stype == "agent_response":
-                        delta = su.get("text_delta")
-                        if delta:
-                            text_buf.setdefault(idx, []).append(str(delta))
-                        if state == "DONE":
-                            chunks = text_buf.pop(idx, [])
-                            text = "".join(chunks).strip()
-                            if text:
-                                emit({"kind": "text", "text": text})
-
-                    elif stype == "tool" and state in ("ACTIVE", "DONE") and idx not in seen_tools:
-                        seen_tools.add(idx)
-                        info = su.get("tool_info") or {}
-                        name = str(su.get("tool_name") or info.get("name") or "")
-                        params = info.get("parameters") or {}
-                        emit({
-                            "kind": "tool",
-                            "name": name,
-                            "detail": tool_detail(params),
-                        })
-
-                elif ev_name == "error":
-                    with err_lock:
-                        err_lines.append(raw)
-
-                elif ev_name == "result":
-                    for idx in list(text_buf.keys()):
-                        text = "".join(text_buf.pop(idx)).strip()
-                        if text:
-                            emit({"kind": "text", "text": text})
-                    seen_tools.clear()
-                    seen_user.clear()
-                    res = d.get("result") if isinstance(d.get("result"), dict) else d
-                    status = str(res.get("status") or "UNKNOWN")
-                    if status == "SUCCESS":
-                        with state_lock:
-                            taken_in_turn.clear()
-                        with err_lock:
-                            err_lines.clear()
-                        consecutive_sleeps = 0
-                        emit({"kind": "done", "ok": True, "reason": "success"})
-                        if using_fallback and primary_reset_at is not None:
-                            if time.time() >= primary_reset_at + reset_buffer():
-                                switch_to_primary = True
-                                break
-                    else:
-                        with err_lock:
-                            err_lines.append(raw)
-                            err_text = "\n".join(err_lines)
-                        cached_groups = query_usage(agy_bin)
-                        have_usage = True
-                        active_family = model_family(
-                            fallback_model if using_fallback else primary_model
-                        )
-                        active_exh, _, _ = group_quota(find_group(cached_groups, active_family))
-                        if text_mentions_quota(err_text) or active_exh:
-                            quota_hit = True
-                            emit({"kind": "done", "ok": False, "reason": "quota"})
-                            emitted_done_for_error = True
-                            break
-                        with state_lock:
-                            taken_in_turn.clear()
-                        emit({"kind": "done", "ok": False, "reason": status.lower()})
-
-            child_stop.set()
-            with incoming_cond:
-                incoming_cond.notify_all()
-            if quota_hit or switch_to_primary or idle_switch.is_set():
-                terminate_child(proc)
-            rc = proc.wait()
-            active_proc[0] = None
-            writer_thread.join(timeout=2)
-            stderr_thread.join(timeout=2)
-
-            if switch_to_primary or idle_switch.is_set():
-                with state_lock:
-                    remaining = list(taken_in_turn) + list(pending)
-                    taken_in_turn.clear()
-                    pending.clear()
-                if remaining:
-                    replay.extendleft(reversed(remaining))
-                using_fallback = False
-                primary_reset_at = None
-                status_line("── primary quota reset, returning to primary model")
-                continue
-
-            if not quota_hit:
-                if rc == 0:
-                    return 0
-                with err_lock:
-                    err_text = "\n".join(err_lines)
-                cached_groups = query_usage(agy_bin)
-                have_usage = True
-                active_family = model_family(
-                    fallback_model if using_fallback else primary_model
-                )
-                active_exh, _, _ = group_quota(find_group(cached_groups, active_family))
-                if text_mentions_quota(err_text) or active_exh:
-                    quota_hit = True
-                    if not emitted_done_for_error:
-                        emit({"kind": "done", "ok": False, "reason": "quota"})
-                else:
-                    return rc
-
-            # Quota recovery: requeue in-flight events, then fail over or sleep.
-            with state_lock:
-                in_flight = list(taken_in_turn) + list(pending)
-                taken_in_turn.clear()
-                pending.clear()
-            if in_flight:
-                replay.extendleft(reversed(in_flight))
-
-            with incoming_cond:
-                if stdin_eof[0] and not replay and not incoming:
-                    return rc or 0
-
-            with err_lock:
-                err_text = "\n".join(err_lines)
-            groups = cached_groups if have_usage else query_usage(agy_bin)
-            buf = reset_buffer()
-            p_fam = model_family(primary_model)
-            p_group = find_group(groups, p_fam)
-            p_exh, p_reset_ts, p_reset_iso = group_quota(p_group)
-            if p_reset_ts is None:
-                p_reset_ts, p_reset_iso = fallback_reset_time(p_group, err_text)
-
-            f_fam = model_family(fallback_model) if fallback_model else None
-            f_group = find_group(groups, f_fam) if (f_fam and f_fam != p_fam) else None
-            f_exh, f_reset_ts, f_reset_iso = (
-                group_quota(f_group) if f_group is not None else (True, None, None)
-            )
-
-            if not using_fallback and fallback_model and f_group is not None and not f_exh:
-                using_fallback = True
-                primary_reset_at = p_reset_ts if p_reset_ts is not None else (time.time() + 300)
-                until_iso = p_reset_iso or format_iso(primary_reset_at)
-                status_line(
-                    f"── quota exhausted, switching to {fallback_model} until {until_iso}"
-                )
-                continue
-
-            if using_fallback and p_group is not None and not p_exh:
-                using_fallback = False
-                primary_reset_at = None
-                status_line("── fallback quota exhausted, primary quota is ready, returning to primary model")
-                continue
-
-            # All available buckets are exhausted (or fallback disabled): sleep until earliest reset.
-            candidates = []
-            p_ts = p_reset_ts if p_reset_ts is not None else primary_reset_at
-            p_iso = p_reset_iso or (format_iso(p_ts) if p_ts is not None else None)
-            if p_ts is not None:
-                candidates.append(("primary", p_ts, p_iso))
-            if fallback_model and f_fam != p_fam and f_reset_ts is not None:
-                candidates.append(("fallback", f_reset_ts, f_reset_iso or format_iso(f_reset_ts)))
-
-            if candidates:
-                candidates.sort(key=lambda c: c[1])
-                _, chosen_ts, chosen_iso = candidates[0]
-            else:
-                chosen_ts = time.time() + 60
-                chosen_iso = format_iso(chosen_ts)
-
-            wake_ts = chosen_ts + buf
-            if consecutive_sleeps >= 1 and wake_ts <= time.time():
-                wake_ts = time.time() + (min(buf, 5) if buf else 1)
-            consecutive_sleeps += 1
-            reset_iso = chosen_iso or format_iso(chosen_ts)
-            wake_iso = format_iso(wake_ts)
-
-            post_snooze([ev for item in replay for ev in item["events"]], reset_iso, wake_iso)
-            status_line(f"── quota exhausted, sleeping until {wake_iso}")
-
-            while True:
-                rem = wake_ts - time.time()
-                if rem <= 0:
-                    break
-                time.sleep(min(0.25, rem))
-
-            if p_ts is None or time.time() >= p_ts:
-                using_fallback = False
-                primary_reset_at = None
-                status_line("── quota reset, resuming on primary model")
-            else:
-                using_fallback = True
-                primary_reset_at = p_ts
-                status_line(
-                    f"── fallback quota reset, resuming on {fallback_model} until {format_iso(p_ts)}"
-                )
-    except BrokenPipeError:
-        return 0
-    finally:
-        terminate_child(active_proc[0])
-
-
-if __name__ == "__main__":
-    sys.exit(main())
+#!/usr/bin/env nu
+# Pipeline adapter for the agy CLI (see adapters/README.md). The events on
+# stdin, what agy says and agy's end all come to this script's mailbox, and
+# main takes them one at a time. When a model's quota runs out, agy starts
+# again on the fallback model, or once a quota resets, with the events it
+# hadn't answered.
+
+use ../clanker.nu
+
+def emit []: record -> nothing { print ($in | to json -r) }
+
+def iso []: datetime -> string { date to-timezone UTC | format date "%Y-%m-%dT%H:%M:%SZ" }
+
+def is-record []: any -> bool { describe | str starts-with record }
+
+def tool-detail [params: any]: nothing -> string {
+  if not ($params | is-record) { return ($params | to text) }
+  let said = [CommandLine Path toolSummary Query Prompt] | each {|k| $params | get -o $k } | compact --empty
+  if ($said | is-not-empty) { $said.0 | to text } else if ($params | is-empty) { "" } else { $params | to json -r }
+}
+
+# Starts agy in a job, and gives the job's id, which each of its messages
+# carries. It reads its own mailbox until a null, which closes its stdin.
+def start [agy: string, flags: list<string>, items: list, eof: bool]: nothing -> int {
+  let me = job id
+  let kid = job spawn {
+    let kid = job id
+    let code = try {
+      generate {|_| let item = job recv --tag 0
+        if $item == null { {} } else { {out: ({event: user, message: {content: $item.prompt}} | to json -r), next: 0} }
+      } 0
+      | to text
+      | ^$agy --input-format stream-json --output-format stream-json ...$flags
+      | tee --stderr { lines | each {|l| {kid: $kid, err: $l} | job send $me --tag 0 } | ignore; true | job send $kid --tag 1 }
+      | lines | each {|l| {kid: $kid, out: $l} | job send $me --tag 0 } | ignore
+      0
+    } catch {|e| if $e.exit_code? == null { print -e $e.rendered }; $e.exit_code? | default 1 }
+    # its last words on stderr come before its end
+    try { job recv --tag 1 --timeout 2sec }
+    {kid: $kid, exit: $code} | job send $me --tag 0
+  }
+  $items | each {|item| $item | job send $kid --tag 0 }
+  if $eof { null | job send $kid --tag 0 }
+  $kid
+}
+
+# Asks agy to end, and makes it two seconds later.
+def stop [kid: int] {
+  job list | where id == $kid | get pids | flatten | each {|pid| try { kill --quiet $pid } }
+  job spawn { sleep 2sec; try { job kill $kid } }
+}
+
+# What agy usage says is left, a group of quotas for each family of models,
+# or nothing when it can't say within 15 seconds.
+def usage [agy: string]: nothing -> list {
+  let me = job id
+  let asked = job spawn { try { ^$agy usage --json e> /dev/null | from json | get command.data.groups } catch { [] } | job send $me --tag 1 }
+  try { job recv --tag 1 --timeout 15sec } catch { try { job kill $asked }; [] }
+}
+
+# A model's quota among those groups: whether it is known, whether it is out,
+# and when it resets, read from what agy said where the usage doesn't tell.
+def quota [model: string, said: string]: list -> record {
+  let mark = if $model =~ '(?i)claude|gpt' { '(?i)^3p-|claude|gpt' } else { '(?i)gemini' }
+  let group = $in | where {|g| [$g.name? ...($g.buckets? | default [] | get -o id)] | compact | any {|n| $n =~ $mark } } | get -o 0
+  let buckets = $group.buckets? | default []
+  let gone = $buckets | where {|b| ($b.remaining_fraction? | default 1 | into float) <= 1e-9 }
+  let resets = {|| get -o reset_time | compact --empty | into datetime | sort }
+  let wait = $said | parse --regex '(?i)resets?\s+in\s+(?<wait>(?:\d+\s*[dhms]\s*)+)' | get -o 0.wait | default ""
+    | parse --regex '(?i)(?<n>\d+)\s*(?<unit>[dhms])'
+    | each {|w| ($w.n | into int) * ({d: 1day, h: 1hr, m: 1min, s: 1sec} | get ($w.unit | str lowercase)) }
+  {
+    known: ($group != null)
+    out: ($gone | is-not-empty)
+    reset: ($gone | do $resets | last | default ($buckets | do $resets | get -o 0) | default (if ($wait | is-not-empty) { (date now) + ($wait | math sum) }))
+  }
+}
+
+# Whether an error was the model's quota running out: agy says so, or the
+# usage does.
+def spent [model: string, said: list<string>]: list -> bool {
+  let groups = $in
+  ($said | str join "\n") =~ '(?i)resource_exhausted|http 429|quota' or ($groups | quota $model "").out
+}
+
+# A snoozed card on the thread of each event left unanswered.
+def snooze [items: list, reset: datetime, wake: datetime] {
+  let url = (clanker settings).url
+  if $url == "" { return }
+  let text = if ($reset | iso) == ($wake | iso) {
+    $"The clanker hit its quota limit and will resume at ($wake | iso)."
+  } else {
+    $"The clanker hit its quota limit. Quota resets at ($reset | iso), and the clanker will resume at ($wake | iso)."
+  }
+  for task in ($items | get events | flatten | each {|e| if ($e.re | is-empty) { $e.id } else { $e.re } } | uniq) {
+    try { http post --insecure --max-time 5sec --content-type application/json $"($url)/respond/($task)" {text: $text, status: snoozed} | ignore }
+  }
+}
+
+def --wrapped main [--model: string, --fallback-model: string, ...flags: string] {
+  let agy = $env.N3_AGY? | default agy
+  let primary = $model | default ""
+  let fallback = $fallback_model | default ($env.N3_AGY_FALLBACK_MODEL? | default "claude-sonnet-5-5-high") | str trim | if ($in | str lowercase) == none { "" } else { $in }
+  let buffer = try { [0 ($env.N3_AGY_RESET_BUFFER? | default 30 | into int)] | math max } catch { 30 } | into duration --unit sec
+  let me = job id
+  job spawn {
+    open --raw /dev/stdin | lines | each {|l| try { $l | from json } | if ($in | is-record) and $in.kind? == events { {item: $in} | job send $me --tag 0 } } | ignore
+    {eof: true} | job send $me --tag 0
+  }
+
+  mut back: any = null  # on the fallback model, when the primary's quota is back
+  mut sent = []         # the items agy hasn't answered, those it took in first
+  mut eof = false       # stdin has ended
+  mut slept = false     # since agy last answered
+
+  loop {
+    let running = if $back == null { $primary } else { $fallback }
+    let kid = start $agy [...$flags ...(if $running == "" { [] } else { [--model $running] })] $sent $eof
+    mut taken = 0         # how many of those sent this agy took in
+    mut texts = {}        # each reply's words so far, by its step
+    mut seen = []         # the steps shown already
+    mut said = []         # what it said on stderr, and its errors
+    mut groups = []       # the usage, once asked
+    mut why: any = null   # why it is done: "quota", or "back" to the primary model
+
+    while $why == null {
+      let m = job recv --tag 0
+      let ready = $back != null and (date now) >= $back + $buffer  # to go back to the primary
+      if $m.eof? == true {
+        $eof = true
+        null | job send $kid --tag 0
+      } else if $m.item? != null {
+        let idle = $sent | is-empty
+        $sent ++= [$m.item]
+        if $ready and $idle { $why = "back" } else { $m.item | job send $kid --tag 0 }
+      } else if $m.kid? != $kid {
+        # the last words of an agy already stopped
+      } else if $m.err? != null {
+        $said = $said | append $m.err | last 40
+      } else if $m.exit? != null {
+        if $m.exit == 0 { exit 0 }
+        $groups = usage $agy
+        if not ($groups | spent $running $said) { exit $m.exit }
+        {kind: done, ok: false, reason: quota} | emit
+        if $eof and ($sent | is-empty) { exit $m.exit }
+        $why = "quota"
+      } else {
+        let d = try { $m.out | from json }
+        if not ($d | is-record) { print $m.out; continue }
+        let step = $d.step_update? | default $d
+        let n = $"($step.step_index?)"
+        match [$d.event? $step.step_type? $step.state?] {
+          [step_update user_input DONE] if $n not-in $seen => {
+            $seen ++= [$n]
+            if $taken < ($sent | length) {
+              {kind: taken, events: ($sent | get $taken).events} | emit
+              $taken += 1
+            }
+          }
+          [step_update agent_response $state] => {
+            let text = ($texts | get -o $n | default "") + ($step.text_delta? | default "")
+            $texts = $texts | upsert $n (if $state == DONE { "" } else { $text })
+            if $state == DONE and ($text | str trim) != "" { {kind: text, text: ($text | str trim)} | emit }
+          }
+          [step_update tool $state] if $state in [ACTIVE DONE] and $n not-in $seen => {
+            $seen ++= [$n]
+            {kind: tool, name: ($step.tool_name? | default --empty $step.tool_info?.name? | default ""), detail: (tool-detail ($step.tool_info?.parameters? | default {}))} | emit
+          }
+          [error ..] => { $said ++= [$m.out] }
+          [result ..] => {
+            $texts | values | each { str trim } | where $it != "" | each {|text| {kind: text, text: $text} | emit }
+            $texts = {}
+            $seen = []
+            let status = $d.result?.status? | default ($d.status? | default UNKNOWN)
+            if $status == SUCCESS {
+              {kind: done, ok: true, reason: success} | emit
+              $said = []
+              $slept = false
+              if $ready { $why = "back" }
+            } else {
+              $said ++= [$m.out]
+              $groups = usage $agy
+              if ($groups | spent $running $said) { $why = "quota" }
+              {kind: done, ok: false, reason: ($why | default ($status | str lowercase))} | emit
+            }
+            # a turn that ended is answered, but for one its quota cut short
+            if $why != "quota" {
+              $sent = $sent | skip $taken
+              $taken = 0
+            }
+          }
+          _ => {}
+        }
+      }
+    }
+    stop $kid
+
+    if $why == "back" {
+      $back = null
+      print "── primary quota reset, returning to primary model"
+      if $eof and ($sent | is-empty) { exit 0 }
+      continue
+    }
+
+    let p = $groups | quota $primary ($said | str join "\n")
+    let same = ($fallback =~ '(?i)claude|gpt') == ($primary =~ '(?i)claude|gpt')
+    let f = if $fallback == "" or $same { {known: false, out: true, reset: null} } else { $groups | quota $fallback "" }
+    if $back == null and $f.known and not $f.out {
+      $back = $p.reset | default ((date now) + 5min)
+      print $"── quota exhausted, switching to ($fallback) until ($back | iso)"
+      continue
+    }
+    if $back != null and $p.known and not $p.out {
+      $back = null
+      print "── fallback quota exhausted, primary quota is ready, returning to primary model"
+      continue
+    }
+
+    # nothing has quota left: sleep until the first of them resets
+    let due = $p.reset | default $back
+    let reset = [$due (if $f.out { $f.reset })] | compact | sort | get -o 0 | default ((date now) + 1min)
+    let wake = if $slept and $reset + $buffer <= (date now) { (date now) + ([([$buffer 5sec] | math min) 1sec] | math max) } else { $reset + $buffer }
+    $slept = true
+    snooze $sent $reset $wake
+    print $"── quota exhausted, sleeping until ($wake | iso)"
+    # in short naps, so a machine that slept meanwhile wakes agy on time
+    while (date now) < $wake { sleep 250ms }
+    if $due == null or (date now) >= $due {
+      $back = null
+      print "── quota reset, resuming on primary model"
+    } else {
+      $back = $due
+      print $"── fallback quota reset, resuming on ($fallback) until ($due | iso)"
+    }
+  }
+}

@@ -46,19 +46,16 @@ The adapter writes one JSON object per line to `clanker show`, with `kind` set t
 
 An executable in any language works as long as it flushes stdout after each line and terminates its child process on SIGTERM or stdin EOF.
 
-```python
-#!/usr/bin/env python3
-import json, sys
+```nu
+#!/usr/bin/env nu
+def emit []: record -> nothing { print ($in | to json -r) }
 
-def emit(obj):
-    print(json.dumps(obj), flush=True)
-
-for line in sys.stdin:
-    d = json.loads(line)
-    if d.get("kind") != "events":
-        continue
-    emit({"kind": "taken", "events": d["events"]})
-    # Hand d["prompt"] to your harness, then emit text/tool/compact lines.
-    emit({"kind": "text", "text": f"Received {len(d['events'])} events."})
-    emit({"kind": "done", "ok": True, "reason": "success"})
+def --wrapped main [...flags: string] {
+  ^cat | lines | each { from json } | where kind == events | each {|d|
+    {kind: taken, events: $d.events} | emit
+    # Hand $d.prompt to your harness, then emit text/tool/compact lines.
+    {kind: text, text: $"Received ($d.events | length) events."} | emit
+    {kind: done, ok: true, reason: success} | emit
+  } | ignore
+}
 ```

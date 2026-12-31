@@ -6646,7 +6646,7 @@ def agy_quota(b, port):
             lines1.append(ln.strip())
             if "returning to primary" in ln:
                 break
-        assert any("done" in l and '"ok": false' in l.lower() and '"quota"' in l for l in lines1), f"missing quota done line: {lines1!r}"
+        assert any("done" in l and '"ok":false' in l and '"quota"' in l for l in lines1), f"missing quota done line: {lines1!r}"
         assert any("claude-sonnet-5-5-high:one" in l for l in lines1), f"interrupted event wasn't replayed on fallback: {lines1!r}"
         assert any("returning to primary" in l for l in lines1), f"didn't switch back to primary after reset: {lines1!r}"
         ev2 = {"kind": "events", "events": [event("102", "two")], "prompt": "two"}
