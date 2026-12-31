@@ -1115,7 +1115,7 @@ export def picture [
 }
 
 # tests/contract.py checks each promise in WebKit on throwaway boards with
-# fresh stores, side by side (N3_SHARDS, 4 unless set), and real.store on a
+# fresh stores, side by side (N3_SHARDS, or 4 to 8 by cores), and real.store on a
 # copy of the real store, then stops them all. Each board takes a free port.
 # Its stores and logs are in local/contract, as a store's socket needs a
 # short path.

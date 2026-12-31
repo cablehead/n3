@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Check n3's contract (contract.json): each promise, in WebKit, against a
 throwaway n3 on a fresh store, and real.store against a copy of the real
-store. N3_SHARDS boards (4 unless set) run the checks side by side, each
-with a fresh store and a browser of its own, taking the next check from
+store. N3_SHARDS boards (unless set, one for each of the machine's cores,
+from 4 to 8) run the checks side by side, each with a fresh store and a browser of its own, taking the next check from
 one queue as it finishes the last (n3 #4977). Each board takes a free port,
 so two runs never collide. It starts every server itself and stops them
 when done. Never point it at the live board: it sends requests, answers
@@ -24,7 +24,7 @@ N3, WORK = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2])
 # the http-nu clanker contract hands it, or the one N3_HTTP_NU names, as
 # clanker start reads it, so a run by hand checks the board's own http-nu
 HTTP_NU = os.environ.get("HTTP_NU") or os.environ.get("N3_HTTP_NU") or shutil.which("http-nu") or os.path.expanduser("~/bin/http-nu")
-SHARDS = int(os.environ.get("N3_SHARDS") or 4)
+SHARDS = int(os.environ.get("N3_SHARDS") or max(4, min(8, os.cpu_count() or 4)))
 # the local folder every board the contract starts is told to keep its
 # snapshot and client log in, apart from the live board's (n3 #3776)
 LOCAL = os.path.join(WORK, "local")
@@ -1697,8 +1697,7 @@ def start_kept(b, port):
     # saved with its fold as of a frame (n3 #2824, #3776): its own store and port
     store, log = os.path.join(WORK, "kept"), os.path.join(WORK, "kept.log")
     shutil.rmtree(store, ignore_errors=True)
-    # the page can answer a moment before the store's socket does
-    frames = lambda: until(lambda: [json.loads(l) for l in subprocess.run(["curl", "-s", "--unix-socket", os.path.join(store, "sock"), "http://l/"], capture_output=True, text=True).stdout.splitlines()], "the store's socket has no events")
+    frames = lambda: [json.loads(l) for l in subprocess.run(["curl", "-s", "--unix-socket", os.path.join(store, "sock"), "http://l/"], capture_output=True, text=True).stdout.splitlines()]
     began = lambda: [f["meta"].get("start") for f in frames() if f["topic"] == "xs.actor.n3cols.active"][-1]
     drawn = lambda *ts: until(lambda: all(f'id="nc-{x}"' in http(k, "/") for x in ts), f"threads {ts} aren't all drawn")
     # A new thread is named as it arrives, by an n3.title event that changes
@@ -5551,8 +5550,8 @@ def pr_stack(b, port):
     n = len(cards(port)); had = len(one(s["clips"][6])["versions"])
     head = push({"crates/burrow/src/wombat.rs": "new\nmore\nstill\n", "crates/burrow/src/zebra.rs": "stripes\n"})
     gh_says(port, 7, **{**now, "headRefOid": head}, checks={"test": "SUCCESS", "lint": "FAILURE"}, body="Adds a wombat and a zebra.")
-    new = drawn(port, 7, "a change on GitHub didn't reach the status document", lambda x: 'data-checks="failed"' in x and "Failed: lint." in x)
-    until(lambda: "crates/burrow/src/zebra.rs" in new["files"], "the new commit's file got no document")
+    changed = lambda: drawn(port, 7, "a change on GitHub didn't reach the status document", lambda x: 'data-checks="failed"' in x and "Failed: lint." in x)
+    new = until(lambda: next((d for d in [changed()] if "crates/burrow/src/zebra.rs" in d["files"]), None), "the new commit's file got no document")
     [x] = stacks(); want = [i for i in s["clips"] if i != doc["map"]]; want.insert(len(want) - 1, new["files"]["crates/burrow/src/zebra.rs"])
     assert x["id"] == s["id"] and x["clips"] == want, f"after a new commit the stack holds {x}, not {want}"
     assert one(doc["description"])["text"] == "Adds a wombat and a zebra." and one(doc["areas"])["text"] == mine, "the description isn't GitHub's, or the table lost words of your own"
@@ -6007,7 +6006,7 @@ def term_kept(b, port):
     with open(script, "w") as f:
         f.write(f"#!/bin/sh\nexport NU_PLUGIN_SERVER_SOCKET='{sock}'\nexec '{server}' '{plugin}' \"$@\"\n")
     os.chmod(script, 0o755)
-    store = os.path.join(WORK, "kept")
+    store = os.path.join(WORK, "term-kept")
     shutil.rmtree(store, ignore_errors=True)
     secs = 6000 + os.getpid() % 3000
     running = lambda: subprocess.run(["pgrep", "-f", f"sleep {secs}$"], capture_output=True).returncode == 0
