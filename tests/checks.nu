@@ -723,15 +723,27 @@ export def start.log [] {
   }
 }
 
-# The actor that draws the columns, stopped by an error, is started again with
-# the board, which otherwise stays blank (n3 #4977).
+# The actor that draws the columns is started again with the board after an
+# error stopped it (n3 #4977), or after the store called it invalid, as when
+# the board stopped while the actor was starting (n3 #4403). The board otherwise
+# stays blank.
 export def start.stopped [] {
   own-board stopped {} {
     let t = request "a thread before its columns stop"
     # the store reads this frame as the actor's end, as it read the error that ended it
     http post --unix-socket $"($env.N3_STORE)/sock" http://localhost/append/xs.actor.n3cols.fin.error ""
     clanker reload
-    until "the board started again without its columns" { on-board $t }
+    until "after an error, the board started again without its columns" { on-board $t }
+    # the events a stop leaves when the actor was still starting: registered, never active, and invalid
+    clanker stop
+    ^$env.HTTP_NU eval --store $env.N3_STORE -c r#'
+      let script = .cas (.cat -T xs.actor.n3cols.create | last).hash
+      .append xs.actor.n3cols.fin.term | ignore
+      let made = $script | .append xs.actor.n3cols.create
+      .append xs.actor.n3cols.invalid --meta {actor_id: $made.id} | ignore
+    '#
+    start
+    until "after a stop while the actor was starting, the board started again without its columns" { on-board $t }
   }
 }
 

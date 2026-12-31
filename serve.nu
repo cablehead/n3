@@ -60,12 +60,13 @@ if ($env.N3_EMPTY? | is-empty) and ([n3.request n3.fork n3.share n3.clip n3.stac
 
 # Each actor, service and action is registered with the store only when its
 # script has changed. http-nu runs them only when it is started with --services.
-# One that stopped on an error stays stopped through a restart, so it is
-# registered again, which starts it (n3 #4977).
+# One that stopped on an error stays stopped through a restart, and so does one
+# the store called invalid, as it does when the board stops while that one is
+# starting (n3 #4403). Either is registered again, which starts it (n3 #4977).
 def register [name: string, file: string, fill: record = {}] {
   let script = $fill | items {|k, v| [$k $v] } | reduce --fold (open --raw ($DIR | path join $file)) {|x, t| $t | str replace -a $x.0 $x.1 }
   let made = .cat -T $"xs.($name).create" | last
-  let failed = .cat -T $"xs.($name).fin.error" | last | get id? | default ""
+  let failed = [fin.error invalid] | each {|end| .cat -T $"xs.($name).($end)" | last | get id? | default "" } | math max
   if $made == null or (.cas $made.hash | into string) != $script or $failed > $made.id { $script | .append $"xs.($name).create" | ignore }
 }
 register actor.n3notify actors/notify.nu {N3_DIR: $DIR DENO: (which deno | get 0?.path | default "deno") SEND: ($DIR | path join tools push send.ts)}
