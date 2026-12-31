@@ -254,6 +254,12 @@ html.fold {
    it is open (n3 #4774). A stack's cards keep theirs in their own
    margins. */
 .niri-col.thread > .thread-cards { padding-bottom: var(--card-gap); }
+/* keep() (niri.html) holds your place in a column. Chrome's own anchoring
+   would move it a second time. */
+.niri-col > :is(.stack-clips, .thread-cards) { overflow-anchor: none; }
+/* A document far from what its column shows holds its place, empty, at its
+   guessed height, or at the one it had when drawn (niri.html, n3 #4094). */
+.stack-clips .card.far { box-sizing: border-box; height: var(--tall); }
 /* Room left around a card the movement keys bring into view (n3 #945). */
 .niri-col .card { scroll-margin-block: var(--size-1); }
 

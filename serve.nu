@@ -140,6 +140,41 @@ def far [r: record]: nothing -> string {
   let name = if $r.kind == stack { $r.meta.name? } else { $r.meta.ask? } | default "" | str replace -a '&' '&amp;' | str replace -a '"' '&quot;' | str replace -a '<' '&lt;'
   $"($open | str replace -r 'niri-col([ \"])' 'niri-col far$1') data-name=\"($name)\"></section>"
 }
+# A stack of more than DOCS documents is sent the same way: in full only the
+# documents near what its column shows, which the page reports, and every other
+# one empty at its guessed height (n3 #4094). want has, by column, the ids
+# the page reported. A page that hasn't yet is at the document its address
+# names, given as its id alone, or at the stack's foot, where a column opens.
+# Null is a column sent whole.
+const DOCS = 24
+def docs-of [r: record, want: record]: nothing -> any {
+  if $r.kind != stack or $r.parts? == null { return null }
+  let ids = $r.parts | from json | get cards.id
+  if ($ids | length) <= $DOCS or "" in $ids { return null }
+  let w = $want | get -o $r.id | default []
+  if ($w | describe) == string {
+    let i = $ids | enumerate | where item == $w | get 0?.index
+    if $i != null { return ($ids | skip ([0 ($i - 6)] | math max) | first 13) }
+  } else {
+    let near = $ids | where $it in $w
+    if ($near | is-not-empty) { return $near }
+  }
+  $ids | last 12
+}
+def far-doc [c: record]: nothing -> string { $'<section class="thread doc-card" data-tall="($c.tall)"><div id="c-($c.id)" class="card response far" style="--tall:($c.tall)px"></div></section>' }
+# A drawn column with only docs in full, all of them when null.
+def with-docs [r: record, docs: any]: nothing -> string {
+  if $docs == null { return $r.html }
+  let html = $r.html
+  let cards = $r.parts | from json | get cards
+  let from = $cards | first | get at
+  let to = $cards | last | $in.at + $in.len
+  [($html | str substring 0..<$from)] | append ($cards | each {|c| if $c.id in $docs { $html | str substring $c.at..<($c.at + $c.len) } else { far-doc $c } }) | append ($html | str substring $to..) | str join
+}
+# The documents a page's address says it is at: {s212: "215"} for /212/215.
+def docs-at [path: string]: nothing -> record {
+  $path | parse -r '^/(?<n>\d+)/(?<d>\d+)' | get 0? | if $in == null { {} } else { {$"s($in.n)": $in.d} }
+}
 def focus-of [path: string]: nothing -> string {
   $path | parse -r '^/(?<n>\d+)' | get 0?.n | default ""
 }
@@ -168,7 +203,8 @@ def board-view [r: record, --around: any, --tail: string = ""]: nothing -> recor
   let cs = $r.shown
   let near = if $around == null { null } else { near ($cs | get id) $around.focus $around.wide ($around.was? | default []) }
   let full = $cs
-  let cs = if $near == null { $cs } else { $cs | each {|r| if $r.id in $near { $r } else { $r | update html (far $r) } } }
+  let want = $around.docs? | default {}
+  let cs = if $near == null { $cs } else { $cs | each {|r| if $r.id in $near { $r | insert docs (docs-of $r $want) } else { $r | update html (far $r) } } }
   let shown = $cs | where kind == task
   let tabs = $cs | where kind == stack | each {|s| let mine = $shown | where {|t| $s.id in $t.meta.stacks }; {id: $s.id name: $s.meta.name short: $s.meta.short n: ($mine | length) ms: ($mine | get ms | append $s.ms | math max)} }
   let titles = $r.extra | where id == titles | get 0?.meta | default {}
@@ -177,7 +213,7 @@ def board-view [r: record, --around: any, --tail: string = ""]: nothing -> recor
     rows: $cs full: $full near: $near
     counts: (view counts $r.lanes)
     # No rows at all means the columns actor is still reading the store after a start.
-    cols: (if $r.empty { '<div id="niri-cols"><p class="sv-help" id="starting">Reading the board.</p></div>' } else if ($cs | is-empty) { $'<div id="niri-cols"><p class="sv-help">No open threads.</p>($tail)</div>' } else { $"<div id=\"niri-cols\">($cs | get html | str join "\n")($tail)</div>" })
+    cols: (if $r.empty { '<div id="niri-cols"><p class="sv-help" id="starting">Reading the board.</p></div>' } else if ($cs | is-empty) { $'<div id="niri-cols"><p class="sv-help">No open threads.</p>($tail)</div>' } else { $"<div id=\"niri-cols\">($cs | each {|r| with-docs $r $r.docs? } | str join "\n")($tail)</div>" })
     tabs: ({tabs: $tabs focus: ($r.f | where {|x| not $x.not and $x.tag =~ '^s?\d+$' } | get 0?.tag | default '')} | .mj render $tabs_tpl)
   }
 }
@@ -197,6 +233,12 @@ def cols [b: record, f: list, --around: any, --tail: string = ""]: nothing -> re
   $v
 }
 def names-of [r: record]: nothing -> record { $r.extra | where id == titles | get 0?.meta | default {} | merge $r.names }
+# One of a stack's documents, in full or empty as row's docs say. It is drawn
+# in a section around its card.
+def doc-patch [row: record, c: record]: nothing -> record {
+  if $row.docs? == null or $c.id in $row.docs { $row.html | str substring $c.at..<($c.at + $c.len) } else { far-doc $c }
+  | to datastar-patch-elements --selector $"#nc-($row.id) .doc-card:has\(> #c-($c.id)\)"
+}
 # A column still shown is morphed in place, and the page sorts its columns
 # by data-ms, so a column whose time changed slides to its new place. A move
 # sent as a remove and an insert lost the column (n3 #933).
@@ -207,17 +249,17 @@ def patches [rows: list, was: list, ids: list, cards: record = {}]: nothing -> l
   let now = $rows | get id
   let gone = $ids | where {|i| $i in $was and $i not-in $now } | each {|i| "" | to datastar-patch-elements --selector $"#nc-($i)" --mode remove }
   let placed = $now | enumerate | where {|e| $e.item in $ids } | reverse | each {|e|
-    let html = $rows | get $e.index | get html
+    let row = $rows | get $e.index
+    let html = $row.html
     let few = $cards | get -o $e.item
     if $few != null and $e.item in $was {
-      let parts = $rows | get $e.index | get parts | from json
+      let parts = $row.parts | from json
       let cut = {|p| $html | str substring $p.at..<($p.at + $p.len) }
       return ($parts.cards | where id in $few | each {|c|
-        # a stack's document is drawn in a section around its card
-        let at = if ($e.item | str starts-with "s") { $".doc-card:has\(> #c-($c.id)\)" } else { $"#c-($c.id)" }
-        do $cut $c | to datastar-patch-elements --selector $"#nc-($e.item) ($at)"
+        if ($e.item | str starts-with "s") { doc-patch $row $c } else { do $cut $c | to datastar-patch-elements --selector $"#nc-($e.item) #c-($c.id)" }
       } | prepend (do $cut $parts.head | to datastar-patch-elements))
     }
+    let html = with-docs $row $row.docs?
     let next = $now | get -o ($e.index + 1)
     [(if $e.item in $was { $html | to datastar-patch-elements } else if $next == null { $html | to datastar-patch-elements --selector "#niri-cols" --mode append } else { $html | to datastar-patch-elements --selector $"#nc-($next)" --mode before })]
   }
@@ -307,7 +349,7 @@ def page [fq: any = null, path: string = "/"]: nothing -> string {
   let f = filter-of $fq
   let r = board-rows $f
   let at = focus-of $path
-  let v = board-view $r --around {focus: $at wide: []} --tail $CLANKER_COL
+  let v = board-view $r --around {focus: $at wide: [] docs: (docs-at $path)} --tail $CLANKER_COL
   # The id of this page's stream, which its focus reports name (POST /view/<id>),
   # and its reports of the terminals it shows (POST /term/shows/<id>).
   let vid = random int 100000000..999999999
@@ -318,7 +360,7 @@ def page [fq: any = null, path: string = "/"]: nothing -> string {
     brand_css: $brand.html brand_pick: (if $brand.meta.hue? == null { null } else { $brand.meta | select hue chroma } | to json -r) own_stream: false datastar: $DATASTAR_ROCKET_JS_PATH icons: (view icons) sid: "" page_script: "/static/push.js" term_css: $TERM_CSS
     glance: (glance $v) request_area: (view busy-area input) request_box: (view send-box input "/request?focus=" "New request")
     brand_link: $"<a id=\"brand-name\" href=\"/\" class=\"brand\">($name)</a>" local_bar: (local-bar) rename_area: "" rename_box: ""
-    live: $v.cols tabs_html: $v.tabs sse: $"/sse?f=(filter-key $fq | url encode)&v=($vid)&at=($at | url encode)" view: $vid around: $AROUND filter_html: (chips $f (names-of $r))
+    live: $v.cols tabs_html: $v.tabs sse: $"/sse?f=(filter-key $fq | url encode)&v=($vid)&at=($path | url encode)" view: $vid around: $AROUND filter_html: (chips $f (names-of $r))
     term: $TERM_ON
   } | .mj render $page_tpl
 }
@@ -531,8 +573,10 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
       let fk = filter-key ($req.query | get -o f)
       let vid = $req.query | get -o v | default "" | into string
       let first = board-rows (filter-of $fk)
-      let at = $req.query | get -o at | default "" | into string
-      let v = board-view $first --around {focus: $at wide: []} --tail $CLANKER_COL
+      let path = $req.query | get -o at | default "" | into string
+      let at = focus-of $path
+      let docs = docs-at $path
+      let v = board-view $first --around {focus: $at wide: [] docs: $docs} --tail $CLANKER_COL
       # The chips go first: they hold the filter the page's keys read (F,
       # Esc, Shift-click on a tab), so a key pressed as the columns change
       # already reads the new filter. WebKit can hold the end of a burst for
@@ -550,20 +594,30 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
         if $ev.view? != null {
           # A report older than the last one taken came in late, and changes nothing.
           if $ev.view.seq <= $st.seq { return {out: [] next: $st} }
-          let st = $st | merge {focus: $ev.view.focus wide: $ev.view.wide seq: $ev.view.seq}
+          let had = $st.docs
+          let st = $st | merge {focus: $ev.view.focus wide: $ev.view.wide docs: ($had | merge $ev.view.docs) seq: $ev.view.seq}
           if $ev.view.f? != null and $ev.view.f != $st.fk {
             let rows = board-rows (filter-of $ev.view.f)
-            let v = board-view $rows --around {focus: $st.focus wide: $st.wide} --tail $CLANKER_COL
+            let v = board-view $rows --around {focus: $st.focus wide: $st.wide docs: $st.docs} --tail $CLANKER_COL
             return {out: (do $whole $v $rows $ev.view.f) next: ($st | merge {fk: $ev.view.f order: ($v.rows | get id) full: $v.full near: $v.near})}
           }
           let ids = $st.full | get id
           let near = near $ids $st.focus $st.wide
           let moved = $near | where $it not-in $st.near | append ($st.near | where $it not-in $near)
-          let rows = $st.full | each {|r| if $r.id in $moved and $r.id not-in $near { $r | update html (far $r) } else { $r } }
-          return {out: (patches $rows $ids $moved) next: ($st | update near $near)}
+          let rows = $st.full | each {|r| if $r.id not-in $moved { $r } else if $r.id in $near { $r | insert docs (docs-of $r $st.docs) } else { $r | update html (far $r) } }
+          # In a stack the page already has, only the documents that came near
+          # or went far are sent.
+          let docs = $st.full | where {|r| $r.id in $near and $r.id not-in $moved and ($ev.view.docs | get -o $r.id) != null } | each {|r|
+            let now = docs-of $r $st.docs
+            if $now == null { return [] }
+            let was = docs-of $r $had
+            let r = $r | insert docs $now
+            $r.parts | from json | get cards | where {|c| ($c.id in $now) != ($c.id in $was) } | each {|c| doc-patch $r $c }
+          } | flatten
+          return {out: (patches $rows $ids $moved | append $docs) next: ($st | update near $near)}
         }
         let rows = board-rows (filter-of $st.fk)
-        let v = board-view $rows --around {focus: $st.focus wide: $st.wide was: $st.order} --tail $CLANKER_COL
+        let v = board-view $rows --around {focus: $st.focus wide: $st.wide docs: $st.docs was: $st.order} --tail $CLANKER_COL
         let order = $v.rows | get id
         let moved = $v.near | where $it not-in $st.near | append ($st.near | where {|x| $x not-in $v.near and $x in $order })
         let ids = $ev.cols.ids? | default [] | append $moved | uniq
@@ -583,7 +637,7 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
           if $i == null or ($order | is-empty) { $st.focus } else { $order | get ([$i (($order | length) - 1)] | math min) }
         }
         {out: $out next: ($st | merge {order: $order full: $v.full near: $v.near focus: $focus})}
-      } {order: ($v.rows | get id) full: $v.full near: $v.near focus: $at wide: [] seq: 0 fk: $fk} | prepend [(do $whole $v $first $fk)] | view settled
+      } {order: ($v.rows | get id) full: $v.full near: $v.near focus: $at wide: [] docs: $docs seq: 0 fk: $fk} | prepend [(do $whole $v $first $fk)] | view settled
       } { .bus sub "n3.beat" | each {|e| {beat: ($e.value.n? | default "")} | to datastar-patch-signals } } { .cat --follow --new | where topic == "n3.local-bar" | each {|fr| local-bar $fr | to datastar-patch-elements } } ...$term {
         # The Actions menu's rows for this page (POST /menu): a draw older
         # than the last one sent came in late, and is dropped.
@@ -598,7 +652,7 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
     # f is the filter as the page's address has it, null for the usual one.
     ["POST" "/view/:id"] => {
       let m = $raw | from json
-      {v: ($req.path | parse -r '/(?<id>\d+)$' | get 0.id) focus: ($m.focus? | default "" | into string) wide: ($m.wide? | default [] | each { into string }) seq: ($m.seq? | default 0 | into int) f: (if "f" in ($m | columns) { filter-key $m.f } else { null })} | .bus pub "n3.view"
+      {v: ($req.path | parse -r '/(?<id>\d+)$' | get 0.id) focus: ($m.focus? | default "" | into string) wide: ($m.wide? | default [] | each { into string }) docs: ($m.docs? | default {}) seq: ($m.seq? | default 0 | into int) f: (if "f" in ($m | columns) { filter-key $m.f } else { null })} | .bus pub "n3.view"
       ok
     }
     # The board's terminals (terminal.nu): /term is the drop-down's, the

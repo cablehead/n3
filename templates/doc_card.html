@@ -3,4 +3,4 @@
     link from the fence line, and no time unless it is a stored card's. bare is a
     thread's own card, in no section. -#}
 {%- from "cards.html" import card %}
-{% if bare %}{{ card(c) }}{% else %}<section class="thread doc-card">{{ card(c) }}</section>{% endif %}
+{% if bare %}{{ card(c) }}{% else %}<section class="thread doc-card"{% if c.tall %} data-tall="{{ c.tall }}"{% endif %}>{{ card(c) }}</section>{% endif %}

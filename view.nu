@@ -170,7 +170,8 @@ def clip-card [c: record, annotate?: any]: nothing -> record {
   # it, with the counts of the diff as it is drawn. A thread's card
   # (card-clip) has no hash to mark.
   let file = if "hash" in ($c | columns) { $text | diff-file } else { null }
-  let file = if $file == null or $c.render? != "ignore-whitespace" { $file } else { $c | upsert text $text | rows quiet | default $text | diff-file }
+  let quiet = if $file == null or $c.render? != "ignore-whitespace" { $text } else { $c | upsert text $text | rows quiet | default $text }
+  let file = if $file == null { null } else { $quiet | diff-file | merge ($c | fold mark) }
   {
     id: ($c.id | into string) kind: response noun: document status: done at: "" label: $"#($c.id)" href: $"#c-($c.id)"
     ver: ($c.versions? | default [] | length | if $in > 1 { {of: $in url: $"/clips/($c.id)/versions/"} } else { null })
@@ -182,9 +183,19 @@ def clip-card [c: record, annotate?: any]: nothing -> record {
     # A render of its type draws it (types/). By default only a document made
     # as html, such as a PR's status, draws its HTML. Any other shows HTML
     # as text, as examples in a document must (n3 #15110).
-    file: (if $file == null { null } else { $file | merge ($c | fold mark) })
+    file: $file
+    tall: (tall $quiet $file)
     html: ($c | upsert text $text | types draw) raw: ($text | esc-html | str replace -a "\n" "&#10;")
   }
+}
+
+# A guess at a document's height in pixels, which holds its place while it is
+# sent empty (serve.nu docs-of). A file's diff is its head and 24px a line,
+# which is exact, as its lines don't wrap. Any other is guessed from its text.
+def tall [text: string, file: any]: nothing -> int {
+  if $file == null { return (80 + ($text | lines | each {|l| 28 * (1 + ($l | str length) // 80) } | append 0 | math sum)) }
+  if not $file.open { return 40 }
+  40 + 24 * ($text | str trim | lines | skip until {|l| $l | str starts-with "@@" } | drop 1 | length)
 }
 
 # A thread's card in a stack is drawn as a document with its thread as its

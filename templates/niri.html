@@ -247,7 +247,7 @@
     const aiming = new WeakMap();
     const aim = (s, k, dy, behavior) => {
       const c = s.closest('.niri-col'), r = k.getBoundingClientRect(), v = s.getBoundingClientRect();
-      if (c && s !== c) places[c.dataset.thread] = {k: k.id, top: r.top - dy - v.top, room: v.bottom - r.bottom + dy, bottom: v.bottom};
+      if (c && s !== c) places[c.dataset.thread] = {k: k.id, top: r.top - dy - v.top, room: v.bottom - r.bottom + dy, bottom: v.bottom, at: Math.max(0, s.scrollTop + dy)};
       if (!dy) return;
       if (behavior === 'smooth') { clearTimeout(aiming.get(s)); aiming.set(s, setTimeout(() => aiming.delete(s), 1000)); }
       s.scrollBy({top: dy, behavior});
@@ -280,12 +280,12 @@
       const p = c.dataset.thread === here && pickedCard(), k = p && s.contains(p) && on(p) ? p : cardsOf(c).find((x) => s.contains(x) && x.getBoundingClientRect().bottom > v.top);
       if (!k) return {bottom: v.bottom};
       const r = k.getBoundingClientRect();
-      return {k: k.id, top: r.top - v.top, room: v.bottom - r.bottom, bottom: v.bottom};
+      return {k: k.id, top: r.top - v.top, room: v.bottom - r.bottom, bottom: v.bottom, at: s.scrollTop};
     };
     const notePlace = (c) => { const s = listOf(c); if (s) places[c.dataset.thread] = placeIn(c, s); };
     const sizes = new ResizeObserver((es) => {
       for (const e of es) if (!e.target.isConnected) { sizes.unobserve(e.target); seen.delete(e.target); }
-      for (const c of new Set(es.map((e) => e.target.closest('.niri-col')))) if (c?.isConnected && !c.classList.contains('gone')) keep(c);
+      for (const c of new Set(es.map((e) => e.target.closest('.niri-col')))) if (c?.isConnected && !c.classList.contains('gone')) { keep(c); if (c.classList.contains('stack-col')) tell(); }
     });
     const keep = (c) => {
       const s = listOf(c); if (!s) return;
@@ -295,7 +295,12 @@
       if (!k) s.scrollTop = s.scrollHeight;
       else {
         const v = s.getBoundingClientRect();
-        s.scrollTop += k.getBoundingClientRect().top - v.top - p.top;
+        // A scroll whose event is still to come is kept too, as an update
+        // can land between the two, and it went back to where it began. One
+        // back up to the foot is the browser's own, as the column got
+        // shorter, and one to 0 is a column drawn again or moved.
+        const moved = k.getBoundingClientRect().top - v.top - p.top, by = s.scrollTop - p.at, own = by < 0 && (!s.scrollTop || s.scrollHeight - s.clientHeight - s.scrollTop <= 1);
+        if (Math.abs(moved) >= 0.5) s.scrollTop += moved + (own ? 0 : by);
         if (p.room >= 0 && v.bottom < p.bottom - 0.5 && c.querySelector(':scope > .menu-slot > #niri-menu')?.offsetHeight) {
           const d = getComputedStyle(k.closest('.doc-card') || k), gap = Math.max(parseFloat(d.marginTop) || 0, parseFloat(d.marginBottom) || 0);
           // A column scrolls by whole pixels, so a room a pixel short of the
@@ -308,7 +313,7 @@
     };
     // A change the page makes itself, as D or a resize does, is kept at
     // once, before the scroll it causes is noted as your place.
-    box.addEventListener('scroll', (e) => { if (seen.has(e.target)) notePlace(e.target.closest('.niri-col')); }, true);
+    box.addEventListener('scroll', (e) => { if (!seen.has(e.target)) return; notePlace(e.target.closest('.niri-col')); if (e.target.matches('.stack-clips')) tell(); }, true);
     box.addEventListener('scrollend', (e) => { if (aiming.has(e.target)) { clearTimeout(aiming.get(e.target)); aiming.delete(e.target); } }, true);
     // A link to a move brings its game's board to the middle of its column
     // (www/chess.js). The column slides there through aim(), so a redraw
@@ -361,13 +366,37 @@
       // what's on screen, emptied the columns you were looking at (n3 #4362).
       return all.find((c) => mid < c.offsetLeft + c.offsetWidth)?.dataset.thread || here;
     };
+    // A long stack's documents are sent in full only near what its column
+    // shows, as columns are (serve.nu docs-of, n3 #4094). near reports, for
+    // each such stack drawn, the ones within a window and a half of the view,
+    // and keeps those already drawn out to three. A picked document, and one
+    // with its editor open or text selected in it, stays drawn anywhere. Each
+    // drawn one's height is noted as it is seen, in a style of its own by its
+    // id and its guess, so it holds that height once emptied, and a new
+    // guess, as when the document changes, drops it.
+    const heights = new Map(), heightEl = document.head.appendChild(document.createElement('style'));
+    const near = () => {
+      const docs = {}; let more = false;
+      for (const s of box.querySelectorAll('.stack-col:not(.gone) > .stack-clips:has(> .doc-card > .card.far)')) {
+        const v = s.getBoundingClientRect(), id = s.parentElement.dataset.thread, held = getSelection().anchorNode?.parentElement?.closest('.card');
+        docs[id] = [];
+        for (const d of s.children) {
+          const k = d.querySelector(':scope > .card'); if (!k) continue;
+          const r = k.getBoundingClientRect(), far = k.classList.contains('far'), room = v.height * (far ? 1.5 : 3);
+          if (!far) { const key = `.doc-card[data-tall="${d.dataset.tall}"] > #${k.id}.far`, h = Math.round(r.height * 10) / 10; if (heights.get(key) !== h) { heights.set(key, h); more = true; } }
+          if (r.bottom > v.top - room && r.top < v.bottom + room || k === held || k.classList.contains('picked') || k.querySelector(':scope > form:not([hidden])')) docs[id].push(k.id.slice(2));
+        }
+      }
+      if (more) heightEl.textContent = [...heights].map(([k, h]) => `${k} { height: ${h}px; }`).join('\n');
+      return docs;
+    };
     const tell = () => {
-      const view = box.dataset.view, focus = middle(); if (!view || !focus) return;
-      let wide = []; try { wide = JSON.parse(localStorage.getItem('n3-wide') || '[]'); } catch {}
-      const msg = JSON.stringify({focus, wide, f: filterNow()});
-      if (msg === told) return;
       const wait = toldAt + 40 - performance.now();
       clearTimeout(tellT); if (wait > 0) { tellT = setTimeout(tell, wait); return; }
+      const view = box.dataset.view, focus = middle(); if (!view || !focus) return;
+      let wide = []; try { wide = JSON.parse(localStorage.getItem('n3-wide') || '[]'); } catch {}
+      const msg = JSON.stringify({focus, wide, docs: near(), f: filterNow()});
+      if (msg === told) return;
       told = msg; toldAt = performance.now();
       // Each report is numbered, so a newer one wins even when an older one
       // arrives after it.
