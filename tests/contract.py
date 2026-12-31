@@ -5960,8 +5960,11 @@ def main():
         some = lambda kind, n: [servers.append(launch(os.path.join(WORK, f"fresh-{kind}{i}"), os.path.join(WORK, f"fresh-{kind}{i}.log"))) or servers[-1] for i in range(min(n, len(todo[kind == ""])))]
         with_page = some("", SHARDS)
         boards = with_page + some("nu-", (SHARDS + 1) // 3)
-        # the live store is copied while they start
-        if on_real or any(pr["id"] in apart for pr in promises): copy(LIVE, real)
+        # the live store is copied while they start, its events before their
+        # texts, so an event that comes meanwhile has its text in the copy
+        if on_real or any(pr["id"] in apart for pr in promises):
+            os.makedirs(real)
+            for d in ("fjall", "cacache"): copy(os.path.join(LIVE, d), real)
         os.environ["N3_COPIED"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
         for pr in promises:
             # those only read, so the thousands of files a store keeps its texts
