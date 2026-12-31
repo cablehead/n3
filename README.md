@@ -202,7 +202,7 @@ Passing `quiet: true` on `POST /clips/<id>` lets the clanker edit a document wit
 
 ### Contract tests
 
-`contract.json` lists what the board promises the person, one entry per promise. `tests/contract.py` checks every promise in WebKit against a throwaway n3 on a fresh store. It also checks that the board renders and streams `/sse` from a copy of the real store.
+`contract.json` lists what the board promises the person, one entry per promise. `tests/contract.py` checks every promise against a throwaway n3 on a fresh store: those that need a page in WebKit, and the rest in Nushell (`tests/checks.nu`). It also checks that the board renders and streams `/sse` from a copy of the real store.
 
 Running the suite needs a Python installation with Playwright and its WebKit browser (`N3_PYTHON`). Run the contract tests before each commit.
 

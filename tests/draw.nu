@@ -2,7 +2,7 @@
 # Penstar's page and the iPhone's page draw it, and each that fails printed
 # as a FAIL line with why (n3 #3064). The store is folded once, so a store
 # of a thousand threads takes seconds, not one fold per page.
-# tests/contract.py runs it on a copy of the real store, for the pages.draw
+# tests/checks.nu runs it on a copy of the real store, for the pages.draw
 # promise:
 #
 #   http-nu eval --datastar --store <copy> tests/draw.nu
@@ -18,15 +18,14 @@ let b = fold board
 
 let threads = $b.cards | values | where re == "" | get id | each { into string }
 let stacks = $b.stacks | columns
-let draw = {|what, f| try { do $f | ignore; null } catch {|e| $"($what): ($e.msg)" } }
-let failed = $threads | par-each --threads 4 {|t| [
-  (do $draw $"board thread #($t)" { columns rows $b $col $doc --only [$t] })
-  (do $draw $"Penstar thread #($t)" { penstar page $b $t })
-  (do $draw $"iPhone thread #($t)" { iphone draw $b $t })
-] } | append ($stacks | par-each --threads 4 {|s| [
-  (do $draw $"board stack ($s)" { columns rows $b $col $doc --only [$"s($s)"] })
-  (do $draw $"Penstar stack ($s)" { penstar page $b $s })
-] }) | flatten | compact
+# One kind of page after another, as going from one template to the next draws
+# each four times slower.
+let fails = {|on, cols, draw| $cols | par-each --threads 2 {|c| try { do $draw $c | ignore } catch {|e| $"($on) ($c): ($e.msg)" } } }
+let failed = [
+  ...(do $fails board [...$threads ...($stacks | each { $"s($in)" })] {|c| columns rows $b $col $doc --only [$c] })
+  ...(do $fails Penstar [...$threads ...$stacks] {|n| penstar page $b $n })
+  ...(do $fails iPhone $threads {|n| iphone draw $b $n })
+]
 
 print $"drew ($threads | length) threads and ($stacks | length) stacks"
 $failed | each {|f| print $"FAIL ($f)" } | ignore

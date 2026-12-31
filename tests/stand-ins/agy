@@ -1,0 +1,44 @@
+#!/usr/bin/env nu
+# A stand-in for the agy CLI, first on the contract's PATH, so no check asks
+# the real one. It answers each event it is sent as agy's stream-json, and
+# never ends its turn with N3_FAKE_UNFINISHED. N3_FAKE_OUT holds when each
+# family's quota comes back, {gemini: <time>, claude: <time>}: until then that
+# family has none left.
+
+def left [family: string]: nothing -> record {
+  let reset = $env.N3_FAKE_OUT? | default "{}" | from json | get -o $family
+  {reset_time: $reset, remaining_fraction: (if $reset != null and (date now) < ($reset | into datetime) { 0.0 } else { 1.0 })}
+}
+
+def "main usage" [--json] {
+  {command: {name: usage, data: {groups: [
+    {name: "Gemini Models", buckets: [{id: gemini-5h, ...(left gemini)}]}
+    {name: "Claude and GPT models", buckets: [{id: 3p-5h, ...(left claude)}]}
+  ]}}} | to json -r
+}
+
+# A flag the adapter should have kept for itself is an error here.
+def main [--input-format: string, --output-format: string, --model: string = primary, --bogus, ...args: string] {
+  if $bogus or [$input_format $output_format] != [stream-json stream-json] { print -e "unknown option"; exit 2 }
+  let say = {|d| print ($d | to json -r) }
+  let step = {|i, d| do $say {event: step_update, step_update: ({step_index: $i, state: DONE} | merge $d)} }
+  do $say {event: init, init: {model: $model}}
+  ^cat | lines | enumerate | each {|l|
+    let asked = $l.item | from json | get message.content | lines | first | from json
+    let i = $l.index * 4
+    do $step $i {step_type: user_input}
+    if (left (if $model =~ claude { "claude" } else { "gemini" })).remaining_fraction == 0 {
+      do $say {event: result, result: {status: ERROR, error: "HTTP 429 RESOURCE_EXHAUSTED: Individual quota reached"}}
+      exit 1
+    }
+    # the fallback takes until the primary's quota is back
+    while (left gemini).remaining_fraction == 0 { sleep 100ms }
+    do $step ($i + 1) {step_type: agent_response}
+    let tool = {step_type: tool, tool_name: run_command, tool_info: {name: run_command, parameters: {CommandLine: "ls -la"}}}
+    do $step ($i + 2) {state: ACTIVE, ...$tool}
+    do $step ($i + 2) $tool
+    do $step ($i + 3) {step_type: agent_response, state: ACTIVE, text_delta: $"($model) answered "}
+    do $step ($i + 3) {step_type: agent_response, text_delta: $"#($asked.id).\n"}
+    if 'N3_FAKE_UNFINISHED' not-in $env { do $say {event: result, result: {status: SUCCESS}} }
+  } | ignore
+}

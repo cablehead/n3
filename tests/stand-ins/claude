@@ -1,0 +1,18 @@
+#!/usr/bin/env nu
+# A stand-in for the claude CLI, first on the contract's PATH, so no check asks
+# the real one. For clanker vet it flags a push that names Wombat Lane. For
+# adapters/claude it answers each event as claude's stream-json, in a turn that
+# fails with N3_FAKE_FAILED as its reason.
+def --wrapped main [...args: string] {
+  if "--system-prompt" in $args { return (if "Wombat Lane" in (^cat) { "flag: a wombat's home address" } else { "clean" }) }
+  if not ([--print --replay-user-messages --extra-flag] | all {|f| $f in $args }) { print -e $"started with ($args)"; exit 2 }
+  ^cat | lines | each { from json } | each {|d|
+    [
+      {...$d, isReplay: true}
+      {type: user, isReplay: true, message: {role: user, content: "A note of its own."}}
+      {type: assistant, message: {content: [{type: text, text: "Claude reply."} {type: tool_use, name: Read, input: {file_path: /c/file}}]}}
+      {type: system, subtype: compact_boundary, compact_metadata: {pre_tokens: 40652, post_tokens: 13536}}
+      {type: result, subtype: success, is_error: ('N3_FAKE_FAILED' in $env), terminal_reason: ($env.N3_FAKE_FAILED? | default completed)}
+    ] | each {|o| print ($o | to json -r) }
+  } | ignore
+}

@@ -1114,7 +1114,8 @@ export def picture [
   $"https://github.com/($repo)/blob/($branch)/($path)?raw=true"
 }
 
-# tests/contract.py checks each promise in WebKit on throwaway boards with
+# tests/contract.py checks each promise, in WebKit or in Nushell
+# (tests/checks.nu), on throwaway boards with
 # fresh stores, side by side (N3_SHARDS, or 4 to 8 by cores), and real.store on a
 # copy of the real store, then stops them all. Each board takes a free port.
 # Its stores and logs are in local/contract, as a store's socket needs a

@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""Check n3's contract (contract.json): each promise, in WebKit, against a
-throwaway n3 on a fresh store, and real.store against a copy of the real
-store. N3_SHARDS boards (unless set, one for each of the machine's cores,
-from 4 to 8) run the checks side by side, each with a fresh store and a
-browser of its own, taking the next check from one queue as it finishes the
-last (n3 #4977). Each board takes a free port, so two runs never collide. It starts every server itself and stops them
+"""Check n3's contract (contract.json): each promise, against a throwaway n3 on a
+fresh store, and real.store against a copy of the real store. The checks here
+open a page, in WebKit; those that don't are in tests/checks.nu. N3_SHARDS
+boards (unless set, one for each of the machine's cores, from 4 to 8) run the
+checks here side by side, each with a fresh store and a browser of its own,
+taking the next check from one queue as it finishes the last (n3 #4977), and
+a third as many more, with no browser, those in Nushell. Each board takes a free
+port, so two runs never collide. It starts every server itself and stops them
 when done. Never point it at the live board: it sends requests, answers
 asks and clears threads.
 
@@ -16,7 +18,7 @@ on macOS. The results go to WORK_DIR/results.json, in contract.json's
 order, each with the board it ran on, and what each check touched goes to
 WORK_DIR/touched.json, which tests/inventory.nu reads.
 """
-import base64, collections, concurrent.futures, glob, hashlib, json, os, platform, re, shutil, signal, socket, sqlite3, struct, subprocess, sys, threading, time, traceback, urllib.error, urllib.parse, urllib.request, zlib
+import base64, collections, concurrent.futures, datetime, glob, json, os, re, shutil, signal, socket, struct, subprocess, sys, threading, time, traceback, urllib.error, urllib.parse, urllib.request, zlib
 from html import unescape
 from playwright.sync_api import sync_playwright
 
@@ -29,16 +31,11 @@ SHARDS = int(os.environ.get("N3_SHARDS") or max(4, min(8, os.cpu_count() or 4)))
 # snapshot and client log in, apart from the live board's (n3 #3776)
 LOCAL = os.path.join(WORK, "local")
 # the live store to copy: this folder's, or N3_REAL_STORE's when the
-# contract runs in a worktree, which has none (clanker update); and the live
-# board's snapshots, in the local folder beside it, as each name and when it
-# was last written, once the store is copied
+# contract runs in a worktree, which has none (clanker update)
 LIVE = os.environ.get("N3_REAL_STORE") or os.path.join(N3, "store")
-LIVE_SNAP, SNAPS = os.path.join(os.path.dirname(LIVE), "local", "snapshot"), {}
 # cp that clones a file where it can: -c on a Mac; GNU cp has no -c, and
 # refused every copy of the live store with it (n3 #5705)
 CLONE = ["cp", "-c"] if sys.platform == "darwin" else ["cp", "--reflink=auto"]
-# each copy of a live snapshot in LOCAL, when it was copied, and the event it ends at
-SEEDED, SEEDED_AT = {}, {}
 # each board's store, by its port, for the checks that read the store itself
 STORES = {}
 # what each check touches, for the inventory of the board (n3 #5208): each
@@ -67,11 +64,7 @@ def launch(store, log, port=None, env=None, plugin=None):
     if diffs: plugin = [*plugin, "--plugin", diffs]
     p = subprocess.Popen([HTTP_NU, "--datastar-rocket", "--services", "--log-format", "jsonl", *plugin, "--store", store, f"127.0.0.1:{port}", "serve.nu"],
                          cwd=N3, stdout=open(log, "w"), stderr=subprocess.STDOUT,
-                         env={**os.environ, "N3_LOCAL": LOCAL, "N3_TERMINAL": "nu --no-config-file --no-history", "N3_NAMER": os.path.join(N3, "tests", "namer.sh"), "N3_REC": os.path.join(N3, "tests", "rec.sh"), "N3_HAIKU": os.path.join(N3, "tests", "haiku.sh"),
-                              # no board here asks the real GitHub (FAKE_GH)
-                              "PATH": fake_gh() + os.pathsep + os.environ["PATH"], "GH_SAYS": gh_says(port), "N3_PULLS_PULSE": "2000", **({"N3_MERMAID": mermaid_drawer()} if mermaid_drawer() else {}),
-                              # a board as it comes, even on a host whose own board runs with /eval on
-                              "N3_EVAL": "", **(env or {})})
+                         env={**os.environ, "GH_SAYS": gh_says(port), **(env or {})})
     p.port, p.log, STORES[port] = port, log, store
     LOGS[log] = (port, getattr(NOW, "check", None))
     return p
@@ -189,11 +182,6 @@ def menu_click(pg, starts):
 
 
 # each promise's check, by its id in contract.json; it raises when the promise is broken
-def board_draws(b, port):
-    html = http(port, "/")
-    assert 'id="niri-foot"' in html, "the page has no footer"
-
-
 def share_target(b, port):
     home = http(port, "/")
     assert '<link rel="manifest" href="/static/manifest.webmanifest">' in home, "the board links no manifest"
@@ -259,22 +247,6 @@ def share_target(b, port):
 
 PENSTAR_UA = "Mozilla/5.0 (Linux; Android 14; N10Pro Build/UQ1A.240205.004.B1; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/116.0.0.0 Safari/537.36"
 SUPERNOTE_UA = "Mozilla/5.0 (Linux; Android 11; Supernote Nomad Build/RQ2A.210505.003; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/109.0.5414.117 Safari/537.36"
-DALVIK_UA = "Dalvik/2.1.0 (Linux; U; Android 14; N10Pro Build/UQ1A.240205.004.B1)"
-
-
-def share_screenshots(b, port):
-    assert json.loads(http(port, "/static/manifest.webmanifest")).get("paisho_screenshots") is True, "the manifest doesn't ask for screenshots"
-    # Pai Sho reads the page with Android's own user agent, which names the Penstar
-    for ua in (PENSTAR_UA, DALVIK_UA):
-        req = urllib.request.Request(f"http://127.0.0.1:{port}/", headers={"User-Agent": ua})
-        page = urllib.request.urlopen(req, timeout=30).read().decode()
-        assert "ul class=\"covers\"" in page and '<link rel="manifest" href="/static/manifest.webmanifest">' in page, f"the Penstar's page links no manifest for {ua}"
-
-
-def paisho_ink(b, port):
-    # Pai Sho 0.16 and up puts window.paisho, with a call for each feature
-    # the manifest names, in a page of n3 it opens (n3 #2949)
-    assert "ink" in json.loads(http(port, "/static/manifest.webmanifest")).get("paisho_features", []), "the manifest doesn't ask Pai Sho for ink"
 
 
 # Pai Sho puts window.paisho in the page before its scripts run; a stand-in,
@@ -345,7 +317,6 @@ def black_png(w, h):
     chunk = lambda kind, data: len(data).to_bytes(4, "big") + kind + data + zlib.crc32(kind + data).to_bytes(4, "big")
     return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", w.to_bytes(4, "big") + h.to_bytes(4, "big") + bytes([8, 0, 0, 0, 0]))
             + chunk(b"IDAT", zlib.compress(b"\0" * (w + 1) * h)) + chunk(b"IEND", b""))
-
 
 
 def penstar_tables(b, port):
@@ -911,35 +882,6 @@ def iphone_page(b, port):
     until(lambda: not on_board(port, z) and on_board(port, z, "stashed"), "Sleep on the iPhone didn't put the thread away")
     ctx.close()
 
-def request_ua(b, port):
-    # each request records the browser that sent it, and clanker thread shows
-    # it (n3 #4166)
-    ua = f"a test browser {time.time()}"
-    def sent(path, body):
-        r = urllib.request.Request(f"http://127.0.0.1:{port}{path}", data=json.dumps(body).encode(), headers={"content-type": "application/json", "user-agent": ua})
-        urllib.request.urlopen(r, timeout=30).read()
-    text = f"a request with its browser {time.time()}"
-    sent("/request", {"input": text})
-    t = until(lambda: next((c for c in cards(port) if c["text"] == text), None), "the request wasn't stored")
-    assert t.get("ua") == ua, f"the request didn't record its browser: {t.get('ua')!r}"
-    sent(f"/followup/{t['id']}", {f"fu{t['id']}": "and a follow-up"})
-    f = until(lambda: next((c for c in cards(port) if c["text"] == "and a follow-up" and str(c.get("re")) == str(t["id"])), None), "the follow-up wasn't stored")
-    assert f.get("ua") == ua, f"the follow-up didn't record its browser: {f.get('ua')!r}"
-    a = respond(port, t["id"], {"text": "An ask.", "choices": ["This", "That"]})
-    sent(f"/answer/{a}?c=0", {})
-    got = until(lambda: next((c for c in cards(port) if str(c["id"]) == a and c.get("answer")), None), "the answer wasn't stored")
-    assert got.get("answer_ua") == ua, f"the answer didn't record its browser: {got.get('answer_ua')!r}"
-    # a document's edit records it on the thread the edit files
-    clip = json.loads(http(port, "/clips", {"text": "## A document to edit from a browser"}))["id"]
-    http(port, "/stacks", {"name": f"A stack edited from a browser {time.time()}", "clips": [int(clip)]})
-    sent(f"/clips/{clip}", {"clip_text": "## A document edited from a browser"})
-    e = until(lambda: next((c for c in cards(port) if c["text"].startswith(f"Edited document #{clip} ")), None), "the document's edit filed no thread")
-    assert e.get("ua") == ua, f"the document's edit didn't record its browser: {e.get('ua')!r}"
-    for k in (t["id"], e["id"]):
-        out = subprocess.run(["nu", "-c", f"use clanker.nu; clanker thread {k}"], cwd=N3, capture_output=True, text=True, env={**os.environ, "N3_URL": f"http://127.0.0.1:{port}"}).stdout
-        assert f"(sent with {ua})" in out, f"clanker thread {k} didn't show the browser:\n{out[-600:]}"
-
-
 # The board's search index holds target under word. A follower fills the
 # index behind the store, and the iPhone's search box asks once, as typing
 # stops, so a check types its word once the index has it.
@@ -1100,31 +1042,6 @@ def card_html(b, port):
     pg.close()
 
 
-def card_shape(b, port):
-    # A card the fold couldn't read is refused before it reaches the store,
-    # with what's wrong (n3 #4975).
-    t = request(port, "a task sent cards of the wrong shape")
-    c = respond(port, t, {"text": "Working.", "status": "in-flight", "steps": [{"label": "Work", "done": False}]})
-    bad = [
-        (f"/respond/{t}", {"text": "Pick one.", "status": "", "choices": "One Two"}, "choices"),
-        (f"/respond/{t}", {"text": "Working.", "status": "in-flight", "steps": [{"label": "Work"}]}, "done"),
-        (f"/cards/{c}", {"choices": ["One", "Two"]}, "choices"),
-        (f"/cards/{c}", {}, "text, status or steps"),
-    ]
-    for path, body, says in bad:
-        code, answer = post_status(port, path, body)
-        assert code == 400, f"a card of the wrong shape wasn't refused: {path} {body} answered {code} {answer}"
-        assert says in answer, f"the refusal of {body} didn't say what's wrong: {answer}"
-    thread = lambda: [x for x in cards(port) if str(x.get("re")) == t]
-    assert [str(x["id"]) for x in thread()] == [c], f"a refused card reached the board: {thread()}"
-    assert next(x for x in thread() if str(x["id"]) == c)["steps"] == [{"label": "Work", "done": False}], "a refused update changed the card"
-    # the refusals left the board answering: a later update still applies (n3 #2873)
-    http(port, f"/cards/{c}", {"steps": [{"label": "Work", "done": True}]})
-    until(lambda: next(x for x in thread() if str(x["id"]) == c)["steps"][0]["done"], "an update of the right shape after the refused ones didn't apply")
-    ok = respond(port, t, {"text": "Pick one.", "status": "", "choices": ["One", "Two"]})
-    until(lambda: any(str(x["id"]) == ok and x.get("choices") == ["One", "Two"] for x in thread()), "a card of the right shape didn't post")
-
-
 def respond_inflight(b, port):
     t = request(port, "a task in flight")
     respond(port, t, {"text": "Working on it.", "status": "in-flight", "steps": [{"label": "Step one", "done": False}]})
@@ -1168,7 +1085,6 @@ def menu_room(b, port):
     pg.keyboard.press("Escape")
     until(lambda: pg.evaluate("document.getElementById('niri-menu').offsetHeight") == 0, "closed, the menu still takes room in the column")
     pg.close()
-
 
 
 def menu_asks(b, port):
@@ -1402,7 +1318,6 @@ def footer_here(b, port):
     pg.close()
 
 
-
 # Where the footer's items sit against one column's width centred under the
 # column you're on: px off at the left and at the right, both 0 when they
 # line up with the cards of a column of the row's width (n3 #5589).
@@ -1545,226 +1460,6 @@ def stack_projected(b, port):
     http(port, f"/clips/{x}", {"clip_text": "## Projected rewrite 0\n\nA line put in by an edit.", "quiet": True})
     until(lambda: "A line put in by an edit" in pg.inner_text(col), "an edit in a source didn't redraw the projected stack", timeout=15)
     pg.close()
-
-
-def start_log(b, port):
-    # clanker start keeps one log, local/server.log: every request a JSON
-    # line with its headers, the user agent among them, and a start adds to
-    # it (n3 #4163). Its own store, port and local folder, so the live
-    # board's log and pid are never touched.
-    k, store, local = free_port(), os.path.join(WORK, "log"), os.path.join(WORK, "log-local")
-    for d in (store, local): shutil.rmtree(d, ignore_errors=True)
-    held = subprocess.run(["lsof", "-nP", f"-iTCP:{k}", "-sTCP:LISTEN", "-t"], capture_output=True, text=True).stdout.split()
-    assert not held, f"port {k} is already held, by pid {', '.join(held)}"
-    # no terminal: through nu-plugin-server it outlives the board, and each
-    # run left a server holding one behind
-    env = {**os.environ, "N3_PORT": str(k), "N3_STORE": store, "N3_TLS": "", "N3_URL": f"http://127.0.0.1:{k}", "N3_LOCAL": local, "N3_GHOSTTY": "",
-           "N3_NAMER": os.path.join(N3, "tests", "namer.sh"), "N3_REC": os.path.join(N3, "tests", "rec.sh"), "N3_HAIKU": os.path.join(N3, "tests", "haiku.sh")}
-    clanker = lambda cmd: subprocess.run(["nu", "-c", f"use clanker.nu; clanker {cmd}"], cwd=N3, capture_output=True, text=True, env=env, timeout=180)
-    pidfile, log = os.path.join(local, "server.pid"), os.path.join(local, "server.log")
-    def ours():
-        # the pid clanker start wrote in this check's own folder, still on this check's port
-        pid = open(pidfile).read().strip() if os.path.exists(pidfile) else ""
-        return pid if pid and pid in subprocess.run(["lsof", "-nP", f"-iTCP:{k}", "-sTCP:LISTEN", "-t"], capture_output=True, text=True).stdout.split() else ""
-    def visit(ua):
-        urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{k}/", headers={"user-agent": ua}), timeout=30).read()
-    try:
-        r = clanker("start")
-        assert ours(), f"clanker start left no board of its own on {k}: {r.stdout}{r.stderr}"
-        visit("ContractLog/1.0 first")
-        # a reload stops the board by its pid file, so only once that file is this check's own
-        r = clanker("reload")
-        assert ours(), f"the board didn't start again on {k}: {r.stdout}{r.stderr}"
-        visit("ContractLog/1.0 second")
-        def logged():
-            lines = [json.loads(l) for l in open(log) if l.strip()]
-            uas = [x["request"]["headers"].get("user-agent", "") for x in lines if x.get("message") == "request"]
-            return len([x for x in lines if x.get("message") == "started"]) == 2 and "ContractLog/1.0 first" in uas and "ContractLog/1.0 second" in uas
-        until(logged, "local/server.log isn't one JSON line a request, with the user agent, kept across a start")
-    finally:
-        pid = ours()
-        if pid: os.kill(int(pid), signal.SIGTERM)
-
-
-def setup_fetch(b, port):
-    # clanker start on a new machine downloads what the board lacks from its
-    # release, and uses it only once its sha256 is the one releases.json
-    # keeps; a download whose sha256 isn't is deleted, and nothing takes its
-    # place (n3 #5764). A release served here: http-nu as its releases are,
-    # a tarball holding it in a folder; nu-plugin-server as a script; and
-    # nu_plugin_ghostty tampered with. The machine is new: its own HOME,
-    # local folder and store, and a PATH with nu and the system's tools only.
-    d = os.path.join(WORK, "fetch")
-    shutil.rmtree(d, ignore_errors=True)
-    rel, local, bindir, home, pack = [os.path.join(d, x) for x in ("rel", "local", "bin", "home", "pack")]
-    for x in (rel, bindir, home, pack): os.makedirs(x)
-    target = {("Darwin", "arm64"): "darwin-arm64", ("Linux", "x86_64"): "linux-amd64", ("Linux", "aarch64"): "linux-arm64"}.get((platform.system(), platform.machine()))
-    sha = lambda p: hashlib.sha256(open(p, "rb").read()).hexdigest()
-    def served(repo, name, data=None):
-        at = os.path.join(rel, "o", repo, "releases", "download", "v9")
-        os.makedirs(at, exist_ok=True)
-        p = os.path.join(at, name)
-        if data is not None: open(p, "wb").write(data)
-        return p
-    os.makedirs(os.path.join(pack, "http-nu-v9"))
-    shutil.copy(HTTP_NU, os.path.join(pack, "http-nu-v9", "http-nu"))
-    tarball = served("http-nu", f"http-nu-v9-{target}.tar.gz")
-    subprocess.run(["tar", "-czf", tarball, "-C", pack, "http-nu-v9"], check=True)
-    script = b"#!/bin/sh\necho fetched\n"
-    nps = served("nps", f"nu-plugin-server-v9-{target}", script)
-    served("ghostty", f"nu_plugin_ghostty-v9-{target}", b"#!/bin/sh\necho tampered\n")
-    k, web = free_port(), free_port()
-    releases = os.path.join(d, "releases.json")
-    json.dump({"base": f"http://127.0.0.1:{web}", "parts": {
-        "http-nu": {"repo": "o/http-nu", "tag": "v9", "file": "http-nu-v9-{target}.tar.gz", "inside": "http-nu-v9/http-nu", "sha256": {target: sha(tarball)}},
-        "nu-plugin-server": {"repo": "o/nps", "tag": "v9", "file": "nu-plugin-server-v9-{target}", "sha256": {target: sha(nps)}},
-        "nu_plugin_ghostty": {"repo": "o/ghostty", "tag": "v9", "file": "nu_plugin_ghostty-v9-{target}", "sha256": {target: hashlib.sha256(script).hexdigest()}}}}, open(releases, "w"))
-    os.symlink(shutil.which("nu"), os.path.join(bindir, "nu"))
-    keep = ("N3_HTTP_NU", "N3_GHOSTTY", "N3_PLUGIN_SERVER", "N3_MERMAID", "HTTP_NU", "N3_RELEASES")
-    env = {**{a: v for a, v in os.environ.items() if a not in keep}, "HOME": home, "PATH": bindir + os.pathsep + "/usr/bin:/bin:/usr/sbin:/sbin",
-           "N3_PORT": str(k), "N3_STORE": os.path.join(d, "store"), "N3_TLS": "", "N3_URL": f"http://127.0.0.1:{k}", "N3_LOCAL": local,
-           "N3_RELEASES": releases, "N3_MERMAID": os.path.join(d, "no-mermaid"),
-           "N3_NAMER": os.path.join(N3, "tests", "namer.sh"), "N3_REC": os.path.join(N3, "tests", "rec.sh"), "N3_HAIKU": os.path.join(N3, "tests", "haiku.sh")}
-    clanker = lambda cmd: subprocess.run(["nu", "-c", f"use clanker.nu; clanker {cmd}"], cwd=N3, capture_output=True, text=True, env=env, timeout=300)
-    if target is None:
-        r = clanker("lacks | to json")
-        assert r.returncode == 0 and not any(l["fetch"] for l in json.loads(r.stdout)), f"clanker lacks offers to fetch on a system with no release: {r.stdout}{r.stderr}"
-        return
-    pidfile = os.path.join(local, "server.pid")
-    def ours():
-        pid = open(pidfile).read().strip() if os.path.exists(pidfile) else ""
-        return pid if pid and pid in subprocess.run(["lsof", "-nP", f"-iTCP:{k}", "-sTCP:LISTEN", "-t"], capture_output=True, text=True).stdout.split() else ""
-    server = subprocess.Popen([sys.executable, "-m", "http.server", str(web), "--bind", "127.0.0.1", "--directory", rel], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    try:
-        until(lambda: subprocess.run(["curl", "-s", "-o", "/dev/null", f"http://127.0.0.1:{web}/"]).returncode == 0, "the fake release didn't come up")
-        r = clanker("lacks | to json")
-        lacked = {l["part"]: l for l in json.loads(r.stdout)}
-        assert lacked.get("http-nu", {}).get("fetch") and lacked["http-nu"]["get"].startswith("clanker fetch http-nu, or "), f"clanker lacks doesn't offer clanker fetch for http-nu: {r.stdout}{r.stderr}"
-        r = clanker("start")
-        said = r.stdout + r.stderr
-        hn = os.path.join(local, "http-nu")
-        assert os.path.isfile(hn) and os.access(hn, os.X_OK) and sha(hn) == sha(HTTP_NU), f"clanker start didn't fetch http-nu into the local folder: {said}"
-        pid = ours()
-        assert pid and hn in subprocess.run(["ps", "-o", "command=", "-p", pid], capture_output=True, text=True).stdout, f"the board on {k} doesn't run on the fetched http-nu: {said}"
-        got = os.path.join(local, "nu-plugin-server")
-        assert os.path.isfile(got) and open(got, "rb").read() == script and os.access(got, os.X_OK), f"a new machine's clanker start didn't fetch nu-plugin-server: {said}"
-        assert not glob.glob(os.path.join(local, "nu_plugin_ghostty*")), f"a download whose sha256 isn't releases.json's was kept: {os.listdir(local)}"
-        assert "nu_plugin_ghostty: refused" in said and "n3 runs without nu_plugin_ghostty" in said, f"clanker start didn't say it refused the tampered download: {said}"
-        r = clanker("fetch nu_plugin_ghostty")
-        said = r.stdout + r.stderr
-        assert "nu_plugin_ghostty: refused" in said and not glob.glob(os.path.join(local, "nu_plugin_ghostty*")), f"clanker fetch kept or didn't refuse the tampered download: {said}"
-    finally:
-        pid = ours()
-        if pid: os.kill(int(pid), signal.SIGTERM)
-        server.terminate(); server.wait()
-
-
-def eval_route(b, port):
-    # POST /eval runs the Nushell it is sent and answers its value, so the
-    # board can be a machine's whole door, only where N3_EVAL=1 turns it on
-    # (n3 #5800). The board this check is given runs as it comes.
-    def sent(k, path, body):
-        try:
-            r = urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{k}{path}", data=body.encode(), method="POST"), timeout=30)
-            return r.status, r.read().decode()
-        except urllib.error.HTTPError as e:
-            return e.code, e.read().decode()
-    code, out = sent(port, "/eval", "40 + 2")
-    assert code == 404, f"/eval answered {code} on a board as it comes, not 404: {out[:200]!r}"
-    store, log = os.path.join(WORK, "eval"), os.path.join(WORK, "eval.log")
-    shutil.rmtree(store, ignore_errors=True)
-    p = start(store, log, env={"N3_EVAL": "1"}); k = p.port
-    try:
-        assert sent(k, "/eval", "40 + 2") == (200, "42"), f"/eval with N3_EVAL=1 didn't run 40 + 2: {sent(k, '/eval', '40 + 2')}"
-        # ?c= takes the script from the address, and the body is its input
-        got = sent(k, "/eval?" + urllib.parse.urlencode({"c": "str upcase"}), "hello")
-        assert got == (200, "HELLO"), f"/eval?c= didn't hand the body to the script: {got}"
-        # a command's output and exit code come back as the script returns them
-        code, out = sent(k, "/eval", "^sh -c 'echo hi; exit 3' | complete")
-        assert code == 200 and json.loads(out) == {"stdout": "hi\n", "stderr": "", "exit_code": 3}, f"/eval didn't answer a command's output and exit code: {code} {out!r}"
-    finally:
-        p.terminate(); p.wait()
-
-
-def start_stopped(b, port):
-    # the actor that draws the columns, stopped by an error, is started again
-    # with the board, which otherwise stays blank (n3 #4977): its own store and port
-    store, log = os.path.join(WORK, "stopped"), os.path.join(WORK, "stopped.log")
-    shutil.rmtree(store, ignore_errors=True)
-    p = start(store, log); k = p.port
-    try:
-        t = request(k, "a thread before its columns stop")
-        # the store reads this frame as the actor's end, as it read the error that ended it
-        subprocess.run(["curl", "-s", "--unix-socket", os.path.join(store, "sock"), "-X", "POST", "http://l/append/xs.actor.n3cols.fin.error"], capture_output=True, check=True)
-        p.terminate(); p.wait()
-        p = start(store, log, k)
-        until(lambda: f'id="nc-{t}"' in http(k, "/"), "the board started again without its columns")
-    finally:
-        p.terminate(); p.wait()
-
-
-def start_kept(b, port):
-    # a board started again begins from its snapshot, the in-memory SQLite
-    # saved with its fold as of a frame (n3 #2824, #3776): its own store and port
-    store, log = os.path.join(WORK, "kept"), os.path.join(WORK, "kept.log")
-    shutil.rmtree(store, ignore_errors=True)
-    frames = lambda: [json.loads(l) for l in subprocess.run(["curl", "-s", "--unix-socket", os.path.join(store, "sock"), "http://l/"], capture_output=True, text=True).stdout.splitlines()]
-    began = lambda: [f["meta"].get("start") for f in frames() if f["topic"] == "xs.actor.n3cols.active"][-1]
-    drawn = lambda *ts: until(lambda: all(f'id="nc-{x}"' in http(k, "/") for x in ts), f"threads {ts} aren't all drawn")
-    # A new thread is named as it arrives, by an n3.title event that changes
-    # its column. A board stopped before that event lands asks again at its
-    # next start, after that start's snapshot, and the column changes again.
-    named = lambda x: until(lambda: any(f["topic"] == "n3.title" and str(f["meta"].get("task")) == str(x) for f in frames()), f"thread {x} was never named")
-    def snapshot(sql, *args):
-        db = sqlite3.connect(snap); db.execute(sql, args); db.commit(); db.close()
-    p = start(store, log); k = p.port
-    try:
-        t = request(k, "a thread before the second start")
-        named(t)
-        p.terminate(); p.wait()
-        # the second start reads the whole store, and saves the snapshot once it has
-        p = start(store, log, k)
-        snap = os.path.join(LOCAL, "snapshot", frames()[0]["id"] + ".db")
-        until(lambda: os.path.exists(snap), "the second start saved no snapshot")
-        u = request(k, "a thread after the second start")
-        named(u)
-        p.terminate(); p.wait()
-        # a mark put in the first thread's saved column stays: the third start
-        # loads the snapshot, reads only the events after it, and doesn't draw
-        # that column again
-        snapshot("UPDATE n3_cols SET html = replace(html, ?, ?) WHERE id = ?", f'id="nc-{t}"', f'id="nc-{t}" data-kept', t)
-        marked = os.stat(snap).st_mtime_ns
-        p = start(store, log, k)
-        assert isinstance(began(), dict) and began().get("after"), f"the third start began from {began()!r}, not after the snapshot"
-        drawn(t, u)
-        assert "data-kept" in http(k, "/"), "the third start drew again a column no event since the snapshot changed"
-        assert {t, u} <= {str(c["id"]) for c in cards(k)}, "/cards.json is missing a thread after the third start"
-        # the third start had a thread new since the snapshot, so it saves it again
-        until(lambda: os.stat(snap).st_mtime_ns != marked, "the third start, with a thread new since the snapshot, didn't save it again")
-        p.terminate(); p.wait()
-        # a start with nothing new since the snapshot leaves the file as it
-        # was. The actor takes the start before any event after it, so once a
-        # thread posted after the start is drawn, the start is done.
-        saved = os.stat(snap).st_mtime_ns
-        p = start(store, log, k)
-        v = request(k, "a thread after the fourth start")
-        drawn(v)
-        assert os.stat(snap).st_mtime_ns == saved, "the fourth start, with nothing new since the snapshot, saved it again"
-        p.terminate(); p.wait()
-        # a snapshot from other drawing code keeps its fold, and every column is drawn again
-        snapshot("UPDATE n3_board SET draw = 'other code'")
-        p = start(store, log, k)
-        assert isinstance(began(), dict) and began().get("after"), f"with other drawing code, the start began from {began()!r}, not after the snapshot"
-        drawn(t, u)
-        assert "data-kept" not in http(k, "/"), "a snapshot from other drawing code kept its drawn columns"
-        p.terminate(); p.wait()
-        # one from another fold.nu isn't used: the fold starts over
-        snapshot("UPDATE n3_board SET fold = 'other code'")
-        p = start(store, log, k)
-        assert began() == "first", f"with another fold.nu, the start began from {began()!r}, not the first frame"
-        drawn(t, u)
-    finally:
-        p.kill()
 
 
 def telemetry_beat(b, port):
@@ -2241,79 +1936,6 @@ def keys_stash(b, port):
     pg.close()
 
 
-def activity_returns(b, port):
-    # Anything new in a stashed or cleared thread or stack brings it back
-    # to the board; finishing a clear and upkeep don't (n3 #5852).
-    def gone(col, what): until(lambda: not on_board(port, col), what)
-    def back(col, what): until(lambda: on_board(port, col), what, timeout=15)
-    def stays(col, what):
-        time.sleep(1.5)
-        assert not on_board(port, col), what
-    # a thread stashed until a time: a step ticked leaves it put, and a card
-    # from the clanker ends the stash early
-    t = request(port, "a thread stashed until later")
-    k = respond(port, t, {"text": "Working on it.", "status": "in-flight", "steps": [{"label": "One", "done": False}]})
-    http(port, "/tag", {"target": t, "tag": "stashed", "until": int(time.time() * 1000) + 3600_000, "note": "until later"})
-    gone(t, "the stashed thread is still on the board")
-    http(port, f"/cards/{k}", {"steps": [{"label": "One", "done": True}]})
-    stays(t, "ticking a step brought the stashed thread back")
-    respond(port, t, {"text": "Something new.", "status": "done"})
-    back(t, "the stashed thread didn't come back with the clanker's new card")
-    # a thread stashed for good comes back with the person's follow-up
-    u = request(port, "a thread stashed for good")
-    respond(port, u, {"text": "Done.", "status": "done"})
-    http(port, "/tag", {"target": u, "tag": "stashed"})
-    gone(u, "the stashed thread is still on the board")
-    http(port, f"/followup/{u}", {f"fu{u}": "one more thing"})
-    back(u, "the stashed thread didn't come back with a follow-up")
-    # a cleared thread: the Clear if settled. the clear files and the settled
-    # card leave it cleared, and a clanker's card after them brings it back
-    c = request(port, "a thread cleared, then answered again")
-    respond(port, c, {"text": "Done.", "status": "done"})
-    http(port, f"/clear/{c}", {})
-    until(lambda: any(x["text"] == "Clear if settled." and str(x.get("re")) == c for x in cards(port)), "the clear filed no Clear if settled.")
-    gone(c, "the cleared thread is still on the board")
-    respond(port, c, {"text": "Settled.", "status": "settled"})
-    stays(c, "the settled card brought the cleared thread back")
-    respond(port, c, {"text": "Working on something new.", "status": "in-flight", "steps": [{"label": "New", "done": False}]})
-    back(c, "the cleared thread didn't come back with the clanker's in-flight card")
-    # stacks: a still rewrite leaves a stashed one put, an edit brings it
-    # back, and a new document brings back a cleared one
-    clip = lambda text, **kw: json.loads(http(port, "/clips", {"text": text, **kw}))["id"]
-    a = clip("A document in a stack to stash.")
-    s = json.loads(http(port, "/stacks", {"name": f"Activity contract {time.time()}", "clips": [a]}))["id"]
-    d = f"s{s}"
-    until(lambda: on_board(port, d), "the new stack isn't on the board")
-    http(port, "/tag", {"target": d, "tag": "stashed"})
-    gone(d, "the stashed stack is still on the board")
-    http(port, f"/clips/{a}", {"clip_text": "Redrawn as upkeep.", "quiet": True, "still": True})
-    stays(d, "a still rewrite brought the stashed stack back")
-    http(port, f"/clips/{a}", {"clip_text": "Edited for real."})
-    back(d, "the stashed stack didn't come back with an edit")
-    http(port, "/tag", {"target": d, "tag": "cleared"})
-    gone(d, "the cleared stack is still on the board")
-    clip("A new document in the cleared stack.", stack=s)
-    back(d, "the cleared stack didn't come back with a new document")
-
-
-def tag_filter(b, port):
-    a, z = request(port, "a tagged task"), request(port, "an untagged task")
-    http(port, "/tag", {"target": a, "tag": "contractx"})
-    until(lambda: on_board(port, a, "contractx"), "the tagged thread isn't on the filtered board")
-    assert not on_board(port, z, "contractx"), "the untagged thread is on the filtered board"
-
-
-def tag_prefix(b, port):
-    a = request(port, "contractp: a thread tagged by its first word")
-    until(lambda: on_board(port, a, "contractp"), "a thread that starts contractp: isn't on the board filtered by contractp")
-    u = request(port, "https://example.com/contractp is a link")
-    t = request(port, "10:30 is a time")
-    s = request(port, "stashed: is a word that does more than tag")
-    assert not on_board(port, u, "https"), "a link's scheme became a tag"
-    assert on_board(port, s), "a thread that starts stashed: was stashed"
-    assert not any(r.get("to") == "10" for r in json.loads(http(port, f"/acts.json?target={t}&pick=tag"))), "a time became a tag"
-
-
 def stream_short(b, port):
     for i in range(3): request(port, f"a thread with its own boxes {i}")
     pg = page(b, port)
@@ -2399,14 +2021,6 @@ def stack_diff(b, port):
       [...c.querySelectorAll('.md del')].map((x) => x.textContent).join('|'), [...c.querySelectorAll('.md ins')].map((x) => x.textContent).join('|')])""")
     assert got == [["changed", "its name.", "a stable id."], ["removed", "", ""], ["added", "", ""]], got
     pg.close()
-
-
-def focus_stack(b, port):
-    a, z = request(port, "a task in the stack"), request(port, "a task outside it")
-    s = stack(port, "Contract stack", task=a)
-    until(lambda: on_board(port, a, f"s{s}"), "the stack's thread isn't in its focus")
-    assert on_board(port, f"s{s}", f"s{s}"), "the stack isn't in its own focus"
-    assert not on_board(port, z, f"s{s}"), "a thread outside the stack is in its focus"
 
 
 def focus_still(b, port):
@@ -2634,7 +2248,6 @@ def paste_menu(b, port):
     pg.close()
 
 
-
 PASTE_PNG = """() => { const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='), c => c.charCodeAt(0)); const dt = new DataTransfer(); dt.items.add(new File([png], 'image.png', {type: 'image/png'})); document.querySelector('#niri-menu input:not([type=hidden])').dispatchEvent(new ClipboardEvent('paste', {clipboardData: dt, bubbles: true, cancelable: true})); }"""
 
 
@@ -2731,7 +2344,6 @@ def whole(b, port, col, ids, at):
         pg.keyboard.press("k"); until(lambda: picked() == ids[0], f"K from the second didn't pick the first in {col}: {picked()}")
     pg.keyboard.press("k"); until(lambda: picked() == head, f"K from the first didn't pick {col} whole: {picked()}")
     pg.close()
-
 
 
 def annotate(b, port):
@@ -3023,24 +2635,6 @@ def followup_moving(b, port):
     pg.close()
 
 
-def tab_order(b, port):
-    a = str(json.loads(http(port, "/stacks", {"name": "Tab order older stack", "clips": []}))["id"])
-    time.sleep(1.1)
-    z = str(json.loads(http(port, "/stacks", {"name": "Tab order newer stack", "clips": []}))["id"])
-    t = request(port, "tapir contract: a thread in the older stack")
-    http(port, f"/tasks/{t}", {"stack": a})
-    order = lambda: http(port, "/").split('id="stack-tabs"')[1].split('id="nav-status"')[0]
-    until(lambda: -1 < order().find(f'data-id="s{a}"') < order().find(f'data-id="s{z}"'), "the older stack, with the newest thread, isn't the first of the two tabs")
-
-
-def settled(b, port):
-    t = request(port, "ibis contract: a thread to settle")
-    k = respond(port, t, {"text": "**Settled.**\n\n- one tangent: closed", "status": "settled"})
-    html = lambda: http(port, "/")
-    until(lambda: f'id="c-{k}" class="card response settled' in html(), "the settled card isn't drawn as settled")
-    assert f'id="nc-{t}"' in html() and 'data-lane="finished"' in html().split(f'id="nc-{t}"')[1][:300], "a settled thread isn't in the finished lane"
-
-
 def spot_reload(b, port):
     one = request(port, "quokka contract: the first thread")
     two = request(port, "quokka contract: the second thread")
@@ -3232,36 +2826,6 @@ def clip_link(b, port):
     pg.close()
 
 
-def column_kept(b, port):
-    # the row of a column being redrawn was gone for a moment, so a page drawn
-    # then opened on another column (n3 #8110)
-    t = request(port, "ibex contract: a thread opened as its cards land")
-    until(lambda: on_board(port, t), "the thread isn't on the board")
-    done = threading.Event()
-    def post():
-        try:
-            for i in range(25): respond(port, t, {"text": f"Card {i}. " + "A line of the card. " * 40, "status": "done"})
-        finally: done.set()
-    w = threading.Thread(target=post); w.start(); seen = missed = 0
-    while not done.is_set() or seen < 20:
-        seen += 1; missed += f'id="nc-{t}"' not in http(port, f"/{t}")
-    w.join()
-    assert not missed, f"{missed} of {seen} pages opened as cards landed in the thread came without its column"
-
-
-def clip_joins(b, port):
-    t = request(port, "eland contract: a thread that adds a document")
-    s = str(json.loads(http(port, "/stacks", {"name": "Document joins stack", "clips": []}))["id"])
-    http(port, "/clips", {"text": "## A document from the thread", "stack": int(s), "source": t})
-    until(lambda: on_board(port, t, f"s{s}"), "the thread that added a document isn't in the document's stack")
-    # made on its own, then put in a stack's list of documents (n3 #1664)
-    t2 = request(port, "eland contract: a thread whose document is put in a stack later")
-    s2 = str(json.loads(http(port, "/stacks", {"name": "Document joins later", "clips": []}))["id"])
-    c = json.loads(http(port, "/clips", {"text": "## A document placed afterwards", "source": t2}))["id"]
-    http(port, f"/stacks/{s2}", {"clips": [int(c)]})
-    until(lambda: on_board(port, t2, f"s{s2}"), "the thread whose document was put in a stack's list isn't in that stack")
-
-
 def menu_scroll(b, port):
     for i in range(30): request(port, f"yakcontract number {i}")
     pg = page(b, port)
@@ -3339,24 +2903,6 @@ def find_fts(b, port):
     pg.close()
 
 
-def find_clanker(b, port):
-    # the clanker searches through the board's own search (n3 #4258)
-    t = request(port, "quokkacontract is the word the clanker finds")
-    http(port, f"/clear/{t}", {})
-    run = lambda: subprocess.run(["nu", "-c", "use clanker.nu; clanker search quokkacontract | to json"], cwd=N3, capture_output=True, text=True, env={**os.environ, "N3_URL": f"http://127.0.0.1:{port}"})
-    hits = until(lambda: json.loads(run().stdout or "[]"), "clanker search found nothing")
-    assert [h["thread"] for h in hits] == [t], f"clanker search found {hits}, not the cleared thread {t}"
-
-
-def code_format(b, port):
-    # Words lined up in a code block aren't code (n3 #4106).
-    def check(text):
-        f = os.path.join(WORK, f"code-{port}.md"); open(f, "w").write(text)
-        return [l.split("code-format: ")[1].split(":")[0] for l in subprocess.run(["nu", "-c", f"use clanker.nu; clanker check {f}"], cwd=N3, capture_output=True, text=True).stdout.splitlines() if "code-format: " in l]
-    assert (r := check("Here is the call:\n\n```\npress L\n```\n\nAnd again:\n\n```text\npress L\n```\n")) == ["line 3", "line 9"], f"code blocks with no format, and in plain text, were refused at {r}"
-    assert (r := check("Here is the call:\n\n```js\ngo(1)\n```\n\nIts Markdown:\n\n````markdown\n```\npress L\n```\n````\n")) == [], f"code blocks that name a format were refused at {r}"
-
-
 def move_light(b, port):
     # A property the column you're on hands down to its cards makes the browser
     # work out every card's style on each move (n3 #4106).
@@ -3370,24 +2916,6 @@ def move_light(b, port):
       return on.filter(([, v], i) => v !== off[i][1]).map(([n]) => n); }""")
     assert not changed, f"the column you're on hands its cards {changed}"
     pg.close()
-
-
-def clanker_inflight(b, port):
-    # The board keeps the clanker's open promises when the clanker's context
-    # doesn't (n3 #4387).
-    busy = request(port, "a thread the clanker is working on")
-    respond(port, busy, {"text": "Working on it.", "status": "in-flight", "steps": [{"label": "One", "done": True}, {"label": "Two", "done": False}]})
-    answered = request(port, "a thread the clanker has answered")
-    respond(port, answered, {"text": "Working on it.", "status": "in-flight"})
-    respond(port, answered, {"text": "Done.", "status": "done"})
-    cleared = request(port, "a cleared thread with a card in flight")
-    respond(port, cleared, {"text": "Working on it.", "status": "in-flight"})
-    http(port, f"/clear/{cleared}", {})
-    run = lambda: subprocess.run(["nu", "-c", "use clanker.nu; clanker inflight | to json"], cwd=N3, capture_output=True, text=True, env={**os.environ, "N3_URL": f"http://127.0.0.1:{port}"})
-    mine = lambda: [r for r in json.loads(run().stdout or "[]") if str(r["thread"]) in (busy, answered, cleared)]
-    rows = until(mine, "clanker inflight listed none of the three threads")
-    assert [str(r["thread"]) for r in rows] == [busy], f"clanker inflight listed {rows}, not only {busy}"
-    assert rows[0]["steps"] == "1 of 2", f"clanker inflight gave the steps as {rows[0]['steps']}"
 
 
 def recent_undo(b, port):
@@ -3540,21 +3068,6 @@ def find_gone(b, port):
     pg.close()
 
 
-def find_last20(b, port):
-    # Find stack reads only the last 20 versions of a document (n3 #5600)
-    c = json.loads(http(port, "/clips", {"text": "## Versions\n\nzebucontract"}))["id"]
-    s = str(json.loads(http(port, "/stacks", {"name": "A document of many versions", "clips": [int(c)]}))["id"])
-    for n in range(2, 22):
-        http(port, f"/clips/{c}", {"clip_text": f"## Versions\n\nversion {n}" + (" yakcontract" if n == 5 else "") + (" ibexcontract" if n == 21 else ""), "quiet": True})
-    hits = lambda q: [h for h in json.loads(http(port, f"/search?q={q}")) if h["target"] == f"s{s}"]
-    # the index takes in the edits as the columns actor redraws, so wait
-    # for the last version's words before asking what's left out
-    until(lambda: hits("ibexcontract"), "version 21 of 21 wasn't found")
-    assert hits("yakcontract"), "version 5 of 21 wasn't found"
-    v1 = hits("zebucontract")
-    assert not v1, f"version 1 of 21 was found: {v1}"
-
-
 def drop_clip(b, port):
     keep = json.loads(http(port, "/clips", {"text": "## Kept document"}))["id"]
     drop = json.loads(http(port, "/clips", {"text": "## The document to drop"}))["id"]
@@ -3574,7 +3087,6 @@ def drop_clip(b, port):
     http(port, f"/stacks/{s}", {"drop": int(keep)})
     st = until(lambda: next((x for x in json.loads(http(port, "/stacks.json")) if str(x["id"]) == s and int(keep) not in x["clips"]), None), "a drop didn't take the document out")
     assert int(late) in st["clips"], "a drop took out a document that joined the stack after it"
-
 
 
 def stack_ids(b, port):
@@ -3890,36 +3402,6 @@ def rename_doc(b, port):
     pg.close()
 
 
-def numbers_made(b, port):
-    # writes at once each get the number the fold gave what they made, read
-    # after the append, so none takes another's (n3 #1362)
-    import concurrent.futures
-    words = [f"a document written at the same moment {i} {time.time()}" for i in range(12)]
-    t = request(port, "a thread answered several times at once")
-    with concurrent.futures.ThreadPoolExecutor(max_workers=12) as ex:
-        clips = list(ex.map(lambda w: json.loads(http(port, "/clips", {"text": w}))["id"], words))
-        cards_ = list(ex.map(lambda w: json.loads(http(port, f"/respond/{t}", {"text": w, "status": "in-flight"}))["id"], words))
-    assert len(set(clips)) == len(words), f"documents written at once were answered with the same number: {clips}"
-    texts = {str(c["id"]): c["text"] for c in json.loads(http(port, f"/clips.json?only={','.join(map(str, clips))}"))}
-    for w, i in zip(words, clips):
-        assert texts.get(str(i), "").strip() == w, f"POST /clips answered {i} for {w!r}, which holds {texts.get(str(i))!r}"
-    assert len(set(map(str, cards_))) == len(words), f"cards posted at once were answered with the same number: {cards_}"
-    have = {str(c["id"]): c["text"] for c in cards(port)}
-    for w, i in zip(words, cards_):
-        assert have.get(str(i)) == w, f"POST /respond answered {i} for {w!r}, which holds {have.get(str(i))!r}"
-
-def board_name(b, port):
-    http(port, "/brand", {"name": "Contract host"})
-    page_html = lambda: http(port, "/")
-    until(lambda: "<title>Contract host</title>" in page_html(), "the tab title isn't the new name")
-    assert 'id="brand-name" href="/" class="brand">Contract host<' in page_html(), "the top bar doesn't show the new name"
-    assert 'class="brand">Contract host</a><button type="button" id="brand"' in page_html(), "the name and colour square isn't right after the name"
-    # a colour change keeps the name
-    http(port, "/brand", {"hue": 200, "chroma": 0.02, "css": ":root { --neutral-1: #f4f6f7; } :root.dark { --neutral-1: #101314; }"})
-    until(lambda: "<title>Contract host</title>" in page_html(), "changing the colour lost the name")
-    http(port, "/brand", {"reset": True})
-
-
 def stack_title(b, port):
     s = stack(port, "A long stack", clips=12)
     pg = page(b, port, f"#col-s{s}")
@@ -3959,19 +3441,6 @@ def follow_sse(port, at=""):
     return got
 
 
-def live_column(b, port):
-    a, z = request(port, "a column that changes"), request(port, "a column that stays")
-    # each thread's name is in its head, so the namer's names redraw both columns first
-    until(lambda: (lambda h: all(f'id="sh-{t}"><b>Named by the contract</b>' in h for t in (a, z)))(http(port, "/")), "the threads weren't named")
-    got = follow_sse(port)
-    t0 = time.time(); http(port, "/tag", {"target": a, "tag": "livex"})
-    hit = until(lambda: next((g for g in got if any(f'id="nc-{a}"' in l for l in g[1])), None), "the changed column never arrived", timeout=5)
-    assert hit[0] - t0 < 1, f"it took {hit[0] - t0:.2f} s"
-    sent = "\n".join(l for g in got for l in g[1])
-    assert 'id="niri-cols"' not in sent, "the whole board was sent again"
-    assert f'id="nc-{z}"' not in sent, "a column that didn't change was sent"
-
-
 def live_card(b, port):
     # one file stands in two stacks, and a tick on it reaches both on an open
     # page, each as that file and the stack's head, with no other file
@@ -3992,16 +3461,6 @@ def live_card(b, port):
     assert f'id="c-{z}"' not in sent, "a file that wasn't ticked was sent"
     assert not any(f'id="nc-s{x}"' in sent for x in (s, t)), "a whole column was sent for a tick"
     pg.close()
-
-
-def columns_reach(b, port):
-    # tests/reach.nu replays the end of a copy of the real store; run by hand
-    # without N3_LAST it replays all of it
-    out = subprocess.run([HTTP_NU, "eval", "--datastar", "--store", os.path.join(WORK, "reach"), os.path.join(N3, "tests", "reach.nu")], capture_output=True, text=True, timeout=900, cwd=N3, env={**os.environ, "N3_LAST": "100"})
-    said = out.stdout + out.stderr
-    assert "replayed " in said, f"tests/reach.nu didn't finish: {said.strip()[-300:]}"
-    fails = [l.split("FAIL ", 1)[1] for l in said.splitlines() if "FAIL " in l]
-    assert not fails, f"{len(fails)} failed, the first: {fails[0][:400]}"
 
 
 def live_move(b, port):
@@ -4035,7 +3494,6 @@ def live_move(b, port):
     http(port, f"/clips/{clips[-1]}", {"clip_text": "## Document 7\n\nIt changed.", "quiet": True})
     until(lambda: first() == f"s{s}", "the stack with a changed document didn't move to the front", timeout=5)
     pg.close()
-
 
 
 def row_still(b, port):
@@ -4179,18 +3637,6 @@ def video_inline(b, port):
     pg.click(f"{first} media-play-button"); pg.wait_for_timeout(1200)
     assert pg.evaluate(f"document.querySelector('{first} video').currentTime") > 0.3, "after a redraw, the player's play button didn't play the video"
     pg.close()
-
-
-def clip_still(b, port):
-    c = json.loads(http(port, "/clips", {"text": "## Count\n\n1 game."}))["id"]
-    s = json.loads(http(port, "/stacks", {"name": "Upkeep stack", "clips": [int(c)]}))["id"]
-    at = lambda: next(x["at"] for x in json.loads(http(port, "/stacks.json")) if str(x["id"]) == str(s))
-    before = at(); time.sleep(1.1)
-    http(port, f"/clips/{c}", {"clip_text": "## Count\n\n2 games.", "quiet": True, "still": True})
-    until(lambda: "2 games." in json.loads(http(port, f"/clips.json?only={c}"))[0]["text"], "the still rewrite wasn't kept")
-    assert at() == before, f"a still rewrite moved its stack: {before} became {at()}"
-    http(port, f"/clips/{c}", {"clip_text": "## Count\n\n3 games.", "quiet": True})
-    until(lambda: at() != before, "a rewrite that isn't still didn't move its stack")
 
 
 def clip_retype(b, port):
@@ -4649,16 +4095,6 @@ def proofread(b, port):
     box = pg.evaluate("document.querySelector('#niri-menu input:not([type=hidden])').value")
     assert box == "an edit streamed in pieces.", f"Enter didn't put the edit in the box: {box!r}"
     pg.close()
-
-
-def design_draws(b, port):
-    slugs = re.findall(r'slug: "([^"]+)"', open(os.path.join(N3, "design.nu")).read())
-    assert slugs, "no /design pages listed"
-    bad = []
-    for s in slugs:
-        try: http(port, f"/design/{s}")
-        except Exception as e: bad.append(f"{s}: {e}")
-    assert not bad, "; ".join(bad)
 
 
 def mermaid_drawer():
@@ -5133,64 +4569,6 @@ def treemap_links(b, port):
     assert not [e for e in errors if "atob" not in e], f"the clicks threw: {errors}"
 
 
-def real_store(b, port):
-    html = http(port, "/")
-    # a thread's column is "thread niri-col", so a store of threads alone
-    # has no class that starts with it (n3 #5705)
-    assert re.search(r'class="[^"]*\bniri-col\b', html), "the page has no columns"
-    r = urllib.request.urlopen(f"http://127.0.0.1:{port}/sse", timeout=30); end = time.time() + 20
-    while time.time() < end:
-        line = r.readline().decode()
-        if "niri-col" in line: break
-    else: raise AssertionError("the /sse stream sent no columns")
-    # the columns actor is still drawing once it has read the whole store;
-    # after a change to fold.nu it reads it all again before it draws (n3 #5852)
-    t = request(port, "okapi contract: a new thread on the real store", drawn=90)
-    until(lambda: on_board(port, t), "a new thread on the real store wasn't drawn: is the columns actor still running?")
-
-
-def db_at(f):
-    # the event a snapshot ends at, read without writing to it
-    try:
-        db = sqlite3.connect(f"file:{f}?mode=ro", uri=True)
-        try: return db.execute("SELECT at FROM n3_board").fetchone()[0]
-        finally: db.close()
-    except Exception:
-        return None
-
-
-def real_apart(b, port):
-    # A copy of the real store shares the live store's first event, which
-    # names its snapshot, and starts with the columns actor the live board
-    # registered. It keeps its snapshot in the folder it was told, the
-    # contract's, and no board here writes the live board's (n3 #3776).
-    sock = os.path.join(STORES[port], "sock")
-    first = json.loads(subprocess.run(["curl", "-s", "--unix-socket", sock, "http://l/?limit=1"], capture_output=True, text=True).stdout.splitlines()[0])["id"]
-    mine = os.path.join(LOCAL, "snapshot", first + ".db")
-    # The copy's columns actor takes its start before any event after it, so
-    # once a thread posted now is drawn, the start is done.
-    t = request(port, "okapi contract: a thread after the copy's start", drawn=90)
-    until(lambda: on_board(port, t), "a new thread on the real store wasn't drawn", timeout=90)
-    # The copy saved its snapshot once it had read the store, over the copy
-    # of the live one it started from, or new when there was none. A start
-    # with nothing new since the live board's snapshot leaves the copy of it
-    # as it was, and began from it, in the contract's folder.
-    if not (os.path.exists(mine) and os.stat(mine).st_mtime_ns > SEEDED.get(mine, 0)):
-        frames = [json.loads(l) for l in subprocess.run(["curl", "-s", "--unix-socket", sock, "http://l/"], capture_output=True, text=True).stdout.splitlines()]
-        began = ([f["meta"].get("start") for f in frames if f["topic"] == "xs.actor.n3cols.active"] or [None])[-1]
-        assert mine in SEEDED and isinstance(began, dict) and began.get("after") == SEEDED_AT.get(mine), f"the copy of the real store saved no snapshot in the contract's folder, and didn't begin from the one there: it began from {began!r}"
-    now = {f: os.stat(os.path.join(LIVE_SNAP, f)).st_mtime_ns for f in (os.listdir(LIVE_SNAP) if os.path.isdir(LIVE_SNAP) else [])}
-    new = sorted(set(now) - set(SNAPS))
-    assert not new, f"a board the contract started saved a snapshot in the live board's folder, {LIVE_SNAP}: {new}"
-    for f in now:
-        if now[f] == SNAPS.get(f): continue
-        # Written since the store was copied. The live board's own save ends
-        # at an event that came after the copy; a copy's ends at one it has.
-        at = db_at(os.path.join(LIVE_SNAP, f))
-        held = at and subprocess.run(["curl", "-s", "-o", "/dev/null", "-w", "%{http_code}", "--unix-socket", sock, f"http://l/{at}"], capture_output=True, text=True).stdout == "200"
-        assert not held, f"a copy of the real store saved over the live board's snapshot {f}: it ends at {at}, an event of the copy"
-
-
 def board_quiet(b, port):
     # an idle page wakes for the heartbeat and the time labels only: the
     # frame loop that times the gaps between frames runs around activity, and the unsent-text
@@ -5216,23 +4594,25 @@ def board_quiet(b, port):
     until(lambda: pg.evaluate("document.getElementById('drafts').hidden"), "the pencil stayed after the New box sent its text")
     pg.close()
 
-def pages_draw(b, port):
-    # tests/draw.nu draws every thread and stack on a second copy of the
-    # real store (the real board holds the first) as the board's column,
-    # the Penstar's page and the iPhone's page, and prints a FAIL line for
-    # each that errors (n3 #3064)
-    store = os.path.join(WORK, "draw")
-    out = subprocess.run([HTTP_NU, "eval", "--datastar", "--store", store, os.path.join(N3, "tests", "draw.nu")], capture_output=True, text=True, timeout=600, cwd=N3)
-    said = out.stdout + out.stderr
-    assert "drew " in said, f"tests/draw.nu didn't finish: {said.strip()[-300:]}"
-    fails = [l.split("FAIL ", 1)[1] for l in said.splitlines() if "FAIL " in l]
-    assert not fails, f"{len(fails)} pages failed to draw, the first: {fails[0]}"
+# The checks that open no page are Nushell commands (tests/checks.nu), each
+# told of its board as clanker is. One that fails ends with why, and leaves all
+# it printed in WORK/<id>.err.
+def nu(command, **env):
+    return subprocess.run(["nu", "--no-config-file", "-c", f"use tests/checks.nu; {command}"], cwd=N3, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=900, env={**os.environ, **env})
 
 
-CHECKS = {"eval.route": eval_route, "board.draws": board_draws, "pages.draw": pages_draw, "share.target": share_target, "share.screenshots": share_screenshots, "paisho.ink": paisho_ink, "penstar.fastink": penstar_fastink, "penstar.page": penstar_page, "penstar.count": penstar_count, "penstar.read": penstar_read, "penstar.actions": penstar_actions, "penstar.tables": penstar_tables, "penstar.headings": penstar_headings, "penstar.end": penstar_end, "penstar.new": penstar_new, "penstar.listink": penstar_listink, "penstar.covers": penstar_covers, "penstar.live": penstar_live, "iphone.page": iphone_page, "request.ua": request_ua, "iphone.search": iphone_search, "iphone.home.rows": iphone_home_rows, "penstar.covers.stacks": penstar_covers_docs, "respond.inflight": respond_inflight, "card.shape": card_shape, "penstar.zoom": penstar_zoom, "penstar.turn": penstar_turn,
-          "followup.menu": followup_menu, "footer.here": footer_here, "footer.wide": footer_wide, "menu.room": menu_room, "scroll.rules": scroll_rules, "menu.asks": menu_asks, "menu.ghost": menu_ghost, "menu.slide": menu_slide, "clear.note": clear_note, "clear.place": clear_place, "clear.fade": clear_fade, "activity.returns": activity_returns, "keys.stash": keys_stash, "menu.server": menu_server, "tag.filter": tag_filter, "tag.prefix": tag_prefix, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
-          "board.idle": board_idle, "board.quiet": board_quiet, "focus.stack": focus_stack, "focus.inplace": focus_inplace, "focus.still": focus_still, "stack.diff": stack_diff, "tab.focus": tab_focus, "tabs.glide": tabs_glide, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.stack": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "keys.tag": keys_tag, "add.menu": add_menu, "stack.card": doc_card, "paste.menu": paste_menu, "box.one": box_one, "keys.head": keys_head, "find.fts": find_fts, "find.filter": find_filter, "find.clanker": find_clanker, "drafts.column": drafts_column, "recent.undo": recent_undo, "clanker.inflight": clanker_inflight, "move.light": move_light, "code.format": code_format, "find.gone": find_gone, "find.last20": find_last20, "keys.escape": keys_escape, "find.mid": find_mid, "board.name": board_name, "drop.clip": drop_clip, "stack.ids": stack_ids, "bookmark": bookmark, "numbers.made": numbers_made, "rename.stack": rename_doc, "menu.scroll": menu_scroll, "menu.hover": menu_hover, "clip.joins": clip_joins, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "column.kept": column_kept, "clip.far": clip_far, "clip.window": clip_window, "answer.card": answer_card, "spot.reload": spot_reload, "tab.order": tab_order, "card.settled": settled, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "about.first": about_first, "edit.vim": edit_vim, "thread.tab": thread_tab,
-          "stack.title": stack_title, "stack.projected": stack_projected, "live.column": live_column, "live.card": live_card, "columns.reach": columns_reach, "live.move": live_move, "row.still": row_still, "view.gap": view_gap, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "clip.still": clip_still, "clip.retype": clip_retype, "clip.types": clip_types, "clip.viewed": clip_viewed, "clip.sticky": clip_sticky, "diff.colours": diff_colours, "diff.whitespace": diff_whitespace, "dots.menu": dots_menu, "diff.copy": diff_copy, "diff.edges": diff_edges, "design.draws": design_draws, "chart.palette": chart_palette, "board.window": board_window, "board.slide": board_slide, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "chess.board": chess_board, "chess.moves": chess_moves, "chess.phone": chess_phone, "chess.notes": chess_notes, "zoom.slides": zoom_slides, "treemap.zoom": treemap_zoom, "treemap.links": treemap_links, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "card.html": card_html, "table.typed": table_typed, "start.kept": start_kept, "start.stopped": start_stopped, "start.log": start_log, "setup.fetch": setup_fetch, "real.store": real_store, "real.apart": real_apart}
+def nu_check(id, port=""):
+    r = nu(f"try {{ checks {id} }} catch {{|e| checks failed $e }}", N3_PORT=str(port), N3_URL=f"http://127.0.0.1:{port}", N3_STORE=STORES.get(port, ""))
+    if r.returncode:
+        open(os.path.join(WORK, f"{id}.err"), "w").write(r.stdout + r.stderr)
+        raise AssertionError((r.stdout.strip() or r.stderr.strip()[-400:]).splitlines()[-1])
+    return r.stdout.strip()
+
+
+CHECKS = {"share.target": share_target, "penstar.fastink": penstar_fastink, "penstar.page": penstar_page, "penstar.count": penstar_count, "penstar.read": penstar_read, "penstar.actions": penstar_actions, "penstar.tables": penstar_tables, "penstar.headings": penstar_headings, "penstar.end": penstar_end, "penstar.new": penstar_new, "penstar.listink": penstar_listink, "penstar.covers": penstar_covers, "penstar.live": penstar_live, "iphone.page": iphone_page, "iphone.search": iphone_search, "iphone.home.rows": iphone_home_rows, "penstar.covers.stacks": penstar_covers_docs, "respond.inflight": respond_inflight, "penstar.zoom": penstar_zoom, "penstar.turn": penstar_turn,
+          "followup.menu": followup_menu, "footer.here": footer_here, "footer.wide": footer_wide, "menu.room": menu_room, "scroll.rules": scroll_rules, "menu.asks": menu_asks, "menu.ghost": menu_ghost, "menu.slide": menu_slide, "clear.note": clear_note, "clear.place": clear_place, "clear.fade": clear_fade, "keys.stash": keys_stash, "menu.server": menu_server, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
+          "board.idle": board_idle, "board.quiet": board_quiet, "focus.inplace": focus_inplace, "focus.still": focus_still, "stack.diff": stack_diff, "tab.focus": tab_focus, "tabs.glide": tabs_glide, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.stack": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "keys.tag": keys_tag, "add.menu": add_menu, "stack.card": doc_card, "paste.menu": paste_menu, "box.one": box_one, "keys.head": keys_head, "find.fts": find_fts, "find.filter": find_filter, "drafts.column": drafts_column, "recent.undo": recent_undo, "move.light": move_light, "find.gone": find_gone, "keys.escape": keys_escape, "find.mid": find_mid, "drop.clip": drop_clip, "stack.ids": stack_ids, "bookmark": bookmark, "rename.stack": rename_doc, "menu.scroll": menu_scroll, "menu.hover": menu_hover, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "clip.far": clip_far, "clip.window": clip_window, "answer.card": answer_card, "spot.reload": spot_reload, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "about.first": about_first, "edit.vim": edit_vim, "thread.tab": thread_tab,
+          "stack.title": stack_title, "stack.projected": stack_projected, "live.card": live_card, "live.move": live_move, "row.still": row_still, "view.gap": view_gap, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "clip.retype": clip_retype, "clip.types": clip_types, "clip.viewed": clip_viewed, "clip.sticky": clip_sticky, "diff.colours": diff_colours, "diff.whitespace": diff_whitespace, "dots.menu": dots_menu, "diff.copy": diff_copy, "diff.edges": diff_edges, "chart.palette": chart_palette, "board.window": board_window, "board.slide": board_slide, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "chess.board": chess_board, "chess.moves": chess_moves, "chess.phone": chess_phone, "chess.notes": chess_notes, "zoom.slides": zoom_slides, "treemap.zoom": treemap_zoom, "treemap.links": treemap_links, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "card.html": card_html, "table.typed": table_typed}
 
 
 # What a check's pages do, said to the check as it happens: each key
@@ -5354,30 +4734,7 @@ def tally():
     return {c: sorted(t) for c, t in sorted(out.items())}
 
 
-# A stand-in for gh. It answers from the board's GH_SAYS folder, a file for each
-# pull request, writes down each question there, and answers nothing, as with
-# no network, when it is asked about one it has no file for.
-FAKE_GH = r"""#!/usr/bin/env python3
-import json, os, re, sys
-if sys.argv[1:3] == ["api", "-X"]:
-    open(os.environ["GH_PUT"], "w").write(json.dumps({"to": sys.argv[3:5], **json.load(sys.stdin)}))
-elif sys.argv[1:3] == ["api", "graphql"]:
-    says = os.environ["GH_SAYS"]; asked = re.findall(r'(p\d+): repository\(owner: "([^"]+)", name: "([^"]+)"\) \{ pullRequest\(number: (\d+)\)', sys.argv[-1])
-    open(os.path.join(says, "asked"), "a").write("".join(f"{o}/{r}#{n}\n" for _, o, r, n in asked))
-    try: print(json.dumps({"data": {p: {"pullRequest": json.load(open(os.path.join(says, f"{o}-{r}-{n}.json")))} for p, o, r, n in asked}}))
-    except FileNotFoundError: sys.exit("error connecting to api.github.com")
-else:
-    sys.exit(f"the stand-in gh has no {sys.argv[1:3]}")
-"""
-
-
-def fake_gh():
-    d = os.path.join(WORK, "gh-bin"); gh = os.path.join(d, "gh"); os.makedirs(d, exist_ok=True)
-    if not os.path.exists(gh):
-        new = f"{gh}-{threading.get_ident()}"; open(new, "w").write(FAKE_GH); os.chmod(new, 0o755); os.replace(new, gh)
-    return d
-
-
+# What GitHub says of a pull request, for the stand-in gh (tests/stand-ins/gh)
 def gh_says(port, number=None, **more):
     d = os.path.join(WORK, f"gh-{port}"); os.makedirs(d, exist_ok=True)
     if number:
@@ -5428,7 +4785,7 @@ def pr_picture(b, port):
     d = os.path.join(WORK, f"picture-{port}"); os.makedirs(d, exist_ok=True)
     png = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")
     shot = os.path.join(d, "a wombat.png"); open(shot, "wb").write(png)
-    env = {**os.environ, "N3_URL": f"http://127.0.0.1:{port}", "N3_LOCAL": d, "GH_PUT": os.path.join(d, "put.json"), "PATH": fake_gh() + os.pathsep + os.environ["PATH"]}
+    env = {**os.environ, "N3_URL": f"http://127.0.0.1:{port}", "N3_LOCAL": d, "GH_PUT": os.path.join(d, "put.json")}
     r = subprocess.run(["nu", "-c", f"use clanker.nu; clanker picture '{shot}' example/zoo"], cwd=N3, capture_output=True, text=True, env=env, timeout=120)
     assert r.returncode == 0, f"clanker picture failed: {r.stderr.strip()[-400:]}"
     url = r.stdout.strip()
@@ -5605,74 +4962,6 @@ def bar_local(b, port):
     assert pg.evaluate("!!document.getElementById('local-bar').closest('#settings')"), "on a narrow screen the pills aren't in the menu"
     pg.close()
 CHECKS["bar.local"] = bar_local
-
-
-# a stand-in for Haiku, which flags only the planted home address
-FAKE_CLAUDE = r"""#!/usr/bin/env python3
-import sys
-print("flag: a wombat's home address" if "Wombat Lane" in sys.stdin.read() else "clean")
-"""
-
-
-def clanker_vet(b, port):
-    # clanker vet reads what a push would add before it reaches GitHub (n3
-    # #1783, #6128): each check catches its own plant, in a repository of
-    # its own, a picture once looked at goes through, and a clean push
-    # passes. The plants are made as the check runs, so this file holds none.
-    words = "the person typed this line on the board, word for word"
-    request(port, words)
-    d = os.path.join(WORK, f"vet-{port}"); repo, local, bin_ = (os.path.join(d, x) for x in ("repo", "local", "bin"))
-    for x in (repo, local, bin_): os.makedirs(x, exist_ok=True)
-    open(os.path.join(local, "deny.txt"), "w").write("# names that never go out\nquillfeather\n")
-    claude = os.path.join(bin_, "claude"); open(claude, "w").write(FAKE_CLAUDE); os.chmod(claude, 0o755)
-    git = lambda *a: subprocess.run(["git", "-C", repo, "-c", "user.email=n3@example.com", "-c", "user.name=n3", *a], check=True, capture_output=True, text=True)
-    put = lambda name, body: open(os.path.join(repo, name), "wb" if isinstance(body, bytes) else "w").write(body)
-    git("init", "-q", "-b", "main")
-    put(".gitignore", "vapid.json\n"); put("README.md", "a repository\n")
-    git("add", "."); git("commit", "-q", "-m", "a start"); git("tag", "start")
-    put("vapid.json", "{}\n")
-    put("license.nu", "let l = \"" + "Ab.Cdefgh." + "k" * 210 + "." + "q" * 44 + "\"\n")
-    put("notes.md", "Ask Quillfeather first.\n")
-    put("said.md", words + "\n")
-    put("shot.png", bytes.fromhex("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8cfc0f01f0005000201a2dd2e1c0000000049454e44ae426082"))
-    put("deploy.sh", "export GH=" + "gh" + "p_" + "Zq7Lm2Xv9Rt4Kw8Np3Bs6Hd1Fy5Jc0Ga7Ue2" + "\n")
-    put("home.md", "Wombat lives at 9 Wombat Lane.\n")
-    git("add", "-f", "."); git("commit", "-q", "-m", "one plant for each check")
-    env = {**os.environ, "N3_URL": f"http://127.0.0.1:{port}", "N3_LOCAL": local, "PATH": bin_ + os.pathsep + os.environ["PATH"]}
-    def vet(args):
-        r = subprocess.run(["nu", "-I", N3, "-c", f"use clanker.nu; try {{ clanker vet {args} }} catch {{|e| print $e.msg; exit 1 }}"], cwd=repo, capture_output=True, text=True, env=env, timeout=180)
-        return r.returncode, r.stdout + r.stderr
-    code, out = vet("start..HEAD")
-    assert code != 0, f"clanker vet passed a push holding a plant for each check: {out[-800:]}"
-    for c in ("vapid.json  stays here", "license.nu:1  Stardust", "notes.md:1  deny list: quillfeather", "said.md:1  your words", "shot.png  picture or video", "deploy.sh:1  secret", "Haiku: flag: a wombat's home address"):
-        assert c in out, f"clanker vet didn't say {c!r}: {out[-1500:]}"
-    code, out = vet("start..HEAD --looked [shot.png]")
-    assert "picture or video" not in out, f"clanker vet stopped a picture named with --looked: {out[-800:]}"
-    git("checkout", "-q", "-b", "clean", "start"); put("README.md", "a repository, and a line more\n")
-    git("commit", "-q", "-am", "a clean change")
-    code, out = vet("start..clean")
-    assert code == 0 and "clean" in out, f"clanker vet stopped a clean push: {out[-800:]}"
-
-
-CHECKS["clanker.vet"] = clanker_vet
-
-def inventory_touched(touched, whole):
-    # Every item of the board's inventory (tests/inventory.nu) is touched by
-    # some check, or is on contract.json's list of what no check touches yet.
-    # Only a run of every promise can say.
-    assert whole, "only a run of every promise can say what no check touches"
-    every = {f"{it['kind']}: {it['name']}" for it in inventory()["items"]}
-    hit = set().union(*touched.values()) if touched else set()
-    known = set(json.load(open(os.path.join(N3, "contract.json"))).get("untouched", []))
-    new = sorted(every - hit - known)
-    assert not new, f"no check touches {'; '.join(new)}"
-    gone = sorted(known - every)
-    assert not gone, f"contract.json's untouched names what the board no longer has: {'; '.join(gone)}"
-    now = sorted(known & hit)
-    return f"now touched, so off contract.json's untouched: {'; '.join(now)}" if now else ""
-
-
-CHECKS["inventory.touched"] = inventory_touched
 
 
 # nu in the board's terminal at path (/term, the drop-down's, or
@@ -6010,64 +5299,6 @@ def term_wheel(b, port):
 CHECKS["term.wheel"] = term_wheel
 
 
-def term_kept(b, port):
-    # through nu-plugin-server, the terminals and what runs in each outlive a
-    # restart of the board, and the next board finds the same terminals (n3
-    # #5764, #6918): a board of its own, whose plugin is a script like the one clanker
-    # start writes, on a socket of its own
-    server, plugin = os.environ["N3_PLUGIN_SERVER"], os.environ["N3_GHOSTTY"]
-    sock = f"/tmp/n3k-{os.getpid()}.sock"
-    bin_ = os.path.join(WORK, "kept-bin"); os.makedirs(bin_, exist_ok=True)
-    script = os.path.join(bin_, "nu_plugin_ghostty")
-    with open(script, "w") as f:
-        f.write(f"#!/bin/sh\nexport NU_PLUGIN_SERVER_SOCKET='{sock}'\nexec '{server}' '{plugin}' \"$@\"\n")
-    os.chmod(script, 0o755)
-    store = os.path.join(WORK, "term-kept")
-    shutil.rmtree(store, ignore_errors=True)
-    secs = 6000 + os.getpid() % 3000
-    running = lambda: subprocess.run(["pgrep", "-f", f"sleep {secs}$"], capture_output=True).returncode == 0
-    secs2 = secs + 3000
-    running2 = lambda: subprocess.run(["pgrep", "-f", f"sleep {secs2}$"], capture_output=True).returncode == 0
-    p = start(store, os.path.join(WORK, "kept-1.log"), plugin=script); k = p.port
-    try:
-        first = json.loads(http(k, "/term/open", {}))
-        until(lambda: at_prompt(k), "nu in the terminal never drew its prompt", timeout=15)
-        http(k, "/term/input", {"t": "text", "s": f"^sleep {secs}\r"})
-        until(running, "the command typed in the terminal never started", timeout=10)
-        # and the clanker's terminal (n3 #6918), another one
-        clank = json.loads(http(k, "/term/clanker/open", {}))
-        assert clank["started"] > first["started"], f"the clanker's terminal wasn't a new one of its own: its program started at {clank['started']}, the drop-down's at {first['started']}"
-        until(lambda: at_prompt(k, "/term/clanker"), "nu in the clanker's terminal never drew its prompt", timeout=15)
-        http(k, "/term/clanker/input", {"t": "text", "s": f"^sleep {secs2}\r"})
-        until(running2, "the command typed in the clanker's terminal never started", timeout=10)
-        # the board restarts, as clanker reload restarts it
-        p.terminate(); p.wait()
-        p = start(store, os.path.join(WORK, "kept-2.log"), port=k, plugin=script)
-        again = json.loads(http(k, "/term/open", {}))
-        assert again["started"] == first["started"], f"after the restart the board opened a new terminal: its program started at {again['started']}, not {first['started']}"
-        assert running(), "the command started in the terminal ended with the board"
-        clank2 = json.loads(http(k, "/term/clanker/open", {}))
-        assert clank2["started"] == clank["started"], f"after the restart the board opened a new clanker's terminal: its program started at {clank2['started']}, not {clank['started']}"
-        assert running2(), "the command started in the clanker's terminal ended with the board"
-        http(k, "/term/clanker/input", {"t": "text", "s": "\u0003"})
-        until(lambda: not running2(), "Ctrl-C typed in the clanker's terminal after the restart didn't reach its command", timeout=10)
-        # the rows as text: the terminal colours a command and its arguments apart
-        text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", json.loads(http(k, "/term/win?top=0&h=500")).get("html", "")))
-        assert f"sleep {secs}" in text, f"the terminal after the restart doesn't show what was typed before it: {text[-300:]!r}"
-        # and it still takes what is typed: Ctrl-C ends the command
-        http(k, "/term/input", {"t": "text", "s": "\u0003"})
-        until(lambda: not running(), "Ctrl-C typed after the restart didn't reach the command", timeout=10)
-    finally:
-        p.terminate(); p.wait()
-        subprocess.run([server, plugin, "--stop"], env={**os.environ, "NU_PLUGIN_SERVER_SOCKET": sock}, capture_output=True)
-        for ext in ("", ".pid", ".id", ".lock", ".log"):
-            try: os.remove(sock + ext)
-            except FileNotFoundError: pass
-
-
-CHECKS["term.kept"] = term_kept
-
-
 class Wire:
     # a port that passes everything on to another, and can cut each
     # connection with a reset, as a reload over https ends a page's stream:
@@ -6224,506 +5455,6 @@ def term_outdated(b, port):
 
 
 CHECKS["term.outdated"] = term_outdated
-
-
-def clanker_relaunch(b, port):
-    # clanker relaunch starts the clanker again in the clanker's terminal, the
-    # board's last column, in the n3 folder, and it outlives clanker reload
-    # (README, Getting started; n3 #5764, #6918): a board clanker start starts, as on a new machine, with a local
-    # folder of its own, so a terminal socket of its own, short enough for
-    # macOS
-    local = f"/tmp/n3r-{os.getpid()}"
-    store = os.path.join(WORK, "relaunch")
-    for d in (local, store): shutil.rmtree(d, ignore_errors=True)
-    k = free_port()
-    # its shells' line editor in vi mode, as a person's config may have it
-    fake_agy = os.path.join(WORK, f"fake-agy-{os.getpid()}")
-    with open(fake_agy, "w") as f:
-        f.write(
-            f"#!{sys.executable}\n"
-            "import json, sys\n"
-            "idx = 0\n"
-            "for line in sys.stdin:\n"
-            "    try: d = json.loads(line)\n"
-            "    except ValueError: continue\n"
-            "    if d.get('event') != 'user': continue\n"
-            "    first = json.loads((d.get('message') or {}).get('content', '').splitlines()[0])\n"
-            "    print(json.dumps({'event': 'step_update', 'step_update': {'step_index': idx, 'state': 'DONE', 'step_type': 'user_input'}}), flush=True)\n"
-            "    idx += 1\n"
-            "    print(json.dumps({'event': 'step_update', 'step_update': {'step_index': idx, 'state': 'DONE', 'step_type': 'agent_response', 'text_delta': f\"Agy answered #{first.get('id')}.\"}}), flush=True)\n"
-            "    idx += 1\n"
-            "    print(json.dumps({'event': 'result', 'result': {'status': 'SUCCESS'}}), flush=True)\n"
-        )
-    os.chmod(fake_agy, 0o755)
-    env = {**os.environ, "N3_PORT": str(k), "N3_STORE": store, "N3_LOCAL": local, "N3_TLS": "", "N3_HTTP_NU": HTTP_NU,
-           "N3_TERMINAL": """nu --no-config-file --no-history -e '$env.config.edit_mode = "vi"'""", "N3_EVAL": "", "N3_AGY": fake_agy}
-    nu = shutil.which("nu") or "nu"
-    clanker = lambda cmd, **over: subprocess.run([nu, "--no-config-file", "-c", f"use clanker.nu; clanker {cmd}"], cwd=N3, env={**env, **over}, capture_output=True, text=True, timeout=120)
-    # a number no other check sleeps for: the shards are threads of one
-    # process, so term.kept, beside it, has the same pid
-    secs = 90000 + os.getpid() % 9000
-    sleeps = lambda: subprocess.run(["pgrep", "-f", f"sleep {secs}$"], capture_output=True, text=True).stdout.split()
-    # clanker lacks, which clanker start prints, names what is missing and the line that gets it
-    r = clanker("lacks | to json", N3_PLUGIN_SERVER="")
-    lack = {l["part"]: l for l in json.loads(r.stdout or "[]")}
-    assert "nu-plugin-server" in lack and not lack["nu-plugin-server"]["needed"] and "cargo install --locked" in lack["nu-plugin-server"]["get"], f"clanker lacks doesn't name nu-plugin-server and how to get it: {r.stdout[-300:]!r} {r.stderr[-300:]!r}"
-    r = clanker("start")
-    assert r.returncode == 0, f"clanker start failed: {r.stderr[-400:]}"
-    # the person's own command in the drop-down, which relaunch leaves be
-    mine = secs + 1
-    minerun = lambda: subprocess.run(["pgrep", "-f", f"sleep {mine}$"], capture_output=True, text=True).stdout.split()
-    try:
-        # without nu-plugin-server it refuses, as the clanker would end at the next reload
-        r = clanker(f"relaunch /bin/sleep {secs}", N3_PLUGIN_SERVER="")
-        assert r.returncode != 0 and "nu-plugin-server" in r.stderr, f"clanker relaunch without nu-plugin-server didn't refuse: {r.stdout[-300:]!r} {r.stderr[-300:]!r}"
-        assert not sleeps(), "clanker relaunch typed the command though it refused"
-        drop = json.loads(http(k, "/term/open", {}))
-        until(lambda: at_prompt(k), "nu in the drop-down's terminal never drew its prompt", timeout=15)
-        http(k, "/term/input", {"t": "text", "s": f"^sleep {mine}\r"})
-        until(minerun, "the command typed in the drop-down never started", timeout=10)
-        r = clanker(f"relaunch /bin/sleep {secs}")
-        assert r.returncode == 0, f"clanker relaunch failed: {r.stderr[-400:]}"
-        def ran(r, how, folder=N3):
-            # the command runs, as the pid relaunch names, in the n3 folder,
-            # or the one --folder names, so the line arrived whole, its cd too
-            assert r.returncode == 0, f"clanker relaunch {how} failed: {r.stderr[-400:]}"
-            pids = sleeps()
-            assert pids, f"clanker relaunch {how} returned, but its command isn't running"
-            assert f"pid {pids[0]}" in r.stdout, f"clanker relaunch {how} didn't name the command's pid {pids[0]}: {r.stdout[-300:]!r}"
-            cwd = subprocess.run(["lsof", "-a", "-p", pids[0], "-d", "cwd", "-Fn"], capture_output=True, text=True).stdout
-            here = [l[1:] for l in cwd.splitlines() if l.startswith("n")]
-            assert here and os.path.realpath(here[0]) == os.path.realpath(folder), f"the command clanker relaunch {how} typed runs in {here}, not {folder}"
-            return pids
-        # into a new clanker's terminal, at once, as on a new machine
-        pids = ran(r, "into a new terminal")
-        term = json.loads(http(k, "/term/clanker/open", {}))
-        assert sleeps() == pids, "opening the clanker's terminal after clanker relaunch started a new one"
-        # the drop-down's is the person's: relaunch typed nothing there
-        assert term["started"] != drop["started"], "clanker relaunch typed into the drop-down's terminal"
-        text = re.sub(r"<[^>]+>", "", json.loads(http(k, "/term/win?top=0&h=500")).get("html", ""))
-        assert f"sleep {secs}" not in text and minerun(), f"clanker relaunch typed into the drop-down, or ended what ran there: {text[-200:]!r}"
-        # a second relaunch while it runs is refused, as the command would take the keys
-        r = clanker("relaunch /bin/sleep 1")
-        assert r.returncode != 0 and "running" in r.stderr, f"a second clanker relaunch didn't refuse while the first runs: {r.stderr[-300:]!r}"
-        r = clanker("reload")
-        assert r.returncode == 0, f"clanker reload failed: {r.stderr[-400:]}"
-        assert sleeps() == pids, f"the relaunched command didn't outlive clanker reload: {sleeps()} after, {pids} before"
-        again = json.loads(http(k, "/term/clanker/open", {}))
-        assert again["started"] == term["started"], f"after clanker reload the board opened a new clanker's terminal: {again}"
-        http(k, "/term/clanker/input", {"t": "text", "s": "\u0003"})
-        until(lambda: not sleeps(), "Ctrl-C typed after clanker reload didn't reach the relaunched command", timeout=10)
-        # nothing runs in the clanker's terminal, as clanker relaunch asks before
-        # it types: nu draws its prompt again only once every part of the line
-        # it ran has ended, clanker feed too, which outlived the harness
-        def free():
-            try: until(lambda: at_prompt(k, "/term/clanker"), "", timeout=15)
-            except AssertionError:
-                w = json.loads(http(k, "/term/clanker/win?top=0&h=1"))
-                row = unescape(re.sub(r"<[^>]+>", "", json.loads(http(k, f"/term/clanker/win?top={w['cursor']['y']}&h=1"))["html"]))
-                raise AssertionError(f"nu in the clanker's terminal never drew its prompt after Ctrl-C: the cursor is at {w['cursor']}, on the row {row!r}")
-        # into a shell whose line editor was left in vi's normal mode, with
-        # keys half typed: read as commands there, the line lost its first
-        # letters, `cd /Us`, and the command never ran (n3 #6983)
-        free()
-        http(k, "/term/clanker/input", {"t": "text", "s": "\u001bxyz"})
-        time.sleep(0.5)
-        ran(clanker(f"relaunch /bin/sleep {secs}"), "into a shell in vi's normal mode")
-        http(k, "/term/clanker/input", {"t": "text", "s": "\u0003"})
-        until(lambda: not sleeps(), "Ctrl-C didn't reach the command relaunched into vi's normal mode", timeout=10)
-        # a clanker started in another folder starts again there, with --folder;
-        # a folder that isn't one is refused, and nothing is typed
-        r = clanker(f"relaunch --folder {local}/none /bin/sleep {secs}")
-        assert r.returncode != 0 and "no such folder" in r.stderr and not sleeps(), f"clanker relaunch --folder a missing folder didn't refuse: {r.stderr[-300:]!r}"
-        free()
-        ran(clanker(f"relaunch --folder {local} /bin/sleep {secs}"), "with --folder", local)
-        http(k, "/term/clanker/input", {"t": "text", "s": "\u0003"})
-        until(lambda: not sleeps(), "Ctrl-C didn't reach the command relaunched with --folder", timeout=10)
-        # --pipeline runs the command as the harness between clanker feed and
-        # clanker show, with this board's settings, and a request is answered
-        # through it (n3 #7098)
-        free()
-        harness = lambda: subprocess.run(["pgrep", "-f", f"harness.nu {secs}$"], capture_output=True, text=True).stdout.split()
-        r = clanker(f"relaunch --pipeline {shutil.which('nu') or 'nu'} {N3}/tests/harness.nu {secs}")
-        assert r.returncode == 0 and harness(), f"clanker relaunch --pipeline failed, or its harness isn't running: {r.stdout[-300:]!r} {r.stderr[-400:]!r}"
-        kcursor = os.path.join(local, f"cursor-{k}")
-        c0 = until(lambda: os.path.exists(kcursor) and open(kcursor).read().strip(), "clanker relaunch --pipeline's feed started no cursor")
-        t = request(k, "a request for the relaunched pipeline")
-        until(lambda: open(kcursor).read().strip() > c0, "the relaunched pipeline never answered a request")
-        until(lambda: f"Answered #{t}." in re.sub(r"<[^>]+>", "", json.loads(http(k, "/term/clanker/win?top=0&h=500")).get("html", "")), "the clanker's terminal didn't show the pipeline's reply")
-        http(k, "/term/clanker/input", {"t": "text", "s": "\u0003"})
-        until(lambda: not harness(), "Ctrl-C didn't end the relaunched pipeline", timeout=10)
-        # --pipeline resolves a bare adapter name to adapters/<name>
-        free()
-        agy_proc = lambda: subprocess.run(["pgrep", "-f", f"fake-agy-{os.getpid()}.*{secs}$"], capture_output=True, text=True).stdout.split()
-        r = clanker(f"relaunch --pipeline agy {secs}")
-        assert r.returncode == 0 and agy_proc(), f"clanker relaunch --pipeline agy failed: {r.stdout[-300:]!r} {r.stderr[-400:]!r}"
-        assert os.path.join(N3, "adapters", "agy") in r.stdout, f"clanker relaunch --pipeline didn't resolve bare adapter name: {r.stdout[-300:]!r}"
-        c1 = open(kcursor).read().strip()
-        t2 = request(k, "a request for the relaunched adapter")
-        until(lambda: open(kcursor).read().strip() > c1, "the relaunched adapter never answered a request")
-        until(lambda: f"Agy answered #{t2}." in re.sub(r"<[^>]+>", "", json.loads(http(k, "/term/clanker/win?top=0&h=500")).get("html", "")), "the clanker's terminal didn't show the adapter's reply")
-        http(k, "/term/clanker/input", {"t": "text", "s": "\u0003"})
-        until(lambda: not agy_proc(), "Ctrl-C didn't end the relaunched adapter", timeout=10)
-        http(k, "/term/input", {"t": "text", "s": "\u0003"})
-        until(lambda: not minerun(), "Ctrl-C typed in the drop-down after clanker reload didn't reach its command", timeout=10)
-    finally:
-        clanker("stop")
-        server, plugin = os.environ["N3_PLUGIN_SERVER"], os.environ["N3_GHOSTTY"]
-        subprocess.run([server, plugin, "--stop"], env={**os.environ, "NU_PLUGIN_SERVER_SOCKET": os.path.join(local, "terminal.sock")}, capture_output=True)
-        shutil.rmtree(local, ignore_errors=True)
-        try: os.remove(fake_agy)
-        except FileNotFoundError: pass
-
-
-CHECKS["clanker.relaunch"] = clanker_relaunch
-
-
-def event(i, text, re="", frame="f"):
-    return {"frame": frame, "type": "followup" if re else "request", "id": i, "re": re, "text": text}
-
-
-def clanker_pipeline(b, port):
-    # The clanker as a pipeline (n3 #7098): clanker feed hands the harness all
-    # the board's events after the cursor as one JSON line, and never moves
-    # it; clanker show draws what the harness does and moves the cursor
-    # past the events a turn took in once it ends, so one the harness took in
-    # but never finished comes again when the pipeline starts again. A
-    # stand-in harness, tests/harness.nu, answers.
-    local = f"/tmp/n3p-{os.getpid()}-{port}"
-    shutil.rmtree(local, ignore_errors=True); os.makedirs(local)
-    env = {**os.environ, "N3_PORT": str(port), "N3_URL": f"http://127.0.0.1:{port}", "N3_STORE": STORES[port], "N3_LOCAL": local, "N3_TLS": ""}
-    cursor = os.path.join(local, f"cursor-{port}")
-    at = lambda: open(cursor).read().strip()
-    nu = shutil.which("nu") or "nu"
-    clank = lambda c: f"{nu} --no-config-file -c 'use clanker.nu; clanker {c}'"
-    followers = lambda c: subprocess.run(["pgrep", "-f", f"after={c}"], capture_output=True, text=True).stdout.split()
-    try:
-        # clanker feed starts the cursor where there is none, at the newest
-        # event, and its follower ends with it
-        try: subprocess.run([nu, "--no-config-file", "-c", "use clanker.nu; clanker feed"], cwd=N3, env=env, capture_output=True, text=True, timeout=4)
-        except subprocess.TimeoutExpired: pass
-        c0 = until(lambda: os.path.exists(cursor) and at(), "clanker feed started no cursor")
-        until(lambda: not followers(c0), "clanker feed's follower outlived it", timeout=10)
-        def pipe(out, **over):
-            started = at()
-            p = subprocess.Popen(["sh", "-c", f"{clank('feed')} | {nu} --no-config-file tests/harness.nu | {clank('show')}"], cwd=N3, env={**env, **over},
-                                    stdout=open(out, "w"), stderr=subprocess.STDOUT, start_new_session=True)
-            p.started = started
-            return p
-        def end(p):
-            os.killpg(p.pid, signal.SIGTERM); p.wait(timeout=10)
-            until(lambda: not followers(p.started), "the pipeline's follower outlived it", timeout=10)
-        shown = lambda out: open(out).read()
-        # a harness that takes the event in but never ends its turn: the cursor stays
-        p = pipe(os.path.join(local, "one.out"), N3_FAKE_UNFINISHED="1")
-        t = request(port, f"a request the pipeline takes in {time.time()}")
-        until(lambda: f"Answered #{t}." in shown(os.path.join(local, "one.out")), "clanker show never drew the harness's reply")
-        out = shown(os.path.join(local, "one.out"))
-        assert f"── request #{t}: a request the pipeline takes in" in out, f"clanker show didn't draw the event the harness took in: {out[-400:]!r}"
-        assert f"Bash look at #{t} with its thread" in out, f"clanker feed didn't send the event with its thread: {out[-400:]!r}"
-        time.sleep(1)
-        assert at() == c0, "the cursor moved though the harness never ended its turn"
-        end(p)
-        # started again, the event comes again, with one sent since, in one turn; once it ends the cursor moves past both
-        t2 = request(port, f"a request sent while no pipeline ran {time.time()}")
-        p = pipe(os.path.join(local, "two.out"))
-        until(lambda: f"Answered #{t}." in shown(os.path.join(local, "two.out")), "an event the harness never finished didn't come again after a restart")
-        until(lambda: at() > c0, "the cursor didn't move once the harness ended its turn")
-        out = shown(os.path.join(local, "two.out"))
-        assert 0 < out.find(f"── request #{t2}") < out.find(f"Answered #{t}."), f"the two events didn't come together: {out[-600:]!r}"
-        end(p)
-        # clanker show draws neutral lines (taken, text, tool, compact, done
-        # and verbatim non-JSON), and moves the cursor only on done, past the
-        # last event taken in
-        lines = [
-            json.dumps({"kind": "taken", "events": [event("1", "x"), event("2", "y", re="1", frame="zzzzzzzzzzzzzzzzzzzzzzzzz")]}),
-            json.dumps({"kind": "text", "text": "A reply."}),
-            json.dumps({"kind": "tool", "name": "Read", "detail": "/a/file"}),
-            json.dumps({"kind": "compact", "before": 40652, "after": 13536}),
-            "plain note",
-        ]
-        before = at()
-        r = subprocess.run([nu, "--no-config-file", "-c", "use clanker.nu; clanker show"], cwd=N3, env=env, input="\n".join(lines) + "\n", capture_output=True, text=True, timeout=60)
-        assert "A reply." in r.stdout and "· Read /a/file" in r.stdout and "40652 tokens to 13536" in r.stdout and "plain note" in r.stdout, f"clanker show didn't draw the reply, tool, summary and plain line: {r.stdout!r} {r.stderr[-300:]!r}"
-        assert "── request #1: x" in r.stdout and "── followup #2 on #1: y" in r.stdout, f"clanker show didn't draw each event taken in: {r.stdout!r}"
-        assert at() == before, "clanker show moved the cursor without done"
-        r = subprocess.run([nu, "--no-config-file", "-c", "use clanker.nu; clanker show"], cwd=N3, env=env, input="\n".join(lines + [json.dumps({"kind": "done", "ok": False, "reason": "error_max_turns"})]) + "\n", capture_output=True, text=True, timeout=60)
-        assert "the turn ended: error_max_turns" in r.stdout, f"clanker show didn't draw a failed done line: {r.stdout!r}"
-        assert at() == before, f"clanker show moved the cursor on done with ok false: {at()} vs {before}"
-        r = subprocess.run([nu, "--no-config-file", "-c", "use clanker.nu; clanker show"], cwd=N3, env=env, input="\n".join(lines + [json.dumps({"kind": "done", "ok": True, "reason": "success"})]) + "\n", capture_output=True, text=True, timeout=60)
-        assert at() == "zzzzzzzzzzzzzzzzzzzzzzzzz", f"clanker show didn't move the cursor past the event its turn took in: {at()}"
-
-        # adapters/claude translates neutral events <-> claude stream-json
-        fake_claude = os.path.join(local, "fake-claude")
-        with open(fake_claude, "w") as f:
-            f.write(
-                f"#!{sys.executable}\n"
-                "import json, os, sys\n"
-                "assert '--print' in sys.argv and '--replay-user-messages' in sys.argv and '--extra-flag' in sys.argv\n"
-                "for raw in sys.stdin:\n"
-                "    d = json.loads(raw)\n"
-                "    assert d.get('type') == 'user'\n"
-                "    print(json.dumps({**d, 'isReplay': True}), flush=True)\n"
-                "    print(json.dumps({'type': 'user', 'isReplay': True, 'message': {'role': 'user', 'content': 'A note of its own.'}}), flush=True)\n"
-                "    print(json.dumps({'type': 'assistant', 'message': {'content': [{'type': 'text', 'text': 'Claude reply.'}, {'type': 'tool_use', 'name': 'Read', 'input': {'file_path': '/c/file'}}]}}), flush=True)\n"
-                "    print(json.dumps({'type': 'system', 'subtype': 'compact_boundary', 'compact_metadata': {'pre_tokens': 40652, 'post_tokens': 13536}}), flush=True)\n"
-                "    print(json.dumps({'type': 'result', 'subtype': 'success', 'is_error': bool(os.environ.get('N3_FAKE_FAILED')), 'terminal_reason': os.environ.get('N3_FAKE_FAILED', 'completed')}), flush=True)\n"
-            )
-        os.chmod(fake_claude, 0o755)
-        two = [event("42", "hello claude"), event("43", "never\nmind", re="42")]
-        ev_c = {"kind": "events", "events": two, "prompt": "\n".join(json.dumps(e) for e in two) + "\n\nTHREAD #42"}
-        r = subprocess.run([os.path.join(N3, "adapters", "claude"), "--extra-flag"], cwd=N3, env={**env, "N3_CLAUDE": fake_claude}, input=json.dumps(ev_c) + "\n", capture_output=True, text=True, timeout=30)
-        assert r.returncode == 0, f"adapters/claude failed: {r.stderr!r}"
-        got_c = [json.loads(l) for l in r.stdout.splitlines() if l.strip()]
-        assert got_c == [
-            {"kind": "taken", "events": two},
-            {"kind": "text", "text": "Claude reply."},
-            {"kind": "tool", "name": "Read", "detail": "/c/file"},
-            {"kind": "compact", "before": 40652, "after": 13536},
-            {"kind": "done", "ok": True, "reason": "completed"},
-        ], f"adapters/claude output mismatch: {got_c!r}"
-        # a turn that failed (signed out, no such model) still says success: only is_error tells
-        r = subprocess.run([os.path.join(N3, "adapters", "claude"), "--extra-flag"], cwd=N3, env={**env, "N3_CLAUDE": fake_claude, "N3_FAKE_FAILED": "api_error"}, input=json.dumps(ev_c) + "\n", capture_output=True, text=True, timeout=30)
-        assert json.loads(r.stdout.splitlines()[-1]) == {"kind": "done", "ok": False, "reason": "api_error"}, f"adapters/claude took a failed turn for a finished one: {r.stdout!r}"
-
-        # adapters/agy translates neutral events <-> agy stream-json: FIFO
-        # taken, buffered agent_response text, single tool per step_index,
-        # done, and unfinished turn cursor safety
-        fake_agy = os.path.join(local, "fake-agy")
-        with open(fake_agy, "w") as f:
-            f.write(
-                f"#!{sys.executable}\n"
-                "import json, os, sys\n"
-                "assert '--input-format' in sys.argv and '--output-format' in sys.argv and '--extra-flag' in sys.argv\n"
-                "unfinished = bool(os.environ.get('N3_FAKE_UNFINISHED'))\n"
-                "print(json.dumps({'event': 'init', 'init': {'model': 'test'}}), flush=True)\n"
-                "idx = 0\n"
-                "for raw in sys.stdin:\n"
-                "    d = json.loads(raw)\n"
-                "    assert d.get('event') == 'user'\n"
-                "    content = d['message']['content']\n"
-                "    print(json.dumps({'event': 'step_update', 'step_update': {'step_index': idx, 'state': 'DONE', 'step_type': 'user_input'}}), flush=True); idx += 1\n"
-                "    print(json.dumps({'event': 'step_update', 'step_update': {'step_index': idx, 'state': 'DONE', 'step_type': 'agent_response'}}), flush=True); idx += 1\n"
-                "    print(json.dumps({'event': 'step_update', 'step_update': {'step_index': idx, 'state': 'ACTIVE', 'step_type': 'tool', 'tool_name': 'run_command', 'tool_info': {'name': 'run_command', 'parameters': {'CommandLine': 'ls -la'}}}}), flush=True)\n"
-                "    print(json.dumps({'event': 'step_update', 'step_update': {'step_index': idx, 'state': 'DONE', 'step_type': 'tool', 'tool_name': 'run_command', 'tool_info': {'name': 'run_command', 'parameters': {'CommandLine': 'ls -la'}}}}), flush=True); idx += 1\n"
-                "    print(json.dumps({'event': 'step_update', 'step_update': {'step_index': idx, 'state': 'ACTIVE', 'step_type': 'agent_response', 'text_delta': 'Got '}}), flush=True)\n"
-                "    print(json.dumps({'event': 'step_update', 'step_update': {'step_index': idx, 'state': 'DONE', 'step_type': 'agent_response', 'text_delta': content + '\\n'}}), flush=True); idx += 1\n"
-                "    if not unfinished:\n"
-                "        print(json.dumps({'event': 'result', 'result': {'status': 'SUCCESS'}}), flush=True)\n"
-            )
-        os.chmod(fake_agy, 0o755)
-        evs_a = [
-            {"kind": "events", "events": [event("51", "first")], "prompt": "one"},
-            {"kind": "events", "events": [event("52", "second", re="51")], "prompt": "two"},
-        ]
-        r = subprocess.run([os.path.join(N3, "adapters", "agy"), "--extra-flag"], cwd=N3, env={**env, "N3_AGY": fake_agy}, input="\n".join(json.dumps(e) for e in evs_a) + "\n", capture_output=True, text=True, timeout=30)
-        assert r.returncode == 0, f"adapters/agy failed: {r.stderr!r}"
-        got_a = [json.loads(l) for l in r.stdout.splitlines() if l.strip()]
-        assert got_a == [
-            {"kind": "taken", "events": [event("51", "first")]},
-            {"kind": "tool", "name": "run_command", "detail": "ls -la"},
-            {"kind": "text", "text": "Got one"},
-            {"kind": "done", "ok": True, "reason": "success"},
-            {"kind": "taken", "events": [event("52", "second", re="51")]},
-            {"kind": "tool", "name": "run_command", "detail": "ls -la"},
-            {"kind": "text", "text": "Got two"},
-            {"kind": "done", "ok": True, "reason": "success"},
-        ], f"adapters/agy output mismatch: {got_a!r}"
-        before_u = at()
-        ev_u = {"kind": "events", "events": [event("53", "unfinished", frame="zzzzzzzzzzzzzzzzzzzzzzzzzz")], "prompt": "half"}
-        r = subprocess.run(["sh", "-c", f"{os.path.join(N3, 'adapters', 'agy')} --extra-flag | {clank('show')}"], cwd=N3, env={**env, "N3_AGY": fake_agy, "N3_FAKE_UNFINISHED": "1"}, input=json.dumps(ev_u) + "\n", capture_output=True, text=True, timeout=60)
-        assert "Got half" in r.stdout and "· run_command ls -la" in r.stdout, f"adapters/agy | clanker show didn't draw unfinished turn: {r.stdout!r} {r.stderr!r}"
-        assert at() == before_u, f"adapters/agy moved cursor on unfinished turn: {at()} vs {before_u}"
-    finally:
-        shutil.rmtree(local, ignore_errors=True)
-
-
-CHECKS["clanker.pipeline"] = clanker_pipeline
-
-
-def clanker_wait(b, port):
-    # clanker wait prints the board's events after the cursor, each a JSON line,
-    # with their threads, or the next one to come. The cursor moves only to the
-    # frame it is given, so events the clanker did nothing about come again.
-    local = f"/tmp/n3w-{os.getpid()}-{port}"
-    shutil.rmtree(local, ignore_errors=True); os.makedirs(local)
-    env = {**os.environ, "N3_PORT": str(port), "N3_URL": f"http://127.0.0.1:{port}", "N3_STORE": STORES[port], "N3_LOCAL": local, "N3_TLS": ""}
-    cursor = os.path.join(local, f"cursor-{port}")
-    nu = shutil.which("nu") or "nu"
-    sock = os.path.join(STORES[port], "sock")
-    try:
-        r0 = subprocess.run(["curl", "-s", "--unix-socket", sock, "http://localhost/?last=1"], capture_output=True, text=True, timeout=10)
-        c0 = json.loads(r0.stdout)["id"]
-        open(cursor, "w").write(c0)
-        msg1 = f"clanker wait queued event {time.time()}"
-        t1 = request(port, msg1)
-        never = f"never mind {time.time()}"
-        http(port, f"/followup/{t1}", {f"fu{t1}": never})
-        until(lambda: any(c["text"] == never for c in cards(port)), "the follow-up wasn't stored")
-        wait = lambda seen="": subprocess.run([nu, "--no-config-file", "-c", f"use clanker.nu; clanker wait {seen}"], cwd=N3, env=env, capture_output=True, text=True, timeout=30)
-        r = wait()
-        assert r.returncode == 0, f"clanker wait failed: {r.stderr[-300:]!r}"
-        first = json.loads(r.stdout.splitlines()[0])
-        assert first["type"] == "request" and first["id"] == str(t1) and first["text"] == msg1, f"clanker wait returned wrong item: {first!r}"
-        # with the follow-up sent after it, and their thread once
-        then = json.loads(r.stdout.splitlines()[1])
-        assert then["type"] == "followup" and then["re"] == str(t1) and then["text"] == never, f"clanker wait didn't return the follow-up with its request: {then!r}"
-        assert r.stdout.count(f"THREAD #{t1}") == 1, f"clanker wait didn't print the thread once: {r.stdout[-300:]!r}"
-        assert open(cursor).read().strip() == c0, "clanker wait moved the cursor past events with no card"
-        assert wait().stdout == r.stdout, "events with no card didn't come again"
-        assert wait("9019").returncode != 0 and open(cursor).read().strip() == c0, "clanker wait took what isn't a frame"
-        # also wait for a request that arrives after clanker wait starts
-        msg2 = f"clanker wait live event {time.time()}"
-        made = []
-        def send_later():
-            time.sleep(0.4)
-            made.append(request(port, msg2))
-        th = threading.Thread(target=send_later, daemon=True); th.start()
-        r2 = wait(then["frame"])
-        th.join(timeout=10)
-        assert r2.returncode == 0, f"clanker wait (live) failed: {r2.stderr[-300:]!r}"
-        second = json.loads(r2.stdout.splitlines()[0])
-        assert made and second["id"] == str(made[0]) and second["text"] == msg2, f"clanker wait (live) returned wrong item: {second!r}"
-        assert open(cursor).read().strip() == then["frame"], "clanker wait didn't move the cursor to the frame it was given"
-    finally:
-        shutil.rmtree(local, ignore_errors=True)
-
-
-CHECKS["clanker.wait"] = clanker_wait
-
-
-def agy_quota(b, port):
-    # adapters/agy quota recovery: fail over to fallback model when primary
-    # hits quota, replay interrupted event, return to primary after reset,
-    # post snooze card and sleep until reset when both buckets are exhausted,
-    # and exit cleanly on non-quota errors.
-    import datetime, math
-    local = f"/tmp/n3q-{os.getpid()}-{port}"
-    shutil.rmtree(local, ignore_errors=True); os.makedirs(local)
-    state_path = os.path.join(local, "state.json")
-    fake_agy = os.path.join(local, "fake-agy")
-    iso = lambda ts: datetime.datetime.fromtimestamp(ts, tz=datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    with open(fake_agy, "w") as f:
-        f.write(
-            f"#!{sys.executable}\n"
-            "import datetime, json, os, sys, time\n"
-            "state_path = os.environ['FAKE_AGY_STATE']\n"
-            "def load(): return json.load(open(state_path))\n"
-            "def fmt(ts): return datetime.datetime.fromtimestamp(ts, tz=datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')\n"
-            "if len(sys.argv) >= 2 and sys.argv[1] == 'usage':\n"
-            "    st = load(); now = time.time()\n"
-            "    g_rem = 1.0 if (st['g_reset'] and now >= st['g_reset']) else st['g_rem']\n"
-            "    c_rem = 1.0 if (st['c_reset'] and now >= st['c_reset']) else st['c_rem']\n"
-            "    g_b = {'id': 'gemini-5h', 'name': 'Five Hour Limit Remaining', 'window': '5h', 'remaining_fraction': g_rem}\n"
-            "    if st['g_reset']: g_b['reset_time'] = fmt(st['g_reset'])\n"
-            "    c_b = {'id': '3p-5h', 'name': 'Five Hour Limit Remaining', 'window': '5h', 'remaining_fraction': c_rem}\n"
-            "    if st['c_reset']: c_b['reset_time'] = fmt(st['c_reset'])\n"
-            "    print(json.dumps({'command': {'name': 'usage', 'data': {'groups': [{'name': 'Gemini Models', 'buckets': [g_b]}, {'name': 'Claude and GPT models', 'buckets': [c_b]}]}}}), flush=True)\n"
-            "    sys.exit(0)\n"
-            "assert '--fallback-model' not in sys.argv, f'fallback flag leaked: {sys.argv}'\n"
-            "if os.environ.get('FAKE_AGY_BAD'):\n"
-            "    sys.stderr.write('unknown option --bogus\\n'); sys.stderr.flush(); sys.exit(2)\n"
-            "model = 'primary'\n"
-            "for i, a in enumerate(sys.argv):\n"
-            "    if a == '--model' and i + 1 < len(sys.argv): model = sys.argv[i + 1]\n"
-            "idx = 0\n"
-            "for raw in sys.stdin:\n"
-            "    d = json.loads(raw)\n"
-            "    content = d['message']['content']\n"
-            "    print(json.dumps({'event': 'step_update', 'step_update': {'step_index': idx, 'state': 'DONE', 'step_type': 'user_input'}}), flush=True); idx += 1\n"
-            "    st = load(); now = time.time()\n"
-            "    is_3p = 'claude' in model or 'gpt' in model\n"
-            "    rem = (1.0 if (st['c_reset'] and now >= st['c_reset']) else st['c_rem']) if is_3p else (1.0 if (st['g_reset'] and now >= st['g_reset']) else st['g_rem'])\n"
-            "    if rem <= 0:\n"
-            "        print(json.dumps({'event': 'result', 'result': {'status': 'ERROR', 'error': 'HTTP 429 RESOURCE_EXHAUSTED: Individual quota reached'}}), flush=True)\n"
-            "        sys.exit(1)\n"
-            "    if is_3p and st.get('wait_for_g_reset') and st['g_reset']:\n"
-            "        wait = st['g_reset'] - time.time() + 0.15\n"
-            "        if wait > 0: time.sleep(wait)\n"
-            "    print(json.dumps({'event': 'step_update', 'step_update': {'step_index': idx, 'state': 'DONE', 'step_type': 'agent_response', 'text_delta': f'{model}:{content}'}}), flush=True); idx += 1\n"
-            "    print(json.dumps({'event': 'result', 'result': {'status': 'SUCCESS'}}), flush=True)\n"
-        )
-    os.chmod(fake_agy, 0o755)
-    env = {
-        **os.environ,
-        "N3_PORT": str(port),
-        "N3_URL": f"http://127.0.0.1:{port}",
-        "N3_TLS": "",
-        "N3_AGY": fake_agy,
-        "N3_AGY_RESET_BUFFER": "0",
-        "FAKE_AGY_STATE": state_path,
-    }
-    try:
-        # 1. Failover to fallback model, replay interrupted event, then return to primary after reset
-        g_reset = math.ceil(time.time()) + 1
-        json.dump({"g_rem": 0.0, "g_reset": g_reset, "c_rem": 1.0, "c_reset": 0, "wait_for_g_reset": True}, open(state_path, "w"))
-        p = subprocess.Popen(
-            [os.path.join(N3, "adapters", "agy"), "--fallback-model", "claude-sonnet-5-5-high"],
-            cwd=N3, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1,
-        )
-        ev1 = {"kind": "events", "events": [event("101", "one")], "prompt": "one"}
-        p.stdin.write(json.dumps(ev1) + "\n"); p.stdin.flush()
-        lines1 = []
-        deadline = time.time() + 15
-        while time.time() < deadline:
-            ln = p.stdout.readline()
-            assert ln, f"adapters/agy exited early: {p.stderr.read()!r}"
-            lines1.append(ln.strip())
-            if "returning to primary" in ln:
-                break
-        assert any("done" in l and '"ok":false' in l and '"quota"' in l for l in lines1), f"missing quota done line: {lines1!r}"
-        assert any("claude-sonnet-5-5-high:one" in l for l in lines1), f"interrupted event wasn't replayed on fallback: {lines1!r}"
-        assert any("returning to primary" in l for l in lines1), f"didn't switch back to primary after reset: {lines1!r}"
-        ev2 = {"kind": "events", "events": [event("102", "two")], "prompt": "two"}
-        p.stdin.write(json.dumps(ev2) + "\n"); p.stdin.flush()
-        p.stdin.close()
-        rest = p.stdout.read().splitlines()
-        rc = p.wait(timeout=15)
-        assert rc == 0, f"adapters/agy exited {rc}: {p.stderr.read()!r}"
-        assert any("primary:two" in l for l in rest), f"second event didn't run on primary after switch-back: {rest!r}"
-
-        # 2. Both buckets exhausted: posts snoozed card on interrupted task, sleeps until reset, replays
-        t_sleep = request(port, f"quota sleep task {time.time()}")
-        g_reset2 = math.ceil(time.time()) + 2
-        c_reset2 = math.ceil(time.time()) + 30
-        json.dump({"g_rem": 0.0, "g_reset": g_reset2, "c_rem": 0.0, "c_reset": c_reset2, "wait_for_g_reset": False}, open(state_path, "w"))
-        ev3 = {"kind": "events", "events": [event(str(t_sleep), "sleep")], "prompt": "sleep"}
-        r = subprocess.run(
-            [os.path.join(N3, "adapters", "agy"), "--fallback-model", "claude-sonnet-5-5-high"],
-            cwd=N3, env=env, input=json.dumps(ev3) + "\n", capture_output=True, text=True, timeout=20,
-        )
-        assert r.returncode == 0, f"adapters/agy sleep recovery failed ({r.returncode}): {r.stderr!r}"
-        assert "sleeping until" in r.stdout, f"missing sleeping status line: {r.stdout!r}"
-        assert "primary:sleep" in r.stdout, f"didn't replay event after waking: {r.stdout!r}"
-        snoozed = until(
-            lambda: [c for c in cards(port) if str(c.get("re")) == str(t_sleep) and c.get("status") == "snoozed"],
-            "adapters/agy posted no snoozed card on the interrupted task",
-        )
-        assert "quota" in snoozed[0]["text"].lower() and iso(g_reset2) in snoozed[0]["text"], f"snoozed card text unexpected: {snoozed[0]['text']!r}"
-
-        # 2b. --fallback-model none skips fallback even when 3p has quota, sleeps until primary reset
-        g_reset3 = math.ceil(time.time()) + 1
-        json.dump({"g_rem": 0.0, "g_reset": g_reset3, "c_rem": 1.0, "c_reset": 0, "wait_for_g_reset": False}, open(state_path, "w"))
-        ev_nf = {"kind": "events", "events": [event("104", "nofb")], "prompt": "nofb"}
-        r_nf = subprocess.run(
-            [os.path.join(N3, "adapters", "agy"), "--fallback-model", "none"],
-            cwd=N3, env={**env, "N3_URL": ""}, input=json.dumps(ev_nf) + "\n", capture_output=True, text=True, timeout=15,
-        )
-        assert r_nf.returncode == 0, f"adapters/agy --fallback-model none failed ({r_nf.returncode}): {r_nf.stderr!r}"
-        assert "sleeping until" in r_nf.stdout and "primary:nofb" in r_nf.stdout and "claude-sonnet" not in r_nf.stdout, f"--fallback-model none unexpected output: {r_nf.stdout!r}"
-
-        # 3. Non-quota error exits with child's status without looping
-        json.dump({"g_rem": 1.0, "g_reset": 0, "c_rem": 1.0, "c_reset": 0, "wait_for_g_reset": False}, open(state_path, "w"))
-        r_err = subprocess.run(
-            [os.path.join(N3, "adapters", "agy"), "--fallback-model", "claude-sonnet-5-5-high"],
-            cwd=N3, env={**env, "FAKE_AGY_BAD": "1"}, input=json.dumps(ev1) + "\n", capture_output=True, text=True, timeout=15,
-        )
-        assert r_err.returncode == 2, f"non-quota error didn't exit with child code 2: {r_err.returncode} {r_err.stderr!r}"
-    finally:
-        shutil.rmtree(local, ignore_errors=True)
-
-
-CHECKS["agy.quota"] = agy_quota
 
 
 def penstar_pagebar(b, port):
@@ -6979,82 +5710,6 @@ def folded_thread(port, words):
     return t, ask, made
 
 
-def fold_route(b, port):
-    # a thread folds from its third turn, the clanker's answer carrying the
-    # fold, a document in the thread's own list (n3 #6731, #3073)
-    t = request(port, f"fold route {time.time()}")
-    due = lambda: json.loads(http(port, f"/folds/{t}"))
-    refused = lambda: post_status(port, f"/folds/{t}", {"text": "## Too soon"})[0]
-    respond(port, t, {"text": "**Warm light or cool?**", "choices": ["Warm", "Cool"], "status": ""})
-    http(port, f"/answer/{until(lambda: next((str(c['id']) for c in cards(port) if str(c.get('re')) == t and c.get('choices')), None), 'no ask')}?c=0", {})
-    one = respond(port, t, {"text": "Warm it is.", "status": "done"})
-    d = due()
-    assert d["turns"] == 2 and not d["due"] and d["upto"] is None, f"a thread of two turns, a pick the second, isn't due a fold: {d}"
-    assert refused() == 400, "a fold of a thread of two turns wasn't refused"
-    http(port, f"/followup/{t}", {f"fu{t}": "And the wattage?"})
-    d = due()
-    assert d["turns"] == 3 and d["due"] and str(d["upto"]) == one and d["folded"] is None, f"on its third turn the fold isn't due up to the card before it (#{one}): {d}"
-    env = {**os.environ, "N3_URL": f"http://127.0.0.1:{port}"}
-    d0 = os.path.join(WORK, f"fold-{port}"); os.makedirs(d0, exist_ok=True)
-    open(os.path.join(d0, "card.md"), "w").write("**Up to 40 W.** The label inside the shade says so.\n")
-    open(os.path.join(d0, "fold.md"), "w").write("## Hall fixture bulbs\n\nWarm light, picked. The fixture takes an E12 bulb.\n")
-    answer = lambda rec: subprocess.run(["nu", "-c", f"use clanker.nu; try {{ {rec} | clanker answer {t} | ignore }} catch {{|e| print $e.msg; exit 1 }}"], cwd=N3, capture_output=True, text=True, env=env, timeout=60)
-    n = len(cards(port))
-    r = answer(f"{{text: (open --raw {d0}/card.md)}}")
-    assert r.returncode != 0 and "fold turns 1 to 2" in r.stdout + r.stderr and len(cards(port)) == n, f"clanker answer posted a card on a thread due a fold, with none: {(r.stdout + r.stderr)[-600:]}"
-    r = answer(f"{{text: (open --raw {d0}/card.md), fold: (open --raw {d0}/fold.md)}}")
-    assert r.returncode == 0, f"clanker answer refused a card with its fold: {(r.stdout + r.stderr)[-600:]}"
-    d = due()
-    assert d["folded"] == d["upto"] and not d["due"], f"the fold didn't bring the thread up to date: {d}"
-    clip = d["clip"]; listed = lambda: next(c for c in cards(port) if str(c["id"]) == t)["clips"]
-    assert listed()[listed().index(int(one)) + 1] == clip, f"the fold #{clip} isn't in the thread's list after the last card it folds, #{one}: {listed()}"
-    assert not any(clip in s["clips"] for s in json.loads(http(port, "/stacks.json"))), "the fold is in a stack as well as in its thread"
-    assert any(c["text"].startswith("**Up to 40 W.**") and str(c.get("re")) == t for c in cards(port)), "the card that carried the fold wasn't posted"
-    # the next fold rewrites the same document, and moves it down the list
-    http(port, f"/followup/{t}", {f"fu{t}": "And an LED one?"})
-    assert due()["due"], "the fourth turn didn't make the fold due again"
-    m = json.loads(http(port, f"/folds/{t}", {"text": "## Hall fixture bulbs\n\nWarm light, an E12 bulb up to 40 W."}))
-    assert m["clip"] == clip and listed().count(clip) == 1 and listed()[listed().index(m["upto"]) + 1] == clip, f"a later fold isn't #{clip} after #{m['upto']} in the thread's list: {m}, {listed()}"
-    v = json.loads(http(port, f"/clips.json?only={clip}"))[0]
-    assert len(v.get("versions", [])) == 2 and "an E12 bulb up to 40 W" in v.get("text", ""), f"the later fold isn't a new version of the document: {v}"
-    # a fork's wordless first card starts a turn when the clanker answers it,
-    # and not when your words come next
-    src = request(port, f"fold fork source {time.time()}")
-    k = respond(port, src, {"text": "An answer to fork.", "status": "done"})
-    for answered in (True, False):
-        f = json.loads(http(port, "/acts/fork", {"target": src, "item": k}))["go"]
-        if answered: respond(port, f, {"text": "What the fork holds, read.", "status": "done"})
-        http(port, f"/followup/{f}", {f"fu{f}": "And then?"})
-        n = json.loads(http(port, f"/folds/{f}"))["turns"]
-        assert n == (2 if answered else 1), f"a fork {'the clanker answered' if answered else 'you wrote in first'} has {n} turns after one follow-up"
-    # frames from when a fold had a stack of its own fold to the same list,
-    # with no stack left
-    old = """use fold.nu; [
-      {topic: n3.request meta: {text: a}} {topic: n3.respond meta: {task: '1' text: b status: done}} {topic: n3.request meta: {text: c re: 1}} {topic: n3.respond meta: {task: '1' text: d status: done}} {topic: n3.request meta: {text: e re: 1}}
-      {topic: n3.stack meta: {name: '#1, folded' clips: []}} {topic: n3.fold meta: {task: 1 stack: 6 upto: 4}} {topic: n3.clip hash: h meta: {type: Markdown stack: 6 source: 1}}
-      {topic: n3.respond meta: {task: '1' text: f status: done}} {topic: n3.request meta: {text: g re: 1}} {topic: n3.fold meta: {task: 1 stack: 6 upto: 8}}
-    ] | reduce --fold (fold empty) {|f, b| $b | fold step $f } | {clips: ($in.cards | get '1' | get clips) stacks: ($in.stacks | columns)} | to json -r"""
-    r = subprocess.run(["nu", "-c", old], cwd=N3, capture_output=True, text=True, timeout=60)
-    assert r.stdout.strip() == '{"clips":[1,2,3,4,5,8,7,9],"stacks":[]}', f"an older fold's frames fold to {r.stdout.strip()} {r.stderr[-400:]}"
-    # the Shared stack never folds, so a card there is never refused for want
-    # of one (n3 #3778)
-    b0 = "n3foldshare"
-    for i in range(3):
-        words = f"fold share {i} {time.time()}"
-        req = urllib.request.Request(f"http://127.0.0.1:{port}/share", method="POST", headers={"Content-Type": f"multipart/form-data; boundary={b0}"},
-                                     data=f'--{b0}\r\nContent-Disposition: form-data; name="text"\r\n\r\n{words}\r\n--{b0}--\r\n'.encode())
-        urllib.request.urlopen(req, timeout=30).read()
-    root = str(until(lambda: next((c for c in cards(port) if c["text"] == words), None), "the share wasn't stored")["re"])
-    d = json.loads(http(port, f"/folds/{root}"))
-    assert d["turns"] >= 3 and d["upto"] is None and not d["due"], f"the Shared stack is due a fold: {d}"
-    assert post_status(port, f"/folds/{root}", {"text": "## Shared"})[0] == 400, "a fold of the Shared stack wasn't refused"
-    # a settled card closes a thread without folding it
-    http(port, f"/followup/{t}", {f"fu{t}": "Clear if settled."})
-    open(os.path.join(d0, "settled.md"), "w").write("Settled: the bulb is picked.\n")
-    r = answer(f"{{text: (open --raw {d0}/settled.md), status: settled}}")
-    assert r.returncode == 0, f"clanker answer refused a settled card for want of a fold: {(r.stdout + r.stderr)[-600:]}"
-
-
 def fold_draw(b, port):
     # a folded thread's column draws what it folded, the fold, then its
     # latest turn; the fold's button shows the folded cards in its place
@@ -7094,19 +5749,6 @@ def fold_draw(b, port):
     texts = ph.eval_on_selector_all("#thread .card", "(cs) => cs.filter((c) => c.getClientRects().length).map((c) => c.textContent)")
     assert ph.query_selector("#thread n3-fold") and "zebrafold" in texts[0] and not any("Warm light or cool" in x for x in texts), f"the iPhone doesn't draw the fold above the latest turn: {[x[:40] for x in texts]}"
     ctx.close()
-
-
-def fold_edit(b, port):
-    # your edit of a fold comes to the clanker as a follow-up in its thread,
-    # with the diff, and starts no thread in the fold's stack (n3 #6731)
-    t, ask, made = folded_thread(port, f"fold edit {time.time()}")
-    roots = {c["id"] for c in cards(port) if not c.get("re")}
-    http(port, f"/clips/{made['clip']}", {"clip_text": "## Hall fixture bulbs\n\nThe fixture takes an E12 bulb, up to 40 W. Warm light, for the hall."})
-    c = until(lambda: next((c for c in cards(port) if str(c.get("re")) == t and c["text"] == f"Edited the fold, document #{made['clip']}."), None), "the edit of the fold isn't a follow-up in its thread")
-    assert "+The fixture takes an E12 bulb, up to 40 W. Warm light, for the hall." in c.get("diff", ""), f"the follow-up doesn't carry the edit's diff: {c.get('diff')!r}"
-    time.sleep(1)
-    new = [c for c in cards(port) if not c.get("re") and c["id"] not in roots]
-    assert not new, f"the edit of the fold started a thread: {[c['text'] for c in new]}"
 
 
 def fold_menu(b, port):
@@ -7222,18 +5864,18 @@ def board_none(b, port):
     finally: p.terminate(); p.wait()
 
 
-CHECKS["fold.route"] = fold_route
 CHECKS["board.first"] = board_first
 CHECKS["board.none"] = board_none
 CHECKS["fold.draw"] = fold_draw
-CHECKS["fold.edit"] = fold_edit
 CHECKS["fold.menu"] = fold_menu
 CHECKS["fold.penstar"] = fold_penstar
 
 
 def main():
     promises = json.load(open(os.path.join(N3, "contract.json")))["promises"]
-    missing = [p["id"] for p in promises if p["id"] not in CHECKS]
+    # each check in Nushell, with the clanker commands it runs, for the tally
+    in_nu = json.loads(nu("checks | to json").stdout)
+    missing = [p["id"] for p in promises if p["id"] not in {**CHECKS, **in_nu}]
     if missing: raise SystemExit(f"no check for: {', '.join(missing)}")
     every = len(promises)
     # N3_ONLY=a,b checks only those promises, while working on them
@@ -7275,41 +5917,57 @@ def main():
     # serves its own
     json.dump({"base": "", "parts": {}}, open(os.path.join(WORK, "releases.json"), "w"))
     os.environ["N3_RELEASES"] = os.path.join(WORK, "releases.json")
-    # every board starts empty but board.first's
-    os.environ["N3_EMPTY"] = "1"
+    # what every board here runs with, those a check starts through clanker
+    # start too: empty but for board.first's; /eval off, as a board comes,
+    # even on a host whose own has it on; and stand-ins for what a board or a
+    # check would ask over the network, gh, claude and agy first on the PATH
+    # (tests/stand-ins)
+    tests = os.path.join(N3, "tests")
+    os.environ.update({"N3_EMPTY": "1", "N3_EVAL": "", "N3_TLS": "", "N3_LOCAL": LOCAL, "N3_TERMINAL": "nu --no-config-file --no-history", "N3_PULLS_PULSE": "2000", "GH_SAYS": gh_says(0),
+                       "N3_NAMER": os.path.join(tests, "namer.sh"), "N3_REC": os.path.join(tests, "rec.sh"), "N3_HAIKU": os.path.join(tests, "haiku.sh"),
+                       **({"N3_MERMAID": mermaid_drawer()} if mermaid_drawer() else {}), "N3_REAL_STORE": LIVE, "HTTP_NU": HTTP_NU, "WORK": WORK, "PATH": os.path.join(tests, "stand-ins") + os.pathsep + os.environ["PATH"]})
     real = os.path.join(WORK, "real")
     # copies for the checks that read a store no server holds
     apart = {"pages.draw": os.path.join(WORK, "draw"), "columns.reach": os.path.join(WORK, "reach")}
-    for d in [real, LOCAL, *apart.values()] + glob.glob(os.path.join(WORK, "fresh*")):
+    # the live board's snapshots, in the local folder beside its store
+    snaps, seeded = os.path.join(os.path.dirname(LIVE), "local", "snapshot"), os.path.join(WORK, "seeded")
+    for d in [real, seeded, LOCAL, os.path.join(WORK, "own"), *apart.values()] + glob.glob(os.path.join(WORK, "fresh*")):
         if os.path.isdir(d): shutil.rmtree(d, ignore_errors=True)
         elif os.path.exists(d): os.remove(d)
-    # CLONE copies by cloning, so a copy takes no time and no room until
+    # CLONE copies by cloning, so a copy takes little time and no room until
     # either side changes. The live board's snapshots are copied first, into the
     # contract's own folder, so each ends at an event the store's copy has,
-    # and the copy starts from its snapshot as the live board does.
-    os.makedirs(os.path.join(LOCAL, "snapshot"), exist_ok=True)
-    for f in glob.glob(os.path.join(LIVE_SNAP, "*.db")):
-        to = os.path.join(LOCAL, "snapshot", os.path.basename(f))
-        subprocess.run([*CLONE, f, to], stderr=subprocess.DEVNULL)
-        if os.path.exists(to): SEEDED[to], SEEDED_AT[to] = os.stat(to).st_mtime_ns, db_at(to)
-    subprocess.run([*CLONE, "-R", LIVE, real], stderr=subprocess.DEVNULL)
-    SNAPS.update({f: os.stat(os.path.join(LIVE_SNAP, f)).st_mtime_ns for f in (os.listdir(LIVE_SNAP) if os.path.isdir(LIVE_SNAP) else [])})
-    for pr in promises:
-        if pr["id"] in apart: subprocess.run([*CLONE, "-R", real, apart[pr["id"]]], stderr=subprocess.DEVNULL)
+    # and the copy starts from its snapshot as the live board does. A copy
+    # left as it was is real.apart's.
+    os.makedirs(LOCAL)
+    copy = lambda a, b: subprocess.run([*CLONE, "-pR", a, b], stderr=subprocess.DEVNULL)
+    copy(snaps, seeded); copy(seeded, os.path.join(LOCAL, "snapshot"))
     # each board is stopped in the finally below, even when another fails to
     # start, and when the run is told to stop (SIGTERM, SIGHUP), which would
     # otherwise end Python before it (n3 #4139)
     for sig in (signal.SIGTERM, signal.SIGHUP): signal.signal(sig, lambda n, f: sys.exit(128 + n))
-    # those two take a minute or so each, a seventh of a run: they go first,
-    # so they don't finish last
+    # what a browser's board takes from, and what the boards with none do; the
+    # longest go first, so they don't finish last
+    longest = ["columns.reach", "pages.draw", "clanker.relaunch", "start.kept"]
     last = [pr for pr in promises if pr["id"] == "inventory.touched"]
-    todo = collections.deque(sorted([pr for pr in promises if pr not in last], key=lambda pr: pr["id"] not in apart))
+    rest = sorted([pr for pr in promises if pr not in last], key=lambda pr: pr["id"] not in longest)
+    todo = {in_page: collections.deque(pr for pr in rest if (pr["id"] not in in_nu) == in_page) for in_page in (True, False)}
     subprocess.run = spied(subprocess.run)
     servers, results, lock = [], {}, threading.Lock()
     try:
         on_real = [pr for pr in promises if pr["id"] in ("real.store", "real.apart")]
-        boards = [launch(os.path.join(WORK, f"fresh-{i}"), os.path.join(WORK, f"fresh-{i}.log")) for i in range(max(1, min(SHARDS, len(promises) - len(on_real))))]
-        servers += boards
+        # and fewer boards for the checks that open no page
+        some = lambda kind, n: [servers.append(launch(os.path.join(WORK, f"fresh-{kind}{i}"), os.path.join(WORK, f"fresh-{kind}{i}.log"))) or servers[-1] for i in range(min(n, len(todo[kind == ""])))]
+        with_page = some("", SHARDS)
+        boards = with_page + some("nu-", (SHARDS + 1) // 3)
+        # the live store is copied while they start
+        if on_real or any(pr["id"] in apart for pr in promises): copy(LIVE, real)
+        os.environ["N3_COPIED"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
+        for pr in promises:
+            # those only read, so the thousands of files a store keeps its texts
+            # in are the first copy's
+            if d := apart.get(pr["id"]):
+                os.makedirs(d); copy(os.path.join(real, "fjall"), d); os.symlink(os.path.join(real, "cacache"), os.path.join(d, "cacache"))
         if on_real: servers.append(launch(real, os.path.join(WORK, "real.log")))
         real_ready = threading.Lock()
 
@@ -7320,32 +5978,39 @@ def main():
             frames = board.log[:-4] + ".frames"
             FOLLOWS[board.port] = (frames, subprocess.Popen(["curl", "-sN", "--unix-socket", os.path.join(STORES[board.port], "sock"), "http://l/?follow=true&new=true"],
                                                             stdout=open(frames, "w"), stderr=subprocess.DEVNULL))
+            if board not in with_page: return take(board, None)
             with sync_playwright() as p:
                 b = p.webkit.launch()
-                while True:
-                    with lock:
-                        if not todo: break
-                        pr = todo.popleft()
-                    on = board
-                    t = time.time()
-                    try:
-                        if pr in on_real:
-                            # one board's thread waits for the real store's
-                            # board, which reads the whole store as it starts
-                            with real_ready: on = ready(servers[-1])
-                        NOW.check = pr["id"]
-                        try: CHECKS[pr["id"]](Spy(b, pr["id"]), on.port)
-                        finally: NOW.check = None; WINDOWS.append((on.port, t, time.time(), pr["id"]))
-                        ok, why = True, ""
-                    except Exception as e:
-                        # A wait's timeout doesn't say which wait, so the failure
-                        # names the check's own line.
-                        line = next((f.lineno for f in reversed(traceback.extract_tb(e.__traceback__)) if f.filename == os.path.abspath(__file__)), None)
-                        ok, why = False, (str(e) or type(e).__name__).splitlines()[0] + (f" (contract.py:{line})" if line else "")
-                    with lock:
-                        results[pr["id"]] = {"id": pr["id"], "says": pr["says"], "ok": ok, "why": why, "s": round(time.time() - t, 1), "board": os.path.basename(on.log)[:-4]}
-                        print(f"{'ok  ' if ok else 'FAIL'} {pr['id']:<18} {why}", flush=True)
+                take(board, b)
                 b.close()
+
+        # one check after another on this board, those that open no page too
+        # once no others are left
+        def take(board, b):
+            while True:
+                with lock:
+                    left = (b and todo[True]) or todo[False]
+                    if not left: return
+                    pr = left.popleft()
+                on, id, t = board, pr["id"], time.time()
+                try:
+                    if pr in on_real:
+                        # one board's thread waits for the real store's
+                        # board, which reads the whole store as it starts
+                        with real_ready: on = ready(servers[-1])
+                    NOW.check = id
+                    TOUCHES[id] |= {("command", json.dumps(c)) for c in in_nu.get(id, [])}
+                    try: nu_check(id, on.port) if id in in_nu else CHECKS[id](Spy(b, id), on.port)
+                    finally: NOW.check = None; WINDOWS.append((on.port, t, time.time(), id))
+                    ok, why = True, ""
+                except Exception as e:
+                    # A wait's timeout doesn't say which wait, so the failure
+                    # names the check's own line.
+                    line = next((f.lineno for f in reversed(traceback.extract_tb(e.__traceback__)) if f.filename == os.path.abspath(__file__)), None)
+                    ok, why = False, (str(e) or type(e).__name__).splitlines()[0] + (f" (contract.py:{line})" if line and id not in in_nu else "")
+                with lock:
+                    results[id] = {"id": id, "says": pr["says"], "ok": ok, "why": why, "s": round(time.time() - t, 1), "board": os.path.basename(on.log)[:-4]}
+                    print(f"{'ok  ' if ok else 'FAIL'} {id:<18} {why}", flush=True)
 
         crashed = []
         def guarded(board):
@@ -7367,8 +6032,8 @@ def main():
                 if isinstance(touched, Exception): raise touched
                 # the skipped checks touch nothing here, so the hosts that run
                 # them all judge the inventory
-                note = (f"not judged, as this host skips {', '.join(p['id'] for p in skipped)}" if skipped
-                        else inventory_touched(touched, len(promises) == every and len(results) == every - 1))
+                if not skipped and len(results) < every - 1: raise AssertionError("only a run of every promise can say what no check touches")
+                note = f"not judged, as this host skips {', '.join(p['id'] for p in skipped)}" if skipped else nu_check(pr["id"])
                 ok, why = True, ""
             except Exception as e:
                 ok, why, note = False, str(e).splitlines()[0], ""
@@ -7377,6 +6042,8 @@ def main():
     finally:
         for s in servers: s.kill()
         for frames, follow in FOLLOWS.values(): follow.kill()
+        # a run told to stop ends the checks still running, then their boards
+        subprocess.run(["pkill", "-P", str(os.getpid()), "-x", "nu"]); nu("checks stop-all")
     results = [results[pr["id"]] for pr in promises if pr["id"] in results]
     json.dump(results, open(os.path.join(WORK, "results.json"), "w"), indent=1)
     sys.exit(0 if len(results) == len(promises) and all(r["ok"] for r in results) else 1)

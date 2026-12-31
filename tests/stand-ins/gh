@@ -1,0 +1,18 @@
+#!/usr/bin/env nu
+# A stand-in for gh, first on the contract's PATH, so no board asks GitHub. It
+# answers from the board's GH_SAYS folder, a file for each pull request, and
+# writes down each question there. Asked about one it has no file for, it
+# answers nothing, as with no network. A file put on GitHub goes to GH_PUT.
+def --wrapped main [...args: string] {
+  match $args {
+    [api -X $how $to ..] => { ^cat | from json | insert to [$how $to] | to json | save -f $env.GH_PUT }
+    [api graphql ..] => {
+      let asked = $args | last | parse --regex '(?<p>p\d+): repository\(owner: "(?<o>[^"]+)", name: "(?<r>[^"]+)"\) \{ pullRequest\(number: (?<n>\d+)\)'
+      $asked | each {|q| $"($q.o)/($q.r)#($q.n)\n" } | str join | save --append ($env.GH_SAYS | path join asked)
+      try {
+        {data: ($asked | reduce --fold {} {|q, all| $all | insert $q.p {pullRequest: (open ($env.GH_SAYS | path join $"($q.o)-($q.r)-($q.n).json"))} })} | to json -r
+      } catch { print -e "error connecting to api.github.com"; exit 1 }
+    }
+    _ => { print -e $"the stand-in gh has no ($args | first 2)"; exit 1 }
+  }
+}
