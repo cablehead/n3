@@ -120,19 +120,21 @@ let loaded = if $saved == null { null } else {
     if not ($frame.topic | str starts-with "n3.") or $frame.topic in [n3.cols n3.upload n3.title.want n3.tags.want n3.telemetry n3.repo] or ($frame.topic | str starts-with "n3.pr.") { return {next: $s} }
     let b = $s.b | fold step $frame
     if not $s.live { return {next: ($s | update b $b | update at $frame.id)} }
-    let reach = columns reach $s.b $b $frame
-    let now = columns prints $b --only $reach
-    let ids = columns changed $s.prints $now $reach
-    let prints = $ids | reduce --fold $s.prints {|k, acc| if ($now | get -o $k) == null { $acc | reject $k } else { $acc | upsert $k ($now | get $k) } }
-    if ($ids | is-not-empty) { .append n3.cols --ttl ephemeral --meta {ids: $ids cards: (do $put $b $ids)} | ignore }
     # xs sends what a step appends once the step is done, so the open pages
     # wait for all of it. A file marked viewed changes no words, so search has
     # nothing to read again, and the fold is kept with the next frame or
     # snapshot: until then a route folds the mark itself (fold.nu board). That
     # halves the wait for a mark in a big pull request (n3 #4403).
-    if $frame.topic != "n3.viewed" {
-      do $keep $b $frame.id ($s.at == null)
-      if ($ids | is-not-empty) { search index $b $ids }
+    let viewed = $frame.topic == "n3.viewed"
+    if not $viewed { do $keep $b $frame.id ($s.at == null) }
+    let reach = columns reach $s.b $b $frame
+    let now = columns prints $b --only $reach
+    let ids = columns changed $s.prints $now $reach
+    let prints = $ids | reduce --fold $s.prints {|k, acc| if ($now | get -o $k) == null { $acc | reject $k } else { $acc | upsert $k ($now | get $k) } }
+    if ($ids | is-not-empty) {
+      let cards = do $put $b $ids
+      if not $viewed { search index $b $ids }
+      .append n3.cols --ttl ephemeral --meta {ids: $ids cards: $cards} | ignore
     }
     # A thread that gets a settled card is named again (n3
     # #1365). Naming never stops the columns: an ask that fails is skipped.
@@ -145,7 +147,7 @@ let loaded = if $saved == null { null } else {
     if $t != null { $t.ask | .append n3.tags.want --ttl ephemeral --meta {task: $k tags: $t.tags} | ignore }
     let s = $s | merge {b: $b prints: $prints at: $frame.id}
     if ((date now) - $s.saved) < 1min { return {next: $s} }
-    if $frame.topic == "n3.viewed" { do $keep $b $frame.id false }
+    if $viewed { do $keep $b $frame.id false }
     do $save $s $prints
     {next: ($s | update saved (date now))}
   }
