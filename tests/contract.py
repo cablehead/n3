@@ -6317,8 +6317,8 @@ def clanker_relaunch(b, port):
         # clanker show, with this board's settings, and a request is answered
         # through it (n3 #7098)
         free()
-        harness = lambda: subprocess.run(["pgrep", "-f", f"harness.py {secs}$"], capture_output=True, text=True).stdout.split()
-        r = clanker(f"relaunch --pipeline {sys.executable} -I {N3}/tests/harness.py {secs}")
+        harness = lambda: subprocess.run(["pgrep", "-f", f"harness.nu {secs}$"], capture_output=True, text=True).stdout.split()
+        r = clanker(f"relaunch --pipeline {shutil.which('nu') or 'nu'} {N3}/tests/harness.nu {secs}")
         assert r.returncode == 0 and harness(), f"clanker relaunch --pipeline failed, or its harness isn't running: {r.stdout[-300:]!r} {r.stderr[-400:]!r}"
         kcursor = os.path.join(local, f"cursor-{k}")
         c0 = until(lambda: os.path.exists(kcursor) and open(kcursor).read().strip(), "clanker relaunch --pipeline's feed started no cursor")
@@ -6363,7 +6363,7 @@ def clanker_pipeline(b, port):
     # it; clanker show draws what the harness does and moves the cursor
     # past the events a turn took in once it ends, so one the harness took in
     # but never finished comes again when the pipeline starts again. A
-    # stand-in harness, tests/harness.py, answers.
+    # stand-in harness, tests/harness.nu, answers.
     local = f"/tmp/n3p-{os.getpid()}-{port}"
     shutil.rmtree(local, ignore_errors=True); os.makedirs(local)
     env = {**os.environ, "N3_PORT": str(port), "N3_URL": f"http://127.0.0.1:{port}", "N3_STORE": STORES[port], "N3_LOCAL": local, "N3_TLS": ""}
@@ -6381,7 +6381,7 @@ def clanker_pipeline(b, port):
         until(lambda: not followers(c0), "clanker feed's follower outlived it", timeout=10)
         def pipe(out, **over):
             started = at()
-            p = subprocess.Popen(["sh", "-c", f"{clank('feed')} | {sys.executable} -I tests/harness.py | {clank('show')}"], cwd=N3, env={**env, **over},
+            p = subprocess.Popen(["sh", "-c", f"{clank('feed')} | {nu} --no-config-file tests/harness.nu | {clank('show')}"], cwd=N3, env={**env, **over},
                                     stdout=open(out, "w"), stderr=subprocess.STDOUT, start_new_session=True)
             p.started = started
             return p
