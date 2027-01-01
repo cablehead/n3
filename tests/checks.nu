@@ -483,6 +483,10 @@ export def find.meaning [] {
     until "n3-vec wasn't given a new thread's words" {
       open --raw $"($dir)/vectors" | lines | each { from json } | get cols | any {|c| $c | get -o $"($cat)" | default [] | any { str contains "the cat is asleep" } }
     }
+    until "n3-vec was given the last words without the end of their line, which it waits for" {
+      let given = open --raw $"($dir)/vectors"
+      ($given | str contains "feline feline feline") and ($given | str ends-with "\n")
+    }
     until "without n3-vec's answer, search didn't find by words alone" { (do $finds | sort) == ([$both $word] | each { into string } | sort) }
     let near = [{col: $"($both)", score: 0.9, text: "a feline and its supper"} {col: $"($cat)", score: 0.8, text: "the cat is asleep"}] | to json -r
     let http_nu = $env.HTTP_NU

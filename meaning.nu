@@ -15,8 +15,9 @@ export def follow [] {
   .cat --follow --new -T n3.found
   | each {|f| if $f.topic == "n3.found" and not ($f.meta.all? | default false) { {cols: (texts $f.meta.ids)} } else { {all: true cols: (texts)} } }
   | where {|c| $c.cols | is-not-empty }
-  | each { to json -r }
-  | str join "\n"
+  # each line with its own end: joined by "\n", a line ends only as the next comes
+  | each { $"($in | to json -r)\n" }
+  | str join
   | ^$env.N3_VEC $env.N3_VEC_MODEL (socket) ($env.N3_LOCAL | path join vectors)
 }
 
