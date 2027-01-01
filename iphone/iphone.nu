@@ -7,6 +7,7 @@ use http-nu/datastar *
 use ../fold.nu
 use ../view.nu
 use ../columns.nu
+use ../rows.nu
 use ../acts.nu
 use ../terminal.nu
 
@@ -164,7 +165,7 @@ export def route [req: record, rows: closure, rev: string, search: closure]: not
     ["GET" "/"] => {
       let b = fold board
       let id = thread-of $b $req.path
-      let body = if $id == null { home $b $search } else { draw $b $id }
+      let body = if $id == null { home $b $search } else { draw $b $id | rows coloured }
       do $page $body $"/iphone/sse?at=($id | default '')" {home: ($id == null) follow: (if $id != null { follow ($id | into string) } else { "" })}
     }
     ["GET" "/clanker"] if $col != "" => {
@@ -191,7 +192,7 @@ export def live [at: string, boot: string, vid: string = ""]: nothing -> any {
       .cat --follow --last 1 -T n3.cols | each { [(list (fold board) | to datastar-patch-elements)] } | view settled
     } else {
       .cat --follow --last 1 -T n3.cols | where {|f| $f.topic == "xs.threshold" or ($f.meta.all? | default false) or ($at in ($f.meta.ids? | default [])) }
-      | each { [(draw (fold board) $at | to datastar-patch-elements)] }
+      | each { [(draw (fold board) $at | rows coloured | to datastar-patch-elements)] }
       | view settled
     }
   } { .bus sub "n3.beat" | each {|e| {beat: ($e.value.n? | default "")} | to datastar-patch-signals } }

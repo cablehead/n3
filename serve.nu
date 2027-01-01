@@ -13,7 +13,6 @@ use view.nu
 use design.nu
 use diff.nu
 use rows.nu
-use markdown.nu [diff-figure]
 use columns.nu
 use search.nu
 use shapes.nu
@@ -74,6 +73,7 @@ register actor.n3stash actors/stash.nu
 register actor.n3cols actors/columns.nu {N3_DIR: $DIR}
 register actor.n3namer actors/namer.nu {NAMER: ($env.N3_NAMER? | default ($DIR | path join local bin n3-namer))}
 register actor.n3search actors/search.nu {N3_DIR: $DIR}
+register actor.n3colours actors/colours.nu {N3_DIR: $DIR}
 register actor.n3keep actors/keep.nu {N3_DIR: $DIR}
 register service.n3pulls services/pulls.nu {N3_DIR: $DIR}
 register service.n3meaning services/meaning.nu {N3_DIR: $DIR}
@@ -168,13 +168,13 @@ def docs-of [r: record, want: record]: nothing -> any {
 def far-doc [c: record]: nothing -> string { $'<section class="thread doc-card" data-tall="($c.tall)"><div id="c-($c.id)" class="card response far" style="--tall:($c.tall)px"></div></section>' }
 # A drawn column with only docs in full, all of them when null.
 def with-docs [r: record, docs: any]: nothing -> string {
-  if $docs == null { return $r.html }
+  if $docs == null { return ($r.html | rows coloured) }
   let html = $r.html
   let cards = $r.parts | from json | get cards
   let from = $cards | first | get at
   let to = $cards | last | $in.at + $in.len
   let cut = columns cutter $html
-  [($html | str substring 0..<$from)] | append ($cards | each {|c| if $c.id in $docs { do $cut $c } else { far-doc $c } }) | append ($html | str substring $to..) | str join
+  [($html | str substring 0..<$from)] | append ($cards | each {|c| if $c.id in $docs { do $cut $c | rows coloured } else { far-doc $c } }) | append ($html | str substring $to..) | str join
 }
 # The documents a page's address says it is at: {s212: "215"} for /212/215.
 def docs-at [path: string]: nothing -> record {
@@ -241,7 +241,7 @@ def names-of [r: record]: nothing -> record { $r.extra | where id == titles | ge
 # One of a stack's documents, in full or empty as row's docs say. It is drawn
 # in a section around its card.
 def doc-patch [row: record, c: record]: nothing -> record {
-  if $row.docs? == null or $c.id in $row.docs { $row.html | str substring $c.at..<($c.at + $c.len) } else { far-doc $c }
+  if $row.docs? == null or $c.id in $row.docs { $row.html | str substring $c.at..<($c.at + $c.len) | rows coloured } else { far-doc $c }
   | to datastar-patch-elements --selector $"#nc-($row.id) .doc-card:has\(> #c-($c.id)\)"
 }
 # A column still shown is morphed in place, and the page sorts its columns
@@ -261,7 +261,7 @@ def patches [rows: list, was: list, ids: list, cards: record = {}]: nothing -> l
       let parts = $row.parts | from json
       let cut = columns cutter $html
       return ($parts.cards | where id in $few | each {|c|
-        if ($e.item | str starts-with "s") { doc-patch $row $c } else { do $cut $c | to datastar-patch-elements --selector $"#nc-($e.item) #c-($c.id)" }
+        if ($e.item | str starts-with "s") { doc-patch $row $c } else { do $cut $c | rows coloured | to datastar-patch-elements --selector $"#nc-($e.item) #c-($c.id)" }
       } | prepend (do $cut $parts.head | to datastar-patch-elements))
     }
     let html = with-docs $row $row.docs?
@@ -721,20 +721,6 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
       }
       ok
     }
-    # A diff the page shows, plain in its column, with its code coloured
-    # (rows.nu). Every copy of it on the page is replaced.
-    ["POST" "/diff-rows"] => {
-      let q = $raw | from json
-      let id = $q.id? | default "" | into string
-      # a diff with whitespace changes left out names its document (types/diff)
-      let clip = if $q.clip? == null { null } else { (board).clips | get -o ($q.clip | into string) }
-      let html = if $id !~ '^df-[0-9a-f]{32}$' { null } else if $clip != null { $clip | rows draw-quiet } else { rows draw ($q.diff? | default "" | into string) }
-      if $html == null { return (null | metadata set { merge {'http.response': {status: 204}} }) }
-      let n = {|k| $html | split row $'<div class="row ($k)">' | length | $in - 1 }
-      # the coloured rows leave out the file's header, so what copy takes comes with them
-      let raw = $q.diff? | default "" | into string | view esc-html | str replace -a "\n" "&#10;"
-      diff-figure $id (do $n add) (do $n del) $html $" data-raw=\"($raw)\"" | to datastar-patch-elements --selector $"[id=\"($id)\"]" --mode replace | to sse
-    }
     ["POST" "/heartbeat"] => {
       let m = $raw | from json
       {n: ($m | get -o n | default "" | into string)} | .bus pub "n3.beat"
@@ -1137,7 +1123,7 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
     ["GET" $p] if ($req.path =~ '^/clips/\d+/versions/$') => {
       let clip = (board).clips | get -o ($req.path | parse -r '^/clips/(?<c>\d+)/' | get 0.c)
       if $clip == null { return ("No such document" | metadata set { merge {'http.response': {status: 404}} }) }
-      1..($clip.versions? | default [] | length) | each {|n| $clip | view clip-version $n } | to json -r | metadata set { merge {'http.response': {headers: {content-type: "application/json"}}} }
+      1..($clip.versions? | default [] | length) | each {|n| $clip | view clip-version $n | update html { rows coloured } } | to json -r | metadata set { merge {'http.response': {headers: {content-type: "application/json"}}} }
     }
     ["GET" "/clips.json"] => {
       let only = $req.query.only? | default "" | split row "," | where $it != ""

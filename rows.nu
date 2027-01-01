@@ -1,8 +1,8 @@
-# A diff's lines with their code coloured, drawn by nu_plugin_diff. A column
-# holds each diff plain (markdown.nu diff-html), as colours make its HTML
-# about 12 times as long and the columns are drawn before anyone looks at
-# them. As a diff comes into view, the page posts it here and puts what comes
-# back in its place. The board has the plugin only when http-nu loaded it,
+# A diff's lines with their code coloured, drawn by nu_plugin_diff. Each diff is
+# coloured once, by actors/colours.nu, and kept in the store under the diff's own
+# hash. A column holds its diffs plain (markdown.nu diff-html), as colours make
+# them about 12 times as long, and a card takes its colours as it is sent
+# (coloured). The board has the plugin only when http-nu loaded it,
 # which clanker start does when this host has it (N3_DIFF, or
 # local/nu_plugin_diff), and without it a diff stays plain. clanker start
 # leaves out a plugin older than --ignore-whitespace (v0.3.0), as this file's
@@ -16,15 +16,16 @@ const MOST = 3000
 export def on []: nothing -> bool { scope commands | where name == "diff open" | is-not-empty }
 
 # The diff's lines, or null where they stay plain: no plugin, not a diff, or
-# too long a one.
-export def draw [d: string]: nothing -> any {
+# too long a one. With --quiet, spaces alone aren't marked as changed words.
+export def draw [d: string, --quiet]: nothing -> any {
   if not (on) or $d !~ '^(diff --git |--- |@@ )' { return null }
   let h = $d | diff open --name $"n3-($d | hash md5)"
   # the plugin reads the diff on a thread of its own
   mut i = $h | diff info
-  for _ in 1..500 { if $i.loaded { break }; sleep 2ms; $i = $h | diff info }
+  for _ in 1..5000 { if $i.loaded { break }; sleep 2ms; $i = $h | diff info }
   if not $i.loaded or $i.files == 0 or $i.rows > $MOST { return null }
-  $h | diff window 0 ($i.total + 1) | in-flow
+  let html = $h | diff window 0 ($i.total + 1) | in-flow
+  if $quiet { $html | str replace -a -r '<span class="dw">(\s+)</span>' '$1' } else { $html }
 }
 
 # The plugin places each file and row for a window that scrolls over the
@@ -78,13 +79,31 @@ export def quiet []: record -> any {
   $c.text | lines | take until {|l| $l | str starts-with "@@" } | append $rows | append "```" | str join "\n"
 }
 
-# That diff's lines, coloured, or null where they stay plain.
-export def draw-quiet []: record -> any {
-  let c = $in
-  if not ($c | sided) { return null }
-  let h = $c | compared
-  let f = $h | diff files | get 0?
-  if $f == null or $f.rows > $MOST { return null }
-  # a row is 20 px, and a file's header 40
-  $h | diff window 0 ($f.rows * 20 + 48) | in-flow
+# The figures of diffs in a card's HTML, each split from the next at FIG.
+const FIG = '<figure class="diff" '
+# Where a figure's rows start and end. Code is escaped, so it holds neither.
+const ROWS = ["<pre><code>" "</code></pre>"]
+
+# The diffs in a drawn card or column whose rows can be coloured, {id, diff,
+# quiet}: quiet is one with whitespace changes left out
+# (types/diff/ignore-whitespace.nu).
+export def diffs []: string -> list<record<id: string, diff: string, quiet: bool>> {
+  $in | split row $FIG | skip 1 | each {|f|
+    let p = $f | str substring 0..<($f | str index-of ">") | parse -r '^id="df-(?<id>[0-9a-f]{32})" data-raw="(?<raw>[^"]*)"(?<quiet> data-quiet)?' | get 0?
+    if $p != null { {id: $p.id quiet: ($p.quiet != "") diff: ($p.raw | str replace -a "&#10;" "\n" | str replace -a "&quot;" '"' | str replace -a "&gt;" ">" | str replace -a "&lt;" "<" | str replace -a "&amp;" "&")} }
+  } | compact
+}
+
+# A drawn card, or several, with the colours kept for each diff in it. n3_rows
+# has where the store keeps them, and a diff not in it stays plain.
+export def coloured []: string -> string {
+  let html = $in
+  if $FIG not-in $html { return $html }
+  $html | split row $FIG | enumerate | each {|f|
+    let id = if $f.index == 0 { null } else { $f.item | parse -r '^id="df-(?<id>[0-9a-f]{32})" data-raw=' | get 0?.id }
+    let at = if $id == null { null } else { try { stor open | query db "SELECT cas FROM n3_rows WHERE id = ? AND cas <> ''" -p [$id] | get 0?.cas } catch { null } }
+    if $at == null { return $f.item }
+    let a = $f.item | split row --number 2 $ROWS.0
+    $"($a.0)($ROWS.0)(.cas $at | into string)($ROWS.1)($a.1 | split row --number 2 $ROWS.1 | get 1)"
+  } | str join $FIG
 }

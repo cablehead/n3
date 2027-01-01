@@ -13,7 +13,7 @@ let kept = fold kept
   initial: {b: ($kept.b? | default (fold empty))}
   run: {|frame, s|
     if (fold takes $frame.topic) { return {next: ($s | update b { fold step $frame })} }
-    if $frame.topic not-in ["xs.threshold" "n3.cols"] { return {next: $s} }
+    if $frame.topic not-in ["xs.threshold" "n3.cols"] or ($frame.meta?.coloured? | default false) { return {next: $s} }
     let all = $frame.topic == "xs.threshold" or ($frame.meta.all? | default false)
     if $all { search sync $s.b } else { search follow $s.b $frame.meta.prints }
     .append n3.found --ttl ephemeral --meta (if $all { {all: true} } else { {ids: ($frame.meta.prints | columns)} }) | ignore

@@ -129,10 +129,11 @@ Every action by you or the clanker appends an event frame to the `xs` store. `se
 
 Background actors in `actors/` run when http-nu starts with `--services`.
 
-Three of them are a pipeline, each doing one job:
+Four of them are a pipeline, each doing one job:
 
 - `actors/columns.nu` draws. For each new event it works out which columns the event can reach, and redraws only the cards that changed in them, in an in-memory SQLite table named `n3_cols`. It then appends a short-lived `n3.cols` frame naming those columns and cards.
 - `actors/search.nu` follows those frames, and indexes the columns they name for search.
+- `actors/colours.nu` follows them too. It colours each diff on the board once, keeps its rows in the store, and announces the cards it is in, so an open page draws them again.
 - `actors/keep.nu` follows the events, keeps the folded board for the routes, and saves a snapshot the next start begins from.
 
 Board pages read their columns from `n3_cols`. The `/sse` stream follows the `n3.cols` frames too, and sends each open page only the changed columns, or only their changed cards, over Datastar. So neither the page nor `/sse` folds the whole store itself, and a page never waits for search or the snapshot.
@@ -163,6 +164,7 @@ Every write appends a frame on an `n3.*` topic.
 | `n3.render` | `{clip, render, at}` |
 | `n3.viewed` | `{clip, hash, viewed, open, at}` |
 | `n3.sides` | `{clip, hash, path, at}` |
+| `n3.rows` | `{diff, v}`: a diff's coloured rows, by the hash of its text |
 | `n3.stack` | `{name, clips, at}` |
 | `n3.stack.update` | `{id, name?, clips?, at}` |
 | `n3.repo` | `{repo, folder}`: where a repository's clone is |

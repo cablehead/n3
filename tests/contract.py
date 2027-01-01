@@ -3838,15 +3838,14 @@ def diff_colours(b, port):
       return {rows: f.querySelectorAll('.row').length, text: f.querySelector('code').textContent, removed: f.querySelectorAll('code :is(.row.del, .removed)').length, keyword: col(add?.querySelector('.storage')), plain: col(add?.querySelector('.code')),
               words: [...f.querySelectorAll('.dw')].map((w) => w.textContent), marked: !!add && back(add.querySelector('.dw')) !== back(add), no: [...(add?.querySelectorAll('.no') ?? [])].map((n) => n.textContent)}; }""", c)
     def coloured(p, c, n, what):
-        v = until(lambda: (lambda v: v and v["rows"] == 5 and f"let dig = {n};" in v["text"] and v)(look(p, c)), what)
+        v = until(lambda: (lambda v: v and v["words"] and f"let dig = {n};" in v["text"] and v)(look(p, c)), what)
         assert v["keyword"] != v["plain"] and v["words"] == ["1", str(n)] and v["marked"] and v["no"] == ["", "2"] and v["removed"] == 2 and "-- gone" in v["text"], f"{what}: {v}"
     a, z, s = made(port)
     http(port, "/viewed", {"clip": z, "hash": json.loads(http(port, f"/clips.json?only={z}"))[0]["hash"], "open": False})
     pg = page(b, port, f"#col-s{s}")
     coloured(pg, a, 2, "a diff in view didn't show its code in colour")
-    assert look(pg, z)["rows"] == 0, "a collapsed file's diff was coloured before anyone saw it"
     file_press(pg, z, "arrow")
-    coloured(pg, z, 5, "a file's diff wasn't coloured once opened")
+    coloured(pg, z, 5, "an opened file's diff wasn't coloured")
     # Open redrew the column; a mark redraws it again
     pg.evaluate("(c) => { document.querySelector(`#c-${c} figure.diff`).n3kept = true; }", a)
     file_press(pg, z, "viewed")
@@ -3868,7 +3867,7 @@ def diff_colours(b, port):
         pg = page(b, k, f"#col-s{s}")
         until(lambda: look(pg, a), "a board without nu_plugin_diff didn't draw a diff"); pg.wait_for_timeout(1000)
         v = look(pg, a)
-        assert v["rows"] == 0 and v["removed"] == 2 and "let dig = 2;" in v["text"], f"a board without nu_plugin_diff drew a diff as {v}"
+        assert v["rows"] == 5 and v["keyword"] is None and v["no"] == ["", "2"] and v["removed"] == 2 and "let dig = 2;" in v["text"], f"a board without nu_plugin_diff drew a diff as {v}"
         # nor does it offer to ignore whitespace, with both texts there
         sides(k, a, "src/burrow.rs", "a\n", " a\n")
         offers = [r["label"] for r in json.loads(http(k, f"/acts.json?pick=render&target=s{s}&item={a}"))]
@@ -3951,17 +3950,13 @@ def diff_copy(b, port):
     a, n = [int(json.loads(http(port, "/clips", {"text": x}))["id"]) for x in (body, "A note.\n\n" + body)]
     s = json.loads(http(port, "/stacks", {"name": "Diffs to copy", "clips": [a, n]}))["id"]
     pg = page(b, port, f"#col-s{s}")
-    for coloured in (True, False):
-        if not coloured:
-            pg.route("**/diff-rows", lambda r: r.abort()); pg.reload()
-        for c in (a, n):
-            fig = pg.locator(f"#c-{c} figure.diff"); button = pg.locator(f"#c-{a} > .file-line > .patch-act") if c == a else fig.locator(":scope > button")
-            button.wait_for(state="attached")
-            if coloured: until(lambda: fig.locator(".row").count(), "the diff wasn't coloured")
-            pg.evaluate("navigator.clipboard.writeText = (t) => { window.n3Took = t; return Promise.resolve(); }")
-            fig.hover(); button.click()
-            got = pg.evaluate("window.n3Took"); assert got == patch, f"copy on {'a coloured' if coloured else 'a plain'} diff took {got!r}"
-            assert button.get_attribute("aria-label") == "copied" and not pg.locator(".zoom").count(), "a press on copy opened the diff, or didn't say it was copied"
+    for c in (a, n):
+        fig = pg.locator(f"#c-{c} figure.diff"); button = pg.locator(f"#c-{a} > .file-line > .patch-act") if c == a else fig.locator(":scope > button")
+        until(lambda: fig.locator(".row .storage").count(), "the diff wasn't coloured"); button.wait_for(state="attached")
+        pg.evaluate("navigator.clipboard.writeText = (t) => { window.n3Took = t; return Promise.resolve(); }")
+        fig.hover(); button.click()
+        got = pg.evaluate("window.n3Took"); assert got == patch, f"copy on a coloured diff took {got!r}"
+        assert button.get_attribute("aria-label") == "copied" and not pg.locator(".zoom").count(), "a press on copy opened the diff, or didn't say it was copied"
     assert not pg.locator(f"#c-{a} figure > button").count(), "a file's diff has a second copy button, over its lines"
     # collapsed, and on the iPhone
     file_press(pg, a, "arrow"); until(lambda: pg.locator(f"#c-{a} > .text[hidden]").count(), "the file didn't collapse")
@@ -4029,10 +4024,10 @@ def diff_whitespace(b, port):
     until(lambda: look(pg, a)["viewed"], "the file isn't marked viewed")
     all_as(ig)
     left = [["ctx", "1", "1", "fn dig() {"], ["add", "", "2", "    if soft {"], ["ctx", "2", "3", "        let depth = 1;"], ["del", "3", "", "    go(depth);"], ["add", "", "4", "        go(depth, 2);"], ["add", "", "5", "    }"], ["ctx", "4", "6", "}"]]
-    hidden = lambda p: until(lambda: (lambda v: v and v["rows"] == left and v)(look(p, a)), "a line that was only indented isn't drawn as no change")
+    hidden = lambda p: until(lambda: (lambda v: v and v["rows"] == left and v["words"] and v)(look(p, a)), "a line that was only indented isn't drawn as no change")
     v = hidden(pg)
     assert v["counts"] == "+3 \u22121" and v["viewed"], f"with whitespace ignored the file has {v['counts']}, viewed {v['viewed']}"
-    assert v["words"] and all(w.strip() for w in v["words"]), f"indentation is marked as changed: {v['words']}"
+    assert all(w.strip() for w in v["words"]), f"indentation is marked as changed: {v['words']}"
     # each file is redrawn on its own, so the second can come after the first
     until(lambda: (lambda v: v["counts"] == "+0 \u22120" and v["says"] == "Only whitespace changed in this file.")(look(pg, z)), f"a file with only whitespace changes says {look(pg, z)}")
     v = look(pg, n); assert v["counts"] == "+1 \u22121" and named() == [ig, ig, None, None], f"a file that doesn't offer the render was changed: {v}, {named()}"
