@@ -36,8 +36,8 @@
 #             (~/.local/share/webkit-test/bin/python when it exists)
 #   N3_MERMAID the diagram drawer (./bin/n3-mermaid)
 #   N3_RELEASES what clanker fetch downloads, and from where (./releases.json)
-#   N3_EVAL   1 to have the board run the Nushell posted to /eval (README,
-#             Remote eval); off unless set
+#   N3_EVAL   1 to have the board run the Nushell posted to /eval
+#             (docs/running.md, Remote eval); off unless set
 
 const here = path self .
 
@@ -299,7 +299,7 @@ export def reload [] { stop; start }
 
 # Starts the clanker again in the clanker's terminal, the board's last column,
 # so it outlives the terminal it was started in, and every reload of the
-# board (README, Getting started; n3 #5764, #6918). It types `cd <this
+# board (docs/running.md, The clanker's terminal; n3 #5764, #6918). It types `cd <this
 # folder>; <command>`, or the folder --folder names for a clanker started in
 # another one, into that terminal, opening one if none is open, as the
 # page does (terminal.nu), and returns once the command runs there. The

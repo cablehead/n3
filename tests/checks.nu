@@ -942,8 +942,8 @@ export def term.kept [] {
 }
 
 # clanker relaunch starts the clanker again in the clanker's terminal, the
-# board's last column, in the n3 folder, and it outlives clanker reload (README,
-# Getting started; n3 #5764, #6918).
+# board's last column, in the n3 folder, and it outlives clanker reload
+# (docs/running.md, The clanker's terminal; n3 #5764, #6918).
 export def clanker.relaunch [] {
   let secs = seconds
   let sleeps = {|| runs $"sleep ($secs)$" }

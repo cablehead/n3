@@ -1,5 +1,5 @@
 # Search by meaning (n3 #2862), where this host has n3-vec and its model
-# (clanker.nu settings; README, Search by meaning). n3-vec holds a vector for
+# (clanker.nu settings; docs/running.md, Search by meaning). n3-vec holds a vector for
 # each passage of the board and answers on a socket in N3_LOCAL. A board
 # without it searches by words alone.
 

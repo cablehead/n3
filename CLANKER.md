@@ -26,7 +26,7 @@ On a new machine, the person starts the clanker in a terminal in this folder, an
 - **nu_plugin_ghostty** gives the board its terminals: the person's drop-down and the clanker's own. Its release, or build it as its README says, with Zig 0.17.1 and a patched libghostty-vt 1.0.1, and link it as `local/nu_plugin_ghostty`.
 - **nu_plugin_diff** colours the code in a diff. Its release, or build it with Rust as its README says, and link it as `local/nu_plugin_diff`.
 - **nu-plugin-server** keeps the terminals, and what runs in them, alive when the board reloads. Its release, or, with Rust 1.97.1 or later, `cargo install --locked --git https://github.com/cablehead/nu-plugin-server nu-plugin-server`, which `clanker start` finds in `~/.cargo/bin`.
-- **n3-mermaid** draws the diagrams in cards. Its release, or build it with Rust 1.95 or later as the README's Diagrams section says.
+- **n3-mermaid** draws the diagrams in cards. Its release, or build it with Rust 1.95 or later as [Running n3](docs/running.md#diagrams) says.
 
 **Python with Playwright and its WebKit** runs `clanker contract`, which only changing n3 needs. `clanker contract` says how to get it where it is missing.
 
