@@ -4,29 +4,42 @@
 export def main [x: float, y: float, w: float, h: float]: list<record> -> list<record> {
   let items = $in
   if ($items | is-empty) { return [] }
-  let total = $items.n | math sum
-  let side = [$w $h] | math min
-  # the least square box of a row, as its longer side over its shorter
-  let worst = {|ns|
-    let sum = $ns | math sum
-    let deep = $sum * $w * $h / $total / $side
-    $ns | each {|n| let long = $n / $sum * $side; [($long / $deep) ($deep / $long)] | math max } | math max
-  }
   let ns = $items.n
-  let count = 1..($ns | length) | reduce --fold {k: 0 at: null} {|k, acc|
-    if $acc.k < $k - 1 { return $acc }
-    let r = do $worst ($ns | first $k)
-    if $acc.at == null or $r <= $acc.at { {k: $k at: $r} } else { $acc }
-  } | get k
-  let row = $items | first $count
-  let sum = $row.n | math sum
-  let deep = $sum * $w * $h / $total / $side
-  let placed = $row | reduce --fold {at: 0.0 out: []} {|i, acc|
-    let long = $i.n / $sum * $side
-    let box = if $w >= $h { {x: $x y: ($y + $acc.at) w: $deep h: $long} } else { {x: ($x + $acc.at) y: $y w: $long h: $deep} }
-    {at: ($acc.at + $long) out: ($acc.out | append ($i | merge $box))}
-  } | get out
-  let rest = $items | skip $count
-  if ($rest | is-empty) { return $placed }
-  $placed | append (if $w >= $h { $rest | main ($x + $deep) $y ($w - $deep) $h } else { $rest | main $x ($y + $deep) $w ($h - $deep) })
+  let count = $ns | length
+  mut left = $ns | math sum
+  mut at = {x: $x y: $y w: $w h: $h}
+  mut i = 0
+  mut out = []
+  while $i < $count {
+    let side = [$at.w $at.h] | math min
+    # what a line count is worth in depth, along the longer side
+    let deep = $at.w * $at.h / $left / $side
+    let most = $ns | get $i
+    mut j = $i
+    mut sum = 0
+    mut worst = 1.0e300
+    while $j < $count {
+      let n = $ns | get $j
+      let s = $sum + $n
+      # The least square box of a row is its largest or its smallest.
+      let a = $most * $side / ($s * $s * $deep)
+      let b = $s * $s * $deep / ($n * $side)
+      let r = if $a > $b { $a } else { $b }
+      if $r > $worst { break }
+      $sum = $s
+      $worst = $r
+      $j += 1
+    }
+    let d = $sum * $deep
+    mut along = 0.0
+    for k in $i..<$j {
+      let long = ($ns | get $k) / $sum * $side
+      $out ++= [(if $at.w >= $at.h { {x: $at.x y: ($at.y + $along) w: $d h: $long} } else { {x: ($at.x + $along) y: $at.y w: $long h: $d} })]
+      $along += $long
+    }
+    $at = if $at.w >= $at.h { $at | merge {x: ($at.x + $d) w: ($at.w - $d)} } else { $at | merge {y: ($at.y + $d) h: ($at.h - $d)} }
+    $left -= $sum
+    $i = $j
+  }
+  $items | zip $out | each {|p| $p.0 | merge $p.1 }
 }

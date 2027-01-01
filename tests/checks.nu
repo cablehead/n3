@@ -6,6 +6,7 @@
 # clanker contract runs them all, and N3_ONLY=<id>,<id> some.
 use ../clanker.nu
 use ../fold.nu
+use ../squarify.nu
 use inventory.nu
 
 const N3 = path self ..
@@ -1014,6 +1015,17 @@ export def real.store [] {
   request --for 90sec "okapi contract: a new thread on the real store"
   # that one can be drawn with the whole board, this one only as its event comes
   request "okapi contract: another new thread on the real store"
+}
+
+# The boxes of a treemap of many files, laid out a row at a time. Laid out by a
+# command that called itself for each row, it stopped at Nushell's limit of 50.
+export def files.many [] {
+  let files = 1..1500 | each {|i| {n: ($i * 37 mod 211 + 1)} } | sort-by -r n
+  let boxes = $files | squarify 0.0 0.0 160.0 120.0
+  ($boxes.n == $files.n) | must "a treemap lost a file, or changed their order"
+  let whole = $boxes | each {|b| $b.w * $b.h } | math sum
+  (($whole - 160 * 120 | math abs) < 0.01) | must $"the boxes cover ($whole) of a map of 19200"
+  ($boxes | all {|b| $b.x > -0.01 and $b.y > -0.01 and $b.x + $b.w < 160.01 and $b.y + $b.h < 120.01 }) | must "a box stands outside its treemap"
 }
 
 # A copy of the real store shares the live store's first event, which names its
