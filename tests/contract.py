@@ -4416,6 +4416,14 @@ def chess_notes(b, port):
     pg = page(b, port, f"{t}")
     errors = []; pg.on("pageerror", lambda e: errors.append(str(e)))
     walk(pg, pg.locator(f"#nc-{t} chess-moves"), pg.locator(f"#nc-{t} a[href^='#']"), "the board")
+    # a second link clicked while the first's slide runs: the column ends where
+    # one click alone puts it, redraws and all (n3 #9772)
+    ends = pg.evaluate("""async () => { const ls = [...document.querySelectorAll(".niri-col a[href^='#']")].filter((a) => a.dataset.game), wait = (ms) => new Promise((r) => setTimeout(r, ms)), ends = [];
+      for (const gap of [1000, 0, 50, 100]) { ls[3].click(); await wait(gap); ls[1].click();
+        for (let n = 0; n < 24; n++) { const x = document.createElement('i'); document.querySelector('.niri-col').append(x); x.remove(); await wait(50); }
+        ends.push(Math.round(document.querySelector('.niri-col chess-moves .board:not([hidden])').getBoundingClientRect().top)); }
+      return ends; }""")
+    assert len(set(ends)) == 1, f"the board: a link clicked while another's slide runs left its board short of the middle: {ends}"
     pg.close()
     assert not errors, errors
     ctx = b.new_context(user_agent=IPHONE_UA, viewport={"width": 393, "height": 852})
