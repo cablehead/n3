@@ -1,5 +1,5 @@
 # Replays a store and checks what the columns actor relies on (columns.nu):
-# for each event, columns reach names every column whose fingerprint the event
+# for each event, columns stale names every column whose fingerprint the event
 # changed. It then draws the board in steps, as the actor does, and checks
 # that each column comes out as drawn from nothing. Each that doesn't is
 # printed as a FAIL line. tests/checks.nu runs it on a copy of the real
@@ -33,14 +33,14 @@ let changed = $last | chunks ([($last | length | $in // 2 + 1) 200] | math min) 
     let b = $s.b | fold step $f
     let prints = columns prints $b
     let all = columns changed $s.prints $prints
-    let reach = columns reach $s.b $b $f
-    let missed = $all | where $it not-in $reach
-    if ($missed | is-not-empty) { print $"FAIL ($f.topic) ($f.id): it changed ($missed | str join ', '), and reach named ($reach | str join ', ')" }
-    # what the actor finds, from only the columns reached
-    let found = columns changed $s.prints (columns prints $b --only $reach) $reach
-    if ($found | sort) != ($all | sort) { print $"FAIL ($f.topic) ($f.id): the columns reached give ($found | str join ', '), not ($all | str join ', ')" }
-    {out: {f: $f all: $all} next: {b: $b prints: $prints}}
-  } {b: $run.b prints: (columns prints $run.b)}
+    let stale = columns stale $s.b $b $s.from
+    let missed = $all | where $it not-in $stale
+    if ($missed | is-not-empty) { print $"FAIL ($f.topic) ($f.id): it changed ($missed | str join ', '), and stale named ($stale | str join ', ')" }
+    # what the actor finds, from only the stale columns
+    let found = columns changed $s.prints (columns prints $b --only $stale) $stale
+    if ($found | sort) != ($all | sort) { print $"FAIL ($f.topic) ($f.id): the stale columns give ($found | str join ', '), not ($all | str join ', ')" }
+    {out: {f: $f all: $all} next: {b: $b prints: $prints from: ($s.from | reject -o ...$stale | merge (columns uses $b --only $stale))}}
+  } {b: $run.b prints: (columns prints $run.b) from: (columns uses $run.b)}
 } | flatten
 
 let end = $changed | reduce --fold {b: $was drawn: (do $all_drawn $was)} {|e, s|

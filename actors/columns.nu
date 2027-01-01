@@ -1,9 +1,10 @@
 # The columns actor (n3 #791) keeps every column of the board drawn, in the
 # in-memory SQLite table n3_cols, so a page never folds the store or draws the
 # whole board itself. Once live (xs.threshold), it draws every column that
-# isn't yet as its fingerprint says, then after each event fingerprints the
-# columns the event can reach (columns.nu reach) and redraws those whose
-# fingerprint changed, drawing only their cards that changed. It announces them
+# isn't yet as its fingerprint says, and keeps what each is drawn from. After
+# each event it fingerprints the columns drawn from something the event changed
+# (columns.nu stale) and redraws those whose fingerprint changed, drawing only
+# their cards that changed. It announces them
 # with an ephemeral n3.cols frame, {ids, cards, prints} or {all: true}: cards
 # has, by column, the ids of the cards that changed, for each column where only
 # they and the head did, and prints each column's fingerprint, null for one that
@@ -31,7 +32,7 @@ let loaded = if $kept == null { null } else { try { stor import --file-name (fol
 {
   start: ($loaded.at? | default "first")
   # The closure sees none of the lets above, so what it needs is in its state.
-  initial: {b: ($loaded.b? | default (fold empty)) live: false prints: {} draw_v: $draw_v}
+  initial: {b: ($loaded.b? | default (fold empty)) live: false prints: {} from: {} draw_v: $draw_v}
   run: {|frame, s|
     # A replayed event is only folded. This comes before the closure below,
     # which holds the state: with a second holder, each fold copies the board.
@@ -74,13 +75,14 @@ let loaded = if $kept == null { null } else { try { stor import --file-name (fol
         let ask = try { columns title-ask $s.b $k } catch { null }
         if $ask != null { $ask | .append n3.title.want --ttl ephemeral --meta {task: $k old: ""} | ignore }
       }
-      return {next: ($s | merge {live: true prints: $prints})}
+      return {next: ($s | merge {live: true prints: $prints from: (columns uses $s.b)})}
     }
     if not $takes { return {next: $s} }
     let b = $s.b | fold step $frame
-    let reach = columns reach $s.b $b $frame
-    let now = columns prints $b --only $reach
-    let ids = columns changed $s.prints $now $reach
+    let stale = columns stale $s.b $b $s.from
+    let now = columns prints $b --only $stale
+    let ids = columns changed $s.prints $now $stale
+    let from = $s.from | reject -o ...$stale | merge (columns uses $b --only $stale)
     let prints = $ids | reduce --fold $s.prints {|k, acc| if ($now | get -o $k) == null { $acc | reject $k } else { $acc | upsert $k ($now | get $k) } }
     if ($ids | is-not-empty) {
       let cards = do $put $b $ids $now
@@ -95,6 +97,6 @@ let loaded = if $kept == null { null } else { try { stor import --file-name (fol
     # (n3 #3310).
     let t = if $frame.topic == "n3.request" and $frame.meta.re? == null { try { columns tags-ask $b $k } catch { null } } else { null }
     if $t != null { $t.ask | .append n3.tags.want --ttl ephemeral --meta {task: $k tags: $t.tags} | ignore }
-    {next: ($s | merge {b: $b prints: $prints})}
+    {next: ($s | merge {b: $b prints: $prints from: $from})}
   }
 }

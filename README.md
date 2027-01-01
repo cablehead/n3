@@ -131,7 +131,7 @@ Background actors in `actors/` run when http-nu starts with `--services`.
 
 Four of them are a pipeline, each doing one job:
 
-- `actors/columns.nu` draws. For each new event it works out which columns the event can reach, and redraws only the cards that changed in them, in an in-memory SQLite table named `n3_cols`. It then appends a short-lived `n3.cols` frame naming those columns and cards.
+- `actors/columns.nu` draws. It keeps what each column was drawn from: its cards, documents and stacks. After each event it finds which of those changed, and redraws only the cards that changed in the columns drawn from them, in an in-memory SQLite table named `n3_cols`. It then appends a short-lived `n3.cols` frame naming those columns and cards.
 - `actors/search.nu` follows those frames, and indexes the columns they name for search.
 - `actors/colours.nu` follows them too. It colours each diff on the board once, keeps its rows in the store, and announces the cards it is in, so an open page draws them again.
 - `actors/keep.nu` follows the events, keeps the folded board for the routes, and saves a snapshot the next start begins from.

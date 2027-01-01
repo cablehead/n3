@@ -242,52 +242,60 @@ export def changed [was: record, now: record, only?: list<string>]: nothing -> l
   $only | default ($now | columns | append ($was | columns) | uniq) | where {|k| ($was | get -o $k) != ($now | get -o $k) }
 }
 
-# The columns an event can change, from the board before it and after it, so
-# the actor fingerprints only those. It starts from what the event names and
-# what it made, and follows what each is drawn in:
-#   a card        its thread, and every stack and thread that lists it
-#   a document    every stack and thread that lists it, and the thread it
-#                 came from, which joins a stack it is put in
-#   a thread      its cards that changed with it, as an answer ends those in
-#                 flight, and when its stacks change, its forks, which are in
-#                 them too
-#   a stack       every stack that compares it, every thread that lists it,
-#                 and when its name or tags change, every thread in it
-# tests/reach.nu replays a store and checks it against every fingerprint.
-export def reach [was: record, b: record, f: record]: nothing -> list<string> {
-  let m = $f.meta? | default {}
-  let topic = $f.topic
-  let names = [$m.name? (if $topic == "n3.bookmark" { "bookmarks" })] | compact | each {|n| $b.names | get -o ($n | into string | str trim | str downcase) } | compact
-  let made = if $b.n > $was.n { ($was.n + 1)..$b.n | each {|i| $i } } else { [] }
-  let named = [id clip card task to re source stack target] | each {|k| $m | get -o $k } | append ($m.clips? | default []) | append (if $topic == "n3.share" { $b.shared? })
-  | compact | into string | str replace -r '^s' '' | where $it =~ '^\d+$' | into int | append $names | append $made | uniq
-  let roots = $named | each {|i| [$was $b] | each {|x| root $x $i } } | flatten | compact | uniq
-  # A moved thread takes every card of it along, listed or not.
-  let mine = if $topic == "n3.move" { $b.cards | values | get id } else { $roots | each {|t| $b.cards | get -o ($t | into string) | get -o clips | default [] } | flatten | uniq }
-  let with = $mine | where {|i| let k = $i | into string; ($b.cards | get -o $k) != ($was.cards | get -o $k) }
-  let items = $named | append $roots | append $with | uniq
-  let threads = $b.cards | values | where re == ""
-  let forks = if $topic == "n3.move" or ($roots | any {|t| (in-stacks $was $t) != (in-stacks $b $t) }) { $threads | where from? != null | get id | where {|t| (in-stacks $was $t) != (in-stacks $b $t) } } else { [] }
-  let held = $b.stacks | values | where {|s| $s.id in $items or ($items | any {|i| $i in $s.clips }) } | get id
-  # What a thread's column shows of a stack it is in.
-  let says = {|x, s| let k = $"s($s)"; [($x.stacks | get -o ($s | into string) | get -o name) (own-tags $x $k) (hold-note $x $k)] }
-  let said = $held | append ($roots | each {|t| in-stacks $b $t } | flatten) | uniq | where {|s| (do $says $was $s) != (do $says $b $s) }
-  let stacks = $held | append $said | uniq
-  let stacks = $stacks | append ($b.stacks | values | where of? != null | where {|p| $p.of.diff? | default [] | any {|i| $i in $stacks } } | get id)
-  let lists = $items | append $stacks | uniq
-  let shown = $threads | where {|q| $lists | any {|i| $i in ($q.clips? | default []) } } | get id
-  let inside = if ($said | is-empty) { [] } else { $threads | get id | where {|t| in-stacks $b $t | any {|s| $s in $said } } }
-  let gone = $named | where {|i| ($was.stacks | get -o ($i | into string)) != null }
-  [...($roots | append $forks | append $shown | append $inside | uniq | into string) ...($stacks | append $gone | uniq | each { $"s($in)" }) ...(match $topic { "n3.brand" => [brand] "n3.title" => [titles] _ => [] })]
+# What each column is drawn from, by number, as cards, documents and stacks share
+# one count (n3 #3461). A thread: itself, its list, the stacks it is in, and the
+# thread a fork came from, whose stacks it is in too. A stack: itself, what it
+# holds, and the stacks it compares with what they hold. What a column draws of
+# another thing belongs here, beside its fingerprint (prints).
+export def uses [b: record, --only: list<string>]: nothing -> record {
+  let only = $only | default { $b.stacks | columns | each { $"s($in)" } | append ($b.cards | values | where re == "" | get id | into string) }
+  $only | each {|k|
+    let s = if ($k | str starts-with "s") { $b.stacks | get -o ($k | str substring 1..) }
+    let q = if $s == null { $b.cards | get -o $k }
+    let ids = if $s != null {
+      [$s.id] | append $s.clips | append ($s.of?.diff? | default [] | each {|d| [$d] | append ($b.stacks | get -o ($d | into string) | get -o clips) } | flatten)
+    } else if $q != null and $q.re == "" {
+      [$q.id] | append $q.clips? | append (fold stacks-of $b $q | str substring 1..) | append (came-from $b $q)
+    }
+    if $ids != null { {k: $k ids: ($ids | compact | into int | uniq)} }
+  } | compact | reduce --fold {} {|c, acc| $acc | insert $c.k $c.ids }
 }
-# The thread a card is in, or the one a document came from.
-def root [b: record, i: int]: nothing -> any {
-  let c = $b.cards | get -o ($i | into string) | default { let d = $b.clips | get -o ($i | into string); if $d.source? == null { null } else { $b.cards | get -o ($d.source | into string) } }
-  if $c == null { null } else if $c.re == "" { $c.id } else { $c.re | into int }
+# The cards a fork came from, each with its thread, back to the first.
+def came-from [b: record, q: record, --depth: int = 0]: nothing -> list<int> {
+  let src = if $q.from? == null or $depth > 4 { null } else { $b.cards | get -o ($q.from | into string) }
+  if $src == null { return [] }
+  let root = if $src.re == "" { $src } else { $b.cards | get -o $src.re }
+  [$src.id] | append $root.id? | append (if $root != null { came-from $b $root --depth ($depth + 1) }) | compact
 }
-def in-stacks [b: record, t: int]: nothing -> list<int> {
-  let q = $b.cards | get -o ($t | into string)
-  if $q == null { [] } else { fold stacks-of $b $q | each { str substring 1.. | into int } }
+
+# What differs between two boards, by number: a card, a document or a stack, or
+# the tags, hold or title of one. It compares them whole, so nothing has to say
+# what an event does.
+export def touched [was: record, b: record]: nothing -> list<int> {
+  [cards clips stacks tags holds titles] | each {|part|
+    let x = $was | get -o $part | default {}
+    let y = $b | get -o $part | default {}
+    let old = $x | columns
+    let keys = $y | columns
+    let n = $old | length
+    if ($keys | first $n) != $old { return ($keys | append $old | uniq | where {|k| ($x | get -o $k) != ($y | get -o $k) }) }
+    # What is new comes last, so the two are compared in step, sixty at a time,
+    # and one by one only where sixty differ.
+    let z = $y | values
+    $x | values | chunks 60 | zip ($z | first $n | chunks 60) | enumerate | where {|c| $c.item.0 != $c.item.1 } | each {|c|
+      $c.item.0 | zip $c.item.1 | enumerate | where {|p| $p.item.0 != $p.item.1 } | each {|p| $old | get ($c.index * 60 + $p.index) }
+    } | flatten | append ($keys | skip $n)
+  } | flatten | str replace -r '^s' '' | uniq | into int
+}
+
+# The columns to draw again after an event: each drawn from something it touched,
+# and the column of each thing it touched, which may be new. from is what each is
+# drawn from now (uses).
+export def stale [was: record, b: record, from: record]: nothing -> list<string> {
+  let ids = touched $was $b
+  let own = $ids | each {|i| let k = $i | into string; [(if ($b.stacks | get -o $k) != null or ($was.stacks | get -o $k) != null { $"s($k)" }) (if ($b.cards | get -o $k | get -o re) == "" { $k })] } | flatten | compact
+  let drawn = $from | items {|k, v| if ($ids | any {|i| $i in $v }) { $k } } | compact
+  $drawn | append $own | append (if $was.brand != $b.brand { "brand" }) | append (if ($was.titles? | default {}) != ($b.titles? | default {}) { "titles" }) | uniq
 }
 
 # A thread's cover (n3 #5824): the page the Penstar sent to start it, cropped
