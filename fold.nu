@@ -509,14 +509,17 @@ export def turns [q: record, rs: list]: nothing -> list {
   } | each {|c| {at: $c.id} }
 }
 
-# Where a fold of the thread ends now: the last card before its latest
-# turn. A turn that starts with an answer keeps the ask it answers, drawn
-# with the answer under it. A thread folds from its third turn, so this is
+# How many of a thread's latest turns stay out of its fold (n3 #5091).
+export const OPEN_TURNS = 2
+
+# Where a fold of the thread ends now: the last card before its latest two
+# turns. A turn that starts with an answer keeps the ask it answers, drawn
+# with the answer under it. A thread folds from its fourth turn, so this is
 # null before then.
 export def fold-upto [q: record, rs: list]: nothing -> any {
   let ts = turns $q $rs
-  if ($ts | length) < 3 { return null }
-  [$q] | append $rs | where id < ($ts | last | get at) | get id | math max
+  if ($ts | length) < $OPEN_TURNS + 2 { return null }
+  [$q] | append $rs | where id < ($ts | last $OPEN_TURNS | first | get at) | get id | math max
 }
 
 # Each thread's lane: needs (an ask not answered), finished, snoozed or

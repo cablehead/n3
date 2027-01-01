@@ -90,9 +90,9 @@
 {%- if c.answer_of %}{{ answered(c.answer_of) }}{% endif %}
 </div>
 {%- endmacro -%}
-{#- A folded thread's fold (n3 #6731): a thread of three turns or more
-    holds every turn before its latest in a document in its list, drawn
-    above the latest turn's cards. This line says how much it folded, and its
+{#- A folded thread's fold (n3 #6731): a thread of four turns or more
+    holds every turn before its latest two in a document in its list, drawn
+    above those two turns' cards. This line says how much it folded, and its
     button swaps the fold for the cards it folded, each as it was sent, and
     back (n3-fold, cards.js). The fold's document is edited in place, and the
     edit goes to the clanker as a follow-up in the thread. -#}

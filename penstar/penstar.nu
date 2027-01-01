@@ -122,7 +122,7 @@ def gist [text: string]: nothing -> record {
 
 # A folded thread's first page is its fold (n3 #6731), as a stack's is
 # its overview: what it folded, and the fold's document. Its cards start on
-# the next page, from the latest turn. all shows every card instead, as they
+# the next page, from the latest two turns. all shows every card instead, as they
 # were sent.
 def fold-page [b: record, q: record]: nothing -> any {
   let f = $q.fold?

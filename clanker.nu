@@ -1043,9 +1043,9 @@ export def check [...cards: path] {
 # posted while the card check names a break in its text or the shape check a
 # problem in its fields; the board refuses a card of the wrong shape too.
 #
-# A thread folds from its third turn (n3 #6731): every turn before the
-# latest goes into the thread's own stack, which its column draws above
-# the latest turn. The clanker writes the fold as part of answering, as fold:
+# A thread folds from its fourth turn (n3 #6731, #5091): every turn before the
+# latest two goes into a document in the thread's list, which its column draws
+# above those two. The clanker writes the fold as part of answering, as fold:
 # the Markdown of what the thread has settled so far, rewritten whole each
 # turn. A card on a thread whose fold is behind its latest turn is refused
 # without one, but for a settled card.
@@ -1059,11 +1059,11 @@ export def answer [task: string]: record -> any {
   let hint = if ($text | str starts-with "table") or ($text | str starts-with "list") { ["text came in as a table: read the file with open --raw"] } else { [] }
   let due = try { http get --insecure $"($s.url)/folds/($task)" } catch { {task: $task turns: 0 upto: null folded: null due: false} }
   let folding = if $fold == null {
-    if $due.due and $card.status? != "settled" { [$"#($due.task) is on turn ($due.turns): fold turns 1 to ($due.turns - 1) first, as fold: \(open --raw fold.md\) beside text"] } else { [] }
+    if $due.due and $card.status? != "settled" { [$"#($due.task) is on turn ($due.turns): fold turns 1 to ($due.turns - 2) first, as fold: \(open --raw fold.md\) beside text"] } else { [] }
   } else if ($fold | describe) != "string" {
     ["fold came in as a table: read the file with open --raw"]
   } else if $due.upto == null {
-    [$"#($due.task) has ($due.turns) turns, and a thread folds from its third"]
+    [$"#($due.task) has ($due.turns) turns, and a thread folds from its fourth"]
   } else { $fold | card-breaks | each {|b| $"fold: ($b)" } }
   let problems = ($card | shapes card) ++ $hint ++ (if $text == "string" { $card.text | card-breaks } else { [] }) ++ $folding
   $problems | each {|p| print $"card for ($task): ($p)" }

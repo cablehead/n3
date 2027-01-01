@@ -868,9 +868,9 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
     }
     # A thread's fold (n3 #6731). GET says where a fold of it would end now,
     # and whether its fold is behind that: {turns, upto, folded, clip, due}.
-    # POST {text} folds every turn before the latest into a document in the
+    # POST {text} folds every turn before the latest two into a document in the
     # thread's list, made on its first fold and rewritten quietly after that. A
-    # thread folds from its third turn, and the Shared stack never.
+    # thread folds from its fourth turn, and the Shared stack never.
     ["GET" "/folds/:id"] => {
       let b = board
       let c = $b.cards | get -o $id
@@ -879,7 +879,7 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
       let rs = fold own $b $q
       let upto = if ($q.shared? | default false) { null } else { fold fold-upto $q $rs }
       let folded = $q.fold?.upto?
-      {task: $q.id turns: (fold turns $q $rs | length) upto: $upto folded: $folded clip: $q.fold?.clip? due: ($upto != null and $folded != $upto)} | to json -r | metadata set { merge {'http.response': {headers: {content-type: "application/json"}}} }
+      {task: $q.id turns: (fold turns $q $rs | length) upto: $upto folded: $folded clip: $q.fold?.clip? due: ($upto != null and ($folded | default 0) < $upto)} | to json -r | metadata set { merge {'http.response': {headers: {content-type: "application/json"}}} }
     }
     ["POST" "/folds/:id"] => {
       let m = try { $raw | from json } catch { null }
@@ -892,7 +892,7 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
       if ($q.shared? | default false) { return ("The Shared stack doesn't fold" | metadata set { merge {'http.response': {status: 400}} }) }
       let rs = fold own $b $q
       let upto = fold fold-upto $q $rs
-      if $upto == null { return ($"A thread folds from its third turn, and #($q.id) has (fold turns $q $rs | length)" | metadata set { merge {'http.response': {status: 400}} }) }
+      if $upto == null { return ($"A thread folds from its fourth turn, and #($q.id) has (fold turns $q $rs | length)" | metadata set { merge {'http.response': {status: 400}} }) }
       let at = now
       let was = $q.fold?.clip?
       let clip = if $was == null { made ($text | .append n3.clip --meta {type: Markdown source: $q.id at: $at}) } else { $was }

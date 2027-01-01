@@ -329,7 +329,7 @@
     // stack rather than one document (n2 #13971). A projected stack's documents
     // each sit in their comparison (n3 #2669).
     // A folded thread's cards are its fold's document, or the cards it folded
-    // once its head shows them (n3 #6731), then its latest turn.
+    // once its head shows them (n3 #6731), then its latest two turns.
     const cardsOf = (c) => [...c.querySelectorAll(':scope > .stack-head, :scope > .thread-cards > .card, :scope > .thread-cards > .fold-history > .card, :scope > .stack-clips > .doc-card > .card, :scope > .stack-clips > .clip-diff > .doc-card > .card')].filter((k) => !(k.classList.contains('fold') || k.parentElement.classList.contains('fold-history')) || k.getClientRects().length);
     // Scrolling never picks a card: only a click, J or K does (n2 #13893,
     // #13929, #14033).

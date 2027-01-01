@@ -5707,22 +5707,24 @@ CHECKS["clear.stack.settled"] = clear_stack_settled
 
 
 def folded_thread(port, words):
-    # a thread on its third turn, folded as the clanker folds it (n3 #6731):
+    # a thread on its fourth turn, folded as the clanker folds it (n3 #6731):
     # an ask passed by and a follow-up past it in the first two turns, then
-    # a follow-up and its answer after the fold
+    # two follow-ups and their answers after the fold
     t = request(port, words)
     ask = respond(port, t, {"text": "**Warm light or cool?**", "choices": ["Warm", "Cool"], "status": ""})
     http(port, f"/followup/{t}", {f"fu{t}": "Neither, what wattage does it take?"})
     respond(port, t, {"text": "**Up to 40 W**, on an E12 base.", "status": "done"})
     http(port, f"/followup/{t}", {f"fu{t}": "And an LED one, how many watts?"})
-    made = json.loads(http(port, f"/folds/{t}", {"text": f"## Hall fixture bulbs\n\nThe fixture takes an E12 bulb, up to 40 W. Warm or cool was left zebrafold{t}."}))
     respond(port, t, {"text": "**A 4 W LED candle bulb** gives the light of a 40 W one.", "status": "done"})
+    http(port, f"/followup/{t}", {f"fu{t}": "Where do I buy it?"})
+    made = json.loads(http(port, f"/folds/{t}", {"text": f"## Hall fixture bulbs\n\nThe fixture takes an E12 bulb, up to 40 W. Warm or cool was left zebrafold{t}."}))
+    respond(port, t, {"text": "**Any hardware store** has them.", "status": "done"})
     return t, ask, made
 
 
 def fold_draw(b, port):
     # a folded thread's column draws what it folded, the fold, then its
-    # latest turn; the fold's button shows the folded cards in its place
+    # latest two turns; the fold's button shows the folded cards in its place
     # and back, through a redraw; the fold is in
     # no list to move or add to, and a search for its words finds the
     # thread; the iPhone draws the same (n3 #6731)
@@ -5737,15 +5739,15 @@ def fold_draw(b, port):
         cards: [...c.querySelectorAll('.thread-cards > .card, .fold-history > .card')].filter(vis).map((k) => k.querySelector('.card-body, .md, .body')?.textContent.trim() || k.textContent.trim())}}; }}""")
     # the latest answer is the last card folded_thread sends, so the column
     # has drawn the whole thread once it shows it, under the line
-    s = until(lambda: (lambda x: x if x["head"] and any("4 W LED" in c for c in x["cards"]) else None)(seen()), f"the folded column didn't draw a line saying what it folded and the latest answer: {seen()}")
+    s = until(lambda: (lambda x: x if x["head"] and any("hardware store" in c for c in x["cards"]) else None)(seen()), f"the folded column didn't draw a line saying what it folded and the latest answer: {seen()}")
     assert s["head"] == "Turns 1 to 2, folded from 4 cards.", f"the line over the fold reads {s['head']!r}"
     assert s["fold"] and "zebrafold" in s["fold"], f"the column doesn't draw the fold: {s}"
     assert not any("Warm light or cool" in c for c in s["cards"]), f"the column draws a folded card: {s['cards']}"
-    assert len(s["cards"]) == 3 and "LED one" in s["cards"][1] and "4 W LED" in s["cards"][2], f"the column's cards aren't the fold, then the latest turn: {s['cards']}"
+    assert len(s["cards"]) == 5 and "LED one" in s["cards"][1] and "4 W LED" in s["cards"][2] and "hardware store" in s["cards"][4], f"the column's cards aren't the fold, then the latest two turns: {s['cards']}"
     assert pg.evaluate(f"!/fork/i.test({col}.querySelector('.card.fold .card-head').textContent)"), "the fold offers a Fork"
     pg.click(f"#nc-{t} n3-fold button")
     s = until(lambda: (lambda x: x if x["fold"] is None else None)(seen()), "the button didn't put the folded cards in the fold's place")
-    assert s["button"] == "show the fold" and any("Warm light or cool" in c for c in s["cards"]) and len(s["cards"]) == 6, f"the folded cards aren't shown, each as sent: {s}"
+    assert s["button"] == "show the fold" and any("Warm light or cool" in c for c in s["cards"]) and len(s["cards"]) == 8, f"the folded cards aren't shown, each as sent: {s}"
     respond(port, t, {"text": "A note after the fold, to redraw the column.", "status": "done"})
     until(lambda: any("redraw the column" in c for c in seen()["cards"]), "the column didn't redraw")
     assert seen()["fold"] is None, "a redraw put the fold back over the cards shown"
@@ -5757,7 +5759,7 @@ def fold_draw(b, port):
     ctx = b.new_context(user_agent=IPHONE_UA, viewport={"width": 393, "height": 852})
     ph = ctx.new_page(); ph.goto(f"http://127.0.0.1:{port}/{t}")
     texts = ph.eval_on_selector_all("#thread .card", "(cs) => cs.filter((c) => c.getClientRects().length).map((c) => c.textContent)")
-    assert ph.query_selector("#thread n3-fold") and "zebrafold" in texts[0] and not any("Warm light or cool" in x for x in texts), f"the iPhone doesn't draw the fold above the latest turn: {[x[:40] for x in texts]}"
+    assert ph.query_selector("#thread n3-fold") and "zebrafold" in texts[0] and not any("Warm light or cool" in x for x in texts), f"the iPhone doesn't draw the fold above the latest two turns: {[x[:40] for x in texts]}"
     ctx.close()
 
 
@@ -5789,7 +5791,7 @@ def fold_menu(b, port):
 
 def fold_penstar(b, port):
     # on the Penstar, a folded thread's first page is its fold, under a line
-    # saying what it folded and a link to every card; the latest turn starts
+    # saying what it folded and a link to every card; the latest two turns start
     # on the next page (n3 #6731)
     t, ask, made = folded_thread(port, f"fold penstar {time.time()}")
     ctx = b.new_context(user_agent=PENSTAR_UA, viewport={"width": 677, "height": 902}); ctx.add_init_script(PAISHO)
@@ -5801,9 +5803,9 @@ def fold_penstar(b, port):
         cards: [...document.querySelectorAll('#doc > .clip')].map((c) => [c.innerText, here(c)])}}; }}""")
     assert s["fold"] and "Turns 1 to 2, folded from 4 cards." in s["fold"] and "zebrafold" in s["fold"], f"page 1 isn't the fold: {s['fold']!r}"
     assert s["link"] == f"/{t}?all=1", f"the fold's line doesn't link every card: {s['link']!r}"
-    assert not any(h for _, h in s["cards"]), f"a card of the latest turn is on the fold's page: {[c[0][:40] for c in s['cards'] if c[1]]}"
+    assert not any(h for _, h in s["cards"]), f"a card of the latest two turns is on the fold's page: {[c[0][:40] for c in s['cards'] if c[1]]}"
     assert not any("Warm light or cool" in x for x, _ in s["cards"]), "the Penstar draws a folded card past the fold"
-    assert any("LED one" in x for x, _ in s["cards"]), "the Penstar doesn't draw the latest turn"
+    assert any("LED one" in x for x, _ in s["cards"]), "the Penstar doesn't draw the latest two turns"
     pg.goto(f"http://127.0.0.1:{port}/{t}?all=1"); pg.wait_for_selector("#doc")
     every = pg.evaluate("[...document.querySelectorAll('#doc > .clip')].map((c) => c.innerText).join('\\n')")
     assert not pg.query_selector("#doc .fold") and "Warm light or cool" in every and "LED one" in every, "?all=1 doesn't show every card"

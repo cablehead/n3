@@ -373,7 +373,7 @@ export def card.shape [] {
 
 # ------------------------------------------------------------------- the folds
 
-# A thread folds from its third turn, the clanker's answer carrying the fold, a
+# A thread folds from its fourth turn, the clanker's answer carrying the fold, a
 # document in the thread's own list (n3 #6731, #3073).
 export def fold.route [] {
   let t = request "fold route contract"
@@ -383,8 +383,11 @@ export def fold.route [] {
   let one = done $t "Warm it is."
   (do $due | select turns due upto) == {turns: 2, due: false, upto: null} | must $"a thread of two turns, a pick the second, is due a fold: (do $due)"
   (post $"/folds/($t)" {text: "## Too soon"}).status == 400 | must "a fold of a thread of two turns wasn't refused"
+  follow-up $t "And the base?"
+  (do $due | select turns due upto) == {turns: 3, due: false, upto: null} | must $"a thread of three turns is due a fold: (do $due)"
+  done $t "An E12."
   follow-up $t "And the wattage?"
-  (do $due | select turns due upto folded) == {turns: 3, due: true, upto: $one, folded: null} | must $"on its third turn the fold isn't due up to the card before it, #($one): (do $due)"
+  (do $due | select turns due upto folded) == {turns: 4, due: true, upto: $one, folded: null} | must $"on its fourth turn the fold isn't due up to the card before the third, #($one): (do $due)"
 
   let dir = scratch $"fold-($env.N3_PORT)"
   "**Up to 40 W.** The label inside the shade says so.\n" | save -f $"($dir)/card.md"
@@ -405,7 +408,7 @@ export def fold.route [] {
 
   # the next fold rewrites the same document, and moves it down the list
   follow-up $t "And an LED one?"
-  (do $due).due | must "the fourth turn didn't make the fold due again"
+  (do $due).due | must "the fifth turn didn't make the fold due again"
   let m = send $"/folds/($t)" {text: "## Hall fixture bulbs\n\nWarm light, an E12 bulb up to 40 W."}
   ($m.clip == $d.clip and (do $after $m.upto)) | must $"a later fold isn't #($d.clip) after #($m.upto) in the thread's list: ($m)"
   let doc = (ask $"/clips.json?only=($d.clip)").0
@@ -434,10 +437,10 @@ export def fold.route [] {
 
   # the Shared stack never folds, so a card there is never refused for want of
   # one (n3 #3778)
-  for i in 1..3 { http post --content-type multipart/form-data $"($env.N3_URL)/share" {text: $"fold share contract ($i)"} | ignore }
-  let root = until "the share wasn't stored" { cards | where text == "fold share contract 3" | get -o 0.re }
+  for i in 1..4 { http post --content-type multipart/form-data $"($env.N3_URL)/share" {text: $"fold share contract ($i)"} | ignore }
+  let root = until "the share wasn't stored" { cards | where text == "fold share contract 4" | get -o 0.re }
   let d = ask $"/folds/($root)"
-  ($d.turns >= 3 and $d.upto == null and not $d.due) | must $"the Shared stack is due a fold: ($d)"
+  ($d.turns >= 4 and $d.upto == null and not $d.due) | must $"the Shared stack is due a fold: ($d)"
   (post $"/folds/($root)" {text: "## Shared"}).status == 400 | must "a fold of the Shared stack wasn't refused"
 
   # a settled card closes a thread without folding it
@@ -450,7 +453,7 @@ export def fold.route [] {
 # the diff, and starts no thread in the fold's stack (n3 #6731).
 export def fold.edit [] {
   let t = request "fold edit contract"
-  for words in ["What wattage does it take?" "And an LED one?"] { done $t "**Up to 40 W.**"; follow-up $t $words }
+  for words in ["What wattage does it take?" "And an LED one?" "Where do I buy it?"] { done $t "**Up to 40 W.**"; follow-up $t $words }
   let fold = (send $"/folds/($t)" {text: "## Hall fixture bulbs\n\nThe fixture takes an E12 bulb, up to 40 W."}).clip
   let roots = {|| cards | where {|c| $c.re? | is-empty } | get id }
   let had = do $roots
