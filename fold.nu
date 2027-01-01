@@ -131,12 +131,14 @@ export def listed [b: record, q: record]: nothing -> list {
   $cs | zip $ids | each {|p| $p.0 | default ($b.clips | get -o $p.1) | default ($b.stacks | get -o $p.1 | if $in == null { null } else { insert kind stack }) } | compact
 }
 # What a conversation is about: the document or card focus names in a stack,
-# or the stack.
+# or the stack. The Shared stack is kept as a thread whose first card only
+# names it, so words with no share picked are about nothing in it (n3 #9824).
 def about-of [b: record, focus: string]: nothing -> list {
   let p = $focus | parse -r '^/(?<s>\d+)(?:/(?<i>\d+))?' | get 0? | default {s: "" i: ""}
-  let s = $b.stacks | get -o $p.s
+  let shared = $p.s != "" and $p.s == ($b.shared? | default "" | into string)
+  let s = if $shared { $b.cards | get -o $p.s } else { $b.stacks | get -o $p.s }
   let i = $p.i | default "" | if $in == "" { null } else { into int }
-  if $s == null { [] } else if $i in $s.clips { [$i] } else { [$s.id] }
+  if $s == null { [] } else if $i in $s.clips { [$i] } else if $shared { [] } else { [$s.id] }
 }
 # What a new thread starts with, before its first card: a fork's copy of the
 # list it was forked from, up to the card or document picked (n3 #3073). The

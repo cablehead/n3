@@ -131,7 +131,7 @@ A **stack** is a document whose content is an ordered list of other documents. T
 
 Two ways to start a thread from something already on the board:
 
-- A **conversation about** a document or a collection is a thread whose first entry is that thing. The entry is the thing itself, not a copy, so an edit made during the conversation shows there. A collection shows as one card with its name. Follow up and Annotate start one, and the first card says which version of the document it was about.
+- A **conversation about** a document, a share or a collection is a thread whose first entry is that thing, alone. The entry is the thing itself, not a copy, so an edit made during the conversation shows there. A collection shows as one card with its name. Follow up and Annotate start one, and the first card says which version of the document it was about.
 - A **fork** goes on from a card another way. It is a thread that starts from a copy of another thread's list, up to that card. The list is copied, not the cards. A fork of a collection is another collection, which holds the same documents.
 
 Not built yet:

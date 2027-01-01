@@ -773,7 +773,12 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
       let s = $raw | signals $req
       let text = $s | get -o $"fu($id)" | default "" | str trim
       let meta = annotation $s $"fu($id)" | default {text: $text}
-      if $text != "" { .append n3.request --meta ($meta | merge {re: ($id | into int) images: (images $s $"fu($id)") ua: (ua-of $req) wake: true at: (now)}) | ignore }
+      # In Shared it starts a thread, about the share picked or marked up.
+      let to = if $id == ((board).shared? | default "" | into string) {
+        let i = $req.query.item? | default $meta.from?
+        {focus: $"/($id)(if $i == null { '' } else { $'/($i)' })" about: true on: true}
+      } else { {re: ($id | into int)} }
+      if $text != "" { .append n3.request --meta ($meta | merge {...$to images: (images $s $"fu($id)") ua: (ua-of $req) wake: true at: (now)}) | ignore }
       # The box is emptied and freed once its text is taken. Text left in it
       # came back with the box after the answer, the pencil counted it
       # unsent, and it could be sent twice (n3 #394). A thread still moving
@@ -1108,7 +1113,7 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
       if $mark != null {
         let vs = (board).clips | get -o ($mark.from | into string) | get -o versions | default [] | length
         .append n3.request --meta ($mark | merge {focus: $"/($k | str substring 1..)/($mark.from)(if $vs > 0 { $'@($vs)' } else { '' })" about: true on: true images: [] ua: (ua-of $req) wake: true at: (now)}) | ignore
-      } else if $text != "" { acts do-it (board) followup {target: $k words: $text images: (images $s $"fu($k)")} (ua-of $req) | ignore }
+      } else if $text != "" { acts do-it (board) followup {target: $k item: $req.query.item? words: $text images: (images $s $"fu($k)")} (ua-of $req) | ignore }
       {$"fu($k)": "" $"fu($k)_images": "" $"fu($k)_busy": false} | to datastar-patch-signals | to sse
     }
     ["GET" "/search"] => { search find ($req.query.q? | default "") --f (if ($req.query.f? == null) { null } else { filter-of $req.query.f }) | to json -r | metadata set { merge {'http.response': {headers: {content-type: "application/json"}}} } }

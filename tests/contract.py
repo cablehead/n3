@@ -214,7 +214,21 @@ def share_target(b, port):
     pg.evaluate("[...document.querySelectorAll('#niri-menu .choice')].find((e) => e.textContent.startsWith('Follow up')).click()")
     a = until(lambda: next((c for c in cards(port) if c["text"] == "heron contract: about this share"), None), "Follow up on a share wasn't stored")
     assert not a.get("re") and a.get("focus") == f"/{root['id']}/{card['id']}", f"Follow up on a share filed re {a.get('re')!r}, focus {a.get('focus')!r}"
+    # and the thread starts with that share alone (n3 #9824)
+    assert a["clips"] == [card["id"], a["id"]], f"the thread about a share holds {a['clips']}, not the share and the words about it"
     pg.close()
+    # on the iPhone, Follow up in a share's own actions does the same, and the
+    # thread's Follow up, with no share picked, starts one about none of them
+    ctx = b.new_context(user_agent=IPHONE_UA, viewport={"width": 393, "height": 852}); pg = ctx.new_page()
+    pg.goto(f"http://127.0.0.1:{port}/{root['id']}"); pg.wait_for_selector(f"#c-{card['id']}")
+    for item, t, want in [(str(card["id"]), "heron contract: from the iPhone", [card["id"]]), ("", "heron contract: about none", [])]:
+        pg.evaluate("([t, i]) => { const b = Object.assign(document.createElement('button'), {hidden: true}); b.dataset.acts = t; if (i) b.dataset.item = i; document.querySelector('#thread').append(b); b.click(); b.remove(); }", [str(root["id"]), item])
+        until(lambda: pg.evaluate("(() => { const r = [...document.querySelectorAll('.phone-sheet[open] button')].find((e) => e.textContent.trim() === 'Follow up'); r?.click(); return !!r; })()"), f"the iPhone's actions on {item or 'Shared'} hold no Follow up")
+        pg.fill(f"#follow-{root['id']} textarea", t); pg.click(f"#follow-{root['id']} button[type=submit]")
+        a = until(lambda: next((c for c in cards(port) if c["text"] == t), None), f"{t!r} wasn't stored")
+        assert not a.get("re") and a["clips"] == [*want, a["id"]], f"{t!r} filed re {a.get('re')!r}, its thread holding {a['clips']}"
+        until(lambda: pg.evaluate(f"!document.querySelector('#follow-{root['id']}').open"), "the box stayed open after it was sent")
+    ctx.close()
     # a file whose bytes all read as text, as a shared note's do
     note = f"a note shared as a file {time.time()}\n".encode()
     body = (f"--{boundary}\r\nContent-Disposition: form-data; name=\"{field}\"; filename=\"note.txt\"\r\nContent-Type: text/plain\r\n\r\n").encode() + note + f"\r\n--{boundary}--\r\n".encode()
@@ -3197,7 +3211,7 @@ def acts_same(b, port):
     assert plain(th, "thread") == plain(dc, "stack"), f"a thread and a stack don't have the same actions: {th} {dc}"
     assert own(acts_of(port, t, r)) == ["Annotate", "Copy", "Fork", "Move to…", "Add to…", "Bookmark", "Drop card"], f"a card's own actions: {own(acts_of(port, t, r))}"
     assert own(acts_of(port, t, t)) == ["Annotate", "Copy", "Fork", "Bookmark"], f"a thread's first card moves with its thread: {own(acts_of(port, t, t))}"
-    assert own(acts_of(port, f"s{s}", x)) == ["Edit", "Annotate", "Copy", "Fork", "Move to…", "Add to…", "Bookmark", "Render…", "Drop document"], f"a document's own actions: {own(acts_of(port, f's{s}', x))}"
+    assert own(acts_of(port, f"s{s}", x)) == ["Edit", "Annotate", "Copy", "Follow up", "Fork", "Move to…", "Add to…", "Bookmark", "Render…", "Drop document"], f"a document's own actions: {own(acts_of(port, f's{s}', x))}"
     w = request(port, "a thread the clanker is working on")
     respond(port, w, {"text": "Working.", "status": "in-flight"})
     assert "Annotate" not in own(acts_of(port, w, w)), "a card is annotated while the clanker works on its thread"
@@ -3308,7 +3322,7 @@ def acts_iphone(b, port):
     pg.goto(f"http://127.0.0.1:{port}/{s}")
     sheet(f"#c-{x} .acts-act")
     # the sheet fills after it opens, so its rows are waited for whole
-    until(lambda: rows() == [f"#{x}", "Edit", "Annotate", "Copy", "Fork", "Move to…", "Add to…", "Bookmark", "Render…", "Version before", "Version after", "Drop document", "Cancel"], f"a document's sheet: {rows()}")
+    until(lambda: rows() == [f"#{x}", "Edit", "Annotate", "Copy", "Follow up", "Fork", "Move to…", "Add to…", "Bookmark", "Render…", "Version before", "Version after", "Drop document", "Cancel"], f"a document's sheet: {rows()}")
     tap("Edit")
     until(lambda: pg.evaluate(f"(() => {{ const f = document.querySelector('#c-{x} form'); return !!f && !f.hidden && document.activeElement === f.querySelector('textarea'); }})()"), "Edit didn't open the document's editor, ready for words")
     assert pg.query_selector(f"#c-{x} .ver-step") is not None, "the iPhone's document has no arrows for its versions"

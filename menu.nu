@@ -256,7 +256,7 @@ def actions [b: record, s: record, p: any]: nothing -> record {
 # The rows of the card or document picked. Cmd+Enter opens the first of Edit
 # and Annotate, as on the card.
 def item-rows [list: list, s: record]: nothing -> list {
-  $list | where of == item | each {|r| act-row $r $s } | enumerate | each {|e| if $e.index == 0 and $e.item.name in [edit annotate] { $e.item | update key "⌘↵" } else { $e.item } }
+  $list | where {|r| $r.of == item and $r.pick != box } | each {|r| act-row $r $s } | enumerate | each {|e| if $e.index == 0 and $e.item.name in [edit annotate] { $e.item | update key "⌘↵" } else { $e.item } }
 }
 
 # A row of the server's list: one that needs something picked opens its

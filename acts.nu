@@ -68,6 +68,8 @@ export def list [b: record, target: string, item: any = null]: nothing -> list {
       (if ($b.clips | get -o $k.id) != null { {name: edit label: "Edit" of: item pick: own} })
       (if $p.marks and not ($is_stack and ($b.clips | get -o $k.id) == null) { {name: annotate label: "Annotate" of: item pick: own} })
       {name: copy label: "Copy" of: item pick: own}
+      # A thread about a document of a stack, or a share, alone (n3 #9824).
+      (if $is_stack or $p.lane == shared { {name: followup label: "Follow up" of: item pick: box} })
       (if not $fold { {name: fork label: "Fork" of: item pick: ""} })
       # A thread's first card moves and joins a stack with its thread,
       # by the stack's rows.
@@ -218,8 +220,9 @@ export def do-it [b: record, name: string, a: record, ua: string]: nothing -> re
       if $words == "" { return {error: "A follow-up needs words"} }
       let images = $a.images? | default []
       # In a stack it starts a conversation about the document picked, at the
-      # version on show, or about the stack (n3 #3073).
-      if $is_stack {
+      # version on show, or about the stack (n3 #3073), and so it does in
+      # Shared, about the share picked.
+      if $is_stack or $p.lane == shared {
         let vs = if $k == null { 0 } else { $b.clips | get -o $k.id | get -o versions | default [] | length }
         .append n3.request --meta {text: $words focus: $"/($p.id)(if $k == null { '' } else { '/' + $k.id })(if $vs > 0 { $'@($vs)' } else { '' })" about: true on: true images: $images ua: $ua wake: true at: $at} | ignore
       } else {
