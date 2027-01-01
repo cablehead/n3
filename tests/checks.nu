@@ -619,7 +619,8 @@ export def clanker.pipeline [] {
   let newest = frames | last | get id
   let job = job spawn { clank "feed" }
   until "clanker feed started no cursor" $at
-  (do $at) == $newest | must "clanker feed didn't start the cursor at the newest event"
+  # the board may have added an event of its own as feed started
+  (do $at) >= $newest | must "clanker feed didn't start the cursor at the newest event"
   do $end $job
 
   let c0 = do $at
