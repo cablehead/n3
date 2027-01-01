@@ -9,7 +9,9 @@ export def on []: nothing -> bool { ([$env.N3_VEC? $env.N3_VEC_MODEL? $env.N3_LO
 # Runs n3-vec for as long as the board runs, and gives it the texts of each
 # column search indexes again (actors/search.nu), all of them first.
 export def follow [] {
-  if not (on) { return }
+  # Without n3-vec it waits all the same: a service that returns is started
+  # again each second, and each start is a frame in the store.
+  if not (on) { .cat --follow --new -T n3.found | ignore; return }
   .cat --follow --new -T n3.found
   | each {|f| if $f.topic == "n3.found" and not ($f.meta.all? | default false) { {cols: (texts $f.meta.ids)} } else { {all: true cols: (texts)} } }
   | where {|c| $c.cols | is-not-empty }

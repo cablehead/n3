@@ -493,6 +493,16 @@ export def find.meaning [] {
   }
 }
 
+# The service that returned was started again each second, each start a frame.
+export def find.words [] {
+  own-board words {N3_VEC: "", N3_VEC_MODEL: ""} {
+    let starts = {|| ^curl -s --unix-socket $"($env.N3_STORE)/sock" "http://localhost/?topic=xs.service.n3meaning.active" | lines | length }
+    until "the service that runs n3-vec didn't start" { (do $starts) > 0 }
+    sleep 3sec
+    (do $starts) == 1 | must $"without n3-vec, its service started (do $starts) times in 3 seconds"
+  }
+}
+
 export def find.clanker [] {
   let t = request "quokkacontract is the word the clanker finds"
   send $"/clear/($t)" {}
