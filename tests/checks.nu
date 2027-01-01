@@ -1031,15 +1031,15 @@ export def real.apart [] {
   # a thread posted now is drawn, the start is done.
   request --for 90sec "okapi contract: a thread after the copy's start"
   let all = frames
-  # The copy saved its snapshot once it had read the store, over the copy of the
-  # live one it started from, or new when there was none. A start with nothing
-  # new since the live board's snapshot leaves the copy of it as it was, and
-  # began from it.
-  let saved = do $written $mine
-  if $saved == null or $saved == (do $written $seeded) {
-    let began = $all | where topic == xs.actor.n3cols.active | last | get meta.start
-    ($saved != null and (try { $began.after }) == (do $ends $seeded)) | must $"the copy of the real store saved no snapshot in the contract's folder, and didn't begin from the one there: it began from ($began)"
-  }
+  # The copy saves its snapshot once its columns are drawn and search has them
+  # too, over the copy of the live one it started from, or new when there was
+  # none. A start with nothing new since the live board's snapshot leaves the
+  # copy of it as it was, and began from it.
+  let began = $all | where topic == xs.actor.n3cols.active | last | get meta.start
+  until --for 90sec $"the copy of the real store saved no snapshot in the contract's folder, and didn't begin from the one there: it began from ($began)" {
+    let saved = do $written $mine
+    $saved != null and ($saved != (do $written $seeded) or (try { $began.after }) == (do $ends $seeded))
+  } | ignore
   let live = $env.N3_REAL_STORE | path dirname | path join local snapshot
   if not ($live | path exists) { return }
   # Of what was written there since the store was copied, the live board's own
