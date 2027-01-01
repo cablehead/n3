@@ -3803,8 +3803,6 @@ def clip_viewed(b, port):
 def clip_sticky(b, port):
     # The head of a file's diff stays in view for as long as the file does.
     diff = lambda p: f"```diff\ndiff --git a/{p} b/{p}\n--- a/{p}\n+++ b/{p}\n@@ -0,0 +1,120 @@\n" + "\n".join(f"+line {n}" for n in range(120)) + "\n```"
-    a, z = [int(json.loads(http(port, "/clips", {"text": diff(p)}))["id"]) for p in ("src/wombat.rs", "src/tunnel.rs")]
-    s = json.loads(http(port, "/stacks", {"name": "Long diffs", "clips": [a, z]}))["id"]
     # where a file's head stands under the top of what scrolls, and what is drawn at its middle
     look = lambda p, c: p.evaluate("""(c) => { const k = document.querySelector(`#c-${c}`), l = k?.querySelector(':scope > .file-line'); if (!l) return null;
       let s = k.parentElement; while (s && !(s.scrollHeight > s.clientHeight && /auto|scroll/.test(getComputedStyle(s).overflowY))) s = s.parentElement;
@@ -3812,8 +3810,12 @@ def clip_sticky(b, port):
       return {y: Math.round(r.top - t), card: Math.round(k.getBoundingClientRect().top - t), on: !!at && l.contains(at), open: !k.querySelector(':scope > .text').hidden}; }""", c)
     down = lambda p, c, dy: p.evaluate("""([c, dy]) => { const k = document.querySelector(`#c-${c}`); let s = k.parentElement; while (s && !(s.scrollHeight > s.clientHeight && /auto|scroll/.test(getComputedStyle(s).overflowY))) s = s.parentElement;
       s ??= document.scrollingElement; const t = s === document.scrollingElement ? 0 : s.getBoundingClientRect().top; s.scrollBy({top: k.getBoundingClientRect().top - t + dy, behavior: 'instant'}); }""", [c, dy])
-    phone = b.new_context(user_agent=IPHONE_UA, viewport={"width": 390, "height": 800}).new_page(); phone.goto(f"http://127.0.0.1:{port}/{s}")
-    for pg, where in ((page(b, port, f"#col-s{s}"), "the board"), (phone, "the iPhone")):
+    for where in ("the board", "the iPhone"):
+        # files of its own, as a file collapsed on one page collapses on the other
+        a, z = [int(json.loads(http(port, "/clips", {"text": diff(p)}))["id"]) for p in ("src/wombat.rs", "src/tunnel.rs")]
+        s = json.loads(http(port, "/stacks", {"name": f"Long diffs on {where}", "clips": [a, z]}))["id"]
+        if where == "the board": pg = page(b, port, f"#col-s{s}")
+        else: pg = b.new_context(user_agent=IPHONE_UA, viewport={"width": 390, "height": 800}).new_page(); pg.goto(f"http://127.0.0.1:{port}/{s}")
         until(lambda: look(pg, z), f"{where} drew no head over a file's diff")
         down(pg, a, 700)
         v = until(lambda: (lambda v: v["y"] == 0 and v)(look(pg, a)), f"on {where} a file's head didn't stay at the top of the view")
@@ -3825,7 +3827,7 @@ def clip_sticky(b, port):
         until(lambda: not look(pg, z)["open"], f"on {where} the file didn't collapse")
         until(lambda: 0 <= look(pg, z)["card"] < 700, f"on {where} collapsing a file from partway down left it out of view")
         file_press(pg, z, "arrow"); until(lambda: look(pg, z)["open"], f"on {where} the file didn't open again")
-    phone.context.close()
+    pg.context.close()
 
 
 def diff_colours(b, port):
