@@ -20,6 +20,8 @@
 <script>
   // Light or dark follows the system unless you toggled it. A toggle holds
   // until the system next switches, whether the page is open then or not.
+  // A tab behind another can still see the system as it was when last shown,
+  // so only a page in view drops a toggle as out of date (n3 #9772).
   // This runs before anything paints.
   (() => {
     const mq = matchMedia('(prefers-color-scheme: dark)');
@@ -29,7 +31,7 @@
     const write = (v) => { try { if (v) localStorage.setItem(KEY, JSON.stringify(v)); else localStorage.removeItem(KEY); } catch {} };
     const apply = () => {
       let o = read();
-      if (o && o.system !== system()) { write(null); o = null; }
+      if (o && o.system !== system()) { if (!document.hidden) write(null); o = null; }
       const mode = o ? o.mode : system();
       document.documentElement.classList.toggle('dark', mode === 'dark');
       document.documentElement.dataset.mode = mode;
@@ -43,7 +45,7 @@
       document.documentElement.classList.add('mode-fade');
       document.startViewTransition(change).finished.finally(() => document.documentElement.classList.remove('mode-fade'));
     };
-    mq.addEventListener('change', () => fade(() => { write(null); apply(); }));
+    mq.addEventListener('change', () => fade(apply));
     window.n3Mode = {
       apply,
       toggle() {

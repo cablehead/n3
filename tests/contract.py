@@ -1436,6 +1436,28 @@ def keys_two(b, port):
         pg.close()
 
 
+def mode_tabs(b, port):
+    # A tab behind this one still sees the system as it was last evening: a
+    # hidden page that sees dark, beside one in view that sees light (n3 #9772).
+    c = b.new_context(color_scheme="light")
+    old = c.new_page(); old.emulate_media(color_scheme="dark")
+    old.add_init_script("Object.defineProperty(document, 'hidden', {get: () => !window.inView})")
+    pg = c.new_page()
+    for x in (old, pg):
+        x.goto(f"http://127.0.0.1:{port}/"); x.wait_for_selector("#mode")
+    dark = lambda x: x.evaluate("document.documentElement.classList.contains('dark')")
+    pg.click("#mode"); pg.wait_for_timeout(500)
+    assert dark(pg), "a tab behind, still dark from last evening, took back the switch to dark"
+    # in view again, that tab learns it is light: the choice holds there too
+    old.evaluate("window.inView = true"); old.emulate_media(color_scheme="light"); old.wait_for_timeout(500)
+    assert dark(pg) and dark(old), "a tab shown again after the system changed dropped the switch"
+    # the system really switches: the choice is over, in both
+    for x in (pg, old): x.emulate_media(color_scheme="dark"); x.wait_for_timeout(300)
+    for x in (pg, old): x.emulate_media(color_scheme="light"); x.wait_for_timeout(300)
+    assert not dark(pg) and not dark(old), "the switch outlived the system's own"
+    c.close()
+
+
 def code_colours(b, port):
     for scheme in ["light", "dark"]:
         pg = b.new_page(color_scheme=scheme)
@@ -4612,7 +4634,7 @@ def nu_check(id, port=""):
 
 CHECKS = {"share.target": share_target, "penstar.fastink": penstar_fastink, "penstar.page": penstar_page, "penstar.count": penstar_count, "penstar.read": penstar_read, "penstar.actions": penstar_actions, "penstar.tables": penstar_tables, "penstar.headings": penstar_headings, "penstar.end": penstar_end, "penstar.new": penstar_new, "penstar.listink": penstar_listink, "penstar.covers": penstar_covers, "penstar.live": penstar_live, "iphone.page": iphone_page, "iphone.search": iphone_search, "iphone.home.rows": iphone_home_rows, "penstar.covers.stacks": penstar_covers_docs, "respond.inflight": respond_inflight, "penstar.zoom": penstar_zoom, "penstar.turn": penstar_turn,
           "followup.menu": followup_menu, "footer.here": footer_here, "footer.wide": footer_wide, "menu.room": menu_room, "scroll.rules": scroll_rules, "menu.asks": menu_asks, "menu.ghost": menu_ghost, "menu.slide": menu_slide, "clear.note": clear_note, "clear.place": clear_place, "clear.fade": clear_fade, "keys.stash": keys_stash, "menu.server": menu_server, "tag.zoom": tag_zoom, "new.folds": new_folds, "stream.diag": stream_diag, "stream.short": stream_short,
-          "board.idle": board_idle, "board.quiet": board_quiet, "focus.inplace": focus_inplace, "focus.still": focus_still, "stack.diff": stack_diff, "tab.focus": tab_focus, "tabs.glide": tabs_glide, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.stack": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "keys.tag": keys_tag, "add.menu": add_menu, "stack.card": doc_card, "paste.menu": paste_menu, "box.one": box_one, "keys.head": keys_head, "find.fts": find_fts, "find.filter": find_filter, "drafts.column": drafts_column, "recent.undo": recent_undo, "move.light": move_light, "find.gone": find_gone, "keys.escape": keys_escape, "find.mid": find_mid, "drop.clip": drop_clip, "stack.ids": stack_ids, "bookmark": bookmark, "rename.stack": rename_doc, "menu.scroll": menu_scroll, "menu.hover": menu_hover, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "clip.far": clip_far, "clip.window": clip_window, "answer.card": answer_card, "spot.reload": spot_reload, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "about.first": about_first, "edit.vim": edit_vim, "thread.tab": thread_tab,
+          "board.idle": board_idle, "board.quiet": board_quiet, "focus.inplace": focus_inplace, "focus.still": focus_still, "stack.diff": stack_diff, "tab.focus": tab_focus, "tabs.glide": tabs_glide, "takeout.menu": takeout_menu, "move.menu": move_menu, "clear.settled": clear_settled, "clear.any": clear_any, "clear.stack": clear_doc, "keys.two": keys_two, "code.colours": code_colours, "mode.tabs": mode_tabs, "experiment.page": experiment_page, "media.vendored": media_vendored, "telemetry.beat": telemetry_beat, "keys.wide": keys_wide, "keys.tag": keys_tag, "add.menu": add_menu, "stack.card": doc_card, "paste.menu": paste_menu, "box.one": box_one, "keys.head": keys_head, "find.fts": find_fts, "find.filter": find_filter, "drafts.column": drafts_column, "recent.undo": recent_undo, "move.light": move_light, "find.gone": find_gone, "keys.escape": keys_escape, "find.mid": find_mid, "drop.clip": drop_clip, "stack.ids": stack_ids, "bookmark": bookmark, "rename.stack": rename_doc, "menu.scroll": menu_scroll, "menu.hover": menu_hover, "place.path": place_path, "place.old": place_old, "clip.link": clip_link, "clip.far": clip_far, "clip.window": clip_window, "answer.card": answer_card, "spot.reload": spot_reload, "followup.moving": followup_moving, "focus.link": focus_link, "fork.action": fork_action, "annotate": annotate, "about.first": about_first, "edit.vim": edit_vim, "thread.tab": thread_tab,
           "stack.title": stack_title, "stack.projected": stack_projected, "live.card": live_card, "live.move": live_move, "row.still": row_still, "view.gap": view_gap, "rec.take": rec_take, "video.inline": video_inline, "video.keys": video_keys, "clip.versions": clip_versions, "clip.retype": clip_retype, "clip.types": clip_types, "clip.viewed": clip_viewed, "clip.sticky": clip_sticky, "diff.colours": diff_colours, "diff.whitespace": diff_whitespace, "dots.menu": dots_menu, "diff.copy": diff_copy, "diff.edges": diff_edges, "chart.palette": chart_palette, "board.window": board_window, "board.slide": board_slide, "treemap.draws": treemap_draws, "timeline.draws": timeline_draws, "visuals.row": visuals_row, "chess.board": chess_board, "chess.moves": chess_moves, "chess.phone": chess_phone, "chess.notes": chess_notes, "zoom.slides": zoom_slides, "treemap.zoom": treemap_zoom, "treemap.links": treemap_links, "proofread": proofread, "settings.wrap": settings_wrap, "table.sort": table_sort, "card.html": card_html, "table.typed": table_typed}
 
 

@@ -18,6 +18,7 @@
     {"id": "clear.note", "says": "C clears a thread: it leaves the board, and the cleared filter shows it; after a Clear, the footer under the column you are on says which thread or stack was cleared, with Undo beside Actions, which brings it back and goes to it, for five seconds; it shows at once under the column you cleared, as it fades and before the server answers, and once the server takes it away, under the column that takes its place, holding still where that column is going as it glides in, and that column stays drawn all the while, however far along the row the cleared thread was"},
     {"id": "clear.stack", "says": "clearing the thread you are on lands you on its stack, when it is in one"},
     {"id": "keys.two", "says": "? shows the keys in two columns, filled down the first, on a wide window, and in one column on a narrow one"},
+    {"id": "mode.tabs", "says": "the light and dark button holds your choice until the system next switches, and a tab behind this one that still sees the system as it was doesn't take it back"},
     {"id": "code.colours", "says": "a code block colours its keywords, strings and numbers apart from its plain text, in light and dark"},
     {"id": "experiment.page", "says": "/experiments/<id> draws experiments/<id>.nu as a page over the board's own columns, and an id with no file is not found"},
     {"id": "keys.wide", "says": "D doubles the width of the column you're on, it stays wide when redrawn, and D again puts it back"},
