@@ -1017,8 +1017,9 @@ export def real.store [] {
   # the columns actor is still drawing once it has read the whole store; after a
   # change to fold.nu it reads it all again before it draws (n3 #5852)
   request --for 90sec "okapi contract: a new thread on the real store"
-  # that one can be drawn with the whole board, this one only as its event comes
-  request "okapi contract: another new thread on the real store"
+  # that one can be drawn with the whole board, this one only as its event
+  # comes: 1.4 seconds alone, and over 8 with every check running
+  request --for 30sec "okapi contract: another new thread on the real store"
 }
 
 # The boxes of a treemap of many files, laid out a row at a time. Laid out by a
