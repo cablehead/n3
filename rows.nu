@@ -1,14 +1,15 @@
 # A diff's lines with their code coloured, drawn by nu_plugin_diff. Each diff is
 # coloured once, by actors/colours.nu, and kept in the store under the diff's own
-# hash. A column holds its diffs plain (markdown.nu diff-html), as colours make
-# them about 12 times as long, and a card takes its colours as it is sent
-# (coloured). The board has the plugin only when http-nu loaded it,
+# hash. A column holds each diff as its text (markdown.nu diff-html), and its
+# rows, about 12 times as long, are put in as a card is sent (drawn): the
+# coloured ones, or plain ones until there are any. The board has the plugin only when http-nu loaded it,
 # which clanker start does when this host has it (N3_DIFF, or
 # local/nu_plugin_diff), and without it a diff stays plain. clanker start
 # leaves out a plugin older than --ignore-whitespace (v0.3.0), as this file's
 # calls don't parse against its commands, and the board wouldn't start.
 
 use fold.nu
+use markdown.nu [diff-rows]
 
 # A longer diff stays plain: its coloured rows would be over 2 MB.
 const MOST = 3000
@@ -81,29 +82,32 @@ export def quiet []: record -> any {
 
 # The figures of diffs in a card's HTML, each split from the next at FIG.
 const FIG = '<figure class="diff" '
-# Where a figure's rows start and end. Code is escaped, so it holds neither.
-const ROWS = ["<pre><code>" "</code></pre>"]
+# Where a figure's rows go
+const ROWS = "<pre><code></code></pre>"
 
 # The diffs in a drawn card or column whose rows can be coloured, {id, diff,
 # quiet}: quiet is one with whitespace changes left out
 # (types/diff/ignore-whitespace.nu).
 export def diffs []: string -> list<record<id: string, diff: string, quiet: bool>> {
-  $in | split row $FIG | skip 1 | each {|f|
-    let p = $f | str substring 0..<($f | str index-of ">") | parse -r '^id="df-(?<id>[0-9a-f]{32})" data-raw="(?<raw>[^"]*)"(?<quiet> data-quiet)?' | get 0?
-    if $p != null { {id: $p.id quiet: ($p.quiet != "") diff: ($p.raw | str replace -a "&#10;" "\n" | str replace -a "&quot;" '"' | str replace -a "&gt;" ">" | str replace -a "&lt;" "<" | str replace -a "&amp;" "&")} }
-  } | compact
+  $in | split row $FIG | skip 1 | each { diff-of } | compact
+}
+def diff-of []: string -> any {
+  let f = $in
+  let p = $f | str substring 0..<($f | str index-of ">") | parse -r '^id="df-(?<id>[0-9a-f]{32})" data-raw="(?<raw>[^"]*)"(?<quiet> data-quiet)?' | get 0?
+  if $p != null { {id: $p.id quiet: ($p.quiet != "") diff: ($p.raw | str replace -a "&#10;" "\n" | str replace -a "&quot;" '"' | str replace -a "&gt;" ">" | str replace -a "&lt;" "<" | str replace -a "&amp;" "&")} }
 }
 
-# A drawn card, or several, with the colours kept for each diff in it. n3_rows
-# has where the store keeps them, and a diff not in it stays plain.
-export def coloured []: string -> string {
+# A drawn card, or several, with the rows of each diff in it. n3_rows has where
+# the store keeps the coloured ones, and a diff not in it gets plain ones.
+export def drawn []: string -> string {
   let html = $in
   if $FIG not-in $html { return $html }
   $html | split row $FIG | enumerate | each {|f|
-    let id = if $f.index == 0 { null } else { $f.item | parse -r '^id="df-(?<id>[0-9a-f]{32})" data-raw=' | get 0?.id }
-    let at = if $id == null { null } else { try { stor open | query db "SELECT cas FROM n3_rows WHERE id = ? AND cas <> ''" -p [$id] | get 0?.cas } catch { null } }
-    if $at == null { return $f.item }
-    let a = $f.item | split row --number 2 $ROWS.0
-    $"($a.0)($ROWS.0)(.cas $at | into string)($ROWS.1)($a.1 | split row --number 2 $ROWS.1 | get 1)"
+    let d = if $f.index == 0 { null } else { $f.item | diff-of }
+    if $d == null or $ROWS not-in $f.item { return $f.item }
+    let at = try { stor open | query db "SELECT cas FROM n3_rows WHERE id = ? AND cas <> ''" -p [$d.id] | get 0?.cas } catch { null }
+    let rows = if $at == null { diff-rows $d.diff } else { .cas $at | into string }
+    let a = $f.item | split row --number 2 $ROWS
+    $"($a.0)<pre><code>($rows)</code></pre>($a.1)"
   } | str join $FIG
 }

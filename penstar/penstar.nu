@@ -13,6 +13,7 @@
 use ../fold.nu
 use ../view.nu
 use ../types
+use ../rows.nu
 use ../columns.nu
 use ../acts.nu
 
@@ -50,13 +51,13 @@ def thread-cards [b: record, id: string]: nothing -> list {
   let q = $b.cards | get -o $id
   if $q == null { return [] }
   fold listed $b $q | each {|c|
-    if $c.kind? == null { return {id: $c.id label: "Document" html: ($c | upsert text (clip-text $c) | types draw)} }
+    if $c.kind? == null { return {id: $c.id label: "Document" html: ($c | upsert text (clip-text $c) | types draw | rows drawn)} }
     if $c.kind == stack { return {id: $c.id label: "Stack" html: (view stack-says $c)} }
     let who = if $c.kind == request { "You" } else { "Clanker" }
     let steps = $c.steps | each {|s| $"<li>(if $s.done { '&#10003;' } else { '&#9744;' }) ($s.label | view esc-html)</li>" } | str join ""
     let pics = $c.images | each {|u| $"<img class=\"sent\" src=\"($u)\" alt=\"sent with it\">" } | str join ""
     let choices = if ($c.choices | is-empty) { "" } else { choices $c }
-    let html = ($c | types draw) + (if $steps == "" { "" } else { $"<ul class=\"steps\">($steps)</ul>" }) + $pics + $choices
+    let html = ($c | types draw | rows drawn) + (if $steps == "" { "" } else { $"<ul class=\"steps\">($steps)</ul>" }) + $pics + $choices
     {id: $c.id label: $"($who), (hhmm $c.at)" html: $html}
   }
 }
@@ -129,7 +130,7 @@ def fold-page [b: record, q: record]: nothing -> any {
   let rs = fold own $b $q
   let turns = fold turns $q $rs | where at <= $f.upto | length
   let cards = ($rs | where id <= $f.upto | length) + 1
-  let html = $b.clips | get ($f.clip | into string) | upsert text (clip-text $in) | types draw
+  let html = $b.clips | get ($f.clip | into string) | upsert text (clip-text $in) | types draw | rows drawn
   {turns: $turns cards: $cards html: $html}
 }
 
@@ -142,7 +143,7 @@ export def shows [b: record, n: any, --all]: nothing -> record {
     let clips = $stack.clips | each {|i| $b | fold item $i } | compact | each {|c|
       let text = clip-text $c
       # v, the document's version, which Ask names (n3 #5893); a card has one
-      {id: $c.id label: "" html: ($c | upsert text $text | types draw) v: ([($c.versions? | default [] | length) 1] | math max) gist: (gist $text)}
+      {id: $c.id label: "" html: ($c | upsert text $text | types draw | rows drawn) v: ([($c.versions? | default [] | length) 1] | math max) gist: (gist $text)}
     }
     {read: {kind: stack id: $stack.id name: $stack.name} sections: $clips}
   } else if $t != null {

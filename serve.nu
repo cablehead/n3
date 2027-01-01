@@ -168,13 +168,13 @@ def docs-of [r: record, want: record]: nothing -> any {
 def far-doc [c: record]: nothing -> string { $'<section class="thread doc-card" data-tall="($c.tall)"><div id="c-($c.id)" class="card response far" style="--tall:($c.tall)px"></div></section>' }
 # A drawn column with only docs in full, all of them when null.
 def with-docs [r: record, docs: any]: nothing -> string {
-  if $docs == null { return ($r.html | rows coloured) }
+  if $docs == null { return ($r.html | rows drawn) }
   let html = $r.html
   let cards = $r.parts | from json | get cards
   let from = $cards | first | get at
   let to = $cards | last | $in.at + $in.len
   let cut = columns cutter $html
-  [($html | str substring 0..<$from)] | append ($cards | each {|c| if $c.id in $docs { do $cut $c | rows coloured } else { far-doc $c } }) | append ($html | str substring $to..) | str join
+  [($html | str substring 0..<$from)] | append ($cards | each {|c| if $c.id in $docs { do $cut $c | rows drawn } else { far-doc $c } }) | append ($html | str substring $to..) | str join
 }
 # The documents a page's address says it is at: {s212: "215"} for /212/215.
 def docs-at [path: string]: nothing -> record {
@@ -241,7 +241,7 @@ def names-of [r: record]: nothing -> record { $r.extra | where id == titles | ge
 # One of a stack's documents, in full or empty as row's docs say. It is drawn
 # in a section around its card.
 def doc-patch [row: record, c: record]: nothing -> record {
-  if $row.docs? == null or $c.id in $row.docs { $row.html | str substring $c.at..<($c.at + $c.len) | rows coloured } else { far-doc $c }
+  if $row.docs? == null or $c.id in $row.docs { $row.html | str substring $c.at..<($c.at + $c.len) | rows drawn } else { far-doc $c }
   | to datastar-patch-elements --selector $"#nc-($row.id) .doc-card:has\(> #c-($c.id)\)"
 }
 # A column still shown is morphed in place, and the page sorts its columns
@@ -261,7 +261,7 @@ def patches [rows: list, was: list, ids: list, cards: record = {}]: nothing -> l
       let parts = $row.parts | from json
       let cut = columns cutter $html
       return ($parts.cards | where id in $few | each {|c|
-        if ($e.item | str starts-with "s") { doc-patch $row $c } else { do $cut $c | rows coloured | to datastar-patch-elements --selector $"#nc-($e.item) #c-($c.id)" }
+        if ($e.item | str starts-with "s") { doc-patch $row $c } else { do $cut $c | rows drawn | to datastar-patch-elements --selector $"#nc-($e.item) #c-($c.id)" }
       } | prepend (do $cut $parts.head | to datastar-patch-elements))
     }
     let html = with-docs $row $row.docs?
@@ -316,7 +316,7 @@ def design-page [b: record, slug: string, --bare]: nothing -> string {
         # address to keep it; past the last, it stops there (n3 #5888).
         let ink = if $e.item.page? == null { $ink } else { $ink + "<script>addEventListener('load', () => setTimeout(() => { for (let i = 1; i < " + ($e.item.page | into string) + "; i++) document.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight'})); }, 300));</script>" }
         let html = if $e.item.phone? != null { $'<div class="phone-frame">(iphone draw $d (do $e.item.phone (900000 + ($e.index + 1) * 1000)) --sheet=($e.item.sheet? | default false) --item (if $e.item.item? == null { '' } else { do $e.item.item (900000 + ($e.index + 1) * 1000) | into string }) --pick ($e.item.pick? | default ''))</div>' } else if $e.item.home? != null { $'<div class="phone-frame">(iphone home $d {|q| search find-in $d $q } ($e.item.home.q? | default ""))</div>' } else if $e.item.penstar? != null { $'<div class="penstar-frame"><iframe title="the Penstar" srcdoc="(penstar draw $d (do $e.item.penstar (900000 + ($e.index + 1) * 1000)) --still --search {|q| search find-in $d $q } | str replace '<head>' $'<head>($ink)' | view esc-html)"></iframe></div>' } else if $e.item.compose? != null { $'<div class="phone-frame">(if $e.item.compose == follow { iphone follow 1 --open } else { iphone compose --open })</div>' } else if ($e.item.part? | default "") == "tabs" { $'<div class="bar">(if $e.item.drafts? == null { $v.tabs } else { do $e.item.drafts (900000 + ($e.index + 1) * 1000) | reduce --fold $v.tabs {|id, h| $h | str replace $'data-id="($id)"' $'data-id="($id)" data-draft' } })</div>' } else if $e.item.menu? != null { $'<div id="niri-menu" data-from="file" style="inline-size: 28rem">(menu draw $d (menu state (do $e.item.menu (900000 + ($e.index + 1) * 1000))) {} | get rows)</div>' } else { ($e.item.controls? | default "") + $cols + ($e.item.after? | default "") }
-        {label: $e.item.label html: $html}
+        {label: $e.item.label html: ($html | rows drawn)}
       }
     }
   }
@@ -328,7 +328,7 @@ def design-page [b: record, slug: string, --bare]: nothing -> string {
     slugs: ($design.CATALOG | get slug | to json -r) slug_js: ($slug | to json -r)
   } | .mj render $design_tpl
 }
-def diff-html [a: record, b: record]: nothing -> string { $'<div class="stack-diff">(diff cards $a $b {|c| {c: $c} | .mj render $doc_card_tpl } | str join)</div>' }
+def diff-html [a: record, b: record]: nothing -> string { $'<div class="stack-diff">(diff cards $a $b {|c| {c: $c} | .mj render $doc_card_tpl } | str join | rows drawn)</div>' }
 def diff-page [b: record, ia: int, ib: int]: nothing -> string {
   let a = diff side $b $ia
   let z = diff side $b $ib
@@ -957,7 +957,7 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
           for s in $ss { .append n3.task --meta {task: $tid stack: ($s.id | into string) out: false} | ignore }
         }
       }
-      $clip | upsert text $text | types draw
+      $clip | upsert text $text | types draw | rows drawn
     }
     ["POST" "/stacks"] => {
       let b = $raw | from json
@@ -1123,7 +1123,7 @@ let EVAL_ON = ($env.N3_EVAL? | default "") == "1"
     ["GET" $p] if ($req.path =~ '^/clips/\d+/versions/$') => {
       let clip = (board).clips | get -o ($req.path | parse -r '^/clips/(?<c>\d+)/' | get 0.c)
       if $clip == null { return ("No such document" | metadata set { merge {'http.response': {status: 404}} }) }
-      1..($clip.versions? | default [] | length) | each {|n| $clip | view clip-version $n | update html { rows coloured } } | to json -r | metadata set { merge {'http.response': {headers: {content-type: "application/json"}}} }
+      1..($clip.versions? | default [] | length) | each {|n| $clip | view clip-version $n | update html { rows drawn } | update changes { rows drawn } } | to json -r | metadata set { merge {'http.response': {headers: {content-type: "application/json"}}} }
     }
     ["GET" "/clips.json"] => {
       let only = $req.query.only? | default "" | split row "," | where $it != ""

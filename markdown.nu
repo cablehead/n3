@@ -6,28 +6,38 @@ const HERE = path self .
 
 export def esc-html []: string -> string { str replace -a '&' '&amp;' | str replace -a '<' '&lt;' | str replace -a '>' '&gt;' | str replace -a '"' '&quot;' }
 
-# A diff's lines, each a row of its line numbers, its sign and its code, in the
-# rows nu_plugin_diff draws, so the coloured ones (actors/colours.nu) take their
-# place and nothing moves. The header above a file's first hunk is told by its
-# place, as a removed line can start with --- too.
+# A diff as a figure: its counts, and its text in data-raw, which its rows are put
+# in from as it is sent (rows.nu drawn), so a column of diffs stays small. Copy
+# takes that text, as the rows leave out the file's header.
 export def diff-html [
   d: string
-  --plain # it stays coloured by line: what changed in a diff has two marks on a line, which the rows set apart
+  --plain # its lines are in it, coloured by kind: what changed in a diff has two marks on a line, which the rows set apart
 ]: nothing -> string {
-  let lines = $d | lines
-  let ks = $lines | generate {|l, head = true|
+  let ks = $d | lines | kinds
+  let added = $ks | where $it == added | length
+  let removed = $ks | where $it == removed | length
+  let body = if $plain { $d | lines | zip $ks | each {|p| $"<span class=\"($p.1)\">($p.0 | esc-html)</span>" } | str join } else { "" }
+  let raw = if $plain { "" } else { $" data-raw=\"($d | esc-html | str replace -a "\n" "&#10;")\"" }
+  $"<figure class=\"diff\" id=\"df-($d | hash md5)\"($raw)><figcaption><span class=\"added\">+($added)</span> <span class=\"removed\">&minus;($removed)</span></figcaption><pre><code>($body)</code></pre></figure>"
+}
+
+# What each line of a diff is. The header above a file's first hunk is told by
+# its place, as a removed line can start with --- too.
+def kinds []: list<string> -> list<string> {
+  generate {|l, head = true|
     let head = if ($l | str starts-with "@@") { false } else { $head or ($l | str starts-with "diff ") }
     let k = if ($l | str starts-with "@@") { "hunk" } else if $head and $l =~ '^(diff |index |--- |\+\+\+ |(new|deleted|old) |(similarity|dissimilarity|rename|copy) )' { "file" } else if ($l | str starts-with "+") { "added" } else if ($l | str starts-with "-") { "removed" } else { "" }
     {out: $k next: $head}
   }
-  let added = $ks | where $it == added | length
-  let removed = $ks | where $it == removed | length
-  let id = $"df-($d | hash md5)"
-  if $plain {
-    return (diff-figure $id $added $removed ($lines | zip $ks | each {|p| $"<span class=\"($p.1)\">($p.0 | esc-html)</span>" } | str join))
-  }
+}
+
+# A diff's lines, each a row of its line numbers, its sign and its code, as
+# nu_plugin_diff draws them, so the coloured ones take their place and nothing
+# moves.
+export def diff-rows [d: string]: nothing -> string {
+  let lines = $d | lines
   let row = {|kind, was, now, sign, code| $'<div class="row ($kind)"><div class="no">($was)</div><div class="no">($now)</div><div class="sign">($sign)</div><div class="code">($code | esc-html)</div></div>' }
-  let body = $lines | zip $ks | generate {|p, n|
+  $lines | zip ($lines | kinds) | generate {|p, n|
     let l = $p.0
     let up = {|k| if ($n | get $k) == null { null } else { ($n | get $k) + 1 } }
     match $p.1 {
@@ -45,12 +55,6 @@ export def diff-html [
       }
     }
   } {old: null new: null} | str join
-  # the rows leave out the file's header, so what copy takes comes with them
-  diff-figure $id $added $removed $body $" data-raw=\"($d | esc-html | str replace -a "\n" "&#10;")\""
-}
-
-def diff-figure [id: string, added: int, removed: int, body: string, attrs: string = ""]: nothing -> string {
-  $"<figure class=\"diff\" id=\"($id)\"($attrs)><figcaption><span class=\"added\">+($added)</span> <span class=\"removed\">&minus;($removed)</span></figcaption><pre><code>($body)</code></pre></figure>"
 }
 
 # The one file a document's text is the diff of, as pulls.nu writes a document for
