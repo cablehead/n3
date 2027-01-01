@@ -2,7 +2,7 @@
 
 **A boundary object for your personal context.**
 
-<img src="docs/images/board.jpg" alt="The board: a task under way with two of its four steps ticked, a decision with three choices, and a stack of documents for a trip to Lisbon">
+<img src="docs/images/board.jpg" alt="The board: a task under way with two of its four steps ticked, a decision with three choices, a stack of documents for a trip to Lisbon, and the clanker at work in a terminal">
 
 n3 is a shared document between you and an LLM. The clanker's side is a wall of text, a few hundred thousand tokens it has complete attention to. The human brain can't do that. Your side of that same context is lines of thought, back and forth with the LLM, and stable documents that represent your understanding, and which evolve as a result of the interaction.
 
