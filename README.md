@@ -170,7 +170,7 @@ Every write appends a frame on an `n3.*` topic.
 | `n3.repo` | `{repo, folder}`: where a repository's clone is |
 | `n3.pr.follow` | `{repo, number, thread, try?, note?, scheduled?}`, and any of the last three again to change it |
 | `n3.pr.changed` | `{repo, number, title, url, state, head, base, branch, into, added, removed, checks}`, the description its content, or `{repo, number, problem}` |
-| `n3.pr.stack` | `{repo, number, stack, status, description, areas, map, files, from}`: the documents drawn, and the frames they were drawn from |
+| `n3.pr.stack` | `{repo, number, stack, status, description, areas, map, files, from, commits, made}`: the documents drawn, the frames they were drawn from, the commits the files were, and what each file's diff was made of |
 
 A document's text is the content of its frame in the store's CAS. Editing a document appends a new frame with the new text so earlier versions stay in the store. An `n3.stack` frame whose name is already in use adds its documents to that stack.
 

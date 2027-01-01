@@ -6,8 +6,10 @@
 #   n3.pr.changed  {repo, number, title, state, head, checks, ...}, with the
 #                  description as its content: what GitHub says now, or
 #                  {repo, number, problem}: why it can't be asked
-#   n3.pr.stack    {repo, number, stack, status, description, areas, map, files, from}:
-#                  the documents drawn, and the frames they were drawn from
+#   n3.pr.stack    {repo, number, stack, status, description, areas, map, files, from,
+#                  commits, made}: the documents drawn, the frames they were
+#                  drawn from, the commits the files were, and by path what
+#                  each file's diff was made of, {of, added, removed}
 #
 # POST /pulls writes the first two. The service (services/pulls.nu) folds all
 # four, asks GitHub, and writes the last two. Nothing else is kept.
@@ -145,7 +147,9 @@ def add [docs: list, source: int]: nothing -> list<int> {
   $frames | each {|f| $clips | where frame == $f.id | get 0.id }
 }
 
-# Draws a pull request's stack, writing only what changed, and answers the
+# Draws a pull request's stack, each part only when what it is drawn from
+# changed: its files when its commits do, and of those only the ones they touch.
+# It answers the
 # frame that says what it drew. The first time, it makes the stack with its
 # status alone and says it was drawn from nothing, so the rest is drawn next,
 # and a stop between the two makes no second stack. A redraw files no task, and
@@ -174,7 +178,9 @@ def pages [folder: any]: record -> record {
   let source = $p.follow.thread
   let short = short $p
   let name = name $p
-  let diffs = if $a == null { {files: null} } else { try { {files: (files $folder $p)} } catch {|e| {files: null lack: $e.msg} } }
+  # A check that finished changes the status alone, and git isn't asked.
+  let commits = [$a.head? $a.base?]
+  let diffs = if $a == null or $was.commits? == $commits { {files: null} } else { try { {files: (files $folder $p)} } catch {|e| {files: null lack: $e.msg} } }
   let status = status $p $diffs.lack?
   let b = fold board
   let rewrite = {|id, text|
@@ -189,7 +195,7 @@ def pages [folder: any]: record -> record {
   let new = $diffs.files | default [] | where {|f| ($was.files | get -o $f.path) == null }
   let made = $new | get path | zip (add ($new | each {|f| {text: $f.text type: diff} }) $source)
   let ids = $diffs.files | default [] | each {|f| {path: $f.path id: ($was.files | get -o $f.path | default ($made | where $it.0 == $f.path | get 0?.1))} }
-  for f in ($diffs.files | default [] | where path not-in $new.path) { do $rewrite ($was.files | get $f.path) $f.text }
+  for f in ($diffs.files | default [] | where {|f| $f.path not-in $new.path and $f.text != null }) { do $rewrite ($was.files | get $f.path) $f.text }
   sides ($diffs.files | default []) $ids
 
   # The table and the map, once there are diffs. A table rewritten in other
@@ -210,7 +216,11 @@ def pages [folder: any]: record -> record {
   }
   let clips = $keep | append $ids.id
   if $clips != $s.clips or $s.name != $name { .append n3.stack.update --meta {id: $was.stack name: $name clips: $clips at: (now)} | ignore }
-  $drawn | if $diffs.files == null { $in } else { upsert files ($ids | reduce --fold {} {|f, r| $r | insert $f.path $f.id }) }
+  $drawn | if $diffs.files == null { $in } else {
+    upsert files ($ids | reduce --fold {} {|f, r| $r | insert $f.path $f.id })
+    | upsert made ($diffs.files | reduce --fold {} {|f, r| $r | insert $f.path ($f | select of added removed) })
+    | upsert commits $commits
+  }
 }
 
 # The status document
@@ -264,8 +274,9 @@ def pictures []: string -> string {
 # removes, and its two texts. Git finds them in the repository's clone, which
 # gets the pull request's commits first, and each diff is made from the texts
 # (rows.nu between). A file without text, such as a binary one, has only a
-# header.
-def files [folder: any, p: record]: nothing -> list<record<path: string, added: int, removed: int, old: any, new: any, text: string>> {
+# header. One made of the same two texts as last time has no text here, as its
+# document has it.
+def files [folder: any, p: record]: nothing -> list<record<path: string, of: string, added: int, removed: int, old: any, new: any, text: any>> {
   if $folder == null { error make --unspanned {msg: $"n3 isn't told where ($p.repo)'s clone is on this machine"} }
   if not (rows on) { error make --unspanned {msg: "this board runs without nu_plugin_diff, which makes them"} }
   let head = $p.answer.head
@@ -280,9 +291,12 @@ def files [folder: any, p: record]: nothing -> list<record<path: string, added: 
   } }
   let files = ^git -C $folder diff --raw -z -M --abbrev=10 $from $head
     | parse -r ':(?<was>\d+) (?<mode>\d+) (?<a>[0-9a-f]+) (?<b>[0-9a-f]+) (?<how>[A-Z])\d*\x00(?<from>[^\x00]+)\x00(?:(?<to>[^:\x00][^\x00]*)\x00)?'
-    | each {|f| {path: ($f.to | default $f.from) old: (do $text $f.a) new: (do $text $f.b) git: $f} }
+    | each {|f| {path: ($f.to | default $f.from) of: ($f | to json -r | hash md5) git: $f} }
   $files | each {|f|
     let g = $f.git
+    let was = $p.stack.made? | default {} | get -o $f.path
+    if $was.of? == $f.of and ($p.stack.files | get -o $f.path) != null { return ($was | merge {path: $f.path old: null new: null text: null}) }
+    let f = $f | merge {old: (do $text $g.a) new: (do $text $g.b)}
     let whole = $f.old != null and $f.new != null
     let lines = if $whole { rows between $f.old $f.new } else { [] }
     let a = if $g.how == A { "/dev/null" } else { $"a/($g.from)" }
@@ -296,6 +310,7 @@ def files [folder: any, p: record]: nothing -> list<record<path: string, added: 
     let body = if not $whole { [$"Binary files ($a) and ($b) differ"] } else if ($lines | is-empty) { [] } else { [$"--- ($a)" $"+++ ($b)" ...$lines] }
     {
       path: $f.path
+      of: $f.of
       added: ($lines | where {|l| $l | str starts-with "+" } | length)
       removed: ($lines | where {|l| $l | str starts-with "-" } | length)
       old: $f.old new: $f.new
@@ -311,7 +326,7 @@ def files [folder: any, p: record]: nothing -> list<record<path: string, added: 
 const TEXT_MOST = 1_000_000
 def sides [files: list, ids: list] {
   let clips = fold board | get clips
-  for f in ($files | where {|f| $f.added > 0 and $f.removed > 0 and ([$f.old $f.new] | all {|t| ($t | str length) <= $TEXT_MOST }) }) {
+  for f in ($files | where {|f| $f.text != null and $f.added > 0 and $f.removed > 0 and ([$f.old $f.new] | all {|t| ($t | str length) <= $TEXT_MOST }) }) {
     let c = $clips | get ($ids | where path == $f.path | get 0.id | into string)
     if $c.sides?.hash? != $c.hash { $f | select path old new | to json -r | .append n3.sides --meta {clip: $c.id hash: $c.hash path: $f.path at: (now)} | ignore }
   }

@@ -4908,11 +4908,21 @@ def pr_stack(b, port):
     rows = pg.evaluate("[...document.querySelectorAll('#niri-menu .choice')].map((e) => e.textContent.trim())")
     assert not any(r.startswith("Squash merge") for r in rows), f"the menu offers a second merge once one is scheduled: {rows}"
     pg.close()
+    # a check that finishes changes the status alone: git isn't asked, so a
+    # clone that isn't there is not missed
+    os.rename(clone, clone + ".away")
+    gh_says(port, 7, **now, checks={"test": "SUCCESS", "slow": "SUCCESS"})
+    d = drawn(port, 7, "a check that finished didn't reach the status document", lambda x: "2 passed" in x)
+    os.rename(clone + ".away", clone)
+    one = lambda c: json.loads(http(port, f"/clips.json?only={c}"))[0]
+    assert "aren't up to date" not in one(d["status"])["text"] and d["files"] == doc["files"], "a check that finished had the files' diffs made again"
+    # nor does a push make again a file it doesn't touch: words of your own
+    # in its document stay
+    http(port, f"/clips/{s['clips'][4]}", {"clip_text": "My own words.", "quiet": True})
     # When GitHub's answer changes, the same stack shows it with nothing asked of
     # the board: a new commit's file comes last, words of your own in place of
     # the table stay, a map you dropped stays out, and a stack you cleared stays
     # cleared, with no task filed
-    one = lambda c: json.loads(http(port, f"/clips.json?only={c}"))[0]
     stacks = lambda: [x for x in json.loads(http(port, "/stacks.json")) if x["name"].startswith("zoo #7 ")]
     mine = "## Lines by area\n\nMostly tests."
     http(port, f"/clips/{doc['areas']}", {"clip_text": mine, "quiet": True})
@@ -4927,6 +4937,7 @@ def pr_stack(b, port):
     [x] = stacks(); want = [i for i in s["clips"] if i != doc["map"]]; want.insert(len(want) - 1, new["files"]["crates/burrow/src/zebra.rs"])
     assert x["id"] == s["id"] and x["clips"] == want, f"after a new commit the stack holds {x}, not {want}"
     assert one(doc["description"])["text"] == "Adds a wombat and a zebra." and one(doc["areas"])["text"] == mine, "the description isn't GitHub's, or the table lost words of your own"
+    assert one(s["clips"][4])["text"] == "My own words.", "a push made the diff of a file it doesn't touch again"
     c = one(s["clips"][6]); assert "+still" in c["text"] and len(c["versions"]) == had + 1 and c["sides"]["hash"] == c["hash"], f"the changed file is {dict(c, text='')}"
     assert f'id="nc-s{s["id"]}"' not in http(port, "/") and not [c for c in cards(port)[n:] if "zoo #7" in c["text"]], "a change on GitHub brought the cleared stack back, or filed a task"
     # merged is the last change, and GitHub is asked about it no more
