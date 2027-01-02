@@ -215,10 +215,15 @@ li::marker {
 }
 
 blockquote {
+  position: relative;
   padding: var(--size--1) var(--size-2);
   border-left: var(--border-width-3) solid var(--primary-5);
   background: var(--neutral-2);
   color: var(--neutral-2-on);
+}
+/* Room for its copy button, a 16px (1rem) icon, beside its words. */
+blockquote:has(> button) {
+  padding-right: calc(2 * var(--size--2) + 1rem);
 }
 blockquote > :last-child {
   margin-bottom: 0;
@@ -248,7 +253,7 @@ pre {
   overflow-x: auto;
 }
 /* A code block sits in a <figure> with a copy <button>, top right, shown
-   on hover or focus, and always on touch screens. */
+   on hover or focus, and always on touch screens. A quote holds its own. */
 figure {
   position: relative;
   margin: 0 0 var(--size-2);
@@ -256,7 +261,7 @@ figure {
 figure > pre {
   margin: 0;
 }
-figure > button {
+:is(figure, blockquote) > button {
   position: absolute;
   top: var(--size--2);
   right: var(--size--2);
@@ -269,21 +274,21 @@ figure > button {
   opacity: 0;
   transition: opacity var(--anim-duration-fast);
 }
-figure:hover > button,
-figure > button:focus-visible,
-figure > button[data-copied] {
+:is(figure, blockquote):hover > button,
+:is(figure, blockquote) > button:focus-visible,
+:is(figure, blockquote) > button[data-copied] {
   opacity: 1;
 }
-figure > button:hover {
+:is(figure, blockquote) > button:hover {
   color: var(--neutral-2-on);
 }
-figure > button[data-copied] {
+:is(figure, blockquote) > button[data-copied] {
   color: var(--primary-7);
 }
 /* With no hover the button always shows, so the code starts below it: its
    offset, and its 16px (1rem) icon, plus a gap. */
 @media (hover: none) {
-  figure > button {
+  :is(figure, blockquote) > button {
     opacity: 1;
   }
   figure:not(.diff) > pre {
