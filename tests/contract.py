@@ -2,13 +2,13 @@
 """Check n3's contract (contract.json): each promise, against a throwaway n3 on a
 fresh store, and real.store against a copy of the real store. The checks here
 open a page, in WebKit; those that don't are in tests/checks.nu. N3_SHARDS
-boards (unless set, one for each of the machine's cores, from 4 to 8) run the
-checks here side by side, each with a fresh store and a browser of its own,
-taking the next check from one queue as it finishes the last (n3 #4977), and
-a third as many more, with no browser, those in Nushell. Each board takes a free
-port, so two runs never collide. It starts every server itself and stops them
-when done. Never point it at the live board: it sends requests, answers
-asks and clears threads.
+boards (unless set, one for each of the machine's cores, from 4 to 10) run the
+checks side by side, each with a fresh store and a browser of its own, taking
+the next check from a queue as it finishes the last (n3 #4977). A quarter of
+them begin with the checks in Nushell. Each board takes a free port, so two
+runs never collide. It starts every server itself and stops them when done.
+Never point it at the live board: it sends requests, answers asks and clears
+threads.
 
     python tests/contract.py N3_DIR WORK_DIR
 
@@ -26,7 +26,7 @@ N3, WORK = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2])
 # the http-nu clanker contract hands it, or the one N3_HTTP_NU names, as
 # clanker start reads it, so a run by hand checks the board's own http-nu
 HTTP_NU = os.environ.get("HTTP_NU") or os.environ.get("N3_HTTP_NU") or shutil.which("http-nu") or os.path.expanduser("~/bin/http-nu")
-SHARDS = int(os.environ.get("N3_SHARDS") or max(4, min(8, os.cpu_count() or 4)))
+SHARDS = int(os.environ.get("N3_SHARDS") or max(4, min(10, os.cpu_count() or 4)))
 # the local folder every board the contract starts is told to keep its
 # snapshot and client log in, apart from the live board's (n3 #3776)
 LOCAL = os.path.join(WORK, "local")
@@ -5985,11 +5985,11 @@ def main():
                        "N3_NAMER": os.path.join(tests, "namer.sh"), "N3_REC": os.path.join(tests, "rec.sh"), "N3_HAIKU": os.path.join(tests, "haiku.sh"),
                        **({"N3_MERMAID": mermaid_drawer()} if mermaid_drawer() else {}), "N3_REAL_STORE": LIVE, "HTTP_NU": HTTP_NU, "WORK": WORK, "PATH": os.path.join(tests, "stand-ins") + os.pathsep + os.environ["PATH"]})
     real = os.path.join(WORK, "real")
-    # copies for the checks that read a store no server holds
-    apart = {"pages.draw": os.path.join(WORK, "draw"), "columns.reach": os.path.join(WORK, "reach")}
+    # a copy for the check that reads a store no server holds
+    reach = os.path.join(WORK, "reach")
     # the live board's snapshots, in the local folder beside its store
     snaps, seeded = os.path.join(os.path.dirname(LIVE), "local", "snapshot"), os.path.join(WORK, "seeded")
-    for d in [real, seeded, LOCAL, os.path.join(WORK, "own"), *apart.values()] + glob.glob(os.path.join(WORK, "fresh*")):
+    for d in [real, seeded, LOCAL, os.path.join(WORK, "own"), reach] + glob.glob(os.path.join(WORK, "fresh*")):
         if os.path.isdir(d): shutil.rmtree(d, ignore_errors=True)
         elif os.path.exists(d): os.remove(d)
     # CLONE copies by cloning, so a copy takes little time and no room until
@@ -6006,7 +6006,7 @@ def main():
     for sig in (signal.SIGTERM, signal.SIGHUP): signal.signal(sig, lambda n, f: sys.exit(128 + n))
     # what a browser's board takes from, and what the boards with none do; the
     # longest go first, so they don't finish last
-    longest = ["columns.reach", "pages.draw", "clanker.relaunch", "start.kept"]
+    longest = ["columns.reach", "clanker.relaunch", "start.kept"]
     last = [pr for pr in promises if pr["id"] == "inventory.touched"]
     rest = sorted([pr for pr in promises if pr not in last], key=lambda pr: pr["id"] not in longest)
     todo = {in_page: collections.deque(pr for pr in rest if (pr["id"] not in in_nu) == in_page) for in_page in (True, False)}
@@ -6014,21 +6014,20 @@ def main():
     servers, results, lock = [], {}, threading.Lock()
     try:
         on_real = [pr for pr in promises if pr["id"] in ("real.store", "real.apart")]
-        # a quarter of the boards are for the checks that open no page
+        # a quarter of the boards begin with the checks that open no page
         some = lambda kind, n: [servers.append(launch(os.path.join(WORK, f"fresh-{kind}{i}"), os.path.join(WORK, f"fresh-{kind}{i}.log"))) or servers[-1] for i in range(min(n, len(todo[kind == ""])))]
         with_page = some("", SHARDS - SHARDS // 4)
         boards = with_page + some("nu-", SHARDS // 4)
         # the live store is copied while they start, its events before their
         # texts, so an event that comes meanwhile has its text in the copy
-        if on_real or any(pr["id"] in apart for pr in promises):
+        reads = any(pr["id"] == "columns.reach" for pr in promises)
+        if on_real or reads:
             os.makedirs(real)
             for d in ("fjall", "cacache"): copy(os.path.join(LIVE, d), real)
         os.environ["N3_COPIED"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
-        for pr in promises:
-            # those only read, so the thousands of files a store keeps its texts
-            # in are the first copy's
-            if d := apart.get(pr["id"]):
-                os.makedirs(d); copy(os.path.join(real, "fjall"), d); os.symlink(os.path.join(real, "cacache"), os.path.join(d, "cacache"))
+        # it only reads, so the thousands of files a store keeps its texts in
+        # are the first copy's
+        if reads: os.makedirs(reach); copy(os.path.join(real, "fjall"), reach); os.symlink(os.path.join(real, "cacache"), os.path.join(reach, "cacache"))
         if on_real: servers.append(launch(real, os.path.join(WORK, "real.log")))
         real_ready = threading.Lock()
 
@@ -6039,7 +6038,7 @@ def main():
             frames = board.log[:-4] + ".frames"
             FOLLOWS[board.port] = (frames, subprocess.Popen(["curl", "-sN", "--unix-socket", os.path.join(STORES[board.port], "sock"), "http://l/?follow=true&new=true"],
                                                             stdout=open(frames, "w"), stderr=subprocess.DEVNULL))
-            if board not in with_page: return take(board, None)
+            if board not in with_page: take(board, None)
             with sync_playwright() as p:
                 b = p.webkit.launch()
                 take(board, b)

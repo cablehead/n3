@@ -1071,6 +1071,9 @@ export def real.apart [] {
     let saved = do $written $mine
     $saved != null and ($saved != (do $written $seeded) or (try { $began.after }) == (do $ends $seeded))
   } | ignore
+  # A start finds its place in the store by the event the snapshot ends at. One
+  # that ended at an event the store doesn't keep was never used (n3 #9438).
+  ((do $ends $mine) in (frames | get id)) | must "the snapshot ends at an event the store doesn't keep, so no start can use it"
   let live = $env.N3_REAL_STORE | path dirname | path join local snapshot
   if not ($live | path exists) { return }
   # Of what was written there since the store was copied, the live board's own
@@ -1082,23 +1085,15 @@ export def real.apart [] {
   }
 }
 
-# A script run on a copy of the real store no board holds, which prints how much
-# it did and a FAIL line for each thing it finds broken.
-def finds-none [store: string, script: string, did: string] {
-  let r = ^$env.HTTP_NU eval --datastar --store ($env.WORK | path join $store) ($TESTS | path join $script) | complete
+# tests/reach.nu replays the end of the store and draws every page; run by hand
+# without N3_LAST it replays all of it.
+export def columns.reach [] {
+  let r = with-env {N3_LAST: "100"} { ^$env.HTTP_NU eval --datastar --store ($env.WORK | path join reach) ($TESTS | path join reach.nu) | complete }
   let said = $"($r.stdout)($r.stderr)"
-  $did in $said | must $"tests/($script) didn't finish: ($said)"
+  "replayed " in $said | must $"tests/reach.nu didn't finish: ($said)"
   let fails = $said | lines | where $it =~ "FAIL " | str replace --regex '^.*?FAIL ' ''
   $fails == [] | must $"($fails | length) failed, the first: ($fails | get -o 0)"
 }
-
-# tests/reach.nu replays the end of the store; run by hand without N3_LAST it
-# replays all of it.
-export def columns.reach [] { with-env {N3_LAST: "100"} { finds-none reach reach.nu "replayed " } }
-
-# tests/draw.nu draws every thread and stack as the board's column, the
-# Penstar's page and the iPhone's page (n3 #3064).
-export def pages.draw [] { finds-none draw draw.nu "drew " }
 
 # --------------------------------------------------------------- the contract itself
 

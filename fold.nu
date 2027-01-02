@@ -549,7 +549,7 @@ export def tasks [--only: list<string>]: record -> list {
 # The topics whose frames change the board. The others under n3. are asks,
 # notes between its parts, and what the pull request service keeps.
 export def takes [topic: string]: nothing -> bool {
-  ($topic | str starts-with "n3.") and $topic not-in [n3.cols n3.upload n3.title.want n3.tags.want n3.telemetry n3.repo n3.rows] and not ($topic | str starts-with "n3.pr.")
+  ($topic | str starts-with "n3.") and $topic not-in [n3.cols n3.found n3.upload n3.title.want n3.tags.want n3.telemetry n3.repo n3.rows] and not ($topic | str starts-with "n3.pr.")
 }
 
 # The board's snapshot (actors/keep.nu), which the actors that fold the store

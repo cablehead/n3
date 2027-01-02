@@ -134,7 +134,7 @@ def fold-page [b: record, q: record]: nothing -> any {
   {turns: $turns cards: $cards html: $html}
 }
 
-# tests/draw.nu draws each page with this (n3 #3064).
+# tests/reach.nu draws each page with this (n3 #3064).
 export def shows [b: record, n: any, --all]: nothing -> record {
   let stack = if $n == null { null } else { $b.stacks | get -o $n }
   let card = if $n == null { null } else { $b.cards | get -o $n }
