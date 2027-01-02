@@ -524,6 +524,7 @@ export def clanker.inflight [] {
   for t in [$busy $answered $cleared] { respond $t $working }
   done $answered "Done."
   send $"/clear/($cleared)" {}
+  follow-up $busy "one more thing"
   let rows = until "clanker inflight listed none of the three threads" { clanker inflight | where thread in [$busy $answered $cleared] }
   ($rows | select thread steps) == [{thread: $busy, steps: "1 of 2"}] | must $"clanker inflight listed ($rows | select thread steps), not only ($busy) with 1 of 2 steps"
 }

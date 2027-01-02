@@ -12,7 +12,7 @@
 #   clanker wait [frame]   the new requests, follow-ups and answers, with their threads,
 #                         after the frame of the last one that has a card
 #   clanker thread <id>    a card's thread and the reminder, before writing a card
-#   clanker inflight       every thread not cleared whose last card is in flight
+#   clanker inflight       every thread not cleared whose last card of the clanker's is in flight
 #   clanker check <f..>    the card check on card files, one line per break
 #   {..} | clanker answer <id>   post a card, a record, once it passes the card and shape checks; fold: folds the thread too
 #   clanker spawn          start a long-running process on the clanker's list
@@ -820,7 +820,7 @@ export def thread [
   $out | str join "\n"
 }
 
-# Every thread not cleared whose last card is in flight, oldest first: work
+# Every thread not cleared whose last card of the clanker's is in flight, oldest first: work
 # the clanker said it is doing and hasn't answered. The clanker's context can
 # be summarised away, but these cards stay, so the clanker reads this list at
 # every start and after every summary (n3 #4387).
@@ -829,7 +829,7 @@ export def inflight []: nothing -> table {
   let cards = http get --insecure $"($s.url)/cards.json"
   let open = $cards | where {|c| ($c.re? | default "" | into string) == "" and not ($c.cleared? | default false) } | each {|c| $c.id | into string }
   $cards
-  | where {|c| ($c.re? | default "" | into string) in $open }
+  | where {|c| $c.kind == "response" and ($c.re? | default "" | into string) in $open }
   | group-by {|c| $c.re | into string }
   | items {|t, cs| $cs | sort-by id | last | insert thread ($t | into int) }
   | where {|c| ($c.status? | default "") == "in-flight" }
