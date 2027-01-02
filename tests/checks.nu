@@ -1076,12 +1076,16 @@ export def real.apart [] {
   ((do $ends $mine) in (frames | get id)) | must "the snapshot ends at an event the store doesn't keep, so no start can use it"
   let live = $env.N3_REAL_STORE | path dirname | path join local snapshot
   if not ($live | path exists) { return }
-  # Of what was written there since the store was copied, the live board's own
-  # save ends at an event that came after the copy; a copy's ends at one it has.
+  # Of what was written there since the store was copied, a copy's save ends at
+  # an event of its own, from its start on. The live board's can't, and may end
+  # at one from before the copy, where nothing has come since.
+  let now = frames
+  let start = $now | where topic == xs.start | last | get id
+  let own = $now | skip until {|f| $f.id == $start } | get id
   let new = {|f| $f.modified > ($env.N3_COPIED | into datetime) or not ($env.WORK | path join seeded ($f.name | path basename) | path exists) }
   for f in (ls $live | where name ends-with .db | where $new | get name) {
     let at = do $ends $f
-    ($at not-in $all.id) | must $"a board the contract started saved over the live board's snapshot, or a new one beside it, ($f): it ends at ($at)"
+    ($at not-in $own) | must $"a board the contract started saved over the live board's snapshot, or a new one beside it, ($f): it ends at ($at)"
   }
 }
 
