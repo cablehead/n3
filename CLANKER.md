@@ -27,6 +27,7 @@ On a new machine, the person starts the clanker in a terminal in this folder, an
 - **nu_plugin_diff** colours the code in a diff. Its release, or build it with Rust as its README says, and link it as `local/nu_plugin_diff`.
 - **nu-plugin-server** keeps the terminals, and what runs in them, alive when the board reloads. Its release, or, with Rust 1.97.1 or later, `cargo install --locked --git https://github.com/cablehead/nu-plugin-server nu-plugin-server`, which `clanker start` finds in `~/.cargo/bin`.
 - **n3-mermaid** draws the diagrams in cards. Its release, or build it with Rust 1.95 or later as [Running n3](docs/running.md#diagrams) says.
+- **n3-vec** and **vec-model**, the model it reads with, let search find what means the same as the words typed. Their releases, or build and convert them as [Running n3](docs/running.md#search-by-meaning) says.
 
 **Python with Playwright and its WebKit** runs `clanker contract`, which only changing n3 needs. `clanker contract` says how to get it where it is missing.
 

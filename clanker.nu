@@ -126,6 +126,8 @@ def places [s: record]: nothing -> record {
     nu_plugin_diff: (if 'N3_DIFF' in $env { '' } else { $s.local | path join nu_plugin_diff })
     nu-plugin-server: (if 'N3_PLUGIN_SERVER' in $env { '' } else { $s.local | path join nu-plugin-server })
     n3-mermaid: (if 'N3_MERMAID' in $env { '' } else { $s.mermaid })
+    n3-vec: (if 'N3_VEC' in $env { '' } else { $s.local | path join n3-vec })
+    vec-model: (if 'N3_VEC_MODEL' in $env { '' } else { $s.local | path join vec-model })
   }
 }
 
@@ -148,8 +150,9 @@ def stale-http-nu [s: record]: nothing -> string {
 # it: clanker fetch where its release has a file for this system, and how to
 # build or install it besides. The board needs http-nu, and runs without
 # the rest: the terminal plugin and nu-plugin-server give it terminals that
-# outlive a reload, and n3-mermaid draws its diagrams. clanker contract's
-# Python is for changing n3, and clanker contract says how to get it.
+# outlive a reload, n3-mermaid draws its diagrams, and n3-vec searches by
+# meaning with the model in vec-model. clanker contract's Python is for
+# changing n3, and clanker contract says how to get it.
 export def lacks []: nothing -> table<part: string, needed: bool, fetch: bool, get: string> {
   let s = settings
   let r = releases
@@ -163,6 +166,8 @@ export def lacks []: nothing -> table<part: string, needed: bool, fetch: bool, g
     [nu_plugin_diff false (do $found $s.diff) "build it with Rust as https://github.com/cablehead/nu_plugin_diff says, then link it as local/nu_plugin_diff"]
     [nu-plugin-server false (do $found $s.plugin_server) "with Rust 1.97.1 or later, cargo install --locked --git https://github.com/cablehead/nu-plugin-server nu-plugin-server"]
     [n3-mermaid false ($s.mermaid | path exists) "with Rust 1.95 or later, cd tools/n3-mermaid && cargo build --release && mkdir -p ../../bin && cp target/release/n3-mermaid ../../bin/"]
+    [n3-vec false (do $found $s.vec) "build it with Rust as docs/running.md says, then link it as local/n3-vec"]
+    [vec-model false (do $found $s.vec_model) "convert one as docs/running.md says, into local/vec-model"]
   ] | where not have | each {|l|
     let p = $r.parts | get -o $l.part
     let fetch = ($at | get $l.part | is-not-empty) and $t != '' and ($p != null) and ($p.sha256 | get -o $t | is-not-empty)
@@ -178,7 +183,7 @@ export def lacks []: nothing -> table<part: string, needed: bool, fetch: bool, g
 # whose place the environment names, is left for its build line in clanker
 # lacks. Says what it did with each, one line each.
 export def fetch [
-  ...parts: string  # http-nu, nu_plugin_ghostty, nu_plugin_diff, nu-plugin-server or n3-mermaid; every part lacked when none
+  ...parts: string  # http-nu, nu_plugin_ghostty, nu_plugin_diff, nu-plugin-server, n3-mermaid, n3-vec or vec-model; every part lacked when none
 ] {
   let s = settings
   let r = releases
@@ -206,16 +211,18 @@ export def fetch [
       print $"($name): refused ($url): its sha256 is ($have), and releases.json expects ($sum)"
       continue
     }
-    # a tarball holds the program at `inside`
+    # a tarball holds the program, or the model's folder, at `inside`
     let unpack = $"($dest).unpack"
-    if ($p.inside? | is-not-empty) {
-      rm -rf $unpack; mkdir $unpack
+    rm -rf $unpack; mkdir $unpack
+    let got = if ($p.inside? | is-empty) { $tmp } else {
       ^tar -xzf $tmp -C $unpack
-      ^mv -f ($unpack | path join $p.inside) $tmp
-      rm -rf $unpack
+      $unpack | path join $p.inside
     }
-    ^chmod +x $tmp
-    ^mv -f $tmp $dest
+    ^chmod +x $got
+    # mv would put a folder inside the one already there
+    if ($dest | path type) == dir { rm -rf $dest }
+    ^mv -f $got $dest
+    rm -rf $unpack $tmp
     print $"($name): fetched ($p.tag) for ($t) to ($dest)"
   }
 }

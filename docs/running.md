@@ -26,11 +26,11 @@ Once the board runs, the clanker starts itself again in a terminal of its own th
 
 ## Search by meaning
 
-Search finds the threads and stacks with the words you type. With `n3-vec` it also finds those that mean nearly the same, and puts one found both ways first. `n3-vec` reads the board's text with an embedding model on this host, and nothing leaves it. To set it up:
+Search finds the threads and stacks with the words you type. With `n3-vec` it also finds those that mean nearly the same, and puts one found both ways first. `n3-vec` reads the board's text with an embedding model on this host, and nothing leaves it. To set it up, run `clanker fetch n3-vec vec-model`, then `clanker reload`. That downloads the program as `local/n3-vec`, and as `local/vec-model` a 158 MB model: LightOn's [DenseOn](https://huggingface.co/lightonai/DenseOn), under Apache 2.0, with each weight in one byte. On a Mac it runs on the graphics chip, and elsewhere on the processor.
 
-1. Build it: `cargo build --release --manifest-path tools/n3-vec/Cargo.toml`, then link `tools/n3-vec/target/release/n3-vec` as `local/n3-vec`, or name it with `N3_VEC`.
-2. Put a BERT model's `config.json`, `tokenizer.json` and `model.safetensors`, such as those of [bge-base-en-v1.5](https://huggingface.co/BAAI/bge-base-en-v1.5), in `local/vec-model`, or name their folder with `N3_VEC_MODEL`.
-3. Run `clanker reload`.
+To build the program instead, run `cargo build --release --manifest-path tools/n3-vec/Cargo.toml`, and link `tools/n3-vec/target/release/n3-vec` as `local/n3-vec`, or name it with `N3_VEC`.
+
+Another ModernBERT model works too, if its first token stands for the text. Put its `config.json`, `tokenizer.json` and `model.safetensors` in a folder, and run `cargo run --release --manifest-path tools/n3-vec/Cargo.toml --example convert <folder>`, which writes `model.gguf` there. Then add four fields to `config.json`: `name`, `cutoff`, the score below which a passage isn't shown, such as 0.25, and `ask` and `text`, the words the model's authors put before a search and before a text, such as `query: ` and `document: `. Name the folder with `N3_VEC_MODEL`.
 
 The first run reads the whole board, which takes minutes, and search goes by words alone until it has. After that it reads only what changed. Without `n3-vec`, search always goes by words.
 
