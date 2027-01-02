@@ -21,3 +21,8 @@ anyhow = "1"
 [profile.release]
 strip = true
 lto = "thin"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+candle-core = { version = "0.11", features = ["accelerate", "metal"] }
+candle-nn = { version = "0.11", features = ["accelerate", "metal"] }
+accelerate-src = "0.3"

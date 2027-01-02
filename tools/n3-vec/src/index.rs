@@ -10,9 +10,7 @@ use std::fs::{File, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-const SIZE: usize = 768;
 const HASH: usize = 16;
-const RECORD: usize = HASH + SIZE * 4;
 
 type Hash = [u8; HASH];
 
@@ -35,17 +33,18 @@ fn hash(passage: &str) -> Hash {
 }
 
 impl Index {
-    pub fn open(path: &Path) -> Result<Self> {
+    pub fn open(path: &Path, size: usize) -> Result<Self> {
+        let length = HASH + size * 4;
         let mut vectors = HashMap::new();
         let saved = std::fs::read(path).unwrap_or_default();
-        for record in saved.chunks_exact(RECORD) {
+        for record in saved.chunks_exact(length) {
             let (key, floats) = record.split_at(HASH);
             let vector = floats.chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
             vectors.insert(key.try_into()?, vector);
         }
         let file = OpenOptions::new().create(true).append(true).open(path).with_context(|| path.display().to_string())?;
         // a record cut short by a stop would shift every one after it
-        file.set_len((saved.len() / RECORD * RECORD) as u64)?;
+        file.set_len((saved.len() / length * length) as u64)?;
         Ok(Self { path: path.into(), file, vectors, cols: HashMap::new() })
     }
 
@@ -118,7 +117,7 @@ mod tests {
     use super::*;
 
     fn point(at: usize) -> Vec<f32> {
-        (0..SIZE).map(|i| if i == at { 1.0 } else { 0.0 }).collect()
+        (0..384).map(|i| if i == at { 1.0 } else { 0.0 }).collect()
     }
 
     #[test]
@@ -126,17 +125,17 @@ mod tests {
         let path = std::env::temp_dir().join(format!("n3-vec-{}", std::process::id()));
         let _ = std::fs::remove_file(&path);
         let texts = ["One\nfirst".to_string(), "Two\nsecond".to_string()];
-        Index::open(&path).unwrap().keep(&texts, &[point(0), point(1)]).unwrap();
+        Index::open(&path, 384).unwrap().keep(&texts, &[point(0), point(1)]).unwrap();
         OpenOptions::new().append(true).open(&path).unwrap().write_all(b"cut").unwrap();
 
-        let mut index = Index::open(&path).unwrap();
+        let mut index = Index::open(&path, 384).unwrap();
         assert!(index.lacks(&texts).is_empty());
         index.replace(HashMap::from([("1".into(), vec![texts[0].clone()])])).unwrap();
         let found = index.near(&point(0), 0.5, 20);
         assert_eq!((found.len(), found[0].col.as_str(), found[0].text.as_str()), (1, "1", "first"));
         assert!(index.near(&point(1), 0.5, 20).is_empty());
         // what nothing uses is gone from the file too
-        assert_eq!(Index::open(&path).unwrap().lacks(&texts), [texts[1].clone()]);
+        assert_eq!(Index::open(&path, 384).unwrap().lacks(&texts), [texts[1].clone()]);
         std::fs::remove_file(&path).unwrap();
     }
 }

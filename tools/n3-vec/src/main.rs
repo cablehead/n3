@@ -1,5 +1,8 @@
 //! n3-vec <model folder> <socket> <vectors file>
 //!
+//! The file's extension becomes the model's name, as another model's vectors
+//! say nothing to this one.
+//!
 //! Keeps a vector for each passage of the board's text, and answers which
 //! threads and stacks mean most nearly what a search says.
 //!
@@ -9,7 +12,10 @@
 //! It ends when stdin does.
 //!
 //! GET /find?q=<words> on the socket answers [{"col", "score", "text"}], best
-//! first. A col is left out when nothing in it scores CUTOFF.
+//! first. A col is left out when nothing in it scores the model's cutoff.
+
+#[cfg(target_os = "macos")]
+extern crate accelerate_src;
 
 mod index;
 mod model;
@@ -24,9 +30,6 @@ use std::io::BufRead;
 use std::path::PathBuf;
 use std::sync::{Arc, RwLock};
 
-/// Below this, a passage is on another subject. Set on 37 searches of one
-/// board: every one with no answer there came back empty (n3 #4469).
-const CUTOFF: f32 = 0.55;
 const MOST: usize = 20;
 
 #[derive(Deserialize)]
@@ -47,7 +50,7 @@ fn main() -> Result<()> {
         anyhow::bail!("n3-vec <model folder> <socket> <vectors file>");
     };
     let model = Arc::new(Model::load(&folder).with_context(|| format!("loading the model in {}", folder.display()))?);
-    let index = Arc::new(RwLock::new(Index::open(&file)?));
+    let index = Arc::new(RwLock::new(Index::open(&file.with_extension(model.name()), model.size())?));
 
     let _ = std::fs::remove_file(&socket);
     let server = tiny_http::Server::http_unix(&socket).map_err(|e| anyhow::anyhow!("listening on {}: {e}", socket.display()))?;
@@ -107,7 +110,7 @@ fn answer(url: &str, model: &Model, index: &RwLock<Index>) -> Result<String> {
         return Ok("[]".into());
     }
     let asked = model.search(&q)?;
-    Ok(serde_json::to_string(&index.read().unwrap().near(&asked, CUTOFF, MOST))?)
+    Ok(serde_json::to_string(&index.read().unwrap().near(&asked, model.cutoff(), MOST))?)
 }
 
 /// A query's text, from the form a URL carries it in.
