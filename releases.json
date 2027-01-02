@@ -1,5 +1,5 @@
 {
-  "about": "What clanker fetch downloads where this machine lacks it (n3 #5764): each program's GitHub release, its file for each system, with {target} one of darwin-arm64, linux-amd64 or linux-arm64, and that file's sha256. A file with no sha256 here is never downloaded. nushell is the Nushell the http-nu found must bundle, as nu-plugin-server is built for it.",
+  "about": "What clanker fetch downloads where this machine lacks it (n3 #5764): each program's GitHub release, its file for each system, with {target} one of darwin-arm64, linux-amd64 or linux-arm64, or what the program's targets calls it, and that file's sha256. A file with no sha256 here is never downloaded. nushell is the Nushell the http-nu found must bundle, as nu-plugin-server is built for it.",
   "base": "https://github.com",
   "nushell": "0.117",
   "parts": {
@@ -45,14 +45,18 @@
         "linux-arm64": "ebdcb34f9b245ec5ce2e37f474f044607ec088799c7ff79fed75af677f2d6d78"
       }
     },
-    "n3-mermaid": {
-      "repo": "cablehead/n3",
-      "tag": "n3-mermaid-v0.1.0",
-      "file": "n3-mermaid-v0.1.0-{target}",
+    "nu_plugin_mermaid": {
+      "repo": "cablehead/nu_plugin_mermaid",
+      "tag": "v0.1.0",
+      "file": "nu_plugin_mermaid-v0.1.0-{target}.tar.gz",
+      "targets": {
+        "darwin-arm64": "macos-arm64"
+      },
+      "inside": "nu_plugin_mermaid-v0.1.0/nu_plugin_mermaid",
       "sha256": {
-        "darwin-arm64": "f2de6396980f38d76ed5adcd42e80ea178c0d9ecaf09c3fbd32e1b9999dea385",
-        "linux-amd64": "331eacc69ab1b368232f935cadae7024556667ae9c9d6b7bbceeee5e6c84e198",
-        "linux-arm64": "e5832426702d14bb2c0367ea1bb145d6ecfce4e9d3aea5d4067a84ba387c5b88"
+        "darwin-arm64": "bd0d9f105ad93e0d8f4cbfa58fb589c0eea5827d2f0fed6f27f1fd07dff84db9",
+        "linux-amd64": "832720b87cf6d8c81a2f0a91fa2cfab96bef454cde885701b33c120fe4d457ad",
+        "linux-arm64": "c6e146b474a583421028e4fa9b67a88b300df2859c6acca5b170c75748ab91e1"
       }
     },
     "n3-vec": {

@@ -34,7 +34,6 @@
 #             log (./local, beside this file)
 #   N3_PYTHON a Python with Playwright and its WebKit, for clanker contract
 #             (~/.local/share/webkit-test/bin/python when it exists)
-#   N3_MERMAID the diagram drawer (./bin/n3-mermaid)
 #   N3_RELEASES what clanker fetch downloads, and from where (./releases.json)
 #   N3_EVAL   1 to have the board run the Nushell posted to /eval
 #             (docs/running.md, Remote eval); off unless set
@@ -56,6 +55,9 @@ export def settings []: nothing -> record {
   # nu_plugin_diff, which colours the code in a diff (rows.nu), where this
   # host has it: N3_DIFF, or local/nu_plugin_diff. Empty where there is none.
   let diffs = $local | path join nu_plugin_diff
+  # nu_plugin_mermaid, which draws the diagrams in cards, where this host has
+  # it: N3_MERMAID, or local/nu_plugin_mermaid. Empty where there is none.
+  let diagrams = $local | path join nu_plugin_mermaid
   # n3-vec, which finds threads and stacks by what they mean, and the folder
   # of the model it reads with, where this host has both: N3_VEC and
   # N3_VEC_MODEL, or local/n3-vec and local/vec-model.
@@ -86,7 +88,7 @@ export def settings []: nothing -> record {
     diff: ($env.N3_DIFF? | default (if ($diffs | path exists) { $diffs } else { '' }))
     plugin_server: ($env.N3_PLUGIN_SERVER? | default (if ($server | path exists) { $server } else { installed nu-plugin-server | default '' }))
     http_nu: ($env.N3_HTTP_NU? | default (if ($http_nu | path exists) { $http_nu } else { installed http-nu | default http-nu }))
-    mermaid: ($env.N3_MERMAID? | default ($here | path join bin n3-mermaid))
+    mermaid: ($env.N3_MERMAID? | default (if ($diagrams | path exists) { $diagrams } else { '' }))
     vec: ($env.N3_VEC? | default (if ($vec | path exists) { $vec } else { '' }))
     vec_model: ($env.N3_VEC_MODEL? | default (if ($model | path exists) { $model } else { '' }))
     python: ($env.N3_PYTHON? | default (if ($venv | path exists) { $venv } else { "python3" }))
@@ -125,7 +127,7 @@ def places [s: record]: nothing -> record {
     nu_plugin_ghostty: (if 'N3_GHOSTTY' in $env { '' } else { $s.local | path join nu_plugin_ghostty })
     nu_plugin_diff: (if 'N3_DIFF' in $env { '' } else { $s.local | path join nu_plugin_diff })
     nu-plugin-server: (if 'N3_PLUGIN_SERVER' in $env { '' } else { $s.local | path join nu-plugin-server })
-    n3-mermaid: (if 'N3_MERMAID' in $env { '' } else { $s.mermaid })
+    nu_plugin_mermaid: (if 'N3_MERMAID' in $env { '' } else { $s.local | path join nu_plugin_mermaid })
     n3-vec: (if 'N3_VEC' in $env { '' } else { $s.local | path join n3-vec })
     vec-model: (if 'N3_VEC_MODEL' in $env { '' } else { $s.local | path join vec-model })
   }
@@ -150,7 +152,7 @@ def stale-http-nu [s: record]: nothing -> string {
 # it: clanker fetch where its release has a file for this system, and how to
 # build or install it besides. The board needs http-nu, and runs without
 # the rest: the terminal plugin and nu-plugin-server give it terminals that
-# outlive a reload, n3-mermaid draws its diagrams, and n3-vec searches by
+# outlive a reload, nu_plugin_mermaid draws its diagrams, and n3-vec searches by
 # meaning with the model in vec-model. clanker contract's Python is for
 # changing n3, and clanker contract says how to get it.
 export def lacks []: nothing -> table<part: string, needed: bool, fetch: bool, get: string> {
@@ -165,7 +167,7 @@ export def lacks []: nothing -> table<part: string, needed: bool, fetch: bool, g
     [nu_plugin_ghostty false (do $found $s.ghostty) "build it with Zig as https://github.com/cablehead/nu_plugin_ghostty says, then link it as local/nu_plugin_ghostty"]
     [nu_plugin_diff false (do $found $s.diff) "build it with Rust as https://github.com/cablehead/nu_plugin_diff says, then link it as local/nu_plugin_diff"]
     [nu-plugin-server false (do $found $s.plugin_server) "with Rust 1.97.1 or later, cargo install --locked --git https://github.com/cablehead/nu-plugin-server nu-plugin-server"]
-    [n3-mermaid false ($s.mermaid | path exists) "with Rust 1.95 or later, cd tools/n3-mermaid && cargo build --release && mkdir -p ../../bin && cp target/release/n3-mermaid ../../bin/"]
+    [nu_plugin_mermaid false (do $found $s.mermaid) "build it with Rust as https://github.com/cablehead/nu_plugin_mermaid says, then link it as local/nu_plugin_mermaid"]
     [n3-vec false (do $found $s.vec) "build it with Rust as docs/running.md says, then link it as local/n3-vec"]
     [vec-model false (do $found $s.vec_model) "convert one as docs/running.md says, into local/vec-model"]
   ] | where not have | each {|l|
@@ -177,13 +179,13 @@ export def lacks []: nothing -> table<part: string, needed: bool, fetch: bool, g
 
 # Downloads each program the board uses that this machine lacks, or each
 # part named, from its GitHub release (releases.json), into its place:
-# local/, or bin/ for n3-mermaid. Each file is checked against its sha256
+# local/. Each file is checked against its sha256
 # in releases.json before it is used; one that doesn't match is deleted, and
 # nothing replaces what was there. A part with no file for this system, or
 # whose place the environment names, is left for its build line in clanker
 # lacks. Says what it did with each, one line each.
 export def fetch [
-  ...parts: string  # http-nu, nu_plugin_ghostty, nu_plugin_diff, nu-plugin-server, n3-mermaid, n3-vec or vec-model; every part lacked when none
+  ...parts: string  # http-nu, nu_plugin_ghostty, nu_plugin_diff, nu_plugin_mermaid, nu-plugin-server, n3-vec or vec-model; every part lacked when none
 ] {
   let s = settings
   let r = releases
@@ -198,7 +200,7 @@ export def fetch [
       print $"($name): nothing to fetch, (if $p == null { 'as releases.json names no such part' } else if $dest == '' { 'as the environment names its place' } else { $'as releases.json has no file of it for (if $t == "" { "this system" } else { $t })' })"
       continue
     }
-    let file = $p.file | str replace -a '{target}' $t
+    let file = $p.file | str replace -a '{target}' ($p.targets? | default {} | get -o $t | default $t)
     let url = $"($r.base)/($p.repo)/releases/download/($p.tag)/($file)"
     let tmp = $"($dest).download"
     mkdir ($dest | path dirname)
@@ -219,8 +221,8 @@ export def fetch [
       $unpack | path join $p.inside
     }
     ^chmod +x $got
-    # mv would put a folder inside the one already there
-    if ($dest | path type) == dir { rm -rf $dest }
+    # mv would put a folder inside the one already there, or the one a link there leads to
+    if ($dest | path type) in [dir symlink] { rm -rf $dest }
     ^mv -f $got $dest
     rm -rf $unpack $tmp
     print $"($name): fetched ($p.tag) for ($t) to ($dest)"
@@ -271,7 +273,7 @@ export def start [] {
   # what it fetched is found from here on
   let s = settings
   let lack = lacks
-  for l in ($lack | where not needed) { print $"n3 runs without ($l.part), which this machine lacks; to get it: ($l.get)" }
+  for l in ($lack | where not needed) { print $"n3 runs without ($l.part), which this machine lacks; to get it: ($l.get), then clanker reload" }
   if (answering $s) { print $"n3 already on ($s.url)"; warn-terminals $s; return }
   for l in ($lack | where needed) { error make --unspanned {msg: $"n3 needs ($l.part), which this machine lacks; to get it: ($l.get)"} }
   mkdir $s.local
@@ -285,7 +287,7 @@ export def start [] {
   let plugin = if ($s.ghostty | is-empty) or $outdated { [] } else { [--plugin (terminal-plugin $s)] }
   let old_diff = diff-outdated $s
   if $old_diff { print "nu_plugin_diff here is older than n3 needs, so diffs show without their code's colours: clanker fetch nu_plugin_diff, then clanker reload" }
-  let plugin = $plugin | append (if ($s.diff | is-empty) or $old_diff { [] } else { [--plugin $s.diff] })
+  let plugin = $plugin | append (if ($s.diff | is-empty) or $old_diff { [] } else { [--plugin $s.diff] }) | append (if ($s.mermaid | is-empty) { [] } else { [--plugin $s.mermaid] })
   # One log, local/server.log, as JSON lines: every request, with its
   # headers, so the user agent tells your devices apart (n3 #4163). A start
   # adds to it.
@@ -1020,11 +1022,11 @@ def diagrams []: string -> list<record<n: int, src: string>> {
 # a diagram: one the board's drawer can draw, as the board would draw it
 def lint-diagram []: record<n: int, src: string> -> list<string> {
   let d = $in
-  let drawer = (settings).mermaid
-  if not ($drawer | path exists) { return [] }
-  let run = do { $d.src | ^$drawer check } | complete
-  if $run.exit_code == 0 and ($run.stdout | str starts-with "<") { return [] }
-  let why = $run.stdout + $run.stderr | lines | where {|l| $l | str trim | is-not-empty } | first | default "no picture"
+  let s = settings
+  if ($s.mermaid | is-empty) { return [] }
+  let run = with-env {SRC: $d.src} { ^$s.http_nu eval --plugin $s.mermaid -c 'try { $env.SRC | mermaid | ignore } catch {|e| $e.msg }' } | complete
+  let why = $run.stdout + $run.stderr | str trim | lines | get -o 0
+  if $why == null { return [] }
   [$"diagram: line ($d.n): the board can't draw it: ($why | str substring 0..<120)"]
 }
 
@@ -1152,7 +1154,7 @@ export def contract [] {
   rm -f ($work | path join skipped.json)
   # The boards it starts run on the board's own http-nu, and load the
   # terminal's plugin when this host has it.
-  let passed = try { with-env {N3_GHOSTTY: $s.ghostty, N3_DIFF: $s.diff, N3_PLUGIN_SERVER: $s.plugin_server, HTTP_NU: $s.http_nu} { ^$py -I ($s.here | path join tests contract.py) $s.here $work }; true } catch { false }
+  let passed = try { with-env {N3_GHOSTTY: $s.ghostty, N3_DIFF: $s.diff, N3_MERMAID: $s.mermaid, N3_PLUGIN_SERVER: $s.plugin_server, HTTP_NU: $s.http_nu} { ^$py -I ($s.here | path join tests contract.py) $s.here $work }; true } catch { false }
   # Only the host's own run tells its board: clanker update's, or one in the
   # folder the board runs from. A run in a worktree of its own, a fork's
   # test, only prints its skips, so a test never files a task on the live
@@ -1171,7 +1173,7 @@ def told [s: record, work: string] {
   let kept = $env.N3_SKIPPED? | default ($s.local | path join contract-skipped)
   let old = if ($kept | path exists) { open --raw $kept | lines } else { [] }
   for k in (open $f | where {|k| $k.id not-in $old }) {
-    let text = $"The contract skips ($k.id) on this host: it needs ($k.lacks | each {|n| {gpu: "a GPU", ghostty: "nu_plugin_ghostty", diff: "nu_plugin_diff", plugin-server: "nu-plugin-server"} | get -o $n | default $n } | str join ' and '), which this host lacks. A host with it still checks the promise."
+    let text = $"The contract skips ($k.id) on this host: it needs ($k.lacks | each {|n| {gpu: "a GPU", ghostty: "nu_plugin_ghostty", diff: "nu_plugin_diff", mermaid: "nu_plugin_mermaid", plugin-server: "nu-plugin-server"} | get -o $n | default $n } | str join ' and '), which this host lacks. A host with it still checks the promise."
     try {
       http post --insecure --content-type application/json $"($s.url)/request" {input: $text} | ignore
       $"($k.id)\n" | save --append $kept
@@ -1393,7 +1395,7 @@ export def update [
     error make {msg: $"($behind) commit\(s\) on GitHub conflict with this host's, in: ($files | str join ', '). Nothing changed here."}
   }
   print $"rebased ($mine) commit\(s\) of this host's onto ($behind) from GitHub; checking the contract"
-  let check = do { cd $wt; with-env {N3_REAL_STORE: $s.store, N3_SKIPPED: ($s.local | path join contract-skipped), N3_GHOSTTY: $s.ghostty, N3_DIFF: $s.diff, N3_PLUGIN_SERVER: $s.plugin_server, N3_HTTP_NU: $s.http_nu} { ^nu -c "use clanker.nu; clanker contract" } } | complete
+  let check = do { cd $wt; with-env {N3_REAL_STORE: $s.store, N3_SKIPPED: ($s.local | path join contract-skipped), N3_GHOSTTY: $s.ghostty, N3_DIFF: $s.diff, N3_MERMAID: $s.mermaid, N3_PLUGIN_SERVER: $s.plugin_server, N3_HTTP_NU: $s.http_nu} { ^nu -c "use clanker.nu; clanker contract" } } | complete
   if $check.exit_code != 0 {
     # The contract's logs are kept before its worktree goes, so the error's
     # "see <log>" still leads to the log (n3 #4268).

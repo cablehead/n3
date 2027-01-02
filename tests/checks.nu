@@ -843,6 +843,30 @@ export def start.kept [] {
   }
 }
 
+# A diagram shows as its source on a board without nu_plugin_mermaid, whose
+# start says how to get it. Once the board has it, the card already there is
+# drawn again (n3 #9330).
+export def diagram.plugin [] {
+  let plugin = $env.N3_MERMAID
+  let card = {|kind| $"The flow:\n\n```mermaid\n($kind)\n  A --> B\n```" }
+  own-board diagram {N3_MERMAID: ""} {
+    let t = request "a thread with a diagram"
+    done $t (do $card "flowchart LR")
+    until "a board without nu_plugin_mermaid didn't show a diagram as its source" { page | str contains "<pre>flowchart LR" }
+    "n3 runs without nu_plugin_mermaid" in (clank start).said | must "clanker start didn't say it runs without nu_plugin_mermaid"
+    # the board saves its drawn columns as it starts, so the next starts from them
+    clanker reload
+    until "the board saved no snapshot" { glob $"($env.N3_LOCAL)/snapshot/*.db" }
+    $env.N3_MERMAID = $plugin
+    clanker reload
+    drawn
+    until "once the board had nu_plugin_mermaid, a card already there kept its diagram's source" { page | str contains '<figure class="diagram"><svg id="d-' }
+    let file = $"($env.N3_LOCAL)/card.md"
+    do $card "stateDiagram-v2" | save $file
+    "the board can't draw it: Unsupported diagram type: stateDiagram" in (clank $"check ($file)").said | must "the card check let through a diagram the board can't draw"
+  }
+}
+
 # clanker start on a new machine downloads what the board lacks from its
 # release, and uses it only once its sha256 is the one releases.json keeps; a
 # download whose sha256 isn't is deleted, and nothing takes its place (n3
@@ -859,10 +883,10 @@ export def setup.fetch [] {
   let k = port
   mkdir $"($dir)/bin" $"($dir)/home" $"($dir)/pack/http-nu-v9"
   ^ln -s $nu.current-exe $"($dir)/bin/nu"
-  hide-env --ignore-errors N3_HTTP_NU HTTP_NU N3_GHOSTTY N3_PLUGIN_SERVER N3_DIFF
+  hide-env --ignore-errors N3_HTTP_NU HTTP_NU N3_GHOSTTY N3_PLUGIN_SERVER N3_DIFF N3_MERMAID
   load-env {
     HOME: $"($dir)/home", PATH: [$"($dir)/bin" /usr/bin /bin /usr/sbin /sbin]
-    N3_PORT: $"($k)", N3_URL: $"http://127.0.0.1:($k)", N3_STORE: $"($dir)/store", N3_LOCAL: $"($dir)/local", N3_RELEASES: $"($dir)/releases.json", N3_MERMAID: $"($dir)/no-mermaid"
+    N3_PORT: $"($k)", N3_URL: $"http://127.0.0.1:($k)", N3_STORE: $"($dir)/store", N3_LOCAL: $"($dir)/local", N3_RELEASES: $"($dir)/releases.json"
   }
   if $target == null { return (clanker lacks | all {|l| not $l.fetch } | must "clanker lacks offers to fetch on a system with no release") }
 
@@ -871,12 +895,13 @@ export def setup.fetch [] {
   cp $http_nu $"($dir)/pack/http-nu-v9/http-nu"
   let tarball = do $served http-nu $"http-nu-v9-($target).tar.gz"
   ^tar -czf $tarball -C $"($dir)/pack" http-nu-v9
-  $script | save (do $served nps $"nu-plugin-server-v9-($target)")
+  $script | save (do $served nps nu-plugin-server-v9-renamed)
   "#!/bin/sh\necho tampered\n" | save (do $served ghostty $"nu_plugin_ghostty-v9-($target)")
   let part = {|repo, file, sum| {repo: $"o/($repo)", tag: v9, file: $file, sha256: {$target: $sum}} }
   {base: $"http://127.0.0.1:($web)", parts: {
     http-nu: {...(do $part http-nu "http-nu-v9-{target}.tar.gz" (open --raw $tarball | hash sha256)), inside: http-nu-v9/http-nu}
-    nu-plugin-server: (do $part nps "nu-plugin-server-v9-{target}" ($script | hash sha256))
+    # a release that names this system its own way
+    nu-plugin-server: {...(do $part nps "nu-plugin-server-v9-{target}" ($script | hash sha256)), targets: {$target: renamed}}
     nu_plugin_ghostty: (do $part ghostty "nu_plugin_ghostty-v9-{target}" ($script | hash sha256))
   }} | to json | save $env.N3_RELEASES
   job spawn { ^$http_nu $"127.0.0.1:($web)" -c $"{|req| .static '($dir)/rel' $req.path}" }

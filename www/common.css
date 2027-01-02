@@ -219,7 +219,7 @@ figure.diagram { position: relative; margin: var(--size-0, 0.6em) 0; overflow-x:
 figure.diagram svg { max-width: 100%; height: auto; }
 html.dark figure.diagram svg { filter: invert(0.88) hue-rotate(180deg); }
 /* A pie's slices take Stellar's chart colours, which have light and dark sets
-   of their own, so a pie is left out of the dark-mode invert. n3-mermaid
+   of their own, so a pie is left out of the dark-mode invert. nu_plugin_mermaid
    leaves a pie's colours to these rules (n3 #780). */
 html.dark figure.diagram svg:has(.pieCircle) { filter: none; }
 figure.diagram .pieTitleText, figure.diagram .legend text { fill: var(--neutral-1-on); }
@@ -259,7 +259,7 @@ figure.diagram :is(.bar-plot-9, .line-plot-9) { --xy: var(--chart-qualitative-10
 figure.diagram :is(.bar-plot-10, .line-plot-10) { --xy: var(--chart-qualitative-11); }
 figure.diagram :is(.bar-plot-11, .line-plot-11) { --xy: var(--chart-qualitative-12); }
 /* A treemap (n3 #2579) is HTML, not a picture, so its words are the card's
-   own text at the card's own size in any column (n3 #2640). tools/n3-mermaid
+   own text at the card's own size in any column (n3 #2640). nu_plugin_mermaid
    places each section and box in percent of the whole (--x, --y, --w, --h). A
    box too small for its words drops them, and its title still names it. A
    container query can't read a token, so those sizes are in em. */

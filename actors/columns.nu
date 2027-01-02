@@ -20,10 +20,12 @@
 use N3_DIR/fold.nu
 use N3_DIR/view.nu
 use N3_DIR/columns.nu
+use N3_DIR/markdown.nu [drawer]
 # A row's fingerprint begins with a hash of the drawing code, so a change to
-# that draws every column again. Documents are drawn by the renders in types/
+# that draws every column again, as does another version of what draws the
+# diagrams. Documents are drawn by the renders in types/
 # and local/types/.
-let draw_v = [fold.nu columns.nu view.nu area.nu squarify.nu markdown.nu diff.nu search.nu actors/columns.nu templates/column.html templates/doc_card.html templates/cards.html] | each {|f| open --raw ("N3_DIR" | path join $f) } | append (glob "N3_DIR/{types,local/types}/**/*.nu" | sort | each {|f| open --raw $f }) | str join | hash md5
+let draw_v = [fold.nu columns.nu view.nu area.nu squarify.nu markdown.nu diff.nu search.nu actors/columns.nu templates/column.html templates/doc_card.html templates/cards.html] | each {|f| open --raw ("N3_DIR" | path join $f) } | append (glob "N3_DIR/{types,local/types}/**/*.nu" | sort | each {|f| open --raw $f }) | append (drawer) | str join | hash md5
 # It starts from the snapshot actors/keep.nu saved, loading its tables. One
 # that fails to load is treated as none: the fold starts over, and every
 # column is drawn again.

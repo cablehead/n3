@@ -1,6 +1,6 @@
 # Running n3
 
-n3 requires [http-nu](https://github.com/cablehead/http-nu) 0.19.1 or later, which bundles Nushell and the [xs](https://github.com/cablehead/xs) event store. Deno is optional for Web Push notifications. Rust builds the diagram drawer and nu-plugin-server from source, where their releases have no file for the machine.
+n3 requires [http-nu](https://github.com/cablehead/http-nu) 0.19.1 or later, which bundles Nushell and the [xs](https://github.com/cablehead/xs) event store. Deno is optional for Web Push notifications. Rust builds nu_plugin_mermaid, nu_plugin_diff and nu-plugin-server from source, where their releases have no file for the machine.
 
 Start the board from this directory, then open `https://127.0.0.1:3093`.
 
@@ -70,19 +70,15 @@ N3_SIGN="Apple Development: <you>" tools/n3-rec/build.sh
 
 ## Diagrams
 
-n3 renders Mermaid diagrams inside cards on the server through `n3-mermaid`: flowcharts, sequence diagrams, pie and bar charts and Gantt charts as SVG, and treemaps as HTML. Its Rust source lives in `tools/n3-mermaid` and uses [merman](https://crates.io/crates/merman). n3 runs without it by showing each diagram as its source text.
+n3 renders Mermaid diagrams inside cards on the server with [nu_plugin_mermaid](https://github.com/cablehead/nu_plugin_mermaid): flowcharts, sequence diagrams, pie and bar charts and Gantt charts as SVG, and treemaps as HTML. n3 runs without it by showing each diagram as its source text.
 
 A treemap box named as a Markdown link, `"[peer.rs](/12/34)": 222`, links to that place on the board: a pull request's stack links each file's box to that file's diff.
 
-`clanker fetch n3-mermaid` downloads its release as `bin/n3-mermaid`. A tag `n3-mermaid-v<version>` builds that release (`.github/workflows/n3-mermaid.yml`), so a change to `tools/n3-mermaid` needs a new tag, and its sums in `releases.json`. To build it instead, with Rust 1.95 or later:
-
-```
-cd tools/n3-mermaid && cargo build --release && mkdir -p ../../bin && cp target/release/n3-mermaid ../../bin/
-```
+`clanker fetch nu_plugin_mermaid` downloads its release as `local/nu_plugin_mermaid`, or build it as its README says and link it there, or name it with `N3_MERMAID`. Then run `clanker reload`.
 
 ## Releases
 
-`releases.json` names what `clanker fetch` downloads for each program: its GitHub repository and tag, its file for each system, and that file's sha256. `clanker fetch` deletes a download whose sha256 isn't the one kept there. Each program's release workflow attaches a `.sha256` file beside each binary: after a new release, copy its tag and sums into `releases.json`. A program with no sum for a system is never downloaded there. `N3_RELEASES` names another such file.
+`releases.json` names what `clanker fetch` downloads for each program: its GitHub repository and tag, its file for each system, and that file's sha256. `clanker fetch` deletes a download whose sha256 isn't the one kept there. GitHub shows the sha256 of each file of a release: after a new one, copy its tag and sums into `releases.json`. Where a release calls a system by another name, such as macos-arm64, the program's `targets` says so. A program with no sum for a system is never downloaded there. `N3_RELEASES` names another such file.
 
 ## Notifications
 

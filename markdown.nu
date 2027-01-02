@@ -2,7 +2,6 @@
 # chess and mermaid fences, links to a game's moves, and videos. The
 # markdown and html types draw with it (types/).
 use chess.nu
-const HERE = path self .
 
 export def esc-html []: string -> string { str replace -a '&' '&amp;' | str replace -a '<' '&lt;' | str replace -a '>' '&gt;' | str replace -a '"' '&quot;' }
 
@@ -190,24 +189,27 @@ export def video-html [url: string]: nothing -> string {
   $"<figure class=\"video\"><media-controller data-ignore-morph><video slot=\"media\" src=\"($url)#t=0.1\" playsinline preload=\"metadata\"></video><media-control-bar><media-play-button></media-play-button><media-time-range></media-time-range><media-time-display showduration></media-time-display><media-fullscreen-button></media-fullscreen-button></media-control-bar></media-controller><figcaption><a href=\"($url)\" download>download</a></figcaption></figure>"
 }
 
+# The version of nu_plugin_mermaid the board loaded, or "" where it has none.
+# The columns are drawn again when it changes (actors/columns.nu).
+export def drawer []: nothing -> string { plugin list | where name == mermaid | get version | str join }
+
 # A ```mermaid fence in a card's Markdown becomes an SVG, or a treemap's HTML,
-# drawn on the server by tools/n3-mermaid (built to bin/) or the program
-# N3_MERMAID names.
+# drawn on the server by nu_plugin_mermaid. Without it, or where it can't draw
+# one, the diagram shows as its source.
 def md-mermaid [trusted: bool]: string -> string {
   let chunks = $in | split row "```mermaid"
   let diagrams = $chunks | skip 1 | each {|c| $c | split row "```" | first | str trim }
   let rests = $chunks | skip 1 | each {|c| $c | split row "```" | skip 1 | str join "```" }
   let md = $rests | enumerate | reduce --fold ($chunks | first) {|r, acc| $"($acc)\n\nN3DIAGRAM($r.index)\n\n($r.item)" }
-  let mermaid = $env.N3_MERMAID? | default ($HERE | path join bin n3-mermaid)
+  let draws = ($diagrams | is-not-empty) and (drawer) != ""
   let drawn = if $trusted { {__html: $md} | .md } else { $md | .md }
   $diagrams | enumerate | reduce --fold ($drawn | get __html) {|d, html|
-    # With no drawer installed, the diagram shows as its source.
-    let run = if ($mermaid | path exists) { do { $d.item | ^$mermaid $"d-($d.item | hash md5 | str substring 0..<10)" } | complete } else { {exit_code: 1 stdout: ""} }
+    let drawing = if not $draws { null } else { try { $d.item | mermaid --id $"d-($d.item | hash md5 | str substring 0..<10)" } catch { null } }
     # Mermaid draws at width 100% with its own width as a max-width. The
     # diagram takes that width as its own, so it can sit beside another (n3
     # #2761), and common.css shrinks it to fit a narrower card.
-    let svg = $run.stdout | str replace -r '^<svg([^>]*?) width="100%"([^>]*?) style="max-width: ([\d.]+)px;"' '<svg$1 width="$3"$2'
-    let out = if $run.exit_code == 0 and ($svg | str starts-with "<") { $"<figure class=\"diagram\">($svg)</figure>" } else { $"<pre>($d.item | esc-html)</pre>" }
+    let svg = $drawing | default "" | str replace -r '^<svg([^>]*?) width="100%"([^>]*?) style="max-width: ([\d.]+)px;"' '<svg$1 width="$3"$2'
+    let out = if $svg != "" { $"<figure class=\"diagram\">($svg)</figure>" } else { $"<pre>($d.item | esc-html)</pre>" }
     $html | str replace $"<p>N3DIAGRAM($d.index)</p>" $out
   }
 }

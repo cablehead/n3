@@ -62,6 +62,7 @@ def launch(store, log, port=None, env=None, plugin=None):
     plugin = ["--plugin", plugin] if plugin else ["--plugin", os.environ["N3_GHOSTTY"]] if os.environ.get("N3_GHOSTTY") else []
     diffs = (env or {}).get("N3_DIFF", os.environ.get("N3_DIFF"))
     if diffs: plugin = [*plugin, "--plugin", diffs]
+    if os.environ.get("N3_MERMAID"): plugin = [*plugin, "--plugin", os.environ["N3_MERMAID"]]
     p = subprocess.Popen([HTTP_NU, "--datastar-rocket", "--services", "--log-format", "jsonl", *plugin, "--store", store, f"127.0.0.1:{port}", "serve.nu"],
                          cwd=N3, stdout=open(log, "w"), stderr=subprocess.STDOUT,
                          env={**os.environ, "GH_SAYS": gh_says(port), **(env or {})})
@@ -629,7 +630,6 @@ def penstar_zoom(b, port):
     # a tap on a diagram on the Penstar shows it alone over the page, as large
     # as the page holds it, and a second tap puts it back; a swipe still turns
     # the page; with Fast ink on, a tap is ink (n3 #5845)
-    if mermaid_drawer() is None: return  # diagrams are drawn only where n3-mermaid is built
     t = request(port, "Penstar diagram to tap")
     long = " ".join(["Each word of this answer fills the thread past a page."] * 60)
     # a tall diagram, drawn bigger upright, short enough for the first page;
@@ -681,7 +681,6 @@ def penstar_turn(b, port):
     # clockwise over the whole screen, as large as the screen holds it; a
     # second tap puts it back; when the screen turns on its side, it stands
     # upright (n3 #5845)
-    if mermaid_drawer() is None: return  # diagrams are drawn only where n3-mermaid is built
     t = request(port, "Penstar wide diagram to tap")
     flow = "```mermaid\nflowchart LR\n  A[\"Placed\"] --> B[\"Packed\"] --> C[\"Out\"] --> D{\"Home?\"}\n  D -- yes --> E[\"Delivered\"]\n  D -- no --> F[\"Depot\"]\n```"
     respond(port, t, {"text": f"The flow:\n\n{flow}", "status": "done"})
@@ -4134,24 +4133,17 @@ def proofread(b, port):
     pg.close()
 
 
-def mermaid_drawer():
-    """n3-mermaid as this host built it: N3_MERMAID, else bin/ here or in the
-    checkout this worktree belongs to; None where it isn't built."""
-    if os.environ.get("N3_MERMAID"): return os.environ["N3_MERMAID"]
-    common = subprocess.run(["git", "-C", N3, "rev-parse", "--path-format=absolute", "--git-common-dir"], capture_output=True, text=True).stdout.strip()
-    for root in [N3, os.path.dirname(common)] if common else [N3]:
-        p = os.path.join(root, "bin", "n3-mermaid")
-        if os.path.exists(p): return p
-    return None
+def mermaid(src, id):
+    """A diagram as the board's plugin draws it."""
+    run = subprocess.run([HTTP_NU, "eval", "--plugin", os.environ["N3_MERMAID"], "-c", "$env.SRC | mermaid --id $env.ID"], env={**os.environ, "SRC": src, "ID": id}, capture_output=True, text=True)
+    assert run.stdout.startswith("<"), f"nu_plugin_mermaid drew nothing: {run.stderr.strip()[:200]}"
+    return run.stdout
 
 
 def treemap_draws(b, port):
-    drawer = mermaid_drawer()
-    if drawer is None: return  # diagrams are drawn only where n3-mermaid is built
     src = 'treemap-beta\n"Server"\n    "sync.rs": 310\n    "store.rs": 140\n"Tests"\n    "sync_tests.rs": 420\n'
-    run = subprocess.run([drawer, "d-tm"], input=src, capture_output=True, text=True)
-    html = run.stdout
-    assert html.startswith('<div class="treemap"'), f"the drawer drew no HTML treemap: {run.stderr.strip()[:200]}"
+    html = mermaid(src, "d-tm")
+    assert html.startswith('<div class="treemap"'), f"the treemap isn't HTML: {html[:200]}"
     assert 'class="tm-leaf k1"' in html and 'class="tm-leaf k2"' in html, "a box isn't marked with its section"
     ctx = b.new_context(viewport={"width": 480, "height": 800}); pg = ctx.new_page()
     pg.set_content(f'<link rel="stylesheet" href="http://127.0.0.1:{port}/static/stellar.css"><link rel="stylesheet" href="http://127.0.0.1:{port}/static/common.css"><figure class="diagram">{html}</figure>')
@@ -4170,14 +4162,12 @@ def treemap_draws(b, port):
 
 
 # a pie's slices and legend, and a bar chart's bars, take the chart palette
-# in order, and their words the page's text colour: n3-mermaid leaves a
+# in order, and their words the page's text colour: nu_plugin_mermaid leaves a
 # chart's colours to common.css, with no !important (n3 #780)
 def chart_palette(b, port):
-    drawer = mermaid_drawer()
-    if drawer is None: return  # diagrams are drawn only where n3-mermaid is built
-    pie = subprocess.run([drawer, "d-pie"], input='pie title Pets\n  "Dogs": 386\n  "Cats": 85\n  "Rats": 15\n', capture_output=True, text=True).stdout
-    bar = subprocess.run([drawer, "d-bar"], input='xychart-beta\n  title "Sales"\n  x-axis [jan, feb]\n  bar [30, 60]\n', capture_output=True, text=True).stdout
-    assert pie.startswith("<svg") and bar.startswith("<svg"), "the drawer drew no pie or bar chart"
+    pie = mermaid('pie title Pets\n  "Dogs": 386\n  "Cats": 85\n  "Rats": 15\n', "d-pie")
+    bar = mermaid('xychart-beta\n  title "Sales"\n  x-axis [jan, feb]\n  bar [30, 60]\n', "d-bar")
+    assert pie.startswith("<svg") and bar.startswith("<svg"), "a pie or a bar chart isn't SVG"
     for f in ("common.css", "web.css", "ios.css"):
         assert "!important" not in open(os.path.join(N3, "www", f)).read(), f"{f} has an !important"
     ctx = b.new_context(viewport={"width": 900, "height": 900}); pg = ctx.new_page()
@@ -4272,7 +4262,6 @@ def board_slide(b, port):
 
 
 def visuals_row(b, port):
-    if mermaid_drawer() is None: return  # diagrams are drawn only where n3-mermaid is built
     t = request(port, "How are the two stacks laid out?")
     fence = lambda src: "```mermaid\n" + src + "\n```"
     respond(port, t, {"text": "Each stack is a column:\n\n" + fence('flowchart TB\n  A["Routes"] --> B["Links"]') + "\n\n" + fence('flowchart TB\n  C["Brand"] --> D["Link types"]')
@@ -4566,7 +4555,6 @@ def zoom_slides(b, port):
 
 
 def treemap_zoom(b, port):
-    if mermaid_drawer() is None: return  # diagrams are drawn only where n3-mermaid is built
     t = request(port, "Where are the new lines?")
     respond(port, t, {"text": "New lines by file:\n\n```mermaid\ntreemap-beta\n\"Daemon\"\n  \"peer.rs\": 222\n\"Tests\"\n  \"live.rs\": 179\n```"})
     pg = page(b, port, f"{t}")
@@ -4588,7 +4576,6 @@ def treemap_zoom(b, port):
 
 
 def treemap_links(b, port):
-    if mermaid_drawer() is None: return  # diagrams are drawn only where n3-mermaid is built
     clip = lambda text, **k: str(json.loads(http(port, "/clips", {"text": text, **k}))["id"])
     a = clip("```diff\ndiff --git a/src/peer.rs b/src/peer.rs\n+// peer.rs's diff\n```")
     z = clip("```diff\ndiff --git a/tests/live.rs b/tests/live.rs\n+// live.rs's diff\n```")
@@ -5962,6 +5949,7 @@ def main():
     has = {"gpu": sys.platform == "darwin" or bool(glob.glob("/dev/dri/renderD*")),
            "ghostty": bool(os.environ.get("N3_GHOSTTY")),
            "diff": bool(os.environ.get("N3_DIFF")),
+           "mermaid": bool(os.environ.get("N3_MERMAID")),
            "plugin-server": bool(os.environ.get("N3_PLUGIN_SERVER"))}
     skipped = [dict(p, lacks=[n for n in p.get("needs", []) if not has.get(n)]) for p in promises]
     skipped = [p for p in skipped if p["lacks"]]
@@ -5983,7 +5971,7 @@ def main():
     tests = os.path.join(N3, "tests")
     os.environ.update({"N3_EMPTY": "1", "N3_EVAL": "", "N3_TLS": "", "N3_LOCAL": LOCAL, "N3_TERMINAL": "nu --no-config-file --no-history", "N3_PULLS_PULSE": "2000", "GH_SAYS": gh_says(0),
                        "N3_NAMER": os.path.join(tests, "namer.sh"), "N3_REC": os.path.join(tests, "rec.sh"), "N3_HAIKU": os.path.join(tests, "haiku.sh"),
-                       **({"N3_MERMAID": mermaid_drawer()} if mermaid_drawer() else {}), "N3_REAL_STORE": LIVE, "HTTP_NU": HTTP_NU, "WORK": WORK, "PATH": os.path.join(tests, "stand-ins") + os.pathsep + os.environ["PATH"]})
+                       "N3_REAL_STORE": LIVE, "HTTP_NU": HTTP_NU, "WORK": WORK, "PATH": os.path.join(tests, "stand-ins") + os.pathsep + os.environ["PATH"]})
     real = os.path.join(WORK, "real")
     # a copy for the check that reads a store no server holds
     reach = os.path.join(WORK, "reach")
