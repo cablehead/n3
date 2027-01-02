@@ -54,6 +54,27 @@
         "linux-amd64": "331eacc69ab1b368232f935cadae7024556667ae9c9d6b7bbceeee5e6c84e198",
         "linux-arm64": "e5832426702d14bb2c0367ea1bb145d6ecfce4e9d3aea5d4067a84ba387c5b88"
       }
+    },
+    "n3-vec": {
+      "repo": "cablehead/n3",
+      "tag": "n3-vec-v0.1.0",
+      "file": "n3-vec-v0.1.0-{target}",
+      "sha256": {
+        "darwin-arm64": "e60699090c8da96a1800a1dc017988e2faf06f2ee2ade94b888992de994d83b7",
+        "linux-amd64": "d51d22de31efccc41b7fcd321646cc77f70ca60f9ed8942dcf129009ccde86b1",
+        "linux-arm64": "26ded785b338749554df5e9fbdf83c6b7859e3215e5cc347c8135e7ff7b0eb46"
+      }
+    },
+    "vec-model": {
+      "repo": "cablehead/n3",
+      "tag": "vec-model-v1",
+      "file": "vec-model-v1.tar.gz",
+      "inside": "vec-model",
+      "sha256": {
+        "darwin-arm64": "a783e87b412c0dd96b09edb1ceb3870b7b7132f19656c17933081c9e13469667",
+        "linux-amd64": "a783e87b412c0dd96b09edb1ceb3870b7b7132f19656c17933081c9e13469667",
+        "linux-arm64": "a783e87b412c0dd96b09edb1ceb3870b7b7132f19656c17933081c9e13469667"
+      }
     }
   }
 }
