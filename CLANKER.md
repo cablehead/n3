@@ -14,7 +14,7 @@ nu -c "use clanker.nu; clanker start"
 
 It starts the board in the background unless one already answers, waits until it does, and prints its address (https://127.0.0.1:3093). Tell the person that address. It serves https with the certificate in `~/.config/n3/combined.pem` (or `N3_TLS`), and plain http when there is none. The board outlives the session, so the next one finds it running. After an edit to `serve.nu`, `fold.nu`, `view.nu` or a template, `clanker reload` loads it; open pages reconnect. When it says n3 has not run on this machine before, set the machine up first, as [A new machine](#a-new-machine) says.
 
-Then, before answering anything, read `local/README.md`, this host's own instructions and jobs, and `local/memories.md`, the lessons learned here that aren't in this file yet. Then run `clanker inflight`: every thread not cleared whose last card is in flight, oldest first. Each is work the clanker said it was doing and hasn't answered, so pick each up in turn. Then start watching (below).
+Then, before answering anything, read `local/README.md`, this host's own instructions and jobs, and `local/memories.md`, the lessons learned here that aren't in this file yet. Then run `clanker inflight`: every thread not cleared whose last card of the clanker's is in flight, oldest first. Each is work the clanker said it was doing and hasn't answered, so pick each up in turn. Then start watching (below).
 
 The harness summarises the clanker's context when it fills, and work held only in that context is lost with it. So after every summary, start again from this file: read it, `local/README.md` and `local/memories.md`, and run `clanker inflight`.
 
